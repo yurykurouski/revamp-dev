@@ -758,6 +758,8 @@ export const QUEUE_NAMES = {
   DISCOVERY: 'discovery-queue',
   /** Changes to a model-designed MVP (REV-139): the operator's free-text change, palette and fonts, and restores */
   MVP_PAGE: 'mvp-page-queue',
+  /** Delayed jobs that expire an unpaid lot reservation (REV-234) */
+  LOT_RESERVATION: 'lot-reservation-queue',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -1273,6 +1275,16 @@ export const API_ERROR_CODES = [
   'INTEREST_NOT_FOUND',
   'INTEREST_ALREADY_EXISTS',
   'INTEREST_LIMIT_REACHED',
+  // Buying a lot (REV-234): no Stripe key (no stand-in payment), Stripe failed, the lot cannot be reserved (missing, not
+  // released, reserved, sold, withdrawn: one answer for all), the studio's limit of purchased rights, a reservation that
+  // is not the studio's or not pending, and a webhook whose signature does not verify
+  'PAYMENTS_NOT_CONFIGURED',
+  'PAYMENT_PROVIDER_ERROR',
+  'LOT_NOT_AVAILABLE',
+  'RIGHTS_LIMIT_REACHED',
+  'RESERVATION_NOT_FOUND',
+  'RESERVATION_NOT_PENDING',
+  'INVALID_WEBHOOK_SIGNATURE',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -1637,4 +1649,53 @@ export interface IMaskedLot {
   currency: string;
   releaseAt: string;
   signals: IMaskedLotSignal[];
+}
+
+// 15. Buying a lot (REV-234)
+export const RESERVATION_STATUSES = ['PENDING', 'SUCCEEDED', 'EXPIRED', 'CANCELED', 'REFUNDING', 'REFUNDED'] as const;
+export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
+
+/** Why a payment was refunded instead of granting a right */
+export const REFUND_REASONS = ['expired', 'canceled', 'lot_unavailable', 'right_refused', 'opted_out'] as const;
+export type RefundReason = (typeof REFUND_REASONS)[number];
+
+/** Every payment event is one append-only ledger entry */
+export const LEDGER_ENTRY_TYPES = [
+  'PAYMENT_CREATED',
+  'PAYMENT_SUCCEEDED',
+  'PAYMENT_FAILED',
+  'PAYMENT_CANCELED',
+  'REFUND_CREATED',
+  'REFUND_SUCCEEDED',
+] as const;
+export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number];
+
+/** Payload of the delayed job that expires an unpaid reservation */
+export interface ILotReservationJobData {
+  /** The studio the reservation belongs to (REV-210): the worker refuses a job whose tenant differs */
+  tenantId: string;
+  reservationId: string;
+}
+
+/** `POST /lots/:id/reserve`: the client secret is returned once and never stored or logged */
+export interface IReserveLotResponse {
+  reservationId: string;
+  clientSecret: string;
+  publishableKey?: string;
+  expiresAt: string;
+  amountCents: number;
+  currency: string;
+}
+
+/** `GET /reservations/:id`; `clientSecret` only while PENDING */
+export interface IReservationView {
+  id: string;
+  lotId: string;
+  status: ReservationStatus;
+  expiresAt: string;
+  amountCents: number;
+  currency: string;
+  leadId?: string;
+  refundReason?: RefundReason;
+  clientSecret?: string;
 }
