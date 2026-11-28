@@ -20,7 +20,9 @@ export interface PaymentGateway {
   createPaymentIntent(input: CreatePaymentIntentInput, idempotencyKey: string): Promise<{ id: string; clientSecret: string }>;
   retrieveClientSecret(paymentIntentId: string): Promise<string>;
   cancelPaymentIntent(paymentIntentId: string): Promise<CancelPaymentIntentResult>;
-  refund(paymentIntentId: string, idempotencyKey: string): Promise<{ id: string }>;
+  refund(paymentIntentId: string, idempotencyKey: string): Promise<{ id: string; status: string }>;
+  /** The PaymentIntent's refunds, for a retry after Stripe's idempotency window (`charge_already_refunded`) */
+  listRefunds(paymentIntentId: string): Promise<{ id: string; status: string }[]>;
   /** Verifies the signature of the raw body and returns the event; throws when it does not verify */
   constructEvent(rawBody: Buffer, signature: string): Stripe.Event;
 }
@@ -63,7 +65,11 @@ export function stripeGateway(secretKey: string, webhookSecret: string | undefin
     },
     async refund(paymentIntentId, idempotencyKey) {
       const refund = await stripe.refunds.create({ payment_intent: paymentIntentId }, { idempotencyKey });
-      return { id: refund.id };
+      return { id: refund.id, status: refund.status ?? 'pending' };
+    },
+    async listRefunds(paymentIntentId) {
+      const list = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100 });
+      return list.data.map((refund) => ({ id: refund.id, status: refund.status ?? 'pending' }));
     },
     constructEvent(rawBody, signature) {
       if (!webhookSecret) throw new AppError(503, 'PAYMENTS_NOT_CONFIGURED', 'The payment webhook is not configured');

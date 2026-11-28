@@ -5,6 +5,7 @@ import {
   RESERVATION_TRANSITIONS,
   ReservationIdParamsSchema,
   StripePaymentIntentEventSchema,
+  StripeRefundEventSchema,
   canReservationTransition,
   purchaseSettingsFromEnv,
   reservationStatusesInto,
@@ -34,8 +35,8 @@ describe('reservation status table', () => {
 });
 
 describe('ledger entry types', () => {
-  it('lists the six events', () => {
-    expect(LEDGER_ENTRY_TYPES).toHaveLength(6);
+  it('lists the seven events', () => {
+    expect(LEDGER_ENTRY_TYPES).toHaveLength(7);
   });
 });
 
@@ -64,6 +65,17 @@ describe('StripePaymentIntentEventSchema', () => {
       expect(StripePaymentIntentEventSchema.safeParse({ ...ok, ...patch }).success).toBe(false);
     },
   );
+});
+
+describe('StripeRefundEventSchema', () => {
+  const ok = { id: 're_1', status: 'succeeded', payment_intent: 'pi_1', amount: 2000, currency: 'eur' };
+  it('accepts a refund and an optional failure reason', () => {
+    expect(StripeRefundEventSchema.parse(ok).payment_intent).toBe('pi_1');
+    expect(StripeRefundEventSchema.parse({ ...ok, status: 'failed', failure_reason: 'expired_or_canceled_card' }).failure_reason).toBe('expired_or_canceled_card');
+  });
+  it.each([[{ payment_intent: null }], [{ id: '' }], [{ status: undefined }], [{ amount: -1 }]])('rejects %j', (patch) => {
+    expect(StripeRefundEventSchema.safeParse({ ...ok, ...patch }).success).toBe(false);
+  });
 });
 
 describe('purchaseSettingsFromEnv', () => {

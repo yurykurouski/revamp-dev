@@ -1667,6 +1667,8 @@ export const LEDGER_ENTRY_TYPES = [
   'PAYMENT_CANCELED',
   'REFUND_CREATED',
   'REFUND_SUCCEEDED',
+  /** Stripe reported the refund failed or canceled; the reservation stays REFUNDING */
+  'REFUND_FAILED',
 ] as const;
 export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number];
 

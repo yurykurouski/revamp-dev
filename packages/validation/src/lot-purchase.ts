@@ -46,6 +46,17 @@ export const StripePaymentIntentEventSchema = z.object({
 });
 export type StripePaymentIntentEvent = z.infer<typeof StripePaymentIntentEventSchema>;
 
+/** The fields the webhook reads from a Refund in `refund.updated` / `refund.failed`; the reservation is found by the PaymentIntent */
+export const StripeRefundEventSchema = z.object({
+  id: z.string().min(1),
+  status: z.string().min(1),
+  payment_intent: z.string().min(1),
+  amount: z.number().int().min(0),
+  currency: z.string().min(3).max(3),
+  failure_reason: z.string().nullish(),
+});
+export type StripeRefundEvent = z.infer<typeof StripeRefundEventSchema>;
+
 export interface PurchaseSettings {
   /** How long an unpaid reservation holds the lot */
   reservationMinutes: number;

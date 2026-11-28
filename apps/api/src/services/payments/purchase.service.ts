@@ -11,7 +11,7 @@ import {
   type DeriveFromAudit,
   type ILotReservationDocument,
 } from '@revamp/db';
-import { StripePaymentIntentEventSchema, leadFieldsFromAudit } from '@revamp/validation';
+import { StripePaymentIntentEventSchema, StripeRefundEventSchema, leadFieldsFromAudit } from '@revamp/validation';
 import { env, purchaseSettings } from '../../config/env.js';
 import { reservationByPaymentIntent } from '../../data/payment-lookup.js';
 import { scopeFor, tenantIdOf, type TenantScope } from '../../data/tenant-scope.js';
@@ -160,8 +160,18 @@ export async function cancelReservationForStudio(scope: TenantScope, id: string)
 const clip = (text: unknown): string | undefined => (typeof text === 'string' && text.trim() ? text.trim().slice(0, 300) : undefined);
 
 async function refundPayment(gateway: PaymentGateway, reservation: ILotReservationDocument, paymentIntentId: string): Promise<void> {
-  // Stripe's idempotency key makes a retried refund return the same refund; the ledger entry is written once
-  const refund = await gateway.refund(paymentIntentId, `refund-${String(reservation._id)}`);
+  let refund: { id: string; status: string };
+  try {
+    // Stripe's idempotency key makes a retried refund return the same refund; the ledger entry is written once
+    refund = await gateway.refund(paymentIntentId, `refund-${String(reservation._id)}`);
+  } catch (error) {
+    // After Stripe's 24 h idempotency window a retry finds the charge already refunded: finish with the refund that exists
+    if ((error as { code?: unknown } | null)?.code !== 'charge_already_refunded') throw error;
+    const existing = (await gateway.listRefunds(paymentIntentId)).find((r) => r.status === 'succeeded');
+    // None succeeded yet: nothing new to record, the refund.updated event finishes the reservation
+    if (existing) await markRefunded(reservation._id, existing.id);
+    return;
+  }
   await appendLedgerEntry({
     tenantId: reservation.tenantId,
     reservationId: reservation._id,
@@ -173,7 +183,34 @@ async function refundPayment(gateway: PaymentGateway, reservation: ILotReservati
     refundId: refund.id,
     ...(reservation.refundReason ? { reason: reservation.refundReason } : {}),
   });
-  await markRefunded(reservation._id, refund.id);
+  // A pending refund is finished by its refund.updated event
+  if (refund.status === 'succeeded') await markRefunded(reservation._id, refund.id);
+}
+
+/** `refund.updated` / `refund.failed`: succeeded finishes the reservation; failed or canceled is recorded and left REFUNDING */
+async function handleRefundEvent(event: Stripe.Event): Promise<void> {
+  const refund = StripeRefundEventSchema.safeParse(event.data.object);
+  if (!refund.success) return;
+  const found = await reservationByPaymentIntent(refund.data.payment_intent);
+  if (!found) return;
+  if (refund.data.status === 'succeeded') {
+    await markRefunded(found._id, refund.data.id);
+    return;
+  }
+  if (refund.data.status !== 'failed' && refund.data.status !== 'canceled') return;
+  await appendLedgerEntry({
+    tenantId: found.tenantId,
+    reservationId: found._id,
+    lotId: found.lotId,
+    type: 'REFUND_FAILED',
+    amountCents: refund.data.amount,
+    currency: refund.data.currency,
+    paymentIntentId: refund.data.payment_intent,
+    refundId: refund.data.id,
+    stripeEventId: event.id,
+    ...(clip(refund.data.failure_reason) ? { reason: clip(refund.data.failure_reason)! } : {}),
+  });
+  console.error(`[Payments] The refund of reservation ${String(found._id)} ${refund.data.status}; it stays REFUNDING`);
 }
 
 /**
@@ -182,6 +219,8 @@ async function refundPayment(gateway: PaymentGateway, reservation: ILotReservati
  * answers 500 and Stripe retries; events that are not ours are ignored.
  */
 export async function handleStripeEvent(event: Stripe.Event, gateway: PaymentGateway): Promise<void> {
+  // `refund.updated` is the event Stripe 23 documents for a Refund object (`charge.refund.updated` is the legacy charge-side one)
+  if (event.type === 'refund.updated' || event.type === 'refund.failed') return handleRefundEvent(event);
   if (
     event.type !== 'payment_intent.succeeded' &&
     event.type !== 'payment_intent.payment_failed' &&

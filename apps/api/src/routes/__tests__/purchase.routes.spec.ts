@@ -70,7 +70,8 @@ function makeGateway() {
     createPaymentIntent: vi.fn(async (_input: unknown, _key: string) => ({ id: `pi_${++pi}_${n}`, clientSecret: `pi_${pi}_${n}_secret_abc` })),
     retrieveClientSecret: vi.fn(async (id: string) => `${id}_secret_fresh`),
     cancelPaymentIntent: vi.fn(async (_id: string) => 'canceled' as const),
-    refund: vi.fn(async (_id: string, _key: string) => ({ id: 're_test_1' })),
+    refund: vi.fn(async (_id: string, _key: string) => ({ id: 're_test_1', status: 'succeeded' })),
+    listRefunds: vi.fn(async (_id: string) => [] as { id: string; status: string }[]),
     constructEvent: vi.fn((raw: Buffer, signature: string) => Stripe.webhooks.constructEvent(raw, signature, WHSEC)),
   };
 }
@@ -268,6 +269,87 @@ describe('GET /reservations/:id and POST /reservations/:id/cancel (REV-234)', ()
     const again = await as(A).post(`/reservations/${reservationId}/cancel`).send({});
     expect(again.status).toBe(409);
     expect(again.body.error.code).toBe('RESERVATION_NOT_PENDING');
+  });
+});
+
+describe('refunds (REV-234 review)', () => {
+  async function refunding() {
+    const { lot } = await openLot();
+    const { reservationId } = (await reserve(A, lot._id)).body.data;
+    const pi = (await LotReservation.findById(reservationId).lean())!.paymentIntentId!;
+    await as(A).post(`/reservations/${reservationId}/cancel`).send({});
+    return { reservationId: String(reservationId), pi };
+  }
+  const refundEvent = (type: string, pi: string, refund: Record<string, unknown>, eventId = `evt_${++evtSeq}`) =>
+    JSON.stringify({ id: eventId, object: 'event', type, data: { object: { object: 'refund', amount: 2000, currency: 'eur', payment_intent: pi, ...refund } } });
+  const count = (reservationId: string, type: string) => LedgerEntry.countDocuments({ reservationId, type });
+
+  it('records REFUND_CREATED only while the refund is pending; refund.updated succeeded finishes it once', async () => {
+    const { reservationId, pi } = await refunding();
+    stripe.gateway!['refund']!.mockResolvedValueOnce({ id: 're_p', status: 'pending' });
+    expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(200);
+    expect((await LotReservation.findById(reservationId).lean())?.status).toBe('REFUNDING');
+    expect(await count(reservationId, 'REFUND_CREATED')).toBe(1);
+    expect(await count(reservationId, 'REFUND_SUCCEEDED')).toBe(0);
+    const done = refundEvent('refund.updated', pi, { id: 're_p', status: 'succeeded' }, 'evt_ru');
+    expect((await webhook(done)).status).toBe(200);
+    expect((await webhook(done)).status).toBe(200);
+    expect((await LotReservation.findById(reservationId).lean())?.status).toBe('REFUNDED');
+    expect(await LedgerEntry.find({ reservationId, type: 'REFUND_SUCCEEDED' }).lean()).toEqual([expect.objectContaining({ refundId: 're_p' })]);
+  });
+
+  it('marks REFUNDED at once when Stripe already reports the refund succeeded', async () => {
+    const { reservationId, pi } = await refunding();
+    await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
+    expect((await LotReservation.findById(reservationId).lean())?.status).toBe('REFUNDED');
+  });
+
+  it.each(['failed', 'canceled'])('records REFUND_FAILED for a %s refund, keeps REFUNDING and logs only the reservation id', async (status) => {
+    const { reservationId, pi } = await refunding();
+    stripe.gateway!['refund']!.mockResolvedValueOnce({ id: 're_f', status: 'pending' });
+    await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const event = refundEvent('refund.updated', pi, { id: 're_f', status, failure_reason: 'expired_or_canceled_card' });
+    expect((await webhook(event)).status).toBe(200);
+    expect((await LotReservation.findById(reservationId).lean())?.status).toBe('REFUNDING');
+    expect(await LedgerEntry.find({ reservationId, type: 'REFUND_FAILED' }).lean()).toEqual([expect.objectContaining({ refundId: 're_f', reason: 'expired_or_canceled_card' })]);
+    expect(await count(reservationId, 'REFUND_SUCCEEDED')).toBe(0);
+    const logged = errorSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+    expect(logged).toContain(reservationId);
+    expect(logged).not.toContain('expired_or_canceled_card');
+    errorSpy.mockRestore();
+  });
+
+  it('ignores refund events of a PaymentIntent that is not ours and a bad refund signature', async () => {
+    expect((await webhook(refundEvent('refund.updated', 'pi_nope', { id: 're_x', status: 'succeeded' }))).status).toBe(200);
+    const payload = refundEvent('refund.updated', 'pi_nope', { id: 're_x', status: 'succeeded' });
+    expect((await webhook(payload, 't=1,v1=00')).status).toBe(400);
+  });
+
+  it('after charge_already_refunded takes the succeeded refund Stripe lists and finishes the reservation', async () => {
+    const { reservationId, pi } = await refunding();
+    stripe.gateway!['refund']!.mockRejectedValueOnce(Object.assign(new Error('already refunded'), { code: 'charge_already_refunded' }));
+    stripe.gateway!['listRefunds']!.mockResolvedValueOnce([{ id: 're_old', status: 'succeeded' }]);
+    expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(200);
+    expect(stripe.gateway!['listRefunds']).toHaveBeenCalledWith(pi);
+    expect(await LotReservation.findById(reservationId).lean()).toMatchObject({ status: 'REFUNDED' });
+    expect(await LedgerEntry.find({ reservationId, type: 'REFUND_SUCCEEDED' }).lean()).toEqual([expect.objectContaining({ refundId: 're_old' })]);
+  });
+
+  it('after charge_already_refunded with no succeeded refund records nothing new and answers 200', async () => {
+    const { reservationId, pi } = await refunding();
+    stripe.gateway!['refund']!.mockRejectedValueOnce(Object.assign(new Error('already refunded'), { code: 'charge_already_refunded' }));
+    stripe.gateway!['listRefunds']!.mockResolvedValueOnce([{ id: 're_pend', status: 'pending' }]);
+    expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(200);
+    expect((await LotReservation.findById(reservationId).lean())?.status).toBe('REFUNDING');
+    expect(await count(reservationId, 'REFUND_CREATED')).toBe(0);
+    expect(await count(reservationId, 'REFUND_SUCCEEDED')).toBe(0);
+  });
+
+  it('still answers 500 for any other refund error', async () => {
+    const { reservationId, pi } = await refunding();
+    stripe.gateway!['refund']!.mockRejectedValueOnce(Object.assign(new Error('api down'), { code: 'api_error' }));
+    expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(500);
   });
 });
 
