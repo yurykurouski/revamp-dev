@@ -44,7 +44,7 @@ vi.mock('bullmq', () => ({
   }),
 }));
 
-const { createLotReservationWorker, processLotReservationJob, processPurchaseVerificationJob, sweepLotReservations, sweepPaidReservations, sweepStuckRefunds } = await import('../lot-reservation.worker.js');
+const { createLotReservationWorker, processLotReservationJob, processPurchaseVerificationJob, warnWithoutStripeKey, sweepLotReservations, sweepPaidReservations, sweepStuckRefunds } = await import('../lot-reservation.worker.js');
 
 const TENANT = '5eed00000000000000000001';
 const ID = '64f8a1234567890123456789';
@@ -61,7 +61,7 @@ beforeEach(() => {
   expireLotReservation.mockResolvedValue({ ended: true, paymentIntentId: 'pi_1', status: 'EXPIRED' });
   cancelStripePaymentIntent.mockResolvedValue('canceled');
   addLotReservationExpiryJob.mockResolvedValue({});
-  addPurchaseVerificationJob.mockResolvedValue({});
+  addPurchaseVerificationJob.mockResolvedValue(true);
   updateOne.mockResolvedValue({});
   refundPaymentIntent.mockResolvedValue('refunded');
   addAiGenerationJob.mockResolvedValue({});
@@ -381,6 +381,13 @@ describe('sweepPaidReservations (REV-235)', () => {
     expect(addPurchaseVerificationJob).toHaveBeenCalledWith({ reservationId: ID, tenantId: TENANT });
   });
 
+  it('counts only the reservations for which a job was actually added, not those whose job is still live', async () => {
+    find.mockReturnValue(lean([paid({ _id: new Types.ObjectId('64f8a1234567890123456801') }), paid({ _id: new Types.ObjectId('64f8a1234567890123456802') })]));
+    addPurchaseVerificationJob.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    expect(await sweepPaidReservations(now)).toEqual({ reverified: 1 });
+    expect(addPurchaseVerificationJob).toHaveBeenCalledTimes(2);
+  });
+
   it('does nothing when no PAID reservation is stuck and survives a failing add', async () => {
     find.mockReturnValue(lean([]));
     expect(await sweepPaidReservations(now)).toEqual({ reverified: 0 });
@@ -423,5 +430,49 @@ describe('sweepStuckRefunds (REV-235)', () => {
     ledgerCount.mockResolvedValue(0);
     refundPaymentIntent.mockResolvedValueOnce('not_configured');
     expect(await sweepStuckRefunds(now)).toEqual({ refundsRetried: 0 });
+  });
+});
+
+describe('the sweep job runs every sweep even when one throws (REV-235)', () => {
+  it('still runs the PAID and REFUNDING sweeps when the expiry sweep fails, and reports zeros for the failed one', async () => {
+    createLotReservationWorker();
+    find.mockImplementation((q: { status: string }) => {
+      if (q.status === 'PENDING') throw new Error('pending sweep broke');
+      return lean([]);
+    });
+    const result = await capturedProcessor!({ name: 'sweep', data: {} });
+    expect(result).toEqual({ outcome: 'swept', expired: 0, requeued: 0, reverified: 0, refundsRetried: 0 });
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ status: 'PAID' }));
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ status: 'REFUNDING' }));
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('pending sweep broke'));
+  });
+
+  it('keeps the counts of the sweeps that worked when a later one fails', async () => {
+    createLotReservationWorker();
+    find.mockImplementation((q: { status: string }) => {
+      if (q.status === 'PAID') return lean([paid({ paidAt: new Date('2026-11-01T00:00:00Z') })]);
+      if (q.status === 'REFUNDING') throw new Error('refund sweep broke');
+      return lean([]);
+    });
+    expect(await capturedProcessor!({ name: 'sweep', data: {} })).toEqual({ outcome: 'swept', expired: 0, requeued: 0, reverified: 1, refundsRetried: 0 });
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('refund sweep broke'));
+  });
+});
+
+describe('warnWithoutStripeKey (REV-235)', () => {
+  const MESSAGE = '[Purchase] STRIPE_SECRET_KEY is not set in the workers: invalid businesses cannot be refunded and PaymentIntents cannot be canceled';
+  it('logs once when the key is absent', () => {
+    warnWithoutStripeKey(undefined);
+    warnWithoutStripeKey('');
+    expect(console.error).toHaveBeenCalledTimes(2);
+    expect(console.error).toHaveBeenCalledWith(MESSAGE);
+  });
+  it('is silent with a key', () => {
+    warnWithoutStripeKey('sk_test_x');
+    expect(console.error).not.toHaveBeenCalled();
+  });
+  it('runs when the worker is created', () => {
+    createLotReservationWorker();
+    expect(console.error).toHaveBeenCalledWith(MESSAGE);
   });
 });

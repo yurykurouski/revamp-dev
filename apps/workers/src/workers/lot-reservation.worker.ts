@@ -227,8 +227,8 @@ export async function sweepPaidReservations(now: Date = new Date()): Promise<{ r
   for (const reservation of stuck) {
     const id = String(reservation._id);
     try {
-      await addPurchaseVerificationJob({ reservationId: id, tenantId: String(reservation.tenantId) });
-      summary.reverified++;
+      // Only a job that was actually added counts: a live one means the check is still on its way
+      if (await addPurchaseVerificationJob({ reservationId: id, tenantId: String(reservation.tenantId) })) summary.reverified++;
     } catch (error) {
       console.error(`[LotReservationWorker] Sweep could not queue the check of reservation ${id}: ${errorText(error)}`);
     }
@@ -261,14 +261,34 @@ type WorkerResult =
   | { outcome: PurchaseVerificationOutcome }
   | { outcome: 'swept'; expired: number; requeued: number; reverified: number; refundsRetried: number };
 
+/** At startup: without a Stripe key the workers can neither refund an invalid business nor cancel a PaymentIntent */
+export function warnWithoutStripeKey(secretKey: string | undefined = env.STRIPE_SECRET_KEY): void {
+  if (!secretKey) {
+    console.error('[Purchase] STRIPE_SECRET_KEY is not set in the workers: invalid businesses cannot be refunded and PaymentIntents cannot be canceled');
+  }
+}
+
 export const createLotReservationWorker = (): Worker => {
+  warnWithoutStripeKey();
   const worker = new Worker<ILotReservationJobData, WorkerResult>(
     QUEUE_NAMES.LOT_RESERVATION,
     async (job: Job<ILotReservationJobData>, token?: string): Promise<WorkerResult> => {
       // The repeating sweep (every minute) is the backstop for stranded reservations; it has no studio and touches only
       // overdue PENDING reservations through the same compare-and-set functions
       if (job.name === SWEEP_JOB_NAME) {
-        const [expiry, paidSweep, refundSweep] = [await sweepLotReservations(), await sweepPaidReservations(), await sweepStuckRefunds()];
+        // Each sweep has its own try/catch: one that fails does not skip the others
+        const expiry = await sweepLotReservations().catch((error: unknown) => {
+          console.error(`[LotReservationWorker] The expiry sweep failed: ${errorText(error)}`);
+          return { expired: 0, requeued: 0 };
+        });
+        const paidSweep = await sweepPaidReservations().catch((error: unknown) => {
+          console.error(`[LotReservationWorker] The paid-reservation sweep failed: ${errorText(error)}`);
+          return { reverified: 0 };
+        });
+        const refundSweep = await sweepStuckRefunds().catch((error: unknown) => {
+          console.error(`[LotReservationWorker] The refund sweep failed: ${errorText(error)}`);
+          return { refundsRetried: 0 };
+        });
         return { outcome: 'swept', ...expiry, ...paidSweep, ...refundSweep };
       }
       if (job.name === VERIFY_JOB_NAME) {

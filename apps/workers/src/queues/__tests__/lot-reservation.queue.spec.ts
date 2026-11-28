@@ -52,7 +52,7 @@ describe('registerSweepJob (REV-234)', () => {
 describe('addPurchaseVerificationJob (REV-235)', () => {
   it('queues the check under the id verify-<reservationId> with four attempts and a 60 s exponential backoff', async () => {
     queue.getJob.mockResolvedValueOnce(undefined);
-    await addPurchaseVerificationJob(data);
+    expect(await addPurchaseVerificationJob(data)).toBe(true);
     expect(queue.getJob).toHaveBeenCalledWith('verify-r1');
     expect(queue.add).toHaveBeenCalledWith(VERIFY_JOB_NAME, data, { jobId: 'verify-r1', attempts: 4, backoff: { type: 'exponential', delay: 60_000 } });
     expect(VERIFY_JOB_NAME).toBe('verify-purchase');
@@ -69,7 +69,8 @@ describe('addPurchaseVerificationJob (REV-235)', () => {
   it('keeps a live job', async () => {
     const live = job('delayed');
     queue.getJob.mockResolvedValueOnce(live);
-    await addPurchaseVerificationJob(data);
+    expect(await addPurchaseVerificationJob(data)).toBe(false);
     expect(live.remove).not.toHaveBeenCalled();
+    expect(queue.add).not.toHaveBeenCalled();
   });
 });
