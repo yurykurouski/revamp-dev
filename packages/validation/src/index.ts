@@ -286,6 +286,27 @@ export const LotListingQuerySchema = z.object({
 export type LotListingQuery = z.infer<typeof LotListingQuerySchema>;
 
 /**
+ * REV-236: the key two spellings of a city share, so a studio's interest and a lot (REV-237) meet on it. NFC, trimmed,
+ * inner whitespace collapsed, lowercased; diacritics are kept.
+ */
+export function normalizeCityKey(city: string): string {
+  return city.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
+}
+
+/** Body of `POST /interests` (REV-236) */
+export const CreateInterestSchema = z.object({ niche: NicheEnumSchema, city: z.string().trim().min(1).max(100) }).strict();
+export type CreateInterestInput = z.infer<typeof CreateInterestSchema>;
+
+export const InterestIdParamsSchema = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i) });
+
+/** Query of `GET /admin/demand` (REV-236); an absent `minStudios` counts as 1 */
+export const InterestDemandQuerySchema = z.object({
+  niche: optionalQueryParam(NicheEnumSchema),
+  minStudios: optionalQueryParam(z.coerce.number().int().min(1).max(1000)),
+});
+export type InterestDemandQuery = z.infer<typeof InterestDemandQuerySchema>;
+
+/**
  * REV-233: the only shape of a listed lot. A strict allow-list: an identity field (business, audit, name, domain,
  * contacts, exact measurements) added to the projection by mistake fails the parse instead of reaching a studio.
  */
