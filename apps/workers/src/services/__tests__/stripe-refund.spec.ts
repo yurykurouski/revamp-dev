@@ -58,11 +58,20 @@ describe('refundPaymentIntent (REV-235)', () => {
     expect(appendLedgerEntry).not.toHaveBeenCalled();
   });
 
-  it('records nothing new when charge_already_refunded finds no succeeded refund yet', async () => {
+  it('records REFUND_CREATED with the pending refund Stripe lists when charge_already_refunded finds none succeeded, so the sweep stops retrying', async () => {
     create.mockRejectedValueOnce(Object.assign(new Error('already refunded'), { code: 'charge_already_refunded' }));
     list.mockResolvedValueOnce({ data: [{ id: 're_0', status: 'pending' }] });
     expect(await refundPaymentIntent('pi_1', ID, 'sk_test_x')).toBe('pending');
     expect(markRefunded).not.toHaveBeenCalled();
+    expect(appendLedgerEntry).toHaveBeenCalledTimes(1);
+    expect(appendLedgerEntry).toHaveBeenCalledWith(expect.objectContaining({ type: 'REFUND_CREATED', refundId: 're_0', paymentIntentId: 'pi_1', reason: 'invalid_business' }));
+  });
+
+  it('records nothing when charge_already_refunded lists no refund at all', async () => {
+    create.mockRejectedValueOnce(Object.assign(new Error('already refunded'), { code: 'charge_already_refunded' }));
+    list.mockResolvedValueOnce({ data: [] });
+    expect(await refundPaymentIntent('pi_1', ID, 'sk_test_x')).toBe('pending');
+    expect(appendLedgerEntry).not.toHaveBeenCalled();
   });
 
   it('rethrows any other Stripe error, so the job retries and the sweep covers it', async () => {
