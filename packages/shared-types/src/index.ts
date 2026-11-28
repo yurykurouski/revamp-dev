@@ -1269,6 +1269,10 @@ export const API_ERROR_CODES = [
   // store is down and the request is refused rather than served unlimited
   'RATE_LIMITED',
   'LISTINGS_UNAVAILABLE',
+  // Studio interests (REV-236): a duplicate carries the studio's own `details.interestId`
+  'INTEREST_NOT_FOUND',
+  'INTEREST_ALREADY_EXISTS',
+  'INTEREST_LIMIT_REACHED',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -1573,6 +1577,24 @@ export interface ILotPriceSignal {
   value: number;
   need: number;
   weight: number;
+}
+
+/** The most interests one studio may keep (REV-236); a soft cap, see apps/api/AGENTS.md */
+export const MAX_INTERESTS_PER_STUDIO = 50;
+
+/** A studio's private interest in a niche and a city, as the API shows it (REV-236) */
+export interface IInterest {
+  id: string;
+  niche: NicheType;
+  city: string;
+  createdAt: string;
+}
+
+/** Studios interested in a niche and a city, counted once each; names none (REV-236) */
+export interface IInterestDemand {
+  niche: NicheType;
+  city: string;
+  studios: number;
 }
 
 /** A priced offer of one business and its audit; the platform owns it until a studio buys it */

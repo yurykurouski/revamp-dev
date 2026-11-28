@@ -11,6 +11,7 @@ import outreachRoutes from './outreach.routes.js';
 import trackRoutes from './track.routes.js';
 import discoveryRoutes from './discovery.routes.js';
 import adminRoutes from './admin.routes.js';
+import interestRoutes from './interest.routes.js';
 import { createLotRoutes } from './lot.routes.js';
 import { requireAuth, requireAuthUnless, requireOwner, requirePlatformAdmin, requireWriter } from '../middlewares/requireAuth.js';
 
@@ -33,6 +34,9 @@ router.use('/admin', requireAuth, requirePlatformAdmin, adminRoutes);
 
 // REV-233: masked lot listings for every studio member (a viewer reads), rate limited per studio
 router.use('/lots', requireAuth, requireWriter, createLotRoutes());
+
+// REV-236: a studio's own interests; every member reads, owner and operator write
+router.use('/interests', requireAuth, requireWriter, interestRoutes);
 
 // REV-221: the studio's sender is set by the owner (before the generic /organization mount)
 router.use('/organization/sender', requireAuth, requireOwner, senderRoutes);

@@ -38,6 +38,7 @@ import { contactAvailabilityByDomain } from '../contact-availability.js';
 import { MIGRATE_CONTACT_RIGHTS_COMMAND, checkContactRights, migrateContactRights } from '../contact-rights-migration.js';
 import { isAddressSuppressed, isBusinessOptedOut, recordBusinessOptOut } from '../opt-out.js';
 import { Lot } from '../models/Lot.model.js';
+import { Interest } from '../models/Interest.model.js';
 import { LotError, PLATFORM_AUDIT_STALE_MS, createLot, createPlatformAudit, listMaskedLots, transitionLot } from '../lots.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
@@ -2749,6 +2750,44 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(Object.keys(items[0]!).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals']);
       expect(items[0]!.signals).toEqual([{ signal: 'siteEra', need: 0.6 }]);
       expect(typeof items[0]!.id).toBe('string');
+    });
+  });
+
+  describe('interests (REV-236)', () => {
+    const studio = new Types.ObjectId();
+    const user = new Types.ObjectId();
+    const make = (over: Record<string, unknown> = {}) =>
+      Interest.create({ tenantId: studio, niche: 'dental', city: 'Vilnius', cityKey: 'vilnius', createdBy: user, ...over });
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-interests-test' });
+      await Interest.init();
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+    beforeEach(async () => {
+      await Interest.deleteMany({});
+    });
+
+    it('refuses a second interest with the same studio, niche and city key', async () => {
+      await make();
+      await expect(make({ city: ' vilnius' })).rejects.toMatchObject({ code: 11000 });
+    });
+
+    it('allows the same niche and city for another studio, and another niche or city for the same studio', async () => {
+      await make();
+      await expect(make({ tenantId: new Types.ObjectId() })).resolves.toBeDefined();
+      await expect(make({ niche: 'auto' })).resolves.toBeDefined();
+      await expect(make({ city: 'Kaunas', cityKey: 'kaunas' })).resolves.toBeDefined();
+    });
+
+    it.each(['tenantId', 'niche', 'city', 'cityKey', 'createdBy'])('requires %s', async (field) => {
+      await expect(make({ [field]: undefined })).rejects.toThrow(/required/);
+    });
+
+    it('refuses a niche outside the enum', async () => {
+      await expect(make({ niche: 'plumber' })).rejects.toThrow(/niche/);
     });
   });
 });
