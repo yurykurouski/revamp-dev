@@ -889,6 +889,22 @@ export const SITE_DATED_SIGNS = [
 ] as const;
 export type SiteDatedSign = (typeof SITE_DATED_SIGNS)[number];
 
+/** What each sign adds to the dated score (REV-114) */
+export const SITE_DATED_SIGN_WEIGHTS: Record<SiteDatedSign, number> = {
+  table_layout: 2,
+  no_viewport: 2,
+  frames: 2,
+  flash: 2,
+  narrow_fixed: 2,
+  legacy_tags: 1,
+  default_font: 1,
+  old_jquery: 1,
+  stale_copyright: 1,
+};
+
+/** Signs only a browser can measure (REV-235): the HTML alone never shows them, so a re-check from the HTML cannot compare them */
+export const BROWSER_ONLY_DATED_SIGNS = ['narrow_fixed', 'default_font'] as const;
+
 /** How dated the original home page looks (REV-114): a score from the signs, and the content width measured */
 export interface ISiteEra {
   dated: boolean;

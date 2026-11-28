@@ -18,60 +18,71 @@ const SLIGHTLY = '<!doctype html><html><head><title>Co</title></head><body><p>He
 // one legacy tag only: 1
 const LEGACY = '<!doctype html><html><head><title>Co</title><meta name="viewport" content="width=device-width"></head><body><center>Hello</center></body></html>';
 
-const verify = (fetchFn: ReturnType<typeof vi.fn>, auditSiteEraScore: number | undefined, url = 'https://biz.example') =>
-  verifyBusinessSite({ url, auditSiteEraScore, now, fetchFn: fetchFn as unknown as typeof fetch });
+type Signs = import('@revamp/shared-types').SiteDatedSign[];
+const era = (signs: Signs) => ({ signs });
+const verify = (fetchFn: ReturnType<typeof vi.fn>, auditSiteEra: { signs: Signs } | undefined, url = 'https://biz.example') =>
+  verifyBusinessSite({ url, auditSiteEra, now, fetchFn: fetchFn as unknown as typeof fetch });
+const DATED_SIGNS: Signs = ['table_layout', 'no_viewport'];
 
 describe('verifyBusinessSite (REV-235)', () => {
   it('is valid for a reachable site that is still as dated as the audit saw it', async () => {
-    expect(await verify(page(DATED), 4)).toEqual({ valid: true });
+    expect(await verify(page(DATED), era(DATED_SIGNS))).toEqual({ valid: true });
   });
 
   it('is invalid (redesigned) when the audit was dated (3) and the fresh page scores 0', async () => {
-    expect(await verify(page(MODERN), 3)).toEqual({ valid: false, reason: 'redesigned' });
+    expect(await verify(page(MODERN), era(['table_layout', 'legacy_tags']))).toEqual({ valid: false, reason: 'redesigned' });
   });
 
   it('is valid when the audit was 3 and the fresh page still scores 1', async () => {
-    expect(await verify(page(LEGACY), 3)).toEqual({ valid: true });
+    expect(await verify(page(LEGACY), era(['table_layout', 'legacy_tags']))).toEqual({ valid: true });
   });
 
   it('is valid when the audit score was 2 and the fresh page scores 0 (the audit was not dated)', async () => {
-    expect(await verify(page(MODERN), 2)).toEqual({ valid: true });
+    expect(await verify(page(MODERN), era(['no_viewport']))).toEqual({ valid: true });
   });
 
   it('is valid when the audit has no site era: it never counts as redesigned', async () => {
     expect(await verify(page(MODERN), undefined)).toEqual({ valid: true });
   });
 
+  it('is valid when the audit was dated only by browser-only signs (narrow_fixed, default_font): the HTML cannot show them', async () => {
+    expect(await verify(page(MODERN), era(['narrow_fixed', 'default_font']))).toEqual({ valid: true });
+  });
+
+  it('is valid when the audit HTML score is 2 (table_layout plus a browser-only sign) and the fresh page scores 0', async () => {
+    expect(await verify(page(MODERN), era(['table_layout', 'narrow_fixed']))).toEqual({ valid: true });
+  });
+
   it('is valid when the fresh page is below the threshold but not zero', async () => {
-    expect(await verify(page(SLIGHTLY), 5)).toEqual({ valid: true });
+    expect(await verify(page(SLIGHTLY), era(DATED_SIGNS))).toEqual({ valid: true });
   });
 
   it.each([404, 410])('is invalid (closed) for HTTP %i', async (status) => {
-    expect(await verify(page('gone', { status }), 4)).toEqual({ valid: false, reason: 'closed' });
+    expect(await verify(page('gone', { status }), era(DATED_SIGNS))).toEqual({ valid: false, reason: 'closed' });
   });
 
   it('is invalid (blocked) for a host the platform must not reach, and fetches nothing', async () => {
     const fetchFn = page(MODERN);
-    expect(await verify(fetchFn, 4, 'http://localhost:8080')).toEqual({ valid: false, reason: 'blocked' });
+    expect(await verify(fetchFn, era(DATED_SIGNS), 'http://localhost:8080')).toEqual({ valid: false, reason: 'blocked' });
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
   it.each([500, 503, 403, 429])('asks for a retry on HTTP %i (transient until the last attempt)', async (status) => {
-    expect(await verify(page('x', { status }), 4)).toEqual({ retry: true, failure: 'http_error' });
+    expect(await verify(page('x', { status }), era(DATED_SIGNS))).toEqual({ retry: true, failure: 'http_error' });
   });
 
   it('asks for a retry when the host is unreachable', async () => {
     const fetchFn = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
-    expect(await verify(fetchFn, 4, 'http://biz.example')).toEqual({ retry: true, failure: 'unreachable' });
+    expect(await verify(fetchFn, era(DATED_SIGNS), 'http://biz.example')).toEqual({ retry: true, failure: 'unreachable' });
   });
 
   it('asks for a retry on a timeout', async () => {
     const fetchFn = vi.fn().mockRejectedValue(Object.assign(new Error('timed out'), { name: 'TimeoutError' }));
-    expect(await verify(fetchFn, 4)).toEqual({ retry: true, failure: 'timeout' });
+    expect(await verify(fetchFn, era(DATED_SIGNS))).toEqual({ retry: true, failure: 'timeout' });
   });
 
   it('asks for a retry when the answer is not HTML', async () => {
-    expect(await verify(page('%PDF', { contentType: 'application/pdf' }), 4)).toEqual({ retry: true, failure: 'not_html' });
+    expect(await verify(page('%PDF', { contentType: 'application/pdf' }), era(DATED_SIGNS))).toEqual({ retry: true, failure: 'not_html' });
   });
 
   it('counts a redirect to another domain as valid: the business still exists', async () => {
@@ -79,13 +90,13 @@ describe('verifyBusinessSite (REV-235)', () => {
       .fn()
       .mockResolvedValueOnce(new Response(null, { status: 301, headers: { location: 'https://other.example/' } }))
       .mockResolvedValueOnce(new Response(DATED, { status: 200, headers: { 'content-type': 'text/html' } }));
-    expect(await verify(fetchFn, 4)).toEqual({ valid: true });
+    expect(await verify(fetchFn, era(DATED_SIGNS))).toEqual({ valid: true });
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
   it('sends the discovery user agent', async () => {
     const fetchFn = page(DATED);
-    await verify(fetchFn, 4);
+    await verify(fetchFn, era(DATED_SIGNS));
     expect(fetchFn.mock.calls[0]![1].headers['User-Agent']).toMatch(/RevampBot/);
   });
 });

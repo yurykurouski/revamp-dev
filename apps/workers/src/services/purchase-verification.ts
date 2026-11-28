@@ -1,4 +1,4 @@
-import type { InvalidBusinessReason, SiteAssessmentFailure } from '@revamp/shared-types';
+import { BROWSER_ONLY_DATED_SIGNS, SITE_DATED_SIGN_WEIGHTS, type InvalidBusinessReason, type SiteAssessmentFailure, type SiteDatedSign } from '@revamp/shared-types';
 import { SITE_DATED_THRESHOLD } from '@revamp/validation';
 import { env } from '../config/env.js';
 import { AssessmentFailure, fetchHomePage, type FetchFn } from './site-assessment.service.js';
@@ -18,8 +18,8 @@ export type SiteVerification =
 
 export interface VerifyBusinessSiteInput {
   url: string;
-  /** `Audit.siteEra.score` of the audit the lot was sold on; absent when the audit has no site era */
-  auditSiteEraScore: number | undefined;
+  /** `Audit.siteEra` of the audit the lot was sold on (its signs); absent when the audit has no site era */
+  auditSiteEra: { signs: readonly SiteDatedSign[] } | undefined;
   now: Date;
   fetchFn?: FetchFn;
 }
@@ -28,7 +28,8 @@ export interface VerifyBusinessSiteInput {
  * - blocked host: invalid `blocked`; HTTP 404 or 410: invalid `closed`;
  * - timeout, unreachable, certificate, not HTML, any other HTTP error (5xx, 403, 429): retry;
  * - a page was fetched (a redirect to another domain counts: the business still exists): invalid `redesigned` when the audit
- *   saw a dated site (score >= SITE_DATED_THRESHOLD) and the fresh reading finds no dated sign at all; otherwise valid.
+ *   saw a dated site by the signs the HTML can show (its score without the browser-only signs >= SITE_DATED_THRESHOLD) and the
+ *   fresh HTML reading finds no dated sign at all; otherwise valid.
  */
 export async function verifyBusinessSite(input: VerifyBusinessSiteInput): Promise<SiteVerification> {
   let html: string;
@@ -46,7 +47,10 @@ export async function verifyBusinessSite(input: VerifyBusinessSiteInput): Promis
     return { retry: true, failure: error.failure };
   }
   const fresh = readSiteEra({ html, now: input.now });
-  if (input.auditSiteEraScore !== undefined && input.auditSiteEraScore >= SITE_DATED_THRESHOLD && fresh.score === 0) {
+  // Only signs the HTML can show are compared: a site the audit judged dated by a browser measurement alone is not "redesigned"
+  const browserOnly: readonly SiteDatedSign[] = BROWSER_ONLY_DATED_SIGNS;
+  const auditHtmlScore = input.auditSiteEra?.signs.filter((sign) => !browserOnly.includes(sign)).reduce((sum, sign) => sum + SITE_DATED_SIGN_WEIGHTS[sign], 0);
+  if (auditHtmlScore !== undefined && auditHtmlScore >= SITE_DATED_THRESHOLD && fresh.score === 0) {
     return { valid: false, reason: 'redesigned' };
   }
   return { valid: true };

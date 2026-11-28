@@ -1,6 +1,6 @@
 import { DelayedError, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { completeLotPurchase, expireLotReservation, markReservationInvalid, type DeriveFromAudit } from '@revamp/db';
-import type { ILotReservationJobData, InvalidBusinessReason } from '@revamp/shared-types';
+import type { ILotReservationJobData, InvalidBusinessReason, SiteDatedSign } from '@revamp/shared-types';
 import { leadFieldsFromAudit } from '@revamp/validation';
 import { env } from '../config/env.js';
 import { Audit } from '../models/Audit.model.js';
@@ -168,10 +168,10 @@ export async function processPurchaseVerificationJob(data: ILotReservationJobDat
       Business.findById(found.businessId).select('originalUrl').lean(),
     ]);
     if (!business) throw new Error(`Business ${String(found.businessId)} not found`);
-    const era = (audit as { siteEra?: { score?: unknown } } | null)?.siteEra;
+    const era = (audit as { siteEra?: { signs?: unknown } } | null)?.siteEra;
     const verification = await verifyBusinessSite({
       url: business.originalUrl,
-      auditSiteEraScore: typeof era?.score === 'number' ? era.score : undefined,
+      auditSiteEra: era && Array.isArray(era.signs) ? { signs: era.signs as SiteDatedSign[] } : undefined,
       now,
     });
 
