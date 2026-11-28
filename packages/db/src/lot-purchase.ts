@@ -427,7 +427,7 @@ export interface MarkReservationInvalidInput {
 
 /**
  * The site check's verdict (REV-235): a PAID reservation becomes REFUNDING (`invalid_business`, or `verification_failed`
- * when `reason` is absent), its lot is WITHDRAWN (`invalid_business`) and, with a reason, one `BUSINESS_INVALID` ledger entry is
+ * when `reason` is absent), its lot is WITHDRAWN (`invalid_business`; back to OPEN for `verification_failed`) and, with a reason, one `BUSINESS_INVALID` ledger entry is
  * written. One transaction guarded by the reservation's compare-and-set: `moved: false` when it was not PAID (a repeated
  * call, or the grant won). The caller refunds when `moved` is true or the reservation is REFUNDING.
  */
@@ -447,9 +447,12 @@ export async function markReservationInvalid(input: MarkReservationInvalidInput)
       if (current) out = { moved: false, reservation: current };
       return;
     }
+    // An invalid business takes its lot off sale for good; our own outage (`verification_failed`) puts it back on sale
     await Lot.updateOne(
       { _id: reservation.lotId, status: 'RESERVED', 'reservation.id': reservation._id },
-      { $set: { status: 'WITHDRAWN', withdrawnAt: now, withdrawReason: 'invalid_business' }, $unset: { live: '', reservation: '' } },
+      input.reason
+        ? { $set: { status: 'WITHDRAWN', withdrawnAt: now, withdrawReason: 'invalid_business' }, $unset: { live: '', reservation: '' } }
+        : { $set: { status: 'OPEN' }, $unset: { reservation: '' } },
       { session },
     );
     if (input.reason) {

@@ -3161,7 +3161,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const done = await LotReservation.findById(reservation._id).lean();
         expect(done).toMatchObject({ status: 'REFUNDING', refundReason: 'verification_failed' });
         expect(done?.invalidReason).toBeUndefined();
-        expect((await Lot.findById(lot._id).lean())?.withdrawReason).toBe('invalid_business');
+        // Our own outage is not the business's fault: the lot goes back on sale
+        const reopened = await Lot.findById(lot._id).lean();
+        expect(reopened?.status).toBe('OPEN');
+        expect(reopened?.reservation).toBeUndefined();
+        expect(reopened?.withdrawReason).toBeUndefined();
+        expect(reopened?.live).toBe(true);
         expect(await LedgerEntry.countDocuments({ reservationId: reservation._id, type: 'BUSINESS_INVALID' })).toBe(0);
       });
 
