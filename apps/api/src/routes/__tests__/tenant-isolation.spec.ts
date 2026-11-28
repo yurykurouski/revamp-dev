@@ -3,7 +3,7 @@ import mongoose, { Types } from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Business, ContactRight, Lot, Organization, SuppressedAddress, createOrganizationWithOwner, hashAddress } from '@revamp/db';
+import { Business, ContactRight, Interest, Lot, Organization, SuppressedAddress, createOrganizationWithOwner, hashAddress } from '@revamp/db';
 import { createApp } from '../../app.js';
 import { env } from '../../config/env.js';
 import { signSessionToken } from '../../services/token.js';
@@ -122,6 +122,7 @@ const as = (studio: Studio) => {
     get: (url: string) => agent.get(`${PREFIX}${url}`).set('Authorization', `Bearer ${studio.token}`),
     post: (url: string) => agent.post(`${PREFIX}${url}`).set('Authorization', `Bearer ${studio.token}`),
     patch: (url: string) => agent.patch(`${PREFIX}${url}`).set('Authorization', `Bearer ${studio.token}`),
+    delete: (url: string) => agent.delete(`${PREFIX}${url}`).set('Authorization', `Bearer ${studio.token}`),
   };
 };
 const anonymous = () => ({
@@ -141,7 +142,7 @@ const noSideEffects = () => {
 beforeAll(async () => {
   mongo = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
   await mongoose.connect(mongo.getUri('revamp-tenant-isolation-test'));
-  await Promise.all([Lead.init(), MvpProject.init(), EmailCampaign.init(), Audit.init(), Business.init(), ContactRight.init(), SuppressedAddress.init()]);
+  await Promise.all([Lead.init(), MvpProject.init(), EmailCampaign.init(), Audit.init(), Business.init(), ContactRight.init(), SuppressedAddress.init(), Interest.init()]);
   const app = createApp();
   routes = listApiRoutes(app);
   server = await listenOnLoopback(app);
@@ -345,6 +346,45 @@ describe('a record of another studio answers 404 and nothing changes (REV-209)',
       expect(res.status).toBe(202);
       expect(vi.mocked(addDiscoveryJob).mock.calls[0]![0]).toMatchObject({ tenantId: B.tenantId });
     });
+  });
+});
+
+describe("a studio's interests are its own (REV-236)", () => {
+  const make = (studio: Studio, over: Record<string, unknown> = {}) =>
+    Interest.create({ tenantId: new Types.ObjectId(studio.tenantId), niche: 'dental', city: 'Vilnius', cityKey: 'vilnius', createdBy: new Types.ObjectId(), ...over });
+
+  it('lists only its own', async () => {
+    const mine = await make(A);
+    await make(B, { niche: 'auto' });
+    const list = await as(A).get('/interests');
+    expect(list.status).toBe(200);
+    expect(list.body.data.map((i: { id: string }) => i.id)).toEqual([String(mine._id)]);
+  });
+
+  it('DELETE /interests/:id of another studio answers the 404 of a missing one and deletes nothing', async () => {
+    const theirs = await make(A);
+    const other = await as(B).delete(`/interests/${theirs._id}`);
+    const absent = await as(B).delete(`/interests/${new Types.ObjectId()}`);
+    expect(other.status).toBe(404);
+    expect(other.body.error.code).toBe('INTEREST_NOT_FOUND');
+    expect(other.body).toEqual(absent.body);
+    expect(await Interest.countDocuments({ _id: theirs._id })).toBe(1);
+    expect((await as(A).delete(`/interests/${theirs._id}`)).status).toBe(200);
+    expect(await Interest.countDocuments()).toBe(0);
+  });
+
+  it('POST /interests stamps the caller\'s studio, and a studio id in the body is refused', async () => {
+    const res = await as(B).post('/interests').send({ niche: 'auto', city: 'Kaunas' });
+    expect(res.status).toBe(201);
+    expect(String((await Interest.findById(res.body.data.id).lean())?.tenantId)).toBe(B.tenantId);
+    expect((await as(B).post('/interests').send({ niche: 'auto', city: 'Riga', tenantId: A.tenantId })).status).toBe(400);
+  });
+
+  it('the same niche and city in two studios are two interests; each studio sees one', async () => {
+    expect((await as(A).post('/interests').send({ niche: 'dental', city: 'Vilnius' })).status).toBe(201);
+    expect((await as(B).post('/interests').send({ niche: 'dental', city: 'Vilnius' })).status).toBe(201);
+    expect((await as(A).get('/interests')).body.data).toHaveLength(1);
+    expect((await as(B).get('/interests')).body.data).toHaveLength(1);
   });
 });
 
@@ -730,6 +770,10 @@ const TENANT_OWNED = [
   'POST /discovery',
   'GET /discovery/:jobId',
   'POST /discovery/:jobId/import',
+  // REV-236: covered in 'a studio\'s interests are its own'
+  'GET /interests',
+  'POST /interests',
+  'DELETE /interests/:id',
 ];
 const PUBLIC_BY_SECRET = [
   'GET /track/open/:token.gif',
@@ -763,6 +807,8 @@ const NO_TENANT_DATA = [
   'GET /admin/lots',
   'POST /admin/lots/:id/open',
   'POST /admin/lots/:id/withdraw',
+  // REV-236: counts of distinct studios per niche and city, no studio named
+  'GET /admin/demand',
 ];
 
 describe('every route is classified (REV-209)', () => {

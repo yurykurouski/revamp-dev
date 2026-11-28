@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { AdminLotsQuerySchema, CreateLotSchema, CreatePlatformAuditSchema, OpenLotSchema } from '@revamp/validation';
+import { AdminLotsQuerySchema, CreateLotSchema, CreatePlatformAuditSchema, InterestDemandQuerySchema, OpenLotSchema, type InterestDemandQuery } from '@revamp/validation';
 import { validateBody, validateQuery } from '../middlewares/validate.js';
+import { listInterestDemand } from '../data/interest-demand.js';
 import {
   createLotForBusiness,
   getPlatformAudit,
@@ -65,6 +66,16 @@ router.post(
   '/lots/:id/withdraw',
   handler(async (req, res) => {
     res.status(200).json({ success: true, data: await withdrawLot(String(req.params['id'])) });
+  }),
+);
+
+// REV-236: demand per niche and city as counts of distinct studios; names none
+router.get(
+  '/demand',
+  validateQuery(InterestDemandQuerySchema),
+  handler(async (req, res) => {
+    const { niche, minStudios } = req.query as unknown as InterestDemandQuery;
+    res.status(200).json({ success: true, data: await listInterestDemand({ niche, minStudios: minStudios ?? 1 }) });
   }),
 );
 
