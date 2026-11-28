@@ -11,6 +11,7 @@ export * from './models/Invitation.model.js';
 export * from './models/ContactRight.model.js';
 export * from './models/SuppressedAddress.model.js';
 export * from './models/Lot.model.js';
+export * from './models/Interest.model.js';
 
 export * from './password.js';
 export * from './address-hash.js';
