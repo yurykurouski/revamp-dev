@@ -226,7 +226,7 @@ describe('processPurchaseVerificationJob (REV-235)', () => {
   beforeEach(() => {
     findById.mockReturnValue(lean(paid()));
     auditFindById.mockReturnValue(leanSelect({ siteEra: { score: 4, signs: ['table_layout', 'no_viewport'] } }));
-    businessFindById.mockReturnValue(leanSelect({ originalUrl: 'https://biz.example' }));
+    businessFindById.mockReturnValue(leanSelect({ originalUrl: 'https://biz.example', domain: 'biz.example' }));
     verifyBusinessSite.mockResolvedValue({ valid: true });
     completeLotPurchase.mockResolvedValue(granted());
     markReservationInvalid.mockResolvedValue({ moved: true, reservation: paid({ status: 'REFUNDING' }) });
@@ -234,7 +234,7 @@ describe('processPurchaseVerificationJob (REV-235)', () => {
 
   it('grants a valid business, queues the MVP generation for an AUDITED lead and records mvpQueued', async () => {
     expect(await run()).toEqual({ outcome: 'granted' });
-    expect(verifyBusinessSite).toHaveBeenCalledWith({ url: 'https://biz.example', auditSiteEra: { signs: ['table_layout', 'no_viewport'] }, now });
+    expect(verifyBusinessSite).toHaveBeenCalledWith({ url: 'https://biz.example', businessDomain: 'biz.example', auditSiteEra: { signs: ['table_layout', 'no_viewport'] }, now });
     expect(completeLotPurchase).toHaveBeenCalledWith(expect.objectContaining({ reservationId: ID }));
     expect(addAiGenerationJob).toHaveBeenCalledWith({ leadId: '64f8a1234567890123456733', tenantId: TENANT, auditId: '64f8a1234567890123456711' });
     expect(updateOne).toHaveBeenCalledWith({ _id: expect.anything(), tenantId: expect.anything() }, { $set: { mvpQueued: true } });
@@ -351,7 +351,7 @@ describe('processPurchaseVerificationJob (REV-235)', () => {
   it('passes no audit era when the audit has no site era (never redesigned)', async () => {
     auditFindById.mockReturnValueOnce(leanSelect({}));
     await run();
-    expect(verifyBusinessSite).toHaveBeenCalledWith({ url: 'https://biz.example', auditSiteEra: undefined, now });
+    expect(verifyBusinessSite).toHaveBeenCalledWith({ url: 'https://biz.example', businessDomain: 'biz.example', auditSiteEra: undefined, now });
   });
 
   it('does not refund a reservation the verdict did not move (the grant won the race)', async () => {

@@ -165,12 +165,13 @@ export async function processPurchaseVerificationJob(data: ILotReservationJobDat
   try {
     const [audit, business] = await Promise.all([
       Audit.findById(found.auditId).select('siteEra').lean(),
-      Business.findById(found.businessId).select('originalUrl').lean(),
+      Business.findById(found.businessId).select('originalUrl domain').lean(),
     ]);
     if (!business) throw new Error(`Business ${String(found.businessId)} not found`);
     const era = (audit as { siteEra?: { signs?: unknown } } | null)?.siteEra;
     const verification = await verifyBusinessSite({
       url: business.originalUrl,
+      businessDomain: business.domain,
       auditSiteEra: era && Array.isArray(era.signs) ? { signs: era.signs as SiteDatedSign[] } : undefined,
       now,
     });

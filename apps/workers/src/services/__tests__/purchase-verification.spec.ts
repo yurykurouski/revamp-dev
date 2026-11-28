@@ -10,7 +10,10 @@ const page = (html: string, over: { status?: number; contentType?: string } = {}
   );
 
 // A page with no dated sign: viewport, no tables, no legacy tags
-const MODERN = '<!doctype html><html><head><title>Co</title><meta name="viewport" content="width=device-width"></head><body><main><h1>Hello</h1></main></body></html>';
+const LONG_TEXT = 'We are a family dental clinic in the middle of the old town and we have looked after our neighbours for many years. '.repeat(6);
+const MODERN = `<!doctype html><html><head><title>Co</title><meta name="viewport" content="width=device-width"><style>p{color:red}</style></head><body><main><h1>Hello</h1><p>${LONG_TEXT}</p><script>var x = 1;</script></main></body></html>`;
+// A bot-shield interstitial: modern markup, almost no text (REV-235 review)
+const INTERSTITIAL = '<!doctype html><html><head><title>Just a moment...</title><meta name="viewport" content="width=device-width"></head><body><p>Checking your browser before accessing the site. This may take a few seconds.</p><script>/* '+'x'.repeat(2000)+' */</script></body></html>';
 // table layout (2) + no viewport (2) = 4, above the threshold 3
 const DATED = '<html><head><title>Co</title></head><body><table><tr><td>Hello</td></tr></table></body></html>';
 // no viewport only: 2, below the threshold but not zero
@@ -21,7 +24,7 @@ const LEGACY = '<!doctype html><html><head><title>Co</title><meta name="viewport
 type Signs = import('@revamp/shared-types').SiteDatedSign[];
 const era = (signs: Signs) => ({ signs });
 const verify = (fetchFn: ReturnType<typeof vi.fn>, auditSiteEra: { signs: Signs } | undefined, url = 'https://biz.example') =>
-  verifyBusinessSite({ url, auditSiteEra, now, fetchFn: fetchFn as unknown as typeof fetch });
+  verifyBusinessSite({ url, businessDomain: 'biz.example', auditSiteEra, now, fetchFn: fetchFn as unknown as typeof fetch });
 const DATED_SIGNS: Signs = ['table_layout', 'no_viewport'];
 
 describe('verifyBusinessSite (REV-235)', () => {
@@ -43,6 +46,26 @@ describe('verifyBusinessSite (REV-235)', () => {
 
   it('is valid when the audit has no site era: it never counts as redesigned', async () => {
     expect(await verify(page(MODERN), undefined)).toEqual({ valid: true });
+  });
+
+  it('is valid for a bot-shield interstitial (title "Just a moment...", little text) even when the audit was dated: a doubtful page goes to the grant', async () => {
+    expect(await verify(page(INTERSTITIAL), era(['table_layout', 'legacy_tags']))).toEqual({ valid: true });
+  });
+
+  it('is valid when a page that would read as redesigned is on another domain than the business', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://parked.example/' } }))
+      .mockResolvedValueOnce(new Response(MODERN, { status: 200, headers: { 'content-type': 'text/html' } }));
+    expect(await verify(fetchFn, era(['table_layout', 'legacy_tags']))).toEqual({ valid: true });
+  });
+
+  it('is redesigned for a real page with enough visible text on the business\'s own domain (www. and case ignored)', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 301, headers: { location: 'https://WWW.Biz.example/home' } }))
+      .mockResolvedValueOnce(new Response(MODERN, { status: 200, headers: { 'content-type': 'text/html' } }));
+    expect(await verify(fetchFn, era(['table_layout', 'legacy_tags']))).toEqual({ valid: false, reason: 'redesigned' });
   });
 
   it('is valid when the audit was dated only by browser-only signs (narrow_fixed, default_font): the HTML cannot show them', async () => {
