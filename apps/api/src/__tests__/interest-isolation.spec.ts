@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { findInterestUses } from './interest-isolation.js';
 
 // REV-236: an interest changes nothing in listings, reservations or purchases. The Interest model is imported only by
 // the files that own it; lot, lead, outreach and worker code never read it.
@@ -17,7 +18,6 @@ const ALLOWED = new Set([
   'apps/api/src/services/interest.service.ts',
   'apps/api/src/routes/interest.routes.ts',
 ]);
-const IMPORT = /(?:from\s+['"][^'"]*Interest\.model(?:\.js)?['"]|\bInterest\b[^;\n]*\bfrom\s+['"]@revamp\/db['"])/;
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -28,6 +28,35 @@ function walk(dir: string, out: string[] = []): string[] {
   }
   return out;
 }
+
+describe('findInterestUses', () => {
+  const planted: Array<[string, string]> = [
+    ['a single-line import', "import { Interest } from '@revamp/db';"],
+    ['a multi-line import', "import {\n  Lead,\n  Interest,\n} from '@revamp/db';"],
+    ['a barrel import', "import { Interest } from '../models/index.js';"],
+    ['a type import of the model', "import type { Interest } from '../models/index.js';"],
+    ['a re-export', "export { Interest } from '@revamp/db';"],
+    ['an aliased import', "import { Interest as I } from '@revamp/db';"],
+    ['a namespace import', "import * as db from '@revamp/db';\nconst n = await db.Interest.find({});"],
+    ['a default import', "import db from '../db.js';\ndb.Interest.find();"],
+    ['require destructuring', "const { Lead, Interest } = require('@revamp/db');"],
+    ['the model file by path', "import * as m from '../models/Interest.model.js';"],
+  ];
+  it.each(planted)('flags %s', (_name, source) => {
+    expect(findInterestUses(source.replace(/\\n/g, '\n')).length).toBeGreaterThan(0);
+  });
+
+  const clean: Array<[string, string]> = [
+    ['the API view type', "import type { IInterest } from '@revamp/shared-types';"],
+    ['the demand schema', "import { InterestDemandQuerySchema } from '@revamp/validation';"],
+    ['the document type', "import type { IInterestDocument } from '../models/index.js';"],
+    ['a namespace import without the model', "import * as db from '@revamp/db';\ndb.Lead.find();"],
+    ['a comment', "// import { Interest } from '@revamp/db';\n/* db.Interest */"],
+  ];
+  it.each(clean)('does not flag %s', (_name, source) => {
+    expect(findInterestUses(source.replace(/\\n/g, '\n'))).toEqual([]);
+  });
+});
 
 describe('interests influence nothing else (REV-236)', () => {
   const files = ROOTS.flatMap((root) => walk(join(REPO, root))).map((path) => relative(REPO, path).split('\\').join('/'));
@@ -40,7 +69,7 @@ describe('interests influence nothing else (REV-236)', () => {
   it('imports the Interest model only in the files that own it (tests aside)', () => {
     const offenders = files
       .filter((file) => !ALLOWED.has(file) && !/(^|\/)__tests__\//.test(file) && !/\.spec\.ts$/.test(file))
-      .filter((file) => IMPORT.test(readFileSync(join(REPO, file), 'utf8')));
+      .filter((file) => findInterestUses(readFileSync(join(REPO, file), 'utf8')).length > 0);
     expect(offenders).toEqual([]);
   });
 
