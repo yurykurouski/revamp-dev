@@ -2835,7 +2835,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     };
     // The webhook step (REV-235): PENDING to PAID
     const pay = (paymentIntentId: string, over: Record<string, unknown> = {}) =>
-      markReservationPaid({ paymentIntentId, eventId: `evt_${++piSeq}`, amountCents: 5000, currency: 'eur', now: at('2026-11-01T00:05:00Z'), holdMinutes: 10, ...over });
+      markReservationPaid({ paymentIntentId, eventId: `evt_${++piSeq}`, amountCents: 5000, currency: 'eur', now: at('2026-11-01T00:05:00Z'), ...over });
     // The worker step: the grant from PAID
     const grant = (reservationId: Types.ObjectId | string, over: Record<string, unknown> = {}) =>
       completeLotPurchase({ reservationId, durations, deriveFromAudit: derive, now: at('2026-11-01T00:06:00Z'), ...over });
@@ -3094,7 +3094,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const invalid = (reservationId: Types.ObjectId | string, reason?: 'unreachable' | 'closed' | 'redesigned' | 'blocked') =>
         markReservationInvalid({ reservationId, ...(reason ? { reason } : {}), now: at('2026-11-01T00:07:00Z') });
 
-      it('moves PENDING to PAID once, holds the lot for the check and writes one PAYMENT_SUCCEEDED when the webhook arrives twice', async () => {
+      it('moves PENDING to PAID once, keeps the lot RESERVED and writes one PAYMENT_SUCCEEDED when the webhook arrives twice', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
         const results = await Promise.all([pay(r.paymentIntentId, { eventId: 'evt_a' }), pay(r.paymentIntentId, { eventId: 'evt_a' }), pay(r.paymentIntentId, { eventId: 'evt_b' })]);
@@ -3104,7 +3104,8 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(reservation).toMatchObject({ status: 'PAID', paidAt: at('2026-11-01T00:05:00Z') });
         const held = await Lot.findById(lot._id).lean();
         expect(held?.status).toBe('RESERVED');
-        expect(held?.reservation?.expiresAt).toEqual(at('2026-11-01T00:15:00Z'));
+        // PAID itself holds the lot: the lot's hold is not extended
+        expect(held?.reservation?.expiresAt).toEqual(at('2026-11-01T00:10:00Z'));
         expect(await LedgerEntry.countDocuments({ reservationId: r.reservation._id, type: 'PAYMENT_SUCCEEDED' })).toBe(1);
         expect(await ContactRight.countDocuments({})).toBe(0);
         expect(await Lead.countDocuments({})).toBe(0);
@@ -3252,6 +3253,36 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(await cancelLotReservation(r.reservation._id, studioA)).toMatchObject({ ended: true, status: 'CANCELED', paymentIntentId: r.paymentIntentId });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('OPEN');
         expect(await cancelLotReservation(r.reservation._id, studioA)).toMatchObject({ ended: false, status: 'CANCELED' });
+      });
+    });
+
+    describe('Add lead of a business whose lot is RESERVED by a PAID reservation (REV-235 review)', () => {
+      const addLead = (domain: string, now: Date, heldMinutes?: number) =>
+        addLeadToBusiness({
+          tenantId: studioA,
+          lead: { businessName: 'Buy Co', originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'QUEUED' },
+          deriveFromAudit: derive,
+          contactRight: { durations, source: 'ADD_LEAD', now, ...(heldMinutes ? { heldMinutes } : {}) },
+          withdrawLots: { statuses: ['DRAFT', 'OPEN'], now },
+        }).catch((e: unknown) => e);
+
+      it('is held until now plus the reservation window when the reservation\'s own end is already past, never until a past date', async () => {
+        const { lot, business } = await openLot();
+        const r = await reserveWithIntent(lot._id, studioB);
+        await pay(r.paymentIntentId);
+        const later = at('2026-11-01T00:30:00Z');
+        const error = await addLead(business.domain, later, 10);
+        expect(error).toBeInstanceOf(ContactRightRefusedError);
+        expect(error).toMatchObject({ reason: 'held', until: at('2026-11-01T00:40:00Z') });
+        expect(await Lead.countDocuments({})).toBe(0);
+      });
+
+      it('still reports the reservation\'s own end while it is in the future', async () => {
+        const { lot, business } = await openLot();
+        const r = await reserveWithIntent(lot._id, studioB);
+        await pay(r.paymentIntentId);
+        const error = await addLead(business.domain, at('2026-11-01T00:06:00Z'), 10);
+        expect(error).toMatchObject({ reason: 'held', until: r.reservation.expiresAt });
       });
     });
 

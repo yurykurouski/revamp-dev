@@ -262,7 +262,6 @@ export async function handleStripeEvent(event: Stripe.Event, gateway: PaymentGat
     eventId: event.id,
     amountCents: intent.data.amount,
     currency: intent.data.currency,
-    holdMinutes: purchaseSettings.reservationMinutes,
   });
   if (result.outcome === 'paid') {
     // A lost job is covered by the workers' sweep (a PAID reservation without a check job is queued again), so a failure is not fatal

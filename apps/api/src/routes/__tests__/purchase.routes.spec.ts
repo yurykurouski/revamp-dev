@@ -429,7 +429,6 @@ describe('POST /payments/webhook (REV-234)', () => {
     expect(addAiGenerationJob).not.toHaveBeenCalled();
     const held = await Lot.findById(lot._id).lean();
     expect(held?.status).toBe('RESERVED');
-    expect(held?.reservation?.expiresAt.getTime()).toBeGreaterThan(Date.now() + 9 * 60_000);
     expect(stripe.gateway!['refund']).not.toHaveBeenCalled();
   });
 
@@ -453,6 +452,17 @@ describe('POST /payments/webhook (REV-234)', () => {
     expect(view.leadId).toBeUndefined();
     // Another studio sees nothing
     expect((await as(B).get(`/reservations/${reservationId}`)).status).toBe(404);
+  });
+
+  it('Add lead of a business whose lot a PAID reservation holds answers held until a future date, never a past one', async () => {
+    const { reservationId, pi, business, lot } = await reserved(B);
+    await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
+    // The reservation window has passed while the site is checked
+    await Lot.updateOne({ _id: lot._id }, { $set: { 'reservation.expiresAt': new Date(Date.now() - 60_000) } });
+    const res = await as(A).post('/leads').send({ businessName: 'Alpha', originalUrl: business.originalUrl, niche: 'dental' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('CONTACT_RIGHT_HELD');
+    expect(new Date(res.body.error.details.expiresAt).getTime()).toBeGreaterThan(Date.now() + 9 * 60_000);
   });
 
   it('retries the refund of a REFUNDING reservation when the event is delivered again (same idempotency key)', async () => {

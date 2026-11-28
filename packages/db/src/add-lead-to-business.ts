@@ -36,7 +36,16 @@ export interface AddLeadInput {
    * REV-225: claim the studio's contact right for the business in this transaction (needs `tenantId`). A refusal
    * throws `ContactRightRefusedError` and rolls back the lead, its audit and a new business. Scripts omit it.
    */
-  contactRight?: { durations: ContactRightDurations; source: ContactRightSource; now?: Date };
+  contactRight?: {
+    durations: ContactRightDurations;
+    source: ContactRightSource;
+    now?: Date;
+    /**
+     * The reservation window (minutes). A PAID reservation holds its lot past its own `expiresAt`, so a held answer whose end
+     * is already past says `now + heldMinutes` instead of a date that has gone (REV-235)
+     */
+    heldMinutes?: number;
+  };
   /**
    * REV-232: when the studio's right was claimed, withdraw the business's lots in these statuses in the same
    * transaction (`withdrawnReason: 'claimed_by_studio'`). A studio's own add wins over a lot; the caller passes
@@ -149,7 +158,12 @@ export async function addLeadToBusiness(input: AddLeadInput): Promise<AddLeadRes
         // REV-234: a studio is paying for the business's lot right now: the business is held until its reservation ends
         if (input.contactRight) {
           const reserved = await Lot.findOne({ businessId: business._id, status: 'RESERVED' }, { reservation: 1 }, { session }).lean();
-          if (reserved) throw new ContactRightRefusedError('held', reserved.reservation?.expiresAt);
+          if (reserved) {
+            const now = input.contactRight.now ?? new Date();
+            const end = reserved.reservation?.expiresAt;
+            const stale = end !== undefined && end.getTime() <= now.getTime() && input.contactRight.heldMinutes !== undefined;
+            throw new ContactRightRefusedError('held', stale ? new Date(now.getTime() + input.contactRight.heldMinutes! * 60_000) : end);
+          }
         }
       }
 

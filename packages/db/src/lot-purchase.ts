@@ -170,8 +170,6 @@ export interface MarkReservationPaidInput {
   amountCents: number;
   currency: string;
   now?: Date;
-  /** How long the lot stays held while the site is re-checked (the reservation window) */
-  holdMinutes: number;
 }
 
 export type MarkReservationPaidResult =
@@ -200,8 +198,8 @@ async function ledgerSucceeded(reservation: ILotReservationDocument, input: Mark
 }
 
 /**
- * The verified payment (REV-235): moves the reservation PENDING to PAID, holds the lot for the site check
- * (`reservation.expiresAt = now + holdMinutes`) and writes `PAYMENT_SUCCEEDED`; the right is granted later, by
+ * The verified payment (REV-235): moves the reservation PENDING to PAID and writes `PAYMENT_SUCCEEDED`; a PAID reservation
+ * holds its lot (RESERVED) until the site check ends, and nothing expires it; the right is granted later, by
  * `completeLotPurchase`, once the site check passed. One transaction guarded by compare-and-set on the reservation: a replayed
  * or concurrent call writes nothing (`already`), whatever Stripe event id it carries.
  * A payment with nothing to buy (reservation expired or canceled, lot withdrawn, amount mismatch, business opted out) leaves
@@ -231,13 +229,13 @@ export async function markReservationPaid(input: MarkReservationPaidInput): Prom
 
     // PENDING
     const mismatch = found.amountCents !== input.amountCents || found.currency.toLowerCase() !== input.currency.toLowerCase();
-    const holdUntil = new Date(now.getTime() + input.holdMinutes * 60_000);
     const lot = mismatch
       ? null
       : await Lot.findOneAndUpdate(
           { _id: found.lotId, status: 'RESERVED', 'reservation.id': found._id },
-          { $set: { 'reservation.expiresAt': holdUntil } },
-          { session, new: true },
+          // A write on the lot (no field changes), so a concurrent withdrawal conflicts with this transaction
+          { $set: { updatedAt: now } },
+          { session, new: true, timestamps: false },
         );
     if (!lot) {
       const optedOut = await Business.exists({ _id: found.businessId, optedOutAt: { $exists: true } }).session(session);
