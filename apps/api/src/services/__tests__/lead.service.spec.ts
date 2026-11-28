@@ -10,7 +10,7 @@ import { AUDIT_ENQUEUE_TIMEOUT_MS } from '../audit-enqueue.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { scopeFor } from '../../data/tenant-scope.js';
 import { ContactRightRefusedError } from '@revamp/db';
-import { env } from '../../config/env.js';
+import { env, purchaseSettings } from '../../config/env.js';
 
 vi.mock('../../data/tenant-scope.js', async () => (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock());
 vi.mock('../../models/Lead.model.js');
@@ -282,6 +282,7 @@ describe('LeadService', () => {
       expect(vi.mocked(addLeadToBusiness).mock.calls[0]![0].contactRight).toEqual({
         durations: { rightDays: env.CONTACT_RIGHT_DAYS, cooldownDays: env.CONTACT_COOLDOWN_DAYS },
         source: 'ADD_LEAD',
+        heldMinutes: purchaseSettings.reservationMinutes,
       });
       expect(result.contactRightExpiresAt).toEqual(expiresAt);
     });
