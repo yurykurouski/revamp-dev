@@ -20,7 +20,25 @@ describe('normalizeCityKey', () => {
   });
 });
 
+describe('normalizeCityKey invisible characters', () => {
+  it.each([[0x200b], [0xad], [0xfeff], [0x200d]])('drops U+%s inside a name', (code) => {
+    expect(normalizeCityKey('Vil' + String.fromCharCode(code) + 'nius')).toBe('vilnius');
+  });
+  it('drops them at the edges before trimming', () => {
+    expect(normalizeCityKey(String.fromCharCode(0xfeff) + ' Vilnius ' + String.fromCharCode(0x200b))).toBe('vilnius');
+  });
+  it('gives an invisible-only value an empty key', () => {
+    expect(normalizeCityKey(String.fromCharCode(0x200b))).toBe('');
+  });
+});
+
 describe('CreateInterestSchema', () => {
+  it('refuses a city that is only invisible characters', () => {
+    const r = CreateInterestSchema.safeParse({ niche: 'dental', city: String.fromCharCode(0x200b, 0xfeff) });
+    expect(r.success).toBe(false);
+    expect(JSON.stringify(r)).toContain('city must contain visible characters');
+  });
+
   it('accepts a valid body and trims the city', () => {
     expect(CreateInterestSchema.parse({ niche: 'dental', city: ' Vilnius ' })).toEqual({ niche: 'dental', city: 'Vilnius' });
   });

@@ -69,5 +69,5 @@ The transactions `addLeadToBusiness` and `approveOutreachWithCampaign` live here
 ## Studio interests (REV-236)
 
 * `Interest` (`interests`) is a studio-owned, private interest in a niche and a city: `tenantId`, `niche` (the `Business.niche` list), `city` (the spelling the studio typed, 1 to 100 characters), `cityKey` and `createdBy`. It gives no right, priority or reserved lot.
-* `cityKey` is `normalizeCityKey(city)` of `@revamp/validation` (NFC, trimmed, inner whitespace collapsed, lowercased; diacritics kept). Every writer sets it with that function, and REV-237 matches lots to interests with the same function. `@revamp/db` does not depend on `@revamp/validation`, so the caller passes the key.
+* `cityKey` is `normalizeCityKey(city)` of `@revamp/validation` (NFC, trimmed, inner whitespace collapsed, lowercased; diacritics kept, invisible format characters removed; no full case folding, so `İstanbul` and `Straße` keep their forms, accepted for the pilot cities). Every writer sets it with that function, and REV-237 matches lots to interests with the same function. `@revamp/db` does not depend on `@revamp/validation`, so the caller passes the key.
 * The unique index `{ tenantId, niche, cityKey }` decides a duplicate (E11000), never a pre-read, so concurrent inserts have one winner. `{ niche, cityKey }` serves the demand count.

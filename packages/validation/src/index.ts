@@ -286,15 +286,16 @@ export const LotListingQuerySchema = z.object({
 export type LotListingQuery = z.infer<typeof LotListingQuerySchema>;
 
 /**
- * REV-236: the key two spellings of a city share, so a studio's interest and a lot (REV-237) meet on it. NFC, trimmed,
- * inner whitespace collapsed, lowercased; diacritics are kept.
+ * REV-236: the key two spellings of a city share, so a studio's interest and a lot (REV-237) meet on it. NFC, invisible
+ * format characters (zero-width space and joiner, BOM, soft hyphen) removed, trimmed, inner whitespace collapsed,
+ * lowercased; diacritics are kept. No full case folding: `İstanbul` and `Straße` keep their forms (accepted for the pilot cities).
  */
 export function normalizeCityKey(city: string): string {
-  return city.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
+  return city.normalize('NFC').replace(/\p{Cf}/gu, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
 }
 
 /** Body of `POST /interests` (REV-236) */
-export const CreateInterestSchema = z.object({ niche: NicheEnumSchema, city: z.string().trim().min(1).max(100) }).strict();
+export const CreateInterestSchema = z.object({ niche: NicheEnumSchema, city: z.string().trim().min(1).max(100).refine((city) => normalizeCityKey(city).length > 0, 'city must contain visible characters') }).strict();
 export type CreateInterestInput = z.infer<typeof CreateInterestSchema>;
 
 export const InterestIdParamsSchema = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i) });
