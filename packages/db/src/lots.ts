@@ -184,6 +184,8 @@ export async function transitionLot(
   if (options.set?.releaseAt) $set['releaseAt'] = options.set.releaseAt;
   const $unset: Record<string, ''> = {};
   if (to === 'SOLD' || to === 'WITHDRAWN') $unset['live'] = '';
+  // REV-234: only a RESERVED lot carries a reservation
+  if (to !== 'RESERVED') $unset['reservation'] = '';
   if (to === 'WITHDRAWN') {
     $set['withdrawnAt'] = now;
     if (options.set?.withdrawReason) $set['withdrawReason'] = options.set.withdrawReason;

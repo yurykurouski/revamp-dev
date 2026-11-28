@@ -5,6 +5,7 @@ import {
   scopedFilter,
   scopedPipeline,
   scopedUpdate,
+  scopeFor,
   stampTenant,
 } from '../tenant-scope.js';
 
@@ -116,5 +117,16 @@ describe('scopedPipeline (REV-209)', () => {
 
   it('refuses a $match on the studio', () => {
     expect(() => scopedPipeline(studioA, [{ $match: { tenantId: studioB } }])).toThrow(TenantScopeError);
+  });
+});
+
+describe('scopeFor reservations and ledger (REV-234)', () => {
+  it('gives a writable reservation repository and a read-only ledger', () => {
+    const scope = scopeFor(studioA);
+    expect(Object.keys(scope.ledger).sort()).toEqual(['aggregate', 'countDocuments', 'exists', 'find', 'findById', 'findOne']);
+    expect(scope.reservations).toHaveProperty('findOneAndUpdate');
+    expect(scope.ledger).not.toHaveProperty('create');
+    expect(scope.ledger).not.toHaveProperty('updateOne');
+    expect(scope.ledger).not.toHaveProperty('deleteOne');
   });
 });

@@ -49,6 +49,8 @@ const PUBLIC_ROUTES = [
   'GET /track/revamp-tracker.js',
   // Loaded in an iframe, which cannot send a header
   'GET /mvp/preview/:slug',
+  // Stripe, signed: the signature on the raw body is the credential (REV-234)
+  'POST /payments/webhook',
 ];
 
 describe('every API route needs a token unless it is public (REV-206)', () => {

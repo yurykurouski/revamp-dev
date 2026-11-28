@@ -633,9 +633,15 @@ describe('a studio adding a business that has a lot wins (REV-232)', () => {
     expect(addAuditJob).not.toHaveBeenCalled();
   });
 
-  it('a RESERVED lot is left alone', async () => {
+  it('a RESERVED lot is left alone and the add is held until its reservation ends (REV-234)', async () => {
     const { lot } = await makeLot('RESERVED');
-    expect((await as(B).post('/leads').send(body)).status).toBe(201);
+    const expiresAt = new Date(Date.now() + 600_000);
+    await Lot.updateOne({ _id: lot._id }, { $set: { reservation: { id: new Types.ObjectId(), tenantId: new Types.ObjectId(), expiresAt } } });
+    const res = await as(B).post('/leads').send(body);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('CONTACT_RIGHT_HELD');
+    expect(res.body.error.details.expiresAt).toBe(expiresAt.toISOString());
+    expect(await Lead.countDocuments({ tenantId: new Types.ObjectId(B.tenantId), businessName: 'Lot Dental' })).toBe(0);
     expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
   });
 
@@ -774,6 +780,10 @@ const TENANT_OWNED = [
   'GET /interests',
   'POST /interests',
   'DELETE /interests/:id',
+  // REV-234: covered in purchase.routes.spec.ts (another studio's reservation is a 404, nothing changes)
+  'POST /lots/:id/reserve',
+  'GET /reservations/:id',
+  'POST /reservations/:id/cancel',
 ];
 const PUBLIC_BY_SECRET = [
   'GET /track/open/:token.gif',
@@ -783,6 +793,8 @@ const PUBLIC_BY_SECRET = [
   'GET /track/unsubscribe/:token',
   'POST /track/unsubscribe/:token',
   'GET /mvp/preview/:slug',
+  // REV-234: Stripe, signed; the studio comes from the reservation found by its PaymentIntent id
+  'POST /payments/webhook',
 ];
 /** Touch no tenant-owned record: sessions, members, invitations, static files and provider lookups */
 const NO_TENANT_DATA = [

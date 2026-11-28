@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
 import { loadFileSecrets } from '@revamp/db';
-import { lotPriceSettingsFromEnv } from '@revamp/validation';
+import { lotPriceSettingsFromEnv, purchaseSettingsFromEnv } from '@revamp/validation';
 import { DEFAULT_CONTACT_COOLDOWN_DAYS, DEFAULT_CONTACT_RIGHT_DAYS } from '@revamp/shared-types';
 
 // Load .env from root or local directory
@@ -19,6 +19,12 @@ export const parsePlatformAdminEmails = (raw: string): ReadonlySet<string> =>
       .map((email) => email.trim().toLowerCase())
       .filter((email) => email.length > 0),
   );
+
+/** An optional secret: an empty or blank value counts as unset */
+const optionalSecret = z
+  .string()
+  .optional()
+  .transform((value) => value?.trim() || undefined);
 
 const EnvSchema = z.object({
   PORT: z.coerce.number().default(4000),
@@ -42,6 +48,11 @@ const EnvSchema = z.object({
   LOT_LISTING_RATE_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
   // REV-232: emails of the platform admins (platform audits, lots); empty = nobody
   PLATFORM_ADMIN_EMAILS: z.string().default(''),
+  // REV-234: Stripe (test mode); unset = the buy endpoint answers 503 PAYMENTS_NOT_CONFIGURED, there is no stand-in payment.
+  // The webhook secret verifies the signature of Stripe's events; without it the webhook answers 503
+  STRIPE_SECRET_KEY: optionalSecret,
+  STRIPE_PUBLISHABLE_KEY: optionalSecret,
+  STRIPE_WEBHOOK_SECRET: optionalSecret,
   S3_ENDPOINT: z.string().default('http://localhost:9000'),
   S3_ACCESS_KEY: z.string().default('minioadmin'),
   S3_SECRET_KEY: z.string().default('minioadmin'),
@@ -60,3 +71,5 @@ export const env = EnvSchema.parse(process.env);
 export const lotPriceSettings = lotPriceSettingsFromEnv(process.env);
 // REV-232: the platform admins; a studio owner who is not listed gets 403 on `/admin/*`
 export const platformAdminEmails: ReadonlySet<string> = parsePlatformAdminEmails(env.PLATFORM_ADMIN_EMAILS);
+// REV-234: how long an unpaid reservation holds a lot (minutes) and how many purchased rights a studio may hold at once
+export const purchaseSettings = purchaseSettingsFromEnv(process.env);

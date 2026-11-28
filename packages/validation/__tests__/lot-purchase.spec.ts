@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { LEDGER_ENTRY_TYPES, RESERVATION_STATUSES } from '@revamp/shared-types';
+import {
+  LotIdParamsSchema,
+  RESERVATION_TRANSITIONS,
+  ReservationIdParamsSchema,
+  StripePaymentIntentEventSchema,
+  StripeRefundEventSchema,
+  canReservationTransition,
+  purchaseSettingsFromEnv,
+  reservationStatusesInto,
+} from '../src/index';
+
+describe('reservation status table', () => {
+  it('has an entry for every status', () => {
+    expect(Object.keys(RESERVATION_TRANSITIONS).sort()).toEqual([...RESERVATION_STATUSES].sort());
+  });
+  it('makes SUCCEEDED and REFUNDED final', () => {
+    expect(RESERVATION_TRANSITIONS.SUCCEEDED).toEqual([]);
+    expect(RESERVATION_TRANSITIONS.REFUNDED).toEqual([]);
+  });
+  it('checks single moves', () => {
+    expect(canReservationTransition('PENDING', 'SUCCEEDED')).toBe(true);
+    expect(canReservationTransition('EXPIRED', 'REFUNDING')).toBe(true);
+    expect(canReservationTransition('SUCCEEDED', 'PENDING')).toBe(false);
+    expect(canReservationTransition('PENDING', 'REFUNDED')).toBe(false);
+    expect(canReservationTransition('nope', 'PENDING')).toBe(false);
+    expect(canReservationTransition(undefined, 'PENDING')).toBe(false);
+  });
+  it('lists the sources of a target', () => {
+    expect(reservationStatusesInto('REFUNDING')).toEqual(['PENDING', 'EXPIRED', 'CANCELED']);
+    expect(reservationStatusesInto('PENDING')).toEqual([]);
+    expect(reservationStatusesInto('REFUNDED')).toEqual(['REFUNDING']);
+  });
+});
+
+describe('ledger entry types', () => {
+  it('lists the seven events', () => {
+    expect(LEDGER_ENTRY_TYPES).toHaveLength(7);
+  });
+});
+
+describe('ReservationIdParamsSchema', () => {
+  it('accepts an ObjectId only', () => {
+    expect(ReservationIdParamsSchema.safeParse({ id: 'a'.repeat(24) }).success).toBe(true);
+    expect(ReservationIdParamsSchema.safeParse({ id: 'abc' }).success).toBe(false);
+  });
+});
+
+describe('LotIdParamsSchema', () => {
+  it('accepts an ObjectId only', () => {
+    expect(LotIdParamsSchema.safeParse({ id: 'b'.repeat(24) }).success).toBe(true);
+    expect(LotIdParamsSchema.safeParse({ id: 'nope' }).success).toBe(false);
+  });
+});
+
+describe('StripePaymentIntentEventSchema', () => {
+  const ok = { id: 'pi_1', amount: 1200, currency: 'eur', metadata: { reservationId: 'a'.repeat(24) } };
+  it('accepts a payment intent with its reservation id', () => {
+    expect(StripePaymentIntentEventSchema.parse(ok).id).toBe('pi_1');
+  });
+  it.each([[{ metadata: {} }], [{ metadata: undefined }], [{ id: '' }], [{ amount: -1 }], [{ amount: 1.5 }]])(
+    'rejects %j',
+    (patch) => {
+      expect(StripePaymentIntentEventSchema.safeParse({ ...ok, ...patch }).success).toBe(false);
+    },
+  );
+});
+
+describe('StripeRefundEventSchema', () => {
+  const ok = { id: 're_1', status: 'succeeded', payment_intent: 'pi_1', amount: 2000, currency: 'eur' };
+  it('accepts a refund and an optional failure reason', () => {
+    expect(StripeRefundEventSchema.parse(ok).payment_intent).toBe('pi_1');
+    expect(StripeRefundEventSchema.parse({ ...ok, status: 'failed', failure_reason: 'expired_or_canceled_card' }).failure_reason).toBe('expired_or_canceled_card');
+  });
+  it.each([[{ payment_intent: null }], [{ id: '' }], [{ status: undefined }], [{ amount: -1 }]])('rejects %j', (patch) => {
+    expect(StripeRefundEventSchema.safeParse({ ...ok, ...patch }).success).toBe(false);
+  });
+});
+
+describe('purchaseSettingsFromEnv', () => {
+  it('defaults to 10 minutes and 10 rights', () => {
+    expect(purchaseSettingsFromEnv({})).toEqual({ reservationMinutes: 10, maxPurchasedRights: 10 });
+    expect(purchaseSettingsFromEnv({ LOT_RESERVATION_MINUTES: ' ' })).toEqual({ reservationMinutes: 10, maxPurchasedRights: 10 });
+  });
+  it('reads both values within their bounds', () => {
+    expect(purchaseSettingsFromEnv({ LOT_RESERVATION_MINUTES: '2', MAX_PURCHASED_RIGHTS_PER_STUDIO: '1000' })).toEqual({
+      reservationMinutes: 2,
+      maxPurchasedRights: 1000,
+    });
+    expect(purchaseSettingsFromEnv({ LOT_RESERVATION_MINUTES: '60' }).reservationMinutes).toBe(60);
+  });
+  it.each([['1'], ['61'], ['2.5'], ['abc']])('rejects %s minutes', (value) => {
+    expect(() => purchaseSettingsFromEnv({ LOT_RESERVATION_MINUTES: value })).toThrow();
+  });
+  it.each([['0'], ['1001']])('rejects %s rights', (value) => {
+    expect(() => purchaseSettingsFromEnv({ MAX_PURCHASED_RIGHTS_PER_STUDIO: value })).toThrow();
+  });
+});

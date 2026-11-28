@@ -54,6 +54,11 @@ export const EnvSchema = z.object({
   MVP_COMPLETENESS_LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(90000),
   // Visual self-review of the MVP page (REV-143): one revision call from the accepted page's captures. Off by default
   MVP_PAGE_SELF_REVIEW: envFlag(false),
+  // REV-234: cancels the PaymentIntent of an expired reservation; without it the reservation still expires and the lot reopens
+  STRIPE_SECRET_KEY: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined),
   // Outreach delivery is simulated (REV-221): the message is recorded in the campaign's outbox, nothing is sent.
   // PUBLIC_API_URL builds the unsubscribe and open-pixel links inside it
   PUBLIC_API_URL: z.string().default('http://localhost:4000/api/v1'),

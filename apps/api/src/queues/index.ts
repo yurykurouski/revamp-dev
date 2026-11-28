@@ -7,4 +7,5 @@ export * from './email.queue.js';
 export * from './discovery.queue.js';
 export * from './email-test.queue.js';
 export * from './mvp-page.queue.js';
+export * from './lot-reservation.queue.js';
 export * from './close.js';

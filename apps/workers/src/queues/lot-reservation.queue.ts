@@ -1,0 +1,38 @@
+import { Queue } from 'bullmq';
+import type { ILotReservationJobData } from '@revamp/shared-types';
+import { redisConnection } from './connection.js';
+import { QUEUE_NAMES } from './queue.constants.js';
+
+/** The repeating sweep job carries no data and no studio */
+export type LotReservationSweepJobData = Record<string, never>;
+
+export const SWEEP_JOB_NAME = 'sweep';
+export const SWEEP_SCHEDULER_ID = 'lot-reservation-sweep';
+export const SWEEP_EVERY_MS = 60_000;
+
+// REV-234: the sweep re-queues the expiry of a pending reservation whose delayed job was lost with Redis. The job id is
+// the reservation's, the same as the API's, so a job that still exists is not added twice.
+export const lotReservationQueue = new Queue<ILotReservationJobData | LotReservationSweepJobData>(QUEUE_NAMES.LOT_RESERVATION, {
+  connection: redisConnection,
+  defaultJobOptions: {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 3000 },
+    removeOnComplete: { count: 100 },
+    removeOnFail: { count: 500 },
+  },
+});
+
+/**
+ * Queues the expiry job to run `delayMs` from now. BullMQ ignores an add whose id exists in any state, so a failed or
+ * completed job with this reservation's id is removed first; a live (waiting or delayed) one is kept.
+ */
+export async function addLotReservationExpiryJob(data: ILotReservationJobData, delayMs: number) {
+  const jobId = `reservation-expiry-${data.reservationId}`;
+  const old = await lotReservationQueue.getJob(jobId);
+  if (old && ((await old.isFailed()) || (await old.isCompleted()))) await old.remove();
+  return lotReservationQueue.add('expire-reservation', data, { jobId, delay: Math.max(0, delayMs) });
+}
+
+/** Registers the repeating sweep once: the scheduler id is stable, so every worker start upserts the same schedule */
+export const registerSweepJob = () =>
+  lotReservationQueue.upsertJobScheduler(SWEEP_SCHEDULER_ID, { every: SWEEP_EVERY_MS }, { name: SWEEP_JOB_NAME, data: {} });

@@ -12,6 +12,8 @@ import trackRoutes from './track.routes.js';
 import discoveryRoutes from './discovery.routes.js';
 import adminRoutes from './admin.routes.js';
 import interestRoutes from './interest.routes.js';
+import reservationRoutes from './reservation.routes.js';
+import paymentWebhookRoutes from './payment-webhook.routes.js';
 import { createLotRoutes } from './lot.routes.js';
 import { requireAuth, requireAuthUnless, requireOwner, requirePlatformAdmin, requireWriter } from '../middlewares/requireAuth.js';
 
@@ -34,6 +36,11 @@ router.use('/admin', requireAuth, requirePlatformAdmin, adminRoutes);
 
 // REV-233: masked lot listings for every studio member (a viewer reads), rate limited per studio
 router.use('/lots', requireAuth, requireWriter, createLotRoutes());
+
+// REV-234: a studio's reservations of lots (every member reads, owner and operator cancel)
+router.use('/reservations', requireAuth, requireWriter, reservationRoutes);
+// Public: Stripe's webhook, authenticated by its signature on the raw body (`app.ts` skips the JSON parser for it)
+router.use('/payments', paymentWebhookRoutes);
 
 // REV-236: a studio's own interests; every member reads, owner and operator write
 router.use('/interests', requireAuth, requireWriter, interestRoutes);

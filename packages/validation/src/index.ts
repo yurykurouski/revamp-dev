@@ -33,6 +33,7 @@ import {
 export * from './lead-status.js';
 export * from './lot-price.js';
 export * from './lot-status.js';
+export * from './lot-purchase.js';
 
 // ==============================================================================
 // Accounts and sign-in (REV-206)
