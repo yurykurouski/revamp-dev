@@ -33,6 +33,8 @@ export function reservationStatusesInto(to: ReservationStatus): ReservationStatu
 
 const objectIdString = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
 
+export const LotIdParamsSchema = z.object({ id: objectIdString });
+
 export const ReservationIdParamsSchema = z.object({ id: objectIdString });
 
 /** The fields the webhook reads from a PaymentIntent in `event.data.object`; anything else is ignored */

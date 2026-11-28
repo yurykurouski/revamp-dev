@@ -1,10 +1,11 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { LotListingQuerySchema, type LotListingQuery } from '@revamp/validation';
+import { LotIdParamsSchema, LotListingQuerySchema, type LotListingQuery } from '@revamp/validation';
 import { env } from '../config/env.js';
 import { createTenantRateLimiter, redisRateLimitStore, type RateLimitStore } from '../middlewares/rateLimit.js';
-import { validateQuery } from '../middlewares/validate.js';
+import { validateParams, validateQuery } from '../middlewares/validate.js';
 import { redisConnection } from '../queues/connection.js';
 import { listMaskedLotsForStudio, type MaskedLotFetcher } from '../services/lot.service.js';
+import { reserveLotForStudio } from '../services/payments/purchase.service.js';
 
 export interface LotRoutesDeps {
   /** The limiter's store; Redis at runtime */
@@ -17,7 +18,7 @@ export interface LotRoutesDeps {
 }
 
 /**
- * REV-233: `GET /lots`, the masked listing every studio member sees. Mounted behind `requireAuth` and `requireWriter`.
+ * REV-233: `GET /lots`, the masked listing every studio member sees; REV-234: `POST /lots/:id/reserve`. Mounted behind `requireAuth` and `requireWriter`.
  * The query is validated first so a 400 does not use the studio's request budget, then the limiter, then the handler.
  */
 export function createLotRoutes(deps: LotRoutesDeps = {}): Router {
@@ -37,6 +38,14 @@ export function createLotRoutes(deps: LotRoutesDeps = {}): Router {
       now: deps.now ? () => new Date(deps.now!()) : undefined,
     }).then(
       (data) => void res.status(200).json({ success: true, data }),
+      next,
+    );
+  });
+
+  // REV-234: buy a lot. Behind `requireWriter`, so a viewer gets 403; the lot is reserved and its PaymentIntent created
+  router.post('/:id/reserve', validateParams(LotIdParamsSchema), (req: Request, res: Response, next: NextFunction): void => {
+    reserveLotForStudio(req.tenant!, req.auth!.userId, String(req.params['id'])).then(
+      (data) => void res.status(201).json({ success: true, data }),
       next,
     );
   });

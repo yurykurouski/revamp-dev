@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEDGER_ENTRY_TYPES, RESERVATION_STATUSES } from '@revamp/shared-types';
 import {
+  LotIdParamsSchema,
   RESERVATION_TRANSITIONS,
   ReservationIdParamsSchema,
   StripePaymentIntentEventSchema,
@@ -42,6 +43,13 @@ describe('ReservationIdParamsSchema', () => {
   it('accepts an ObjectId only', () => {
     expect(ReservationIdParamsSchema.safeParse({ id: 'a'.repeat(24) }).success).toBe(true);
     expect(ReservationIdParamsSchema.safeParse({ id: 'abc' }).success).toBe(false);
+  });
+});
+
+describe('LotIdParamsSchema', () => {
+  it('accepts an ObjectId only', () => {
+    expect(LotIdParamsSchema.safeParse({ id: 'b'.repeat(24) }).success).toBe(true);
+    expect(LotIdParamsSchema.safeParse({ id: 'nope' }).success).toBe(false);
   });
 });
 

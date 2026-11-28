@@ -27,6 +27,8 @@ describe('tenant guard (REV-209)', () => {
       'await Lead . findById(id);',
       'const r = await ContactRight.findOne({ businessId });',
       'const i = await Interest.find({ niche });',
+      'const r = await LotReservation.findOne({ paymentIntentId });',
+      'await LedgerEntry.create({ tenantId });',
     ];
 
     it.each(planted)('catches %s', (line) => {

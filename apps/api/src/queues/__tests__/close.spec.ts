@@ -8,6 +8,7 @@ vi.mock('../ai.queue.js', () => ({ aiGenerationQueue: (queues.ai = queue('ai')) 
 vi.mock('../deploy.queue.js', () => ({ deployQueue: (queues.deploy = queue('deploy')) }));
 vi.mock('../email.queue.js', () => ({ emailQueue: (queues.email = queue('email')) }));
 vi.mock('../discovery.queue.js', () => ({ discoveryQueue: (queues.discovery = queue('discovery')) }));
+vi.mock('../lot-reservation.queue.js', () => ({ lotReservationQueue: (queues.lotReservation = queue('lot-reservation')) }));
 const closeEmailTestEvents = vi.hoisted(() => vi.fn());
 vi.mock('../email-test.queue.js', () => ({
   emailTestQueue: (queues.emailTest = queue('email-test')),
@@ -28,7 +29,7 @@ describe('closeQueues (REV-66)', () => {
     await closeQueues();
 
     for (const q of Object.values(queues)) expect(q.close).toHaveBeenCalledTimes(1);
-    expect(Object.keys(queues)).toHaveLength(7);
+    expect(Object.keys(queues)).toHaveLength(8);
     expect(closeEmailTestEvents).toHaveBeenCalledTimes(1);
     expect(closeMvpPageEvents).toHaveBeenCalledTimes(1);
   });

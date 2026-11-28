@@ -4,6 +4,8 @@ import { EmailCampaign, type IEmailCampaignDocument } from '../models/EmailCampa
 import { ContactRight, type IContactRightDocument } from '../models/ContactRight.model.js';
 import { Interest, type IInterestDocument } from '../models/Interest.model.js';
 import { Lead, type ILeadDocument } from '../models/Lead.model.js';
+import { LedgerEntry, type ILedgerEntryDocument } from '../models/LedgerEntry.model.js';
+import { LotReservation, type ILotReservationDocument } from '../models/LotReservation.model.js';
 import { MvpProject, type IMvpProjectDocument } from '../models/MvpProject.model.js';
 
 // REV-209: the one place the API reads and writes tenant-owned data (leads, MVPs, campaigns, events, contact rights, interests). Every operation
@@ -143,6 +145,18 @@ export interface TenantScope {
   rights: Repository<IContactRightDocument>;
   /** The studio's private interests in a niche and a city (REV-236) */
   interests: Repository<IInterestDocument>;
+  /** The studio's lot reservations (REV-234) */
+  reservations: Repository<ILotReservationDocument>;
+  /** The studio's payment ledger (REV-234): read only, entries are appended by `appendLedgerEntry` of `@revamp/db` */
+  ledger: ReadRepository<ILedgerEntryDocument>;
+}
+
+/** A tenant-owned collection the API may only read: no update, delete or create */
+export type ReadRepository<D extends Document> = Pick<Repository<D>, 'findById' | 'findOne' | 'find' | 'countDocuments' | 'exists' | 'aggregate'>;
+
+function readRepository<D extends Document>(model: Model<D>, tenantId: TenantId): ReadRepository<D> {
+  const { findById, findOne, find, countDocuments, exists, aggregate } = repository<D>(model, tenantId);
+  return { findById, findOne, find, countDocuments, exists, aggregate };
 }
 
 /** The data of one studio. Routes get it from `req.tenant`; the public routes build it from the campaign they found */
@@ -156,6 +170,8 @@ export function scopeFor(tenantId: TenantId): TenantScope {
     events: repository(AnalyticsEvent, tenant),
     rights: repository(ContactRight, tenant),
     interests: repository(Interest, tenant),
+    reservations: repository(LotReservation, tenant),
+    ledger: readRepository(LedgerEntry, tenant),
   };
 }
 
