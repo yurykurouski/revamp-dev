@@ -2,7 +2,7 @@ import { DelayedError, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { expireLotReservation } from '@revamp/db';
 import type { ILotReservationJobData } from '@revamp/shared-types';
 import { LotReservation } from '../models/LotReservation.model.js';
-import { addLotReservationExpiryJob } from '../queues/lot-reservation.queue.js';
+import { SWEEP_JOB_NAME, addLotReservationExpiryJob, registerSweepJob } from '../queues/lot-reservation.queue.js';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { cancelStripePaymentIntent } from '../services/stripe-cancel.js';
@@ -93,17 +93,27 @@ export async function sweepLotReservations(now: Date = new Date()): Promise<{ ex
   return summary;
 }
 
+type WorkerResult = { outcome: LotReservationJobOutcome } | { outcome: 'swept'; expired: number; requeued: number };
+
 export const createLotReservationWorker = (): Worker => {
-  const worker = new Worker<ILotReservationJobData, { outcome: LotReservationJobOutcome }>(
+  const worker = new Worker<ILotReservationJobData, WorkerResult>(
     QUEUE_NAMES.LOT_RESERVATION,
-    (job: Job<ILotReservationJobData>, token?: string) =>
-      processLotReservationJob(job.data, {
+    async (job: Job<ILotReservationJobData>, token?: string): Promise<WorkerResult> => {
+      // The repeating sweep (every minute) is the backstop for stranded reservations; it has no studio and touches only
+      // overdue PENDING reservations through the same compare-and-set functions
+      if (job.name === SWEEP_JOB_NAME) return { outcome: 'swept', ...(await sweepLotReservations()) };
+      return processLotReservationJob(job.data, {
         requeue: async (delayMs) => {
           await job.moveToDelayed(Date.now() + delayMs, token);
           throw new DelayedError();
         },
-      }),
+      });
+    },
     { connection: redisConnection, concurrency: 2 },
+  );
+
+  registerSweepJob().catch((error: unknown) =>
+    console.error(`[LotReservationWorker] Could not register the repeating sweep: ${error instanceof Error ? error.message : String(error)}`),
   );
 
   worker.on('failed', (job, err) => {

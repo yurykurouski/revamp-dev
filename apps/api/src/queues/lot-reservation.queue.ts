@@ -15,6 +15,13 @@ export const lotReservationQueue = new Queue<ILotReservationJobData>(QUEUE_NAMES
   },
 });
 
-/** Queues the expiry job to run `delayMs` from now; the job id is the reservation's, so a repeat adds nothing */
-export const addLotReservationExpiryJob = (data: ILotReservationJobData, delayMs: number) =>
-  lotReservationQueue.add('expire-reservation', data, { jobId: `reservation-expiry-${data.reservationId}`, delay: Math.max(0, delayMs) });
+/**
+ * Queues the expiry job to run `delayMs` from now; the job id is the reservation's, so a repeat adds nothing. BullMQ
+ * ignores an add whose id exists in any state, so a failed or completed job with the id is removed first.
+ */
+export async function addLotReservationExpiryJob(data: ILotReservationJobData, delayMs: number) {
+  const jobId = `reservation-expiry-${data.reservationId}`;
+  const old = await lotReservationQueue.getJob(jobId);
+  if (old && ((await old.isFailed()) || (await old.isCompleted()))) await old.remove();
+  return lotReservationQueue.add('expire-reservation', data, { jobId, delay: Math.max(0, delayMs) });
+}

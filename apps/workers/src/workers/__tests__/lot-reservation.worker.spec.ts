@@ -12,7 +12,8 @@ vi.mock('../../models/LotReservation.model.js', () => ({ LotReservation: { findB
 const cancelStripePaymentIntent = vi.hoisted(() => vi.fn());
 vi.mock('../../services/stripe-cancel.js', () => ({ cancelStripePaymentIntent }));
 const addLotReservationExpiryJob = vi.hoisted(() => vi.fn());
-vi.mock('../../queues/lot-reservation.queue.js', () => ({ addLotReservationExpiryJob }));
+const registerSweepJob = vi.hoisted(() => vi.fn());
+vi.mock('../../queues/lot-reservation.queue.js', () => ({ addLotReservationExpiryJob, registerSweepJob, SWEEP_JOB_NAME: 'sweep' }));
 vi.mock('../../queues/connection.js', () => ({ redisConnection: {} }));
 
 let capturedQueueName: string | null = null;
@@ -44,6 +45,7 @@ beforeEach(() => {
   expireLotReservation.mockResolvedValue({ ended: true, paymentIntentId: 'pi_1', status: 'EXPIRED' });
   cancelStripePaymentIntent.mockResolvedValue('canceled');
   addLotReservationExpiryJob.mockResolvedValue({});
+  registerSweepJob.mockResolvedValue(undefined);
 });
 
 describe('processLotReservationJob (REV-234)', () => {
@@ -119,9 +121,42 @@ describe('processLotReservationJob (REV-234)', () => {
 describe('createLotReservationWorker (REV-234)', () => {
   it('listens on the lot reservation queue and runs the job', async () => {
     createLotReservationWorker();
+    expect(registerSweepJob).toHaveBeenCalledTimes(1);
     expect(capturedQueueName).toBe(QUEUE_NAMES.LOT_RESERVATION);
     const result = await capturedProcessor!({ data: { reservationId: ID, tenantId: TENANT } });
     expect(result).toEqual({ outcome: 'expired' });
+  });
+});
+
+describe('the repeating sweep (REV-234)', () => {
+  it('runs the sweep for a job named sweep, which carries no tenant, and reads no reservation by id', async () => {
+    createLotReservationWorker();
+    find.mockReturnValue(lean([]));
+    const result = await capturedProcessor!({ name: 'sweep', data: {} });
+    expect(result).toEqual({ outcome: 'swept', expired: 0, requeued: 0 });
+    expect(find).toHaveBeenCalledWith({ status: 'PENDING' });
+    expect(findById).not.toHaveBeenCalled();
+  });
+
+  it('still processes an expiry job by name', async () => {
+    createLotReservationWorker();
+    expect(await capturedProcessor!({ name: 'expire-reservation', data: { reservationId: ID, tenantId: TENANT } })).toEqual({ outcome: 'expired' });
+  });
+
+  it('expires an overdue PENDING reservation on the next sweep even when its own expiry job failed', async () => {
+    const overdue = reservation();
+    find.mockReturnValue(lean([overdue]));
+    expect(await sweepLotReservations(now)).toEqual({ expired: 1, requeued: 0 });
+    expect(expireLotReservation).toHaveBeenCalledWith(String(overdue._id), now);
+  });
+
+  it('asks only for PENDING reservations: SUCCEEDED, EXPIRED and CANCELED are never read, and a not-due one is only re-queued', async () => {
+    const later = reservation({ expiresAt: new Date('2026-11-01T00:25:00Z') });
+    find.mockReturnValue(lean([later]));
+    await sweepLotReservations(now);
+    expect(find).toHaveBeenCalledWith({ status: 'PENDING' });
+    expect(expireLotReservation).not.toHaveBeenCalled();
+    expect(addLotReservationExpiryJob).toHaveBeenCalledTimes(1);
   });
 });
 
