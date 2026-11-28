@@ -40,6 +40,18 @@ import { isAddressSuppressed, isBusinessOptedOut, recordBusinessOptOut } from '.
 import { Lot } from '../models/Lot.model.js';
 import { Interest } from '../models/Interest.model.js';
 import { LotError, PLATFORM_AUDIT_STALE_MS, createLot, createPlatformAudit, listMaskedLots, transitionLot } from '../lots.js';
+import { LotReservation } from '../models/LotReservation.model.js';
+import { LedgerEntry, LedgerAppendOnlyError } from '../models/LedgerEntry.model.js';
+import { appendLedgerEntry } from '../ledger.js';
+import {
+  LotPurchaseError,
+  attachPaymentIntent,
+  cancelLotReservation,
+  completeLotPurchase,
+  expireLotReservation,
+  markRefunded,
+  reserveLot,
+} from '../lot-purchase.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
 
@@ -2599,11 +2611,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect((await Lot.findById(lot._id).lean())?.status).toBe('WITHDRAWN');
       });
 
-      it('a RESERVED lot is not touched', async () => {
+      it('a RESERVED lot is not touched: the add is held until its reservation ends (REV-234)', async () => {
         const { lot } = await lotFor('reserved.example', 'OPEN');
-        await Lot.updateOne({ _id: lot._id }, { status: 'RESERVED' });
-        const result = await addAsStudio('reserved.example', studioA);
-        expect(result.withdrawnLots).toBe(0);
+        const endsAt = at('2026-11-01T00:10:00Z');
+        await Lot.updateOne({ _id: lot._id }, { status: 'RESERVED', reservation: { id: new Types.ObjectId(), tenantId: studioA, expiresAt: endsAt } });
+        const error = await addAsStudio('reserved.example', studioA).catch((e) => e);
+        expect(error).toBeInstanceOf(ContactRightRefusedError);
+        expect(error).toMatchObject({ reason: 'held', until: endsAt });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
       });
 
@@ -2788,6 +2802,388 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     it('refuses a niche outside the enum', async () => {
       await expect(make({ niche: 'plumber' })).rejects.toThrow(/niche/);
+    });
+  });
+  describe('lot purchase (REV-234)', () => {
+    const durations = { rightDays: 14, cooldownDays: 30 };
+    const t0 = at('2026-11-01T00:00:00Z');
+    const price = { amountCents: 5000, currency: 'EUR', need: 0.6, band: 'B' as const, signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] };
+    const derive = (() => ({ set: { totalScore: 60, contactEmail: 'owner@buy.test' }, clearsEmailGuess: false })) as never;
+    const studioA = new Types.ObjectId();
+    const studioB = new Types.ObjectId();
+    const user = new Types.ObjectId();
+    let seq = 0;
+
+    const openLot = async (releaseAt: Date | undefined = at('2026-10-31T00:00:00Z')) => {
+      const domain = `buy-${++seq}.example`;
+      const { business, audit } = await createPlatformAudit({ domain, originalUrl: `https://${domain}`, businessName: 'Buy Co', niche: 'dental', city: 'Vilnius' });
+      await Audit.updateOne({ _id: audit._id }, { status: 'COMPLETED', 'scores.total': 60 });
+      const lot = await createLot({ businessId: business._id, auditId: audit._id, price });
+      await transitionLot(lot._id, 'OPEN', { allowedFrom: ['DRAFT'], set: releaseAt ? { releaseAt } : {} });
+      return { business, audit, lot };
+    };
+    const reserve = (lotId: Types.ObjectId | string, tenantId = studioA, over: Record<string, unknown> = {}) =>
+      reserveLot({ lotId, tenantId, userId: user, now: t0, minutes: 10, maxPurchasedRights: 10, ...over });
+    let piSeq = 0;
+    const reserveWithIntent = async (lotId: Types.ObjectId | string, tenantId = studioA) => {
+      const { reservation } = await reserve(lotId, tenantId);
+      const paymentIntentId = `pi_${++piSeq}`;
+      await attachPaymentIntent(reservation._id, paymentIntentId);
+      return { reservation, paymentIntentId };
+    };
+    const pay = (paymentIntentId: string, over: Record<string, unknown> = {}) =>
+      completeLotPurchase({ paymentIntentId, eventId: `evt_${++piSeq}`, amountCents: 5000, currency: 'eur', durations, deriveFromAudit: derive, now: at('2026-11-01T00:05:00Z'), ...over });
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-purchase-test' });
+      await Promise.all([Business.init(), Lead.init(), Audit.init(), ContactRight.init(), SuppressedAddress.init(), Lot.init(), LotReservation.init(), LedgerEntry.init()]);
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+    beforeEach(async () => {
+      await Promise.all([
+        Business.deleteMany({}), Lead.deleteMany({}), Audit.deleteMany({}), ContactRight.deleteMany({}), SuppressedAddress.deleteMany({}),
+        Lot.deleteMany({}), LotReservation.deleteMany({}), LedgerEntry.collection.deleteMany({}), Organization.deleteMany({}),
+      ]);
+      // The studios exist: the limit check writes the studio's document to serialize its own reservations
+      await Organization.create([{ _id: studioA, name: 'Studio A' }, { _id: studioB, name: 'Studio B' }]);
+    });
+
+    describe('reserveLot', () => {
+      it('of five simultaneous reservations exactly one wins, the rest see LOT_NOT_AVAILABLE', async () => {
+        const { lot } = await openLot();
+        const studios = [studioA, studioB, new Types.ObjectId(), new Types.ObjectId(), studioA];
+        const results = await Promise.allSettled(studios.map((tenantId) => reserve(lot._id, tenantId)));
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        for (const r of results.filter((x) => x.status === 'rejected')) {
+          expect((r as PromiseRejectedResult).reason).toMatchObject({ code: 'LOT_NOT_AVAILABLE' });
+        }
+        expect(await LotReservation.countDocuments({ lotId: lot._id })).toBe(1);
+        const after = await Lot.findById(lot._id).lean();
+        expect(after?.status).toBe('RESERVED');
+        expect(String(after?.reservation?.id)).toBe(String((await LotReservation.findOne({ lotId: lot._id }))?._id));
+      });
+
+      it('writes the reservation with the lot price and an end time, and the lot with its reservation', async () => {
+        const { lot } = await openLot();
+        const { reservation } = await reserve(lot._id);
+        expect(reservation).toMatchObject({ status: 'PENDING', amountCents: 5000, currency: 'EUR' });
+        expect(reservation.expiresAt).toEqual(at('2026-11-01T00:10:00Z'));
+        expect((await Lot.findById(lot._id).lean())?.reservation?.expiresAt).toEqual(reservation.expiresAt);
+      });
+
+      it.each([
+        ['a lot not released yet', () => openLot(at('2026-12-01T00:00:00Z'))],
+        ['a missing lot', async () => ({ lot: { _id: new Types.ObjectId() } })],
+      ])('refuses %s with LOT_NOT_AVAILABLE', async (_name, make) => {
+        const { lot } = await make();
+        await expect(reserve(lot._id)).rejects.toBeInstanceOf(LotPurchaseError);
+        await expect(reserve(lot._id)).rejects.toMatchObject({ code: 'LOT_NOT_AVAILABLE' });
+        expect(await LotReservation.countDocuments({})).toBe(0);
+      });
+
+      it.each(['DRAFT', 'SOLD', 'WITHDRAWN', 'RESERVED'])('refuses a %s lot', async (status) => {
+        const { lot } = await openLot();
+        await Lot.updateOne({ _id: lot._id }, { status });
+        await expect(reserve(lot._id)).rejects.toMatchObject({ code: 'LOT_NOT_AVAILABLE' });
+      });
+
+      it('refuses a lot whose business is held, cooling down or opted out', async () => {
+        const held = await openLot();
+        await Business.updateOne({ _id: held.business._id }, { contactHold: { rightId: new Types.ObjectId(), tenantId: studioB, expiresAt: at('2026-11-10T00:00:00Z'), cooldownUntil: at('2026-12-10T00:00:00Z') } });
+        await expect(reserve(held.lot._id)).rejects.toMatchObject({ code: 'LOT_NOT_AVAILABLE' });
+        const out = await openLot();
+        await Business.updateOne({ _id: out.business._id }, { optedOutAt: t0 });
+        await expect(reserve(out.lot._id)).rejects.toMatchObject({ code: 'LOT_NOT_AVAILABLE' });
+        expect((await Lot.findById(out.lot._id).lean())?.status).toBe('OPEN');
+      });
+
+      it('counts only PURCHASE rights and PENDING reservations against the studio limit', async () => {
+        const first = await openLot();
+        const second = await openLot();
+        await reserve(first.lot._id, studioA, { maxPurchasedRights: 2 });
+        // An ADD_LEAD right, an ended right and an expired right do not count
+        const other = (source: 'ADD_LEAD' | 'PURCHASE', over: Record<string, unknown>) =>
+          ContactRight.create({ tenantId: studioA, businessId: new Types.ObjectId(), leadId: new Types.ObjectId(), source, grantedAt: at('2026-10-01T00:00:00Z'), expiresAt: at('2026-12-01T00:00:00Z'), cooldownUntil: at('2027-01-01T00:00:00Z'), ...over });
+        await other('ADD_LEAD', {});
+        await other('PURCHASE', { endedAt: at('2026-10-02T00:00:00Z'), endReason: 'opted_out' });
+        await other('PURCHASE', { expiresAt: at('2026-10-20T00:00:00Z') });
+        const ok = await reserve(second.lot._id, studioA, { maxPurchasedRights: 2 });
+        expect(ok.reservation.status).toBe('PENDING');
+        const third = await openLot();
+        await expect(reserve(third.lot._id, studioA, { maxPurchasedRights: 2 })).rejects.toMatchObject({ code: 'RIGHTS_LIMIT_REACHED' });
+        // Another studio is not affected, and an active PURCHASE right counts
+        await expect(reserve(third.lot._id, studioB, { maxPurchasedRights: 2 })).resolves.toBeDefined();
+        await other('PURCHASE', {});
+        const fourth = await openLot();
+        await expect(reserve(fourth.lot._id, studioA, { maxPurchasedRights: 3 })).rejects.toMatchObject({ code: 'RIGHTS_LIMIT_REACHED' });
+        expect((await Lot.findById(third.lot._id).lean())?.status).toBe('RESERVED');
+        expect((await Lot.findById(fourth.lot._id).lean())?.status).toBe('OPEN');
+      });
+
+      it('lets one studio with a limit of 1 reserve only one of two simultaneous lots', async () => {
+        const a = await openLot();
+        const b = await openLot();
+        const results = await Promise.allSettled([reserve(a.lot._id, studioA, { maxPurchasedRights: 1 }), reserve(b.lot._id, studioA, { maxPurchasedRights: 1 })]);
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        expect(await LotReservation.countDocuments({ tenantId: studioA })).toBe(1);
+      });
+    });
+
+    describe('attachPaymentIntent', () => {
+      it('sets the id once', async () => {
+        const { lot } = await openLot();
+        const { reservation } = await reserve(lot._id);
+        expect(await attachPaymentIntent(reservation._id, 'pi_a')).toBe(true);
+        expect(await attachPaymentIntent(reservation._id, 'pi_b')).toBe(false);
+        expect((await LotReservation.findById(reservation._id))?.paymentIntentId).toBe('pi_a');
+      });
+    });
+
+    describe('completeLotPurchase', () => {
+      it('grants the right and creates the lead once when the same event arrives three times and once under a new id', async () => {
+        const { lot, business } = await openLot();
+        const { reservation, paymentIntentId } = await reserveWithIntent(lot._id);
+        const same = { eventId: 'evt_same' };
+        const results = await Promise.all([pay(paymentIntentId, same), pay(paymentIntentId, same), pay(paymentIntentId, same)]);
+        results.push(await pay(paymentIntentId, { eventId: 'evt_other' }));
+        expect(results.filter((r) => r.outcome === 'granted')).toHaveLength(1);
+        expect(results.filter((r) => r.outcome === 'already_done')).toHaveLength(3);
+        expect(await Lead.countDocuments({ tenantId: studioA, businessId: business._id })).toBe(1);
+        const rights = await ContactRight.find({ businessId: business._id }).lean();
+        expect(rights).toHaveLength(1);
+        expect(rights[0]).toMatchObject({ source: 'PURCHASE', tenantId: studioA });
+        expect(await LedgerEntry.countDocuments({ reservationId: reservation._id, type: 'PAYMENT_SUCCEEDED' })).toBe(1);
+        const done = await LotReservation.findById(reservation._id).lean();
+        expect(done?.status).toBe('SUCCEEDED');
+        expect(String(done?.rightId)).toBe(String(rights[0]!._id));
+        const sold = await Lot.findById(lot._id).lean();
+        expect(sold?.status).toBe('SOLD');
+        expect(sold?.live).toBeUndefined();
+        expect(sold?.reservation).toBeUndefined();
+        expect((await Business.findById(business._id).lean())?.contactHold?.tenantId).toEqual(studioA);
+      });
+
+      it('creates the lead AUDITED with the business, the audit-derived fields and the purchased tag', async () => {
+        const { lot, business } = await openLot();
+        const { paymentIntentId } = await reserveWithIntent(lot._id);
+        const result = await pay(paymentIntentId);
+        if (result.outcome !== 'granted') throw new Error(result.outcome);
+        expect(result.lead).toMatchObject({ businessName: 'Buy Co', domain: business.domain, status: 'AUDITED', source: 'manual', totalScore: 60, contactEmail: 'owner@buy.test' });
+        expect(result.lead.tags).toContain('purchased');
+        expect(String(result.right.leadId)).toBe(String(result.lead._id));
+      });
+
+      it('reuses the studio lead of the business without changing its status', async () => {
+        const { lot, business } = await openLot();
+        const existing = await Lead.create({ tenantId: studioA, businessId: business._id, businessName: 'Buy Co', originalUrl: 'https://x.test', domain: business.domain, status: 'REJECTED' });
+        const { paymentIntentId } = await reserveWithIntent(lot._id);
+        const result = await pay(paymentIntentId);
+        if (result.outcome !== 'granted') throw new Error(result.outcome);
+        expect(String(result.lead._id)).toBe(String(existing._id));
+        expect((await Lead.findById(existing._id).lean())?.status).toBe('REJECTED');
+        expect(await Lead.countDocuments({ businessId: business._id })).toBe(1);
+      });
+
+      it('refunds a payment that arrives after the reservation expired and leaves the studio that re-reserved the lot alone', async () => {
+        const { lot } = await openLot();
+        const first = await reserveWithIntent(lot._id, studioA);
+        expect((await expireLotReservation(first.reservation._id, at('2026-11-01T00:11:00Z'))).ended).toBe(true);
+        const second = await reserveWithIntent(lot._id, studioB);
+        const late = await pay(first.paymentIntentId);
+        expect(late).toMatchObject({ outcome: 'refund', reason: 'expired' });
+        expect(await ContactRight.countDocuments({})).toBe(0);
+        expect(await Lead.countDocuments({})).toBe(0);
+        expect((await LotReservation.findById(first.reservation._id).lean())).toMatchObject({ status: 'REFUNDING', refundReason: 'expired' });
+        expect((await LotReservation.findById(second.reservation._id).lean())?.status).toBe('PENDING');
+        const lotNow = await Lot.findById(lot._id).lean();
+        expect(lotNow?.status).toBe('RESERVED');
+        expect(String(lotNow?.reservation?.id)).toBe(String(second.reservation._id));
+        expect(await LedgerEntry.countDocuments({ reservationId: first.reservation._id, type: 'PAYMENT_SUCCEEDED' })).toBe(1);
+      });
+
+      it('refunds a payment for a canceled reservation', async () => {
+        const { lot } = await openLot();
+        const r = await reserveWithIntent(lot._id);
+        await cancelLotReservation(r.reservation._id, studioA);
+        expect(await pay(r.paymentIntentId)).toMatchObject({ outcome: 'refund', reason: 'canceled' });
+      });
+
+      it('refunds a payment after an opt-out withdrew the RESERVED lot (opted_out)', async () => {
+        const { lot, business } = await openLot();
+        const r = await reserveWithIntent(lot._id);
+        await recordBusinessOptOut({ businessId: business._id, unsubscribableStatuses: ['QUEUED'], withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now: at('2026-11-01T00:02:00Z') });
+        expect(await pay(r.paymentIntentId)).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+        expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(0);
+        expect((await Lot.findById(lot._id).lean())?.status).toBe('WITHDRAWN');
+      });
+
+      it('refunds with lot_unavailable when an admin withdrew the lot', async () => {
+        const { lot } = await openLot();
+        const r = await reserveWithIntent(lot._id);
+        await transitionLot(lot._id, 'WITHDRAWN', { allowedFrom: ['OPEN', 'RESERVED'], set: { withdrawReason: 'admin' } });
+        expect(await pay(r.paymentIntentId)).toMatchObject({ outcome: 'refund', reason: 'lot_unavailable' });
+      });
+
+      it('refunds an amount or currency mismatch and reopens the lot', async () => {
+        const { lot } = await openLot();
+        const r = await reserveWithIntent(lot._id);
+        expect(await pay(r.paymentIntentId, { amountCents: 4999 })).toMatchObject({ outcome: 'refund', reason: 'lot_unavailable' });
+        const reopened = await Lot.findById(lot._id).lean();
+        expect(reopened?.status).toBe('OPEN');
+        expect(reopened?.reservation).toBeUndefined();
+        expect(await ContactRight.countDocuments({})).toBe(0);
+      });
+
+      it('rolls back the sale and the lead when the grant is refused, takes the lot off sale and refunds', async () => {
+        const { lot, business } = await openLot();
+        const r = await reserveWithIntent(lot._id);
+        // The owner address was suppressed after the reservation
+        await SuppressedAddress.create({ hash: hashAddress('owner@buy.test') });
+        const result = await pay(r.paymentIntentId);
+        expect(result).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+        expect(await Lead.countDocuments({ businessId: business._id })).toBe(0);
+        expect(await ContactRight.countDocuments({})).toBe(0);
+        expect((await Business.findById(business._id).lean())?.contactHold).toBeFalsy();
+        expect(await LotReservation.findById(r.reservation._id).lean()).toMatchObject({ status: 'REFUNDING', refundReason: 'opted_out' });
+        expect((await Lot.findById(lot._id).lean())?.status).toBe('WITHDRAWN');
+      });
+
+      it('answers refund again for a REFUNDING reservation (a failed refund is retried) and already_done once REFUNDED', async () => {
+        const { lot } = await openLot();
+        const r = await reserveWithIntent(lot._id);
+        await cancelLotReservation(r.reservation._id, studioA);
+        expect((await pay(r.paymentIntentId)).outcome).toBe('refund');
+        expect((await pay(r.paymentIntentId)).outcome).toBe('refund');
+        expect(await LedgerEntry.countDocuments({ reservationId: r.reservation._id, type: 'PAYMENT_SUCCEEDED' })).toBe(1);
+        expect(await markRefunded(r.reservation._id, 're_1')).toBe(true);
+        expect(await markRefunded(r.reservation._id, 're_1')).toBe(false);
+        expect((await pay(r.paymentIntentId)).outcome).toBe('already_done');
+        expect(await LedgerEntry.countDocuments({ reservationId: r.reservation._id, type: 'REFUND_SUCCEEDED' })).toBe(1);
+      });
+
+      it('throws for a payment no reservation has', async () => {
+        await expect(pay('pi_unknown')).rejects.toThrow(/No reservation/);
+      });
+    });
+
+    describe('expireLotReservation and cancelLotReservation', () => {
+      it('expires a due reservation once, reopens the lot and does nothing the second time', async () => {
+        const { lot } = await openLot();
+        const r = await reserveWithIntent(lot._id);
+        const due = at('2026-11-01T00:10:00Z');
+        expect(await expireLotReservation(r.reservation._id, due)).toMatchObject({ ended: true, paymentIntentId: r.paymentIntentId, status: 'EXPIRED' });
+        expect(await expireLotReservation(r.reservation._id, due)).toMatchObject({ ended: false, status: 'EXPIRED' });
+        const reopened = await Lot.findById(lot._id).lean();
+        expect(reopened?.status).toBe('OPEN');
+        expect(reopened?.reservation).toBeUndefined();
+        expect(reopened?.live).toBe(true);
+      });
+
+      it('changes nothing before the reservation is due', async () => {
+        const { lot } = await openLot();
+        const r = await reserveWithIntent(lot._id);
+        const early = await expireLotReservation(r.reservation._id, at('2026-11-01T00:09:59Z'));
+        expect(early).toMatchObject({ ended: false, status: 'PENDING', expiresAt: r.reservation.expiresAt });
+        expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
+        expect((await LotReservation.findById(r.reservation._id).lean())?.status).toBe('PENDING');
+      });
+
+      it('writes nothing for a reservation that already succeeded', async () => {
+        const { lot } = await openLot();
+        const r = await reserveWithIntent(lot._id);
+        await pay(r.paymentIntentId);
+        expect(await expireLotReservation(r.reservation._id, at('2026-12-01T00:00:00Z'))).toMatchObject({ ended: false, status: 'SUCCEEDED' });
+        expect((await Lot.findById(lot._id).lean())?.status).toBe('SOLD');
+      });
+
+      it('does not reopen a lot another studio reserved in the meantime', async () => {
+        const { lot } = await openLot();
+        const first = await reserveWithIntent(lot._id, studioA);
+        await expireLotReservation(first.reservation._id, at('2026-11-01T00:11:00Z'));
+        const second = await reserveWithIntent(lot._id, studioB);
+        // A repeated expiry of the first reservation
+        await expireLotReservation(first.reservation._id, at('2026-11-01T00:12:00Z'));
+        expect(String((await Lot.findById(lot._id).lean())?.reservation?.id)).toBe(String(second.reservation._id));
+      });
+
+      it('cancels only the studio\'s own PENDING reservation', async () => {
+        const { lot } = await openLot();
+        const r = await reserveWithIntent(lot._id, studioA);
+        expect(await cancelLotReservation(r.reservation._id, studioB)).toEqual({ ended: false });
+        expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
+        expect(await cancelLotReservation(r.reservation._id, studioA)).toMatchObject({ ended: true, status: 'CANCELED', paymentIntentId: r.paymentIntentId });
+        expect((await Lot.findById(lot._id).lean())?.status).toBe('OPEN');
+        expect(await cancelLotReservation(r.reservation._id, studioA)).toMatchObject({ ended: false, status: 'CANCELED' });
+      });
+    });
+
+    describe('Add lead of a business whose lot is RESERVED', () => {
+      it('is held until the reservation ends and writes nothing', async () => {
+        const { lot, business } = await openLot();
+        const { reservation } = await reserve(lot._id, studioB);
+        const error = await addLeadToBusiness({
+          tenantId: studioA,
+          lead: { businessName: 'Buy Co', originalUrl: `https://${business.domain}`, domain: business.domain, niche: 'dental', status: 'QUEUED' },
+          deriveFromAudit: derive,
+          contactRight: { durations, source: 'ADD_LEAD', now: t0 },
+          withdrawLots: { statuses: ['DRAFT', 'OPEN'], now: t0 },
+        }).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(ContactRightRefusedError);
+        expect(error).toMatchObject({ reason: 'held', until: reservation.expiresAt });
+        expect(await Lead.countDocuments({})).toBe(0);
+        expect(await ContactRight.countDocuments({})).toBe(0);
+        expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
+      });
+    });
+
+    describe('the ledger is append-only', () => {
+      const entry = () => ({ tenantId: studioA, reservationId: new Types.ObjectId(), lotId: new Types.ObjectId(), type: 'PAYMENT_FAILED' as const, amountCents: 5000, currency: 'EUR' });
+
+      it('refuses every update and delete path', async () => {
+        const written = await appendLedgerEntry(entry());
+        if (written.duplicate) throw new Error('duplicate');
+        const id = written.entry._id;
+        await expect(LedgerEntry.updateOne({ _id: id }, { $set: { amountCents: 1 } })).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(LedgerEntry.updateMany({}, { $set: { amountCents: 1 } })).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(LedgerEntry.findOneAndUpdate({ _id: id }, { $set: { amountCents: 1 } })).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(LedgerEntry.replaceOne({ _id: id }, entry())).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(LedgerEntry.deleteOne({ _id: id })).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(LedgerEntry.deleteMany({})).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(LedgerEntry.findOneAndDelete({ _id: id })).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        const doc = await LedgerEntry.findById(id);
+        doc!.amountCents = 1;
+        await expect(doc!.save()).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(doc!.deleteOne()).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        expect((await LedgerEntry.findById(id).lean())?.amountCents).toBe(5000);
+      });
+
+      it('writes a replayed Stripe event once', async () => {
+        const first = await appendLedgerEntry({ ...entry(), stripeEventId: 'evt_x' });
+        const again = await appendLedgerEntry({ ...entry(), stripeEventId: 'evt_x' });
+        expect(first.duplicate).toBe(false);
+        expect(again).toEqual({ duplicate: true });
+        expect(await LedgerEntry.countDocuments({ stripeEventId: 'evt_x' })).toBe(1);
+      });
+
+      it('writes the creation, success and refund entry of one reservation once, and failures as often as they happen', async () => {
+        const base = entry();
+        for (const type of ['PAYMENT_CREATED', 'REFUND_CREATED'] as const) {
+          expect((await appendLedgerEntry({ ...base, type })).duplicate).toBe(false);
+          expect((await appendLedgerEntry({ ...base, type })).duplicate).toBe(true);
+        }
+        expect((await appendLedgerEntry({ ...base, type: 'PAYMENT_FAILED' })).duplicate).toBe(false);
+        expect((await appendLedgerEntry({ ...base, type: 'PAYMENT_FAILED' })).duplicate).toBe(false);
+      });
+
+      it('has no updatedAt', async () => {
+        const written = await appendLedgerEntry(entry());
+        if (written.duplicate) throw new Error('duplicate');
+        const raw = await LedgerEntry.collection.findOne({ _id: written.entry._id });
+        expect(raw).toHaveProperty('createdAt');
+        expect(raw).not.toHaveProperty('updatedAt');
+      });
     });
   });
 });

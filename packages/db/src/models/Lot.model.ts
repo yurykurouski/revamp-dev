@@ -17,6 +17,8 @@ export interface ILotDocument
   withdrawReason?: LotWithdrawReason;
   /** True while the lot can still change (DRAFT, OPEN, RESERVED); removed when it is SOLD or WITHDRAWN. Backs the unique index */
   live?: boolean;
+  /** REV-234: set with RESERVED (the buying studio's reservation and when it ends), removed on any other move */
+  reservation?: { id: Types.ObjectId; tenantId: Types.ObjectId; expiresAt: Date };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -51,6 +53,11 @@ const LotSchema = new Schema<ILotDocument>(
     withdrawnAt: { type: Date },
     withdrawReason: { type: String, enum: LOT_WITHDRAW_REASONS },
     live: { type: Boolean },
+    reservation: {
+      id: { type: Schema.Types.ObjectId },
+      tenantId: { type: Schema.Types.ObjectId },
+      expiresAt: { type: Date },
+    },
   },
   { timestamps: true },
 );

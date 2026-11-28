@@ -146,6 +146,11 @@ export async function addLeadToBusiness(input: AddLeadInput): Promise<AddLeadRes
       if (input.tenantId) {
         const existing = await Lead.findOne({ tenantId: input.tenantId, businessId: business._id }, { _id: 1 }, { session }).lean();
         if (existing) throw new LeadAlreadyExistsError(String(existing._id));
+        // REV-234: a studio is paying for the business's lot right now: the business is held until its reservation ends
+        if (input.contactRight) {
+          const reserved = await Lot.findOne({ businessId: business._id, status: 'RESERVED' }, { reservation: 1 }, { session }).lean();
+          if (reserved) throw new ContactRightRefusedError('held', reserved.reservation?.expiresAt);
+        }
       }
 
       const completed = await Audit.findOne({ businessId: business._id, status: 'COMPLETED' }, null, { session }).sort({ createdAt: -1 });

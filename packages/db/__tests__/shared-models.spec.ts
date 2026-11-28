@@ -52,6 +52,7 @@ describe('@revamp/db shared by the API and the workers', () => {
       'email-test-queue',
       'discovery-queue',
       'mvp-page-queue',
+      'lot-reservation-queue',
     ]);
   });
 });

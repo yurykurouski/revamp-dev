@@ -28,7 +28,7 @@ export interface BusinessOptOutInput {
   unsubscribableStatuses: readonly LeadStatus[];
   /**
    * REV-232: lots of the business in these statuses are withdrawn in the same transaction (reason `opted_out`); the
-   * caller passes `LOT_LIVE_STATUSES`. A withdrawn RESERVED lot must be refunded by the purchase flow (REV-234).
+   * caller passes `LOT_LIVE_STATUSES`. A withdrawn RESERVED lot's payment is refunded by the purchase flow (`completeLotPurchase`, REV-234).
    */
   withdrawLotStatuses?: readonly LotStatus[];
   now?: Date;
@@ -83,7 +83,7 @@ export async function recordBusinessOptOut(input: BusinessOptOutInput): Promise<
     if (input.withdrawLotStatuses && input.withdrawLotStatuses.length > 0) {
       await Lot.updateMany(
         { businessId, status: { $in: [...input.withdrawLotStatuses] } },
-        { $set: { status: 'WITHDRAWN', withdrawnAt: now, withdrawReason: 'opted_out' }, $unset: { live: '' } },
+        { $set: { status: 'WITHDRAWN', withdrawnAt: now, withdrawReason: 'opted_out' }, $unset: { live: '', reservation: '' } },
         { session },
       );
     }

@@ -12,6 +12,8 @@ export * from './models/ContactRight.model.js';
 export * from './models/SuppressedAddress.model.js';
 export * from './models/Lot.model.js';
 export * from './models/Interest.model.js';
+export * from './models/LotReservation.model.js';
+export * from './models/LedgerEntry.model.js';
 
 export * from './password.js';
 export * from './address-hash.js';
@@ -26,6 +28,8 @@ export * from './tenant-migration.js';
 export * from './retry-duplicate-key.js';
 export * from './add-lead-to-business.js';
 export * from './lots.js';
+export * from './ledger.js';
+export * from './lot-purchase.js';
 export * from './audit-for-lead.js';
 export * from './create-organization-with-owner.js';
 export * from './organization-members.js';
