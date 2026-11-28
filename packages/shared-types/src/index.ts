@@ -1577,7 +1577,7 @@ export const LOT_STATUSES = ['DRAFT', 'OPEN', 'RESERVED', 'SOLD', 'WITHDRAWN'] a
 export type LotStatus = (typeof LOT_STATUSES)[number];
 
 /** Why a lot was withdrawn: by a platform admin, because a studio added the business itself, or because the business opted out */
-export const LOT_WITHDRAW_REASONS = ['admin', 'claimed_by_studio', 'opted_out'] as const;
+export const LOT_WITHDRAW_REASONS = ['admin', 'claimed_by_studio', 'opted_out', 'invalid_business'] as const;
 export type LotWithdrawReason = (typeof LOT_WITHDRAW_REASONS)[number];
 
 /** Audit bands of a lot: A is the strongest case for a redesign, D the weakest (REV-231) */
@@ -1652,12 +1652,26 @@ export interface IMaskedLot {
 }
 
 // 15. Buying a lot (REV-234)
-export const RESERVATION_STATUSES = ['PENDING', 'SUCCEEDED', 'EXPIRED', 'CANCELED', 'REFUNDING', 'REFUNDED'] as const;
+export const RESERVATION_STATUSES = ['PENDING', 'PAID', 'SUCCEEDED', 'EXPIRED', 'CANCELED', 'REFUNDING', 'REFUNDED'] as const;
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
 
 /** Why a payment was refunded instead of granting a right */
-export const REFUND_REASONS = ['expired', 'canceled', 'lot_unavailable', 'right_refused', 'opted_out'] as const;
+export const REFUND_REASONS = [
+  'expired',
+  'canceled',
+  'lot_unavailable',
+  'right_refused',
+  'opted_out',
+  /** REV-235: the re-check before the grant found the business invalid */
+  'invalid_business',
+  /** REV-235: the re-check could not finish; the money is never kept without a right */
+  'verification_failed',
+] as const;
 export type RefundReason = (typeof REFUND_REASONS)[number];
+
+/** Why the re-check judged a business invalid (REV-235) */
+export const INVALID_BUSINESS_REASONS = ['unreachable', 'closed', 'redesigned', 'blocked'] as const;
+export type InvalidBusinessReason = (typeof INVALID_BUSINESS_REASONS)[number];
 
 /** Every payment event is one append-only ledger entry */
 export const LEDGER_ENTRY_TYPES = [
@@ -1669,6 +1683,8 @@ export const LEDGER_ENTRY_TYPES = [
   'REFUND_SUCCEEDED',
   /** Stripe reported the refund failed or canceled; the reservation stays REFUNDING */
   'REFUND_FAILED',
+  /** REV-235: the re-check found the business invalid; one per reservation */
+  'BUSINESS_INVALID',
 ] as const;
 export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number];
 
@@ -1699,6 +1715,8 @@ export interface IReservationView {
   currency: string;
   leadId?: string;
   refundReason?: RefundReason;
+  /** Why the re-check judged the business invalid (REV-235) */
+  invalidReason?: InvalidBusinessReason;
   /** SUCCEEDED only: whether the MVP generation was queued for the bought lead */
   mvpQueued?: boolean;
   clientSecret?: string;

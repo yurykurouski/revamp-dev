@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEDGER_ENTRY_TYPES, RESERVATION_STATUSES } from '@revamp/shared-types';
+import { INVALID_BUSINESS_REASONS, LEDGER_ENTRY_TYPES, LOT_WITHDRAW_REASONS, REFUND_REASONS, RESERVATION_STATUSES } from '@revamp/shared-types';
 import {
   LotIdParamsSchema,
   RESERVATION_TRANSITIONS,
@@ -20,7 +20,12 @@ describe('reservation status table', () => {
     expect(RESERVATION_TRANSITIONS.REFUNDED).toEqual([]);
   });
   it('checks single moves', () => {
-    expect(canReservationTransition('PENDING', 'SUCCEEDED')).toBe(true);
+    expect(canReservationTransition('PENDING', 'PAID')).toBe(true);
+    expect(canReservationTransition('PENDING', 'SUCCEEDED')).toBe(false);
+    expect(canReservationTransition('PAID', 'SUCCEEDED')).toBe(true);
+    expect(canReservationTransition('PAID', 'REFUNDING')).toBe(true);
+    expect(canReservationTransition('PAID', 'EXPIRED')).toBe(false);
+    expect(canReservationTransition('PAID', 'CANCELED')).toBe(false);
     expect(canReservationTransition('EXPIRED', 'REFUNDING')).toBe(true);
     expect(canReservationTransition('SUCCEEDED', 'PENDING')).toBe(false);
     expect(canReservationTransition('PENDING', 'REFUNDED')).toBe(false);
@@ -28,15 +33,28 @@ describe('reservation status table', () => {
     expect(canReservationTransition(undefined, 'PENDING')).toBe(false);
   });
   it('lists the sources of a target', () => {
-    expect(reservationStatusesInto('REFUNDING')).toEqual(['PENDING', 'EXPIRED', 'CANCELED']);
+    expect(reservationStatusesInto('REFUNDING')).toEqual(['PENDING', 'PAID', 'EXPIRED', 'CANCELED']);
+    expect(reservationStatusesInto('PAID')).toEqual(['PENDING']);
+    expect(reservationStatusesInto('SUCCEEDED')).toEqual(['PAID']);
     expect(reservationStatusesInto('PENDING')).toEqual([]);
     expect(reservationStatusesInto('REFUNDED')).toEqual(['REFUNDING']);
   });
 });
 
 describe('ledger entry types', () => {
-  it('lists the seven events', () => {
-    expect(LEDGER_ENTRY_TYPES).toHaveLength(7);
+  it('lists the eight events', () => {
+    expect(LEDGER_ENTRY_TYPES).toHaveLength(8);
+    expect(LEDGER_ENTRY_TYPES).toContain('BUSINESS_INVALID');
+  });
+});
+
+describe('invalid-business enums (REV-235)', () => {
+  it('lists the reasons', () => {
+    expect(INVALID_BUSINESS_REASONS).toEqual(['unreachable', 'closed', 'redesigned', 'blocked']);
+    expect(REFUND_REASONS).toContain('invalid_business');
+    expect(REFUND_REASONS).toContain('verification_failed');
+    expect(LOT_WITHDRAW_REASONS).toContain('invalid_business');
+    expect(RESERVATION_STATUSES).toContain('PAID');
   });
 });
 
