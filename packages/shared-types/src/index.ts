@@ -1699,5 +1699,7 @@ export interface IReservationView {
   currency: string;
   leadId?: string;
   refundReason?: RefundReason;
+  /** SUCCEEDED only: whether the MVP generation was queued for the bought lead */
+  mvpQueued?: boolean;
   clientSecret?: string;
 }

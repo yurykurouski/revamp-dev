@@ -135,6 +135,7 @@ export async function getReservationForStudio(scope: TenantScope, id: string, ca
     currency: reservation.currency,
     ...(reservation.leadId ? { leadId: String(reservation.leadId) } : {}),
     ...(reservation.refundReason ? { refundReason: reservation.refundReason } : {}),
+    ...(reservation.status === 'SUCCEEDED' && reservation.mvpQueued !== undefined ? { mvpQueued: reservation.mvpQueued } : {}),
     ...(clientSecret ? { clientSecret } : {}),
   };
 }
@@ -264,20 +265,31 @@ export async function handleStripeEvent(event: Stripe.Event, gateway: PaymentGat
     deriveFromAudit: leadFieldsFromAudit as DeriveFromAudit,
   });
   if (result.outcome === 'granted') {
-    // The MVP is generated only now, for the buyer. A failed enqueue leaves the lead AUDITED: the operator can press Generate
-    try {
-      await withTimeout(
-        addAiGenerationJob({
-          leadId: String(result.lead._id),
-          tenantId: tenantIdOf(scopeFor(result.reservation.tenantId)),
-          auditId: String(result.reservation.auditId),
-        }),
-        AUDIT_ENQUEUE_TIMEOUT_MS,
-        'AI generation queue',
-      );
-    } catch (error) {
-      console.error(`[Payments] Could not queue the MVP generation for lead ${String(result.lead._id)}: ${message(error)}`);
+    const leadId = String(result.lead._id);
+    let mvpQueued = false;
+    if (result.lead.status !== 'AUDITED') {
+      // An existing studio lead the generator would ignore: a job would do nothing
+      console.log(`[Purchase] lead ${leadId} kept its status ${result.lead.status}; no MVP generation queued`);
+    } else {
+      // The MVP is generated only now, for the buyer. A failed enqueue leaves the lead AUDITED: the operator can press Generate
+      try {
+        await withTimeout(
+          addAiGenerationJob({
+            leadId,
+            tenantId: tenantIdOf(scopeFor(result.reservation.tenantId)),
+            auditId: String(result.reservation.auditId),
+          }),
+          AUDIT_ENQUEUE_TIMEOUT_MS,
+          'AI generation queue',
+        );
+        mvpQueued = true;
+      } catch (error) {
+        console.error(`[Payments] Could not queue the MVP generation for lead ${leadId}: ${message(error)}`);
+      }
     }
+    await scopeFor(result.reservation.tenantId)
+      .reservations.updateOne({ _id: result.reservation._id }, { $set: { mvpQueued } })
+      .catch((error: unknown) => console.error(`[Payments] Could not record mvpQueued of reservation ${String(result.reservation._id)}: ${message(error)}`));
     return;
   }
   if (result.outcome === 'refund') await refundPayment(gateway, result.reservation, intent.data.id);

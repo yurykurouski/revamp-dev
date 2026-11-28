@@ -423,6 +423,33 @@ describe('POST /payments/webhook (REV-234)', () => {
     expect((await Lead.findOne({ businessId: business._id }).lean())?.status).toBe('AUDITED');
   });
 
+  it('queues no MVP generation for an existing studio lead that is not AUDITED, logs why and reports mvpQueued false', async () => {
+    const { reservationId, pi, business } = await reserved();
+    const existing = await Lead.create({ tenantId: new Types.ObjectId(A.organizationId), businessId: business._id, businessName: business.businessName, originalUrl: 'https://x.test', domain: business.domain, status: 'REJECTED' });
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(200);
+    expect(addAiGenerationJob).not.toHaveBeenCalled();
+    expect(logSpy).toHaveBeenCalledWith(`[Purchase] lead ${String(existing._id)} kept its status REJECTED; no MVP generation queued`);
+    logSpy.mockRestore();
+    expect((await LotReservation.findById(reservationId).lean())?.mvpQueued).toBe(false);
+    expect((await as(A).get(`/reservations/${reservationId}`)).body.data).toMatchObject({ status: 'SUCCEEDED', mvpQueued: false });
+  });
+
+  it('reports mvpQueued true after the generation job was queued and false when the enqueue failed', async () => {
+    const ok = await reserved();
+    await webhook(eventBody('payment_intent.succeeded', ok.pi, ok.reservationId));
+    expect((await as(A).get(`/reservations/${ok.reservationId}`)).body.data.mvpQueued).toBe(true);
+    vi.mocked(addAiGenerationJob).mockRejectedValueOnce(new Error('redis down'));
+    const bad = await reserved();
+    await webhook(eventBody('payment_intent.succeeded', bad.pi, bad.reservationId));
+    expect((await as(A).get(`/reservations/${bad.reservationId}`)).body.data.mvpQueued).toBe(false);
+  });
+
+  it('does not show mvpQueued for a reservation that is not SUCCEEDED', async () => {
+    const { reservationId } = await reserved();
+    expect((await as(A).get(`/reservations/${reservationId}`)).body.data).not.toHaveProperty('mvpQueued');
+  });
+
   it('shows only the buyer the business: the buyer\'s lead carries its name, another studio sees nothing', async () => {
     const { reservationId, pi, business } = await reserved();
     await webhook(eventBody('payment_intent.succeeded', pi, reservationId));

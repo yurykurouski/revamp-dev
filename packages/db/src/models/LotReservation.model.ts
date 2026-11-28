@@ -22,6 +22,8 @@ export interface ILotReservationDocument extends Document {
   leadId?: Types.ObjectId;
   rightId?: Types.ObjectId;
   refundReason?: RefundReason;
+  /** Set after the purchase: whether the MVP generation job was queued (false: the lead kept a status the generator ignores, or the enqueue failed) */
+  mvpQueued?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,6 +43,7 @@ const LotReservationSchema = new Schema<ILotReservationDocument>(
     leadId: { type: Schema.Types.ObjectId, ref: 'Lead' },
     rightId: { type: Schema.Types.ObjectId, ref: 'ContactRight' },
     refundReason: { type: String, enum: [...REFUND_REASONS] },
+    mvpQueued: { type: Boolean },
   },
   { timestamps: true },
 );
