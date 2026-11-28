@@ -3139,12 +3139,15 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const results = await Promise.all([invalid(reservation._id, 'closed'), invalid(reservation._id, 'closed'), invalid(reservation._id, 'unreachable')]);
         expect(results.filter((x) => x.moved)).toHaveLength(1);
         const done = await LotReservation.findById(reservation._id).lean();
-        expect(done).toMatchObject({ status: 'REFUNDING', refundReason: 'invalid_business', invalidReason: 'closed' });
+        // Whichever verdict won the race is the one recorded, on the reservation and in the ledger alike
+        const winner = done?.invalidReason;
+        expect(['closed', 'unreachable']).toContain(winner);
+        expect(done).toMatchObject({ status: 'REFUNDING', refundReason: 'invalid_business' });
         expect(await Lot.findById(lot._id).lean()).toMatchObject({ status: 'WITHDRAWN', withdrawReason: 'invalid_business', withdrawnAt: at('2026-11-01T00:07:00Z') });
         expect((await Lot.findById(lot._id).lean())?.reservation).toBeUndefined();
         const entries = await LedgerEntry.find({ reservationId: reservation._id, type: 'BUSINESS_INVALID' }).lean();
         expect(entries).toHaveLength(1);
-        expect(entries[0]).toMatchObject({ reason: 'closed', amountCents: 5000, currency: 'EUR', tenantId: studioA });
+        expect(entries[0]).toMatchObject({ reason: winner, amountCents: 5000, currency: 'EUR', tenantId: studioA });
         expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(0);
         expect(await Lead.countDocuments({ businessId: business._id })).toBe(0);
         // A second call changes nothing
