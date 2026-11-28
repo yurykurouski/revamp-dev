@@ -8,6 +8,7 @@ import { createEmailWorker } from './workers/email.worker.js';
 import { createEmailTestWorker } from './workers/email-test.worker.js';
 import { createDiscoveryWorker } from './workers/discovery.worker.js';
 import { createMvpPageWorker } from './workers/mvp-page.worker.js';
+import { createLotReservationWorker, sweepLotReservations } from './workers/lot-reservation.worker.js';
 import { redisConnection } from './queues/connection.js';
 import { browserService } from './services/browser.service.js';
 import { recoverStalledAuditedLeads } from './services/stalled-lead-recovery.js';
@@ -49,10 +50,11 @@ async function startWorkers(): Promise<void> {
     const emailTestWorker = createEmailTestWorker();
     const discoveryWorker = createDiscoveryWorker();
     const mvpPageWorker = createMvpPageWorker();
+    const lotReservationWorker = createLotReservationWorker();
 
     // REV-220: job counters and durations for Prometheus, on their own port
     const { registry, track } = createWorkerMetrics();
-    for (const worker of [auditWorker, aiWorker, deployWorker, emailWorker, emailTestWorker, discoveryWorker, mvpPageWorker]) track(worker);
+    for (const worker of [auditWorker, aiWorker, deployWorker, emailWorker, emailTestWorker, discoveryWorker, mvpPageWorker, lotReservationWorker]) track(worker);
     const metricsServer = await startMetricsServer(registry, env.METRICS_PORT);
 
     console.log('[Workers] All background workers are active and listening.');
@@ -63,6 +65,9 @@ async function startWorkers(): Promise<void> {
 
     // Auto-advance any leads that completed audit before auto-chaining was active
     await recoverStalledAuditedLeads();
+
+    // REV-234: expire the reservations that ran out while the workers were down, and queue the others' expiry again
+    await sweepLotReservations().catch((error: unknown) => console.error('[Workers] Reservation sweep failed:', error));
 
     // REV-217: the container HEALTHCHECK reads this file; it goes stale when MongoDB or Redis is lost
     const stopHeartbeat = startHeartbeat({
@@ -83,6 +88,7 @@ async function startWorkers(): Promise<void> {
         emailTestWorker.close(),
         discoveryWorker.close(),
         mvpPageWorker.close(),
+        lotReservationWorker.close(),
       ]);
       await browserService.close();
       await redisConnection.quit();
