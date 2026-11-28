@@ -74,7 +74,7 @@ LedgerEntrySchema.index({ stripeEventId: 1 }, { unique: true, sparse: true });
 // A reservation has one PaymentIntent: its creation, success and refund are written once (a retried job writes nothing twice)
 LedgerEntrySchema.index(
   { reservationId: 1, type: 1 },
-  { unique: true, partialFilterExpression: { type: { $in: ['PAYMENT_CREATED', 'PAYMENT_SUCCEEDED', 'REFUND_CREATED', 'REFUND_SUCCEEDED'] } } },
+  { unique: true, partialFilterExpression: { type: { $in: ['PAYMENT_CREATED', 'PAYMENT_SUCCEEDED', 'BUSINESS_INVALID', 'REFUND_CREATED', 'REFUND_SUCCEEDED'] } } },
 );
 
 export const LedgerEntry: Model<ILedgerEntryDocument> =

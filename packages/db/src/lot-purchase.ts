@@ -1,5 +1,5 @@
 import mongoose, { Types, type ClientSession } from 'mongoose';
-import { EMAIL_GUESSED_TAG, type RefundReason, type ReservationStatus } from '@revamp/shared-types';
+import { EMAIL_GUESSED_TAG, type InvalidBusinessReason, type RefundReason, type ReservationStatus } from '@revamp/shared-types';
 import { appendLedgerEntry } from './ledger.js';
 import { ContactRightRefusedError, grantContactRight, type ContactRightDurations } from './contact-rights.js';
 import type { DeriveFromAudit } from './add-lead-to-business.js';
@@ -163,12 +163,114 @@ export function cancelLotReservation(reservationId: Types.ObjectId | string, ten
   return endReservation({ _id: tid(reservationId), tenantId: tid(tenantId) }, 'CANCELED');
 }
 
-export interface CompleteLotPurchaseInput {
+export interface MarkReservationPaidInput {
   paymentIntentId: string;
   /** Stripe's event id, kept on the ledger entry */
   eventId?: string;
   amountCents: number;
   currency: string;
+  now?: Date;
+  /** How long the lot stays held while the site is re-checked (the reservation window) */
+  holdMinutes: number;
+}
+
+export type MarkReservationPaidResult =
+  /** This call moved the reservation PENDING to PAID: the caller queues the site check */
+  | { outcome: 'paid'; reservation: ILotReservationDocument }
+  /** PAID, SUCCEEDED, REFUNDING or REFUNDED already: nothing to do (a replayed event) */
+  | { outcome: 'already' }
+  /** The money was taken but the purchase cannot go on: the caller refunds, then calls `markRefunded` */
+  | { outcome: 'refund'; reservation: ILotReservationDocument; reason: RefundReason };
+
+async function ledgerSucceeded(reservation: ILotReservationDocument, input: MarkReservationPaidInput, session: ClientSession): Promise<void> {
+  const written = await appendLedgerEntry(
+    {
+      tenantId: reservation.tenantId,
+      reservationId: reservation._id,
+      lotId: reservation.lotId,
+      type: 'PAYMENT_SUCCEEDED',
+      amountCents: input.amountCents,
+      currency: input.currency,
+      paymentIntentId: input.paymentIntentId,
+      ...(input.eventId ? { stripeEventId: input.eventId } : {}),
+    },
+    session,
+  );
+  if (written.duplicate) throw new Error('unreachable: a duplicate ledger entry inside a transaction throws');
+}
+
+/**
+ * The verified payment (REV-235): moves the reservation PENDING to PAID, holds the lot for the site check
+ * (`reservation.expiresAt = now + holdMinutes`) and writes `PAYMENT_SUCCEEDED`; the right is granted later, by
+ * `completeLotPurchase`, once the site check passed. One transaction guarded by compare-and-set on the reservation: a replayed
+ * or concurrent call writes nothing (`already`), whatever Stripe event id it carries.
+ * A payment with nothing to buy (reservation expired or canceled, lot withdrawn, amount mismatch, business opted out) leaves
+ * the reservation REFUNDING and returns `refund`.
+ */
+export async function markReservationPaid(input: MarkReservationPaidInput): Promise<MarkReservationPaidResult> {
+  const now = input.now ?? new Date();
+  let result: MarkReservationPaidResult | undefined;
+  await mongoose.connection.transaction(async (session) => {
+    result = undefined;
+    const found = await LotReservation.findOne({ paymentIntentId: input.paymentIntentId }, null, { session });
+    if (!found) throw new Error(`No reservation has the payment ${input.paymentIntentId}`);
+    if (found.status === 'PAID' || found.status === 'SUCCEEDED' || found.status === 'REFUNDING' || found.status === 'REFUNDED') {
+      result = { outcome: 'already' };
+      return;
+    }
+
+    // Money was taken in every case below: the charge is one ledger entry whatever happens next
+    if (found.status === 'EXPIRED' || found.status === 'CANCELED') {
+      const reason: RefundReason = found.status === 'EXPIRED' ? 'expired' : 'canceled';
+      const moved = await toRefunding(found, [found.status], reason, session);
+      if (!moved) throw new Error('reservation changed during the purchase'); // a concurrent writer: the retry re-reads
+      await ledgerSucceeded(found, input, session);
+      result = { outcome: 'refund', reservation: moved, reason };
+      return;
+    }
+
+    // PENDING
+    const mismatch = found.amountCents !== input.amountCents || found.currency.toLowerCase() !== input.currency.toLowerCase();
+    const holdUntil = new Date(now.getTime() + input.holdMinutes * 60_000);
+    const lot = mismatch
+      ? null
+      : await Lot.findOneAndUpdate(
+          { _id: found.lotId, status: 'RESERVED', 'reservation.id': found._id },
+          { $set: { 'reservation.expiresAt': holdUntil } },
+          { session, new: true },
+        );
+    if (!lot) {
+      const optedOut = await Business.exists({ _id: found.businessId, optedOutAt: { $exists: true } }).session(session);
+      const reason: RefundReason = optedOut ? 'opted_out' : 'lot_unavailable';
+      const moved = await toRefunding(found, ['PENDING'], reason, session);
+      if (!moved) throw new Error('reservation changed during the purchase');
+      if (mismatch) {
+        // The lot is still RESERVED by this reservation: it reopens
+        await Lot.updateOne(
+          { _id: found.lotId, status: 'RESERVED', 'reservation.id': found._id },
+          { $set: { status: 'OPEN' }, $unset: { reservation: '' } },
+          { session },
+        );
+      }
+      await ledgerSucceeded(found, input, session);
+      result = { outcome: 'refund', reservation: moved, reason };
+      return;
+    }
+
+    const paid = await LotReservation.findOneAndUpdate(
+      { _id: found._id, status: 'PENDING' },
+      { $set: { status: 'PAID', paidAt: now } },
+      { session, new: true },
+    );
+    if (!paid) throw new Error('reservation changed during the purchase');
+    await ledgerSucceeded(found, input, session);
+    result = { outcome: 'paid', reservation: paid };
+  });
+  return result!;
+}
+
+export interface CompleteLotPurchaseInput {
+  reservationId: Types.ObjectId | string;
   durations: ContactRightDurations;
   /** `leadFieldsFromAudit` of `@revamp/validation` */
   deriveFromAudit: DeriveFromAudit;
@@ -201,30 +303,13 @@ async function toRefunding(
   );
 }
 
-async function ledgerSucceeded(reservation: ILotReservationDocument, input: CompleteLotPurchaseInput, session: ClientSession): Promise<void> {
-  const written = await appendLedgerEntry(
-    {
-      tenantId: reservation.tenantId,
-      reservationId: reservation._id,
-      lotId: reservation.lotId,
-      type: 'PAYMENT_SUCCEEDED',
-      amountCents: input.amountCents,
-      currency: input.currency,
-      paymentIntentId: input.paymentIntentId,
-      ...(input.eventId ? { stripeEventId: input.eventId } : {}),
-    },
-    session,
-  );
-  if (written.duplicate) throw new Error('unreachable: a duplicate ledger entry inside a transaction throws');
-}
-
 /**
- * The verified payment: grants the right and creates the lead exactly once. One transaction, guarded by compare-and-set on
- * the reservation (PENDING to SUCCEEDED) and the lot (RESERVED with this reservation to SOLD): a repeated or concurrent
- * call finds the reservation done and writes nothing (`already_done`), whatever Stripe event id it carries.
- * A payment with no grant possible (reservation expired or canceled, lot withdrawn, amount mismatch, business opted out,
- * right refused) leaves the reservation REFUNDING and returns `refund`; a REFUNDING reservation answers `refund` again, so
- * a refund that failed is retried by the next delivery (Stripe's idempotency key makes that safe).
+ * The grant after the site check passed (REV-235): grants the right and creates the lead exactly once. One transaction,
+ * guarded by compare-and-set on the reservation (PAID to SUCCEEDED) and the lot (RESERVED with this reservation to SOLD): a
+ * repeated or concurrent call finds the reservation done and writes nothing (`already_done`). A PENDING reservation is not
+ * paid yet and throws. With no grant possible (lot withdrawn meanwhile, business opted out, right refused) the reservation
+ * becomes REFUNDING and the result is `refund`; a REFUNDING reservation answers `refund` again, so a refund that failed is
+ * retried (Stripe's idempotency key makes that safe).
  */
 export async function completeLotPurchase(input: CompleteLotPurchaseInput): Promise<CompleteLotPurchaseResult> {
   const now = input.now ?? new Date();
@@ -232,8 +317,8 @@ export async function completeLotPurchase(input: CompleteLotPurchaseInput): Prom
   try {
     await mongoose.connection.transaction(async (session) => {
       result = undefined;
-      const found = await LotReservation.findOne({ paymentIntentId: input.paymentIntentId }, null, { session });
-      if (!found) throw new Error(`No reservation has the payment ${input.paymentIntentId}`);
+      const found = await LotReservation.findById(input.reservationId, null, { session });
+      if (!found) throw new Error(`Reservation ${String(input.reservationId)} not found`);
       if (found.status === 'SUCCEEDED' || found.status === 'REFUNDED') {
         result = { outcome: 'already_done' };
         return;
@@ -242,40 +327,18 @@ export async function completeLotPurchase(input: CompleteLotPurchaseInput): Prom
         result = { outcome: 'refund', reservation: found, reason: found.refundReason ?? 'lot_unavailable' };
         return;
       }
+      if (found.status !== 'PAID') throw new Error(`Reservation ${String(found._id)} is ${found.status}, not PAID`);
 
-      // Money was taken in every case below: the charge is one ledger entry whatever happens next
-      if (found.status === 'EXPIRED' || found.status === 'CANCELED') {
-        const reason: RefundReason = found.status === 'EXPIRED' ? 'expired' : 'canceled';
-        const moved = await toRefunding(found, [found.status], reason, session);
-        if (!moved) throw new Error('reservation changed during the purchase'); // a concurrent writer: the retry re-reads
-        await ledgerSucceeded(found, input, session);
-        result = { outcome: 'refund', reservation: moved, reason };
-        return;
-      }
-
-      // PENDING
-      const mismatch = found.amountCents !== input.amountCents || found.currency.toLowerCase() !== input.currency.toLowerCase();
-      const lot = mismatch
-        ? null
-        : await Lot.findOneAndUpdate(
-            { _id: found.lotId, status: 'RESERVED', 'reservation.id': found._id },
-            { $set: { status: 'SOLD' }, $unset: { live: '', reservation: '' } },
-            { session, new: true },
-          );
+      const lot = await Lot.findOneAndUpdate(
+        { _id: found.lotId, status: 'RESERVED', 'reservation.id': found._id },
+        { $set: { status: 'SOLD' }, $unset: { live: '', reservation: '' } },
+        { session, new: true },
+      );
       if (!lot) {
         const optedOut = await Business.exists({ _id: found.businessId, optedOutAt: { $exists: true } }).session(session);
         const reason: RefundReason = optedOut ? 'opted_out' : 'lot_unavailable';
-        const moved = await toRefunding(found, ['PENDING'], reason, session);
+        const moved = await toRefunding(found, ['PAID'], reason, session);
         if (!moved) throw new Error('reservation changed during the purchase');
-        if (mismatch) {
-          // The lot is still RESERVED by this reservation: it reopens
-          await Lot.updateOne(
-            { _id: found.lotId, status: 'RESERVED', 'reservation.id': found._id },
-            { $set: { status: 'OPEN' }, $unset: { reservation: '' } },
-            { session },
-          );
-        }
-        await ledgerSucceeded(found, input, session);
         result = { outcome: 'refund', reservation: moved, reason };
         return;
       }
@@ -321,12 +384,11 @@ export async function completeLotPurchase(input: CompleteLotPurchaseInput): Prom
       if (!granted.granted) throw new GrantRefused(granted.reason);
 
       const done = await LotReservation.findOneAndUpdate(
-        { _id: found._id, status: 'PENDING' },
+        { _id: found._id, status: 'PAID' },
         { $set: { status: 'SUCCEEDED', leadId: lead!._id, rightId: granted.right._id } },
         { session, new: true },
       );
       if (!done) throw new Error('reservation changed during the purchase');
-      await ledgerSucceeded(found, input, session);
       result = { outcome: 'granted', reservation: done, lead: lead!, right: granted.right };
     });
   } catch (error) {
@@ -335,9 +397,9 @@ export async function completeLotPurchase(input: CompleteLotPurchaseInput): Prom
     const reason: RefundReason = error.reason === 'opted_out' ? 'opted_out' : 'right_refused';
     await mongoose.connection.transaction(async (session) => {
       result = undefined;
-      const found = await LotReservation.findOne({ paymentIntentId: input.paymentIntentId }, null, { session });
-      if (!found) throw new Error(`No reservation has the payment ${input.paymentIntentId}`);
-      const moved = await toRefunding(found, ['PENDING'], reason, session);
+      const found = await LotReservation.findById(input.reservationId, null, { session });
+      if (!found) throw new Error(`Reservation ${String(input.reservationId)} not found`);
+      const moved = await toRefunding(found, ['PAID'], reason, session);
       if (!moved) {
         result = found.status === 'REFUNDING' ? { outcome: 'refund', reservation: found, reason: found.refundReason ?? reason } : { outcome: 'already_done' };
         return;
@@ -350,11 +412,64 @@ export async function completeLotPurchase(input: CompleteLotPurchaseInput): Prom
         },
         { session },
       );
-      await ledgerSucceeded(found, input, session);
       result = { outcome: 'refund', reservation: moved, reason };
     });
   }
   return result!;
+}
+
+export interface MarkReservationInvalidInput {
+  reservationId: Types.ObjectId | string;
+  /** Why the re-check judged the business invalid; absent when the check could not finish (`verification_failed`) */
+  reason?: InvalidBusinessReason;
+  now?: Date;
+}
+
+/**
+ * The site check's verdict (REV-235): a PAID reservation becomes REFUNDING (`invalid_business`, or `verification_failed`
+ * when `reason` is absent), its lot is WITHDRAWN (`invalid_business`) and, with a reason, one `BUSINESS_INVALID` ledger entry is
+ * written. One transaction guarded by the reservation's compare-and-set: `moved: false` when it was not PAID (a repeated
+ * call, or the grant won). The caller refunds when `moved` is true or the reservation is REFUNDING.
+ */
+export async function markReservationInvalid(input: MarkReservationInvalidInput): Promise<{ moved: boolean; reservation?: ILotReservationDocument }> {
+  const now = input.now ?? new Date();
+  let out: { moved: boolean; reservation?: ILotReservationDocument } = { moved: false };
+  await mongoose.connection.transaction(async (session) => {
+    out = { moved: false };
+    const refundReason: RefundReason = input.reason ? 'invalid_business' : 'verification_failed';
+    const reservation = await LotReservation.findOneAndUpdate(
+      { _id: input.reservationId, status: 'PAID' },
+      { $set: { status: 'REFUNDING', refundReason, ...(input.reason ? { invalidReason: input.reason } : {}) } },
+      { session, new: true },
+    );
+    if (!reservation) {
+      const current = await LotReservation.findById(input.reservationId, null, { session });
+      if (current) out = { moved: false, reservation: current };
+      return;
+    }
+    await Lot.updateOne(
+      { _id: reservation.lotId, status: 'RESERVED', 'reservation.id': reservation._id },
+      { $set: { status: 'WITHDRAWN', withdrawnAt: now, withdrawReason: 'invalid_business' }, $unset: { live: '', reservation: '' } },
+      { session },
+    );
+    if (input.reason) {
+      await appendLedgerEntry(
+        {
+          tenantId: reservation.tenantId,
+          reservationId: reservation._id,
+          lotId: reservation.lotId,
+          type: 'BUSINESS_INVALID',
+          amountCents: reservation.amountCents,
+          currency: reservation.currency,
+          ...(reservation.paymentIntentId ? { paymentIntentId: reservation.paymentIntentId } : {}),
+          reason: input.reason,
+        },
+        session,
+      );
+    }
+    out = { moved: true, reservation };
+  });
+  return out;
 }
 
 /** REFUNDING to REFUNDED once Stripe confirmed the refund, with its ledger entry; false when it was not REFUNDING */
