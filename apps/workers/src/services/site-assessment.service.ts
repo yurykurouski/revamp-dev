@@ -80,7 +80,7 @@ export interface FetchedHomePage {
   certificateFailed: boolean;
 }
 
-class AssessmentFailure extends Error {
+export class AssessmentFailure extends Error {
   constructor(
     public readonly failure: SiteAssessmentFailure,
     public readonly httpStatus?: number,

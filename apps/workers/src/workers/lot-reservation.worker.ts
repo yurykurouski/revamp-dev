@@ -1,12 +1,22 @@
 import { DelayedError, UnrecoverableError, Worker, type Job } from 'bullmq';
-import { expireLotReservation } from '@revamp/db';
-import type { ILotReservationJobData } from '@revamp/shared-types';
+import { completeLotPurchase, expireLotReservation, markReservationInvalid, type DeriveFromAudit } from '@revamp/db';
+import type { ILotReservationJobData, InvalidBusinessReason } from '@revamp/shared-types';
+import { leadFieldsFromAudit } from '@revamp/validation';
+import { env } from '../config/env.js';
+import { Audit } from '../models/Audit.model.js';
+import { Business } from '../models/Business.model.js';
+import { LedgerEntry } from '../models/LedgerEntry.model.js';
 import { LotReservation } from '../models/LotReservation.model.js';
-import { SWEEP_JOB_NAME, addLotReservationExpiryJob, registerSweepJob } from '../queues/lot-reservation.queue.js';
+import { addAiGenerationJob } from '../queues/ai.queue.js';
+import { SWEEP_JOB_NAME, VERIFY_JOB_NAME, addLotReservationExpiryJob, addPurchaseVerificationJob, registerSweepJob } from '../queues/lot-reservation.queue.js';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
+import { verifyBusinessSite } from '../services/purchase-verification.js';
 import { cancelStripePaymentIntent } from '../services/stripe-cancel.js';
+import { refundPaymentIntent } from '../services/stripe-refund.js';
 import { jobTenant } from '../tenant.js';
+
+const STUCK_AFTER_MS = 2 * 60_000;
 
 export type LotReservationJobOutcome = 'expired' | 'noop' | 'missing' | 'requeued';
 
@@ -93,7 +103,162 @@ export async function sweepLotReservations(now: Date = new Date()): Promise<{ ex
   return summary;
 }
 
-type WorkerResult = { outcome: LotReservationJobOutcome } | { outcome: 'swept'; expired: number; requeued: number };
+export type PurchaseVerificationOutcome = 'granted' | 'invalid' | 'noop' | 'missing';
+
+export interface PurchaseVerificationDeps {
+  now?: () => Date;
+  /** The job's last BullMQ attempt: a transient failure then counts as `unreachable` and an error as `verification_failed` */
+  isLastAttempt: boolean;
+}
+
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** Refunds a reservation that is REFUNDING. A failure is logged, not thrown: the reservation is already REFUNDING and the sweep retries it */
+async function refundReservation(reservationId: string, paymentIntentId: string | undefined): Promise<void> {
+  if (!paymentIntentId) {
+    console.error(`[Purchase] reservation ${reservationId} needs a refund but has no payment`);
+    return;
+  }
+  try {
+    await refundPaymentIntent(paymentIntentId, reservationId);
+  } catch (error) {
+    console.error(`[Purchase] The refund of reservation ${reservationId} failed and is retried by the sweep: ${errorText(error)}`);
+  }
+}
+
+/** The verdict: PAID to REFUNDING, lot withdrawn, ledger entry, then the refund. Writes and refunds nothing when the reservation is not PAID any more */
+async function rejectPurchase(
+  reservationId: string,
+  paymentIntentId: string | undefined,
+  reason: InvalidBusinessReason | undefined,
+  now: Date,
+): Promise<PurchaseVerificationOutcome> {
+  const verdict = await markReservationInvalid({ reservationId, ...(reason ? { reason } : {}), now });
+  if (!verdict.moved) return 'noop';
+  console.log(`[Purchase] reservation ${reservationId} refunded: ${reason ?? 'verification_failed'}`);
+  await refundReservation(reservationId, paymentIntentId);
+  return 'invalid';
+}
+
+/**
+ * The site check of a paid lot (REV-235), deterministic code only: one fetch of the business's home page and a fresh site-era
+ * reading (`verifyBusinessSite`). Valid: the right is granted (`completeLotPurchase`) and the MVP generation is queued for an
+ * AUDITED lead. Invalid: the reservation is refunded in full, the lot withdrawn and the reason recorded. A transient failure
+ * retries (BullMQ); on the last attempt it counts as `unreachable`, and an unexpected error as `verification_failed`: the
+ * money is never kept without a right. Idempotent: a job that finds the reservation not PAID changes nothing.
+ */
+export async function processPurchaseVerificationJob(data: ILotReservationJobData, deps: PurchaseVerificationDeps): Promise<{ outcome: PurchaseVerificationOutcome }> {
+  const now = (deps.now ?? (() => new Date()))();
+  const tenant = jobTenant(data.tenantId);
+  const reservationId = data.reservationId;
+  const found = await LotReservation.findById(reservationId).lean();
+  if (!found) {
+    console.warn(`[Purchase] Reservation ${reservationId} does not exist; nothing to check`);
+    return { outcome: 'missing' };
+  }
+  if (String(found.tenantId) !== String(tenant)) {
+    throw new UnrecoverableError('The job belongs to another studio than its reservation; nothing was written');
+  }
+  if (found.status !== 'PAID') return { outcome: 'noop' };
+  const paymentIntentId = found.paymentIntentId;
+
+  try {
+    const [audit, business] = await Promise.all([
+      Audit.findById(found.auditId).select('siteEra').lean(),
+      Business.findById(found.businessId).select('originalUrl').lean(),
+    ]);
+    if (!business) throw new Error(`Business ${String(found.businessId)} not found`);
+    const era = (audit as { siteEra?: { score?: unknown } } | null)?.siteEra;
+    const verification = await verifyBusinessSite({
+      url: business.originalUrl,
+      auditSiteEraScore: typeof era?.score === 'number' ? era.score : undefined,
+      now,
+    });
+
+    if ('retry' in verification) {
+      if (!deps.isLastAttempt) throw new Error(`The site check could not finish (${verification.failure}); retrying`);
+      return { outcome: await rejectPurchase(reservationId, paymentIntentId, 'unreachable', now) };
+    }
+    if (!verification.valid) return { outcome: await rejectPurchase(reservationId, paymentIntentId, verification.reason, now) };
+
+    const result = await completeLotPurchase({
+      reservationId,
+      durations: { rightDays: env.CONTACT_RIGHT_DAYS, cooldownDays: env.CONTACT_COOLDOWN_DAYS },
+      deriveFromAudit: leadFieldsFromAudit as DeriveFromAudit,
+      now,
+    });
+    if (result.outcome === 'already_done') return { outcome: 'noop' };
+    if (result.outcome === 'refund') {
+      console.log(`[Purchase] reservation ${reservationId} refunded: ${result.reason}`);
+      await refundReservation(reservationId, paymentIntentId);
+      return { outcome: 'invalid' };
+    }
+
+    const leadId = String(result.lead._id);
+    let mvpQueued = false;
+    if (result.lead.status !== 'AUDITED') {
+      // An existing studio lead the generator would ignore: a job would do nothing
+      console.log(`[Purchase] lead ${leadId} kept its status ${result.lead.status}; no MVP generation queued`);
+    } else {
+      // A failed enqueue leaves the lead AUDITED: the operator can press Generate
+      try {
+        await addAiGenerationJob({ leadId, tenantId: String(result.reservation.tenantId), auditId: String(result.reservation.auditId) });
+        mvpQueued = true;
+      } catch (error) {
+        console.error(`[Purchase] Could not queue the MVP generation for lead ${leadId}: ${errorText(error)}`);
+      }
+    }
+    await LotReservation.updateOne({ _id: result.reservation._id, tenantId: tenant }, { $set: { mvpQueued } }).catch((error: unknown) =>
+      console.error(`[Purchase] Could not record mvpQueued of reservation ${reservationId}: ${errorText(error)}`),
+    );
+    return { outcome: 'granted' };
+  } catch (error) {
+    if (!deps.isLastAttempt || error instanceof UnrecoverableError) throw error;
+    console.error(`[Purchase] The check of reservation ${reservationId} failed on its last attempt: ${errorText(error)}`);
+    return { outcome: await rejectPurchase(reservationId, paymentIntentId, undefined, now) };
+  }
+}
+
+/** Sweep (a), REV-235: a PAID reservation older than two minutes whose check job is gone is queued again (a live job is kept) */
+export async function sweepPaidReservations(now: Date = new Date()): Promise<{ reverified: number }> {
+  const summary = { reverified: 0 };
+  const stuck = await LotReservation.find({ status: 'PAID', paidAt: { $lte: new Date(now.getTime() - STUCK_AFTER_MS) } }).lean();
+  for (const reservation of stuck) {
+    const id = String(reservation._id);
+    try {
+      await addPurchaseVerificationJob({ reservationId: id, tenantId: String(reservation.tenantId) });
+      summary.reverified++;
+    } catch (error) {
+      console.error(`[LotReservationWorker] Sweep could not queue the check of reservation ${id}: ${errorText(error)}`);
+    }
+  }
+  return summary;
+}
+
+/** Sweep (b), REV-235: a REFUNDING reservation older than two minutes with no `REFUND_CREATED` entry (the refund call failed) is refunded again */
+export async function sweepStuckRefunds(now: Date = new Date()): Promise<{ refundsRetried: number }> {
+  const summary = { refundsRetried: 0 };
+  const stuck = await LotReservation.find({
+    status: 'REFUNDING',
+    updatedAt: { $lte: new Date(now.getTime() - STUCK_AFTER_MS) },
+    paymentIntentId: { $exists: true },
+  }).lean();
+  for (const reservation of stuck) {
+    const id = String(reservation._id);
+    try {
+      if ((await LedgerEntry.countDocuments({ reservationId: reservation._id, type: 'REFUND_CREATED' })) > 0) continue;
+      if ((await refundPaymentIntent(reservation.paymentIntentId!, id)) !== 'not_configured') summary.refundsRetried++;
+    } catch (error) {
+      console.error(`[LotReservationWorker] Sweep could not refund reservation ${id}: ${errorText(error)}`);
+    }
+  }
+  return summary;
+}
+
+type WorkerResult =
+  | { outcome: LotReservationJobOutcome }
+  | { outcome: PurchaseVerificationOutcome }
+  | { outcome: 'swept'; expired: number; requeued: number; reverified: number; refundsRetried: number };
 
 export const createLotReservationWorker = (): Worker => {
   const worker = new Worker<ILotReservationJobData, WorkerResult>(
@@ -101,7 +266,13 @@ export const createLotReservationWorker = (): Worker => {
     async (job: Job<ILotReservationJobData>, token?: string): Promise<WorkerResult> => {
       // The repeating sweep (every minute) is the backstop for stranded reservations; it has no studio and touches only
       // overdue PENDING reservations through the same compare-and-set functions
-      if (job.name === SWEEP_JOB_NAME) return { outcome: 'swept', ...(await sweepLotReservations()) };
+      if (job.name === SWEEP_JOB_NAME) {
+        const [expiry, paidSweep, refundSweep] = [await sweepLotReservations(), await sweepPaidReservations(), await sweepStuckRefunds()];
+        return { outcome: 'swept', ...expiry, ...paidSweep, ...refundSweep };
+      }
+      if (job.name === VERIFY_JOB_NAME) {
+        return processPurchaseVerificationJob(job.data, { isLastAttempt: job.attemptsMade + 1 >= (job.opts?.attempts ?? 1) });
+      }
       return processLotReservationJob(job.data, {
         requeue: async (delayMs) => {
           await job.moveToDelayed(Date.now() + delayMs, token);

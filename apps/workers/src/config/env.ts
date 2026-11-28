@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
 import { loadFileSecrets } from '@revamp/db';
+import { DEFAULT_CONTACT_COOLDOWN_DAYS, DEFAULT_CONTACT_RIGHT_DAYS } from '@revamp/shared-types';
 
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
@@ -54,7 +55,10 @@ export const EnvSchema = z.object({
   MVP_COMPLETENESS_LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(90000),
   // Visual self-review of the MVP page (REV-143): one revision call from the accepted page's captures. Off by default
   MVP_PAGE_SELF_REVIEW: envFlag(false),
-  // REV-234: cancels the PaymentIntent of an expired reservation; without it the reservation still expires and the lot reopens
+  // REV-235: the right a bought lot grants after the site re-check (days); the same variables as the API's
+  CONTACT_RIGHT_DAYS: z.coerce.number().int().positive().default(DEFAULT_CONTACT_RIGHT_DAYS),
+  CONTACT_COOLDOWN_DAYS: z.coerce.number().int().positive().default(DEFAULT_CONTACT_COOLDOWN_DAYS),
+  // REV-234: cancels the PaymentIntent of an expired reservation; REV-235: also refunds a paid reservation whose business is invalid. Without it a reservation still expires, and a refund waits (REFUNDING)
   STRIPE_SECRET_KEY: z
     .string()
     .optional()
