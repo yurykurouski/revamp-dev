@@ -5,19 +5,17 @@ import {
   appendLedgerEntry,
   attachPaymentIntent,
   cancelLotReservation,
-  completeLotPurchase,
   markRefunded,
+  markReservationPaid,
   reserveLot,
-  type DeriveFromAudit,
   type ILotReservationDocument,
 } from '@revamp/db';
-import { StripePaymentIntentEventSchema, StripeRefundEventSchema, leadFieldsFromAudit } from '@revamp/validation';
+import { StripePaymentIntentEventSchema, StripeRefundEventSchema } from '@revamp/validation';
 import { env, purchaseSettings } from '../../config/env.js';
 import { reservationByPaymentIntent } from '../../data/payment-lookup.js';
-import { scopeFor, tenantIdOf, type TenantScope } from '../../data/tenant-scope.js';
+import { tenantIdOf, type TenantScope } from '../../data/tenant-scope.js';
 import { AppError } from '../../middlewares/errorHandler.js';
-import { addAiGenerationJob } from '../../queues/ai.queue.js';
-import { addLotReservationExpiryJob } from '../../queues/lot-reservation.queue.js';
+import { addLotReservationExpiryJob, addPurchaseVerificationJob } from '../../queues/lot-reservation.queue.js';
 import { AUDIT_ENQUEUE_TIMEOUT_MS } from '../audit-enqueue.js';
 import { withTimeout } from '../with-timeout.js';
 import { getPaymentGateway, type PaymentGateway } from './stripe-gateway.js';
@@ -135,6 +133,7 @@ export async function getReservationForStudio(scope: TenantScope, id: string, ca
     currency: reservation.currency,
     ...(reservation.leadId ? { leadId: String(reservation.leadId) } : {}),
     ...(reservation.refundReason ? { refundReason: reservation.refundReason } : {}),
+    ...(reservation.invalidReason ? { invalidReason: reservation.invalidReason } : {}),
     ...(reservation.status === 'SUCCEEDED' && reservation.mvpQueued !== undefined ? { mvpQueued: reservation.mvpQueued } : {}),
     ...(clientSecret ? { clientSecret } : {}),
   };
@@ -256,41 +255,33 @@ export async function handleStripeEvent(event: Stripe.Event, gateway: PaymentGat
     return;
   }
 
-  const result = await completeLotPurchase({
+  // REV-235: the payment only moves the reservation to PAID; the workers re-check the business's site and then grant the
+  // right (or refund). The webhook grants nothing and queues no MVP generation.
+  const result = await markReservationPaid({
     paymentIntentId: intent.data.id,
     eventId: event.id,
     amountCents: intent.data.amount,
     currency: intent.data.currency,
-    durations: { rightDays: env.CONTACT_RIGHT_DAYS, cooldownDays: env.CONTACT_COOLDOWN_DAYS },
-    deriveFromAudit: leadFieldsFromAudit as DeriveFromAudit,
   });
-  if (result.outcome === 'granted') {
-    const leadId = String(result.lead._id);
-    let mvpQueued = false;
-    if (result.lead.status !== 'AUDITED') {
-      // An existing studio lead the generator would ignore: a job would do nothing
-      console.log(`[Purchase] lead ${leadId} kept its status ${result.lead.status}; no MVP generation queued`);
-    } else {
-      // The MVP is generated only now, for the buyer. A failed enqueue leaves the lead AUDITED: the operator can press Generate
-      try {
-        await withTimeout(
-          addAiGenerationJob({
-            leadId,
-            tenantId: tenantIdOf(scopeFor(result.reservation.tenantId)),
-            auditId: String(result.reservation.auditId),
-          }),
-          AUDIT_ENQUEUE_TIMEOUT_MS,
-          'AI generation queue',
-        );
-        mvpQueued = true;
-      } catch (error) {
-        console.error(`[Payments] Could not queue the MVP generation for lead ${leadId}: ${message(error)}`);
-      }
+  if (result.outcome === 'paid') {
+    // A lost job is covered by the workers' sweep (a PAID reservation without a check job is queued again), so a failure is not fatal
+    const reservationId = String(result.reservation._id);
+    try {
+      await withTimeout(
+        addPurchaseVerificationJob({ reservationId, tenantId: String(result.reservation.tenantId) }),
+        AUDIT_ENQUEUE_TIMEOUT_MS,
+        'Lot reservation queue',
+      );
+    } catch (error) {
+      console.error(`[Payments] Could not queue the site check of reservation ${reservationId}: ${message(error)}`);
     }
-    await scopeFor(result.reservation.tenantId)
-      .reservations.updateOne({ _id: result.reservation._id }, { $set: { mvpQueued } })
-      .catch((error: unknown) => console.error(`[Payments] Could not record mvpQueued of reservation ${String(result.reservation._id)}: ${message(error)}`));
     return;
   }
-  if (result.outcome === 'refund') await refundPayment(gateway, result.reservation, intent.data.id);
+  if (result.outcome === 'refund') {
+    await refundPayment(gateway, result.reservation, intent.data.id);
+    return;
+  }
+  // Already PAID, SUCCEEDED or REFUNDED: nothing to do. A REFUNDING reservation whose refund failed is refunded again
+  // (Stripe's idempotency key and the ledger make that safe), so a redelivered event still finishes it
+  if (found.status === 'REFUNDING') await refundPayment(gateway, found, intent.data.id);
 }

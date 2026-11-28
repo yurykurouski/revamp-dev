@@ -4,7 +4,8 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import Stripe from 'stripe';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Audit, Business, ContactRight, Lead, LedgerEntry, Lot, LotReservation, Membership, createOrganizationWithOwner } from '@revamp/db';
+import { Audit, Business, ContactRight, Lead, LedgerEntry, Lot, LotReservation, Membership, completeLotPurchase, createOrganizationWithOwner, markReservationInvalid, type DeriveFromAudit } from '@revamp/db';
+import { leadFieldsFromAudit } from '@revamp/validation';
 
 // The Stripe settings are read from the environment once, so they are set before the app loads (test keys, no network)
 const WHSEC = 'whsec_test_secret_for_the_purchase_specs';
@@ -20,12 +21,16 @@ import { createApp } from '../../app.js';
 import { env } from '../../config/env.js';
 import { signSessionToken } from '../../services/token.js';
 import { addAiGenerationJob } from '../../queues/ai.queue.js';
-import { addLotReservationExpiryJob } from '../../queues/lot-reservation.queue.js';
+import { addLotReservationExpiryJob, addPurchaseVerificationJob } from '../../queues/lot-reservation.queue.js';
 import { closeServer, listenOnLoopback } from './loopback-server.js';
 
 vi.mock('../../queues/audit.queue.js', () => ({ addAuditJob: vi.fn(), addPlatformAuditJob: vi.fn(), auditQueue: {} }));
 vi.mock('../../queues/ai.queue.js', () => ({ addAiGenerationJob: vi.fn().mockResolvedValue({ id: 'ai-job' }), aiGenerationQueue: {} }));
-vi.mock('../../queues/lot-reservation.queue.js', () => ({ addLotReservationExpiryJob: vi.fn().mockResolvedValue({ id: 'job' }), lotReservationQueue: {} }));
+vi.mock('../../queues/lot-reservation.queue.js', () => ({
+  addLotReservationExpiryJob: vi.fn().mockResolvedValue({ id: 'job' }),
+  addPurchaseVerificationJob: vi.fn().mockResolvedValue({ id: 'verify-job' }),
+  lotReservationQueue: {},
+}));
 vi.mock('../../queues/deploy.queue.js', () => ({ deployQueue: {} }));
 vi.mock('../../queues/email.queue.js', () => ({ addEmailDispatchJob: vi.fn(), calculateDispatchDelay: vi.fn(), emailQueue: {} }));
 vi.mock('../../queues/email-test.queue.js', () => ({ sendTestEmailJob: vi.fn() }));
@@ -101,6 +106,10 @@ const webhook = (payload: string, signature: string | null = sign(payload)) => {
   return req.send(payload);
 };
 
+/** What the worker does after a valid site check (REV-235): the grant from PAID */
+const grantFromWorker = (reservationId: string) =>
+  completeLotPurchase({ reservationId, durations: { rightDays: 14, cooldownDays: 30 }, deriveFromAudit: leadFieldsFromAudit as DeriveFromAudit });
+
 async function reserve(who: Who, lotId: unknown) {
   return as(who).post(`/lots/${String(lotId)}/reserve`).send({});
 }
@@ -123,6 +132,7 @@ beforeEach(async () => {
   stripe.gateway = makeGateway();
   vi.mocked(addAiGenerationJob).mockClear();
   vi.mocked(addLotReservationExpiryJob).mockClear();
+  vi.mocked(addPurchaseVerificationJob).mockClear();
   A = await account(`a-${++n}@studio.test`);
   B = await account(`b-${++n}@studio.test`);
 });
@@ -264,6 +274,11 @@ describe('GET /reservations/:id and POST /reservations/:id/cancel (REV-234)', ()
     const { reservationId } = (await reserve(A, lot._id)).body.data;
     const pi = (await LotReservation.findById(reservationId).lean())!.paymentIntentId!;
     expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(200);
+    const paid = await as(A).get(`/reservations/${reservationId}`);
+    expect(paid.body.data.status).toBe('PAID');
+    expect(paid.body.data.clientSecret).toBeUndefined();
+    expect(paid.body.data.leadId).toBeUndefined();
+    await grantFromWorker(reservationId);
     const res = await as(A).get(`/reservations/${reservationId}`);
     expect(res.body.data.status).toBe('SUCCEEDED');
     expect(res.body.data.clientSecret).toBeUndefined();
@@ -398,51 +413,83 @@ describe('POST /payments/webhook (REV-234)', () => {
     expect(res.body.error.code).toBe('PAYMENTS_NOT_CONFIGURED');
   });
 
-  it('grants the right and the lead once when the event is delivered three times and once under a new id', async () => {
+  it('moves the reservation to PAID once, queues one site check and grants nothing when the event is delivered three times and once under a new id', async () => {
     const { reservationId, pi, business, lot } = await reserved();
     const payload = eventBody('payment_intent.succeeded', pi, reservationId, {}, 'evt_same');
     const statuses = [(await webhook(payload)).status, (await webhook(payload)).status, (await webhook(payload)).status];
     statuses.push((await webhook(eventBody('payment_intent.succeeded', pi, reservationId, {}, 'evt_new'))).status);
     expect(statuses).toEqual([200, 200, 200, 200]);
-    expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(1);
-    expect(await Lead.countDocuments({ businessId: business._id })).toBe(1);
+    expect(await LotReservation.findById(reservationId).lean()).toMatchObject({ status: 'PAID' });
+    expect(addPurchaseVerificationJob).toHaveBeenCalledTimes(1);
+    expect(addPurchaseVerificationJob).toHaveBeenCalledWith({ reservationId, tenantId: A.organizationId });
     expect(await LedgerEntry.countDocuments({ reservationId, type: 'PAYMENT_SUCCEEDED' })).toBe(1);
-    expect(addAiGenerationJob).toHaveBeenCalledTimes(1);
-    const lead = await Lead.findOne({ businessId: business._id }).lean();
-    expect(vi.mocked(addAiGenerationJob).mock.calls[0]![0]).toMatchObject({ leadId: String(lead!._id), tenantId: A.organizationId, auditId: String(lot.auditId) });
-    expect(lead).toMatchObject({ status: 'AUDITED', tenantId: new Types.ObjectId(A.organizationId), businessName: business.businessName, totalScore: 61 });
-    expect((await ContactRight.findOne({ businessId: business._id }).lean())?.source).toBe('PURCHASE');
-    expect((await Lot.findById(lot._id).lean())?.status).toBe('SOLD');
+    // No right, no lead and no generation yet: the worker grants after the site check
+    expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(0);
+    expect(await Lead.countDocuments({ businessId: business._id })).toBe(0);
+    expect(addAiGenerationJob).not.toHaveBeenCalled();
+    const held = await Lot.findById(lot._id).lean();
+    expect(held?.status).toBe('RESERVED');
     expect(stripe.gateway!['refund']).not.toHaveBeenCalled();
   });
 
-  it('keeps the lead AUDITED and still answers 200 when the generation job cannot be queued', async () => {
-    vi.mocked(addAiGenerationJob).mockRejectedValueOnce(new Error('redis down'));
-    const { reservationId, pi, business } = await reserved();
+  it('still answers 200 and keeps the PAID reservation when the site check cannot be queued (the workers\' sweep queues it)', async () => {
+    vi.mocked(addPurchaseVerificationJob).mockRejectedValueOnce(new Error('redis down'));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { reservationId, pi } = await reserved();
     expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(200);
-    expect((await Lead.findOne({ businessId: business._id }).lean())?.status).toBe('AUDITED');
+    expect((await LotReservation.findById(reservationId).lean())?.status).toBe('PAID');
+    expect(errorSpy.mock.calls.map((c) => c.join(' ')).join('\n')).toContain(reservationId);
+    errorSpy.mockRestore();
   });
 
-  it('queues no MVP generation for an existing studio lead that is not AUDITED, logs why and reports mvpQueued false', async () => {
-    const { reservationId, pi, business } = await reserved();
-    const existing = await Lead.create({ tenantId: new Types.ObjectId(A.organizationId), businessId: business._id, businessName: business.businessName, originalUrl: 'https://x.test', domain: business.domain, status: 'REJECTED' });
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(200);
-    expect(addAiGenerationJob).not.toHaveBeenCalled();
-    expect(logSpy).toHaveBeenCalledWith(`[Purchase] lead ${String(existing._id)} kept its status REJECTED; no MVP generation queued`);
-    logSpy.mockRestore();
-    expect((await LotReservation.findById(reservationId).lean())?.mvpQueued).toBe(false);
-    expect((await as(A).get(`/reservations/${reservationId}`)).body.data).toMatchObject({ status: 'SUCCEEDED', mvpQueued: false });
+  it('shows PAID while the site is checked and, after an invalid verdict, the reason and the refund', async () => {
+    const { reservationId, pi } = await reserved();
+    await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
+    expect((await as(A).get(`/reservations/${reservationId}`)).body.data).toMatchObject({ status: 'PAID' });
+    expect((await markReservationInvalid({ reservationId, reason: 'closed' })).moved).toBe(true);
+    const view = (await as(A).get(`/reservations/${reservationId}`)).body.data;
+    expect(view).toMatchObject({ status: 'REFUNDING', refundReason: 'invalid_business', invalidReason: 'closed' });
+    expect(view.leadId).toBeUndefined();
+    // Another studio sees nothing
+    expect((await as(B).get(`/reservations/${reservationId}`)).status).toBe(404);
   });
 
-  it('reports mvpQueued true after the generation job was queued and false when the enqueue failed', async () => {
-    const ok = await reserved();
-    await webhook(eventBody('payment_intent.succeeded', ok.pi, ok.reservationId));
-    expect((await as(A).get(`/reservations/${ok.reservationId}`)).body.data.mvpQueued).toBe(true);
-    vi.mocked(addAiGenerationJob).mockRejectedValueOnce(new Error('redis down'));
-    const bad = await reserved();
-    await webhook(eventBody('payment_intent.succeeded', bad.pi, bad.reservationId));
-    expect((await as(A).get(`/reservations/${bad.reservationId}`)).body.data.mvpQueued).toBe(false);
+  it('Add lead of a business whose lot a PAID reservation holds answers held until a future date, never a past one', async () => {
+    const { reservationId, pi, business, lot } = await reserved(B);
+    await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
+    // The reservation window has passed while the site is checked
+    await Lot.updateOne({ _id: lot._id }, { $set: { 'reservation.expiresAt': new Date(Date.now() - 60_000) } });
+    const res = await as(A).post('/leads').send({ businessName: 'Alpha', originalUrl: business.originalUrl, niche: 'dental' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('CONTACT_RIGHT_HELD');
+    expect(new Date(res.body.error.details.expiresAt).getTime()).toBeGreaterThan(Date.now() + 9 * 60_000);
+  });
+
+  it('retries the refund of a REFUNDING reservation when the event is delivered again (same idempotency key)', async () => {
+    const { reservationId, pi } = await reserved();
+    await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
+    await markReservationInvalid({ reservationId, reason: 'closed' });
+    expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(200);
+    expect(stripe.gateway!['refund']).toHaveBeenCalledWith(pi, `refund-${reservationId}`);
+    expect((await LotReservation.findById(reservationId).lean())?.status).toBe('REFUNDED');
+    expect(await LedgerEntry.countDocuments({ reservationId, type: 'REFUND_CREATED' })).toBe(1);
+  });
+
+  it('does not touch a SUCCEEDED or REFUNDED reservation when the event is delivered again', async () => {
+    const { reservationId, pi } = await reserved();
+    await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
+    await grantFromWorker(reservationId);
+    expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(200);
+    expect(stripe.gateway!['refund']).not.toHaveBeenCalled();
+    expect((await LotReservation.findById(reservationId).lean())?.status).toBe('SUCCEEDED');
+  });
+
+  it('reports mvpQueued for a SUCCEEDED reservation once the worker recorded it', async () => {
+    const { reservationId, pi } = await reserved();
+    await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
+    await grantFromWorker(reservationId);
+    await LotReservation.updateOne({ _id: reservationId }, { $set: { mvpQueued: true } });
+    expect((await as(A).get(`/reservations/${reservationId}`)).body.data).toMatchObject({ status: 'SUCCEEDED', mvpQueued: true });
   });
 
   it('does not show mvpQueued for a reservation that is not SUCCEEDED', async () => {
@@ -453,6 +500,7 @@ describe('POST /payments/webhook (REV-234)', () => {
   it('shows only the buyer the business: the buyer\'s lead carries its name, another studio sees nothing', async () => {
     const { reservationId, pi, business } = await reserved();
     await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
+    await grantFromWorker(reservationId);
     const own = await as(A).get('/leads');
     expect(own.body.data.map((l: { businessName: string }) => l.businessName)).toContain(business.businessName);
     const other = await as(B).get('/leads');

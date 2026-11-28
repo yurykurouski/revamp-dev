@@ -1,19 +1,8 @@
-import { SITE_DATED_SIGNS, type ISiteEra, type SiteDatedSign } from '@revamp/shared-types';
+import { SITE_DATED_SIGNS, SITE_DATED_SIGN_WEIGHTS, type ISiteEra, type SiteDatedSign } from '@revamp/shared-types';
 import { SITE_DATED_THRESHOLD, SiteEraSchema } from '@revamp/validation';
 import { parseHomePage, STALE_COPYRIGHT_YEARS } from './site-assessment.service.js';
 
-/** What each sign adds to the dated score (REV-114) */
-export const SITE_DATED_WEIGHTS: Record<SiteDatedSign, number> = {
-  table_layout: 2,
-  no_viewport: 2,
-  frames: 2,
-  flash: 2,
-  narrow_fixed: 2,
-  legacy_tags: 1,
-  default_font: 1,
-  old_jquery: 1,
-  stale_copyright: 1,
-};
+export const SITE_DATED_WEIGHTS = SITE_DATED_SIGN_WEIGHTS;
 
 /** A page whose content blocks are at most this wide (px) and not mostly full-bleed is a fixed narrow layout */
 export const NARROW_FIXED_MAX_WIDTH = 1000;

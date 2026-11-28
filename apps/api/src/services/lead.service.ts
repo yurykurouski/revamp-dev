@@ -12,7 +12,7 @@ import { ILeadDocument, addLeadToBusiness } from '../models/Lead.model.js';
 import { contactRightViews, latestContactRight, toContactRightView } from '../data/contact-rights.js';
 import { scopeFor, tenantIdOf, type TenantScope } from '../data/tenant-scope.js';
 import { ContactRightRefusedError, type DeriveFromAudit } from '@revamp/db';
-import { env } from '../config/env.js';
+import { env, purchaseSettings } from '../config/env.js';
 import { addAiGenerationJob } from '../queues/ai.queue.js';
 import { findAuditForLead } from '../models/Audit.model.js';
 import { AUDIT_ENQUEUE_TIMEOUT_MS, enqueueAuditOrFail } from './audit-enqueue.js';
@@ -92,7 +92,7 @@ export class LeadService {
         tenantId: options.tenantId,
         deriveFromAudit: leadFieldsFromAudit as DeriveFromAudit,
         // REV-225: the studio claims the business's contact right in the same transaction, or the add is refused
-        contactRight: { durations: { rightDays: env.CONTACT_RIGHT_DAYS, cooldownDays: env.CONTACT_COOLDOWN_DAYS }, source: 'ADD_LEAD' },
+        contactRight: { durations: { rightDays: env.CONTACT_RIGHT_DAYS, cooldownDays: env.CONTACT_COOLDOWN_DAYS }, source: 'ADD_LEAD', heldMinutes: purchaseSettings.reservationMinutes },
         // REV-232: the studio's own add wins over a draft or open lot of the business; the lot is withdrawn in the same
         // transaction and nothing about it reaches the response
         withdrawLots: { statuses: [...LOT_CLAIMABLE_BY_STUDIO] },

@@ -3,7 +3,7 @@ import type { ILotReservationJobData } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
 import { QUEUE_NAMES } from './queue.constants.js';
 
-// REV-234: delayed jobs that expire an unpaid reservation. The job is idempotent and the workers' startup sweep covers
+// REV-234: delayed jobs that expire an unpaid reservation (REV-235: and the job that re-checks the site of a paid one). The job is idempotent and the workers' startup sweep covers
 // jobs lost with Redis, so a failed enqueue is logged, not fatal.
 export const lotReservationQueue = new Queue<ILotReservationJobData>(QUEUE_NAMES.LOT_RESERVATION, {
   connection: redisConnection,
@@ -24,4 +24,16 @@ export async function addLotReservationExpiryJob(data: ILotReservationJobData, d
   const old = await lotReservationQueue.getJob(jobId);
   if (old && ((await old.isFailed()) || (await old.isCompleted()))) await old.remove();
   return lotReservationQueue.add('expire-reservation', data, { jobId, delay: Math.max(0, delayMs) });
+}
+
+/**
+ * REV-235: queues the site check of a PAID reservation under the job id `verify-<reservationId>` (the workers' sweep uses the
+ * same id, so a job that exists is not doubled): four attempts, exponential backoff from 60 s. A failed or completed job with
+ * the id is removed first or BullMQ would ignore the add.
+ */
+export async function addPurchaseVerificationJob(data: ILotReservationJobData) {
+  const jobId = `verify-${data.reservationId}`;
+  const old = await lotReservationQueue.getJob(jobId);
+  if (old && ((await old.isFailed()) || (await old.isCompleted()))) await old.remove();
+  return lotReservationQueue.add('verify-purchase', data, { jobId, attempts: 4, backoff: { type: 'exponential', delay: 60_000 } });
 }

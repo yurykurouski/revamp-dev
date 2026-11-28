@@ -4,7 +4,7 @@ const queue = vi.hoisted(() => ({ add: vi.fn(), getJob: vi.fn(), upsertJobSchedu
 vi.mock('bullmq', () => ({ Queue: vi.fn().mockImplementation(function () { return queue; }) }));
 vi.mock('../connection.js', () => ({ redisConnection: {} }));
 
-const { SWEEP_EVERY_MS, SWEEP_JOB_NAME, SWEEP_SCHEDULER_ID, addLotReservationExpiryJob, registerSweepJob } = await import('../lot-reservation.queue.js');
+const { SWEEP_EVERY_MS, SWEEP_JOB_NAME, SWEEP_SCHEDULER_ID, VERIFY_JOB_NAME, addLotReservationExpiryJob, addPurchaseVerificationJob, registerSweepJob } = await import('../lot-reservation.queue.js');
 
 const job = (state: 'failed' | 'completed' | 'delayed') => ({
   isFailed: vi.fn().mockResolvedValue(state === 'failed'),
@@ -46,5 +46,31 @@ describe('registerSweepJob (REV-234)', () => {
     }
     expect(SWEEP_EVERY_MS).toBe(60_000);
     expect(SWEEP_JOB_NAME).toBe('sweep');
+  });
+});
+
+describe('addPurchaseVerificationJob (REV-235)', () => {
+  it('queues the check under the id verify-<reservationId> with four attempts and a 60 s exponential backoff', async () => {
+    queue.getJob.mockResolvedValueOnce(undefined);
+    expect(await addPurchaseVerificationJob(data)).toBe(true);
+    expect(queue.getJob).toHaveBeenCalledWith('verify-r1');
+    expect(queue.add).toHaveBeenCalledWith(VERIFY_JOB_NAME, data, { jobId: 'verify-r1', attempts: 4, backoff: { type: 'exponential', delay: 60_000 } });
+    expect(VERIFY_JOB_NAME).toBe('verify-purchase');
+  });
+
+  it.each(['failed', 'completed'] as const)('removes a %s job with the same id first, so the new one is not ignored', async (state) => {
+    const old = job(state);
+    queue.getJob.mockResolvedValueOnce(old);
+    await addPurchaseVerificationJob(data);
+    expect(old.remove).toHaveBeenCalledTimes(1);
+    expect(queue.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a live job', async () => {
+    const live = job('delayed');
+    queue.getJob.mockResolvedValueOnce(live);
+    expect(await addPurchaseVerificationJob(data)).toBe(false);
+    expect(live.remove).not.toHaveBeenCalled();
+    expect(queue.add).not.toHaveBeenCalled();
   });
 });

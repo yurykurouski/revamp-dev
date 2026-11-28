@@ -7,6 +7,7 @@ import { QUEUE_NAMES } from './queue.constants.js';
 export type LotReservationSweepJobData = Record<string, never>;
 
 export const SWEEP_JOB_NAME = 'sweep';
+export const VERIFY_JOB_NAME = 'verify-purchase';
 export const SWEEP_SCHEDULER_ID = 'lot-reservation-sweep';
 export const SWEEP_EVERY_MS = 60_000;
 
@@ -31,6 +32,24 @@ export async function addLotReservationExpiryJob(data: ILotReservationJobData, d
   const old = await lotReservationQueue.getJob(jobId);
   if (old && ((await old.isFailed()) || (await old.isCompleted()))) await old.remove();
   return lotReservationQueue.add('expire-reservation', data, { jobId, delay: Math.max(0, delayMs) });
+}
+
+/**
+ * REV-235: queues the site check of a PAID reservation (the API queues it from the webhook; the sweep queues it again when
+ * the job is gone). Four attempts with a 60 s exponential backoff (about 1, 2 and 4 minutes between them). The id is the
+ * reservation's, so a live job is not doubled; a failed or completed one is removed first or BullMQ would ignore the add.
+ * Returns whether a job was added (false: a live one exists).
+ */
+export async function addPurchaseVerificationJob(data: ILotReservationJobData) {
+  const jobId = `verify-${data.reservationId}`;
+  const old = await lotReservationQueue.getJob(jobId);
+  if (old) {
+    // A live (waiting, active or delayed) job is kept: nothing was added
+    if (!((await old.isFailed()) || (await old.isCompleted()))) return false;
+    await old.remove();
+  }
+  await lotReservationQueue.add(VERIFY_JOB_NAME, data, { jobId, attempts: 4, backoff: { type: 'exponential', delay: 60_000 } });
+  return true;
 }
 
 /** Registers the repeating sweep once: the scheduler id is stable, so every worker start upserts the same schedule */

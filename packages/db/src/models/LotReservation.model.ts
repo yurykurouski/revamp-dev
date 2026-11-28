@@ -1,5 +1,5 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
-import { RESERVATION_STATUSES, REFUND_REASONS, type RefundReason, type ReservationStatus } from '@revamp/shared-types';
+import { INVALID_BUSINESS_REASONS, RESERVATION_STATUSES, REFUND_REASONS, type InvalidBusinessReason, type RefundReason, type ReservationStatus } from '@revamp/shared-types';
 
 /**
  * REV-234: one studio's short reservation of an OPEN lot while it pays. Tenant-owned. Created by `reserveLot` and moved
@@ -22,6 +22,10 @@ export interface ILotReservationDocument extends Document {
   leadId?: Types.ObjectId;
   rightId?: Types.ObjectId;
   refundReason?: RefundReason;
+  /** REV-235: when the payment arrived (PENDING to PAID); the sweep re-queues a PAID reservation whose check job is gone */
+  paidAt?: Date;
+  /** REV-235: why the re-check judged the business invalid (absent for `verification_failed`) */
+  invalidReason?: InvalidBusinessReason;
   /** Set after the purchase: whether the MVP generation job was queued (false: the lead kept a status the generator ignores, or the enqueue failed) */
   mvpQueued?: boolean;
   createdAt: Date;
@@ -43,6 +47,8 @@ const LotReservationSchema = new Schema<ILotReservationDocument>(
     leadId: { type: Schema.Types.ObjectId, ref: 'Lead' },
     rightId: { type: Schema.Types.ObjectId, ref: 'ContactRight' },
     refundReason: { type: String, enum: [...REFUND_REASONS] },
+    paidAt: { type: Date },
+    invalidReason: { type: String, enum: [...INVALID_BUSINESS_REASONS] },
     mvpQueued: { type: Boolean },
   },
   { timestamps: true },
@@ -53,6 +59,8 @@ LotReservationSchema.index({ paymentIntentId: 1 }, { unique: true, sparse: true 
 LotReservationSchema.index({ tenantId: 1, status: 1 });
 // The startup sweep of overdue PENDING reservations
 LotReservationSchema.index({ status: 1, expiresAt: 1 });
+// The sweeps of PAID reservations whose check job is gone (REV-235)
+LotReservationSchema.index({ status: 1, paidAt: 1 });
 
 export const LotReservation: Model<ILotReservationDocument> =
   (mongoose.models.LotReservation as Model<ILotReservationDocument>) ||

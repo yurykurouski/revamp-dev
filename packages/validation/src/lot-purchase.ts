@@ -5,12 +5,14 @@ import { RESERVATION_STATUSES, type ReservationStatus } from '@revamp/shared-typ
 // `LotReservation.status` is a compare-and-set on `status: { $in: reservationStatusesInto(to) }`.
 
 /**
- * - PENDING: reserved, waiting for the payment. SUCCEEDED: paid and the right granted (final).
+ * - PENDING: reserved, waiting for the payment. PAID (REV-235): paid, the site is being re-checked; never expires.
+ * - SUCCEEDED: re-check passed and the right granted (final).
  * - EXPIRED / CANCELED: the reservation ended unpaid; a payment that arrives later goes to REFUNDING.
  * - REFUNDING: a paid reservation that could not grant; REFUNDED (final) once Stripe confirmed.
  */
 export const RESERVATION_TRANSITIONS: Readonly<Record<ReservationStatus, readonly ReservationStatus[]>> = {
-  PENDING: ['SUCCEEDED', 'EXPIRED', 'CANCELED', 'REFUNDING'],
+  PENDING: ['PAID', 'EXPIRED', 'CANCELED', 'REFUNDING'],
+  PAID: ['SUCCEEDED', 'REFUNDING'],
   SUCCEEDED: [],
   EXPIRED: ['REFUNDING'],
   CANCELED: ['REFUNDING'],
