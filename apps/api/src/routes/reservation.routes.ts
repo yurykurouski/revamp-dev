@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
+import { canWrite } from '@revamp/shared-types';
 import { ReservationIdParamsSchema } from '@revamp/validation';
 import { validateParams } from '../middlewares/validate.js';
 import { cancelReservationForStudio, getReservationForStudio } from '../services/payments/purchase.service.js';
@@ -17,7 +18,7 @@ router.get(
   '/:id',
   validateParams(ReservationIdParamsSchema),
   handler(async (req, res) => {
-    res.status(200).json({ success: true, data: await getReservationForStudio(req.tenant!, String(req.params['id'])) });
+    res.status(200).json({ success: true, data: await getReservationForStudio(req.tenant!, String(req.params['id']), canWrite(req.auth!.role)) });
   }),
 );
 

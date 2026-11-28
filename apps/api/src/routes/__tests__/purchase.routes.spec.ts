@@ -234,6 +234,19 @@ describe('GET /reservations/:id and POST /reservations/:id/cancel (REV-234)', ()
     expect(res.body.data).not.toHaveProperty('tenantId');
   });
 
+  it('gives a viewer the reservation without the client secret, and an operator with it', async () => {
+    const { lot } = await openLot();
+    const { reservationId } = (await reserve(A, lot._id)).body.data;
+    await Membership.updateOne({ userId: A.userId, organizationId: A.organizationId }, { role: 'viewer' });
+    const viewer = await as(A).get(`/reservations/${reservationId}`);
+    expect(viewer.status).toBe(200);
+    expect(viewer.body.data).toMatchObject({ id: reservationId, status: 'PENDING' });
+    expect(viewer.body.data).not.toHaveProperty('clientSecret');
+    expect(stripe.gateway!['retrieveClientSecret']).not.toHaveBeenCalled();
+    await Membership.updateOne({ userId: A.userId, organizationId: A.organizationId }, { role: 'operator' });
+    expect((await as(A).get(`/reservations/${reservationId}`)).body.data.clientSecret).toMatch(/_secret_fresh$/);
+  });
+
   it('answers 404 RESERVATION_NOT_FOUND to another studio and for a missing id', async () => {
     const { lot } = await openLot();
     const { reservationId } = (await reserve(A, lot._id)).body.data;

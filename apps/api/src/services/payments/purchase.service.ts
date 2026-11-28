@@ -111,10 +111,11 @@ async function ownReservation(scope: TenantScope, id: string): Promise<ILotReser
 }
 
 /** The studio's own reservation; while PENDING and not over it carries a fresh client secret so a reloaded page can pay */
-export async function getReservationForStudio(scope: TenantScope, id: string): Promise<IReservationView> {
+export async function getReservationForStudio(scope: TenantScope, id: string, canPay: boolean): Promise<IReservationView> {
   const reservation = await ownReservation(scope, id);
   let clientSecret: string | undefined;
-  if (reservation.status === 'PENDING' && reservation.paymentIntentId && reservation.expiresAt.getTime() > Date.now()) {
+  // Only a member who can pay (owner, operator) gets the client secret; a viewer reads the same body without it
+  if (canPay && reservation.status === 'PENDING' && reservation.paymentIntentId && reservation.expiresAt.getTime() > Date.now()) {
     const gateway = getPaymentGateway();
     if (gateway) {
       try {
