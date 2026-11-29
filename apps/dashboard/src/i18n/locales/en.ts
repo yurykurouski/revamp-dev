@@ -914,6 +914,25 @@ export const en = {
     rejectReason: 'Rejection reason',
     confirmReject: 'Confirm rejection',
   },
+  marketErrors: {
+    generic: 'Something went wrong. Try again.',
+    rateLimitedShortly: 'Too many requests. Try again in a moment.',
+    LOT_NOT_AVAILABLE: 'This lot is no longer available.',
+    RIGHTS_LIMIT_REACHED: 'Your studio holds the most contact rights it may have. Wait until one ends.',
+    PAYMENTS_NOT_CONFIGURED: 'Payments are not set up on this platform yet.',
+    PAYMENT_PROVIDER_ERROR: 'The payment provider did not answer. Try again in a moment.',
+    RATE_LIMITED: 'Too many requests. Try again in {{seconds}} s.',
+    LISTINGS_UNAVAILABLE: 'The listing is unavailable right now. Try again.',
+    INTEREST_ALREADY_EXISTS: 'You already follow this niche and city.',
+    INTEREST_LIMIT_REACHED: 'You can keep at most 50 interests. Remove one first.',
+    RESERVATION_NOT_PENDING: 'This reservation has already ended.',
+    SCAN_ALREADY_ACTIVE: 'A scan of this niche and city is already queued or running.',
+    RELEASE_TIME_NOT_ALLOWED: 'That time is not a release slot.',
+    LOT_NOT_ELIGIBLE: 'The business cannot be offered: it is opted out, held by a studio or in cooldown.',
+    LOT_ALREADY_LIVE: 'This lot is already open.',
+    NO_COMPLETED_PLATFORM_AUDIT: 'The business has no finished audit yet.',
+    LOT_NOT_PRICEABLE: 'The audit gives no price for this lot.',
+  },
 };
 
 /** Same shape as the English dictionary, with any string allowed at each leaf */

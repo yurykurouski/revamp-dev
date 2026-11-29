@@ -15,7 +15,9 @@ export function parseStoredSession(raw: string | null): IAuthSession | null {
     if (!isText(token) || !isText(user?.id) || !isText(user?.email)) return null;
     if (!isText(organization?.id) || !isText(organization?.name)) return null;
     if (!(ORGANIZATION_ROLES as readonly unknown[]).includes(role)) return null;
-    return value as IAuthSession;
+    // Only a real boolean counts as the platform-admin flag (REV-238); `RequireAuth` re-reads it from /auth/me
+    const { platformAdmin, ...rest } = value as IAuthSession;
+    return typeof platformAdmin === 'boolean' ? { ...rest, platformAdmin } : (rest as IAuthSession);
   } catch {
     return null;
   }

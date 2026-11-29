@@ -1512,6 +1512,8 @@ export interface IAuthContext {
   user: IAuthUser;
   organization: IAuthOrganization;
   role: OrganizationRole;
+  /** `GET /auth/me` only (REV-232): whether the user is a platform admin; the dashboard shows the Admin page for it (REV-238) */
+  platformAdmin?: boolean;
 }
 
 /** Response of `POST /auth/register` and `POST /auth/login`; `GET /auth/me` returns the context without the token */
