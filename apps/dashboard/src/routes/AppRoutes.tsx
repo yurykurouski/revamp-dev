@@ -9,6 +9,9 @@ import { MvpPreviewPage } from '../pages/MvpPreviewPage.js';
 import { AuthPage } from '../pages/AuthPage.js';
 import { InvitePage } from '../pages/InvitePage.js';
 import { TeamPage } from '../pages/TeamPage.js';
+import { MarketPage } from '../pages/MarketPage.js';
+import { AdminPage } from '../pages/AdminPage.js';
+import { RequireAdmin } from './RequireAdmin.js';
 import { RequireOwner } from './RequireOwner.js';
 import { RequireAuth } from './RequireAuth.js';
 import { ROUTES } from './paths.js';
@@ -34,9 +37,12 @@ export const APP_ROUTES: RouteObject[] = [
           { index: true, element: <ReviewQueuePage /> },
           { path: ROUTES.leads, element: <AllLeadsPage /> },
           { path: ROUTES.lead, element: <LeadRoute /> },
+          { path: ROUTES.market, element: <MarketPage /> },
           { path: ROUTES.settings, element: <SettingsPage /> },
           // Members and invitations are for owners (REV-207)
           { element: <RequireOwner />, children: [{ path: ROUTES.team, element: <TeamPage /> }] },
+          // The Admin page is for platform admins; anyone else goes to the queue (REV-238)
+          { element: <RequireAdmin />, children: [{ path: ROUTES.admin, element: <AdminPage /> }] },
           { path: '*', element: <Navigate to={ROUTES.queue} replace /> },
         ],
       },

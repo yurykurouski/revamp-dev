@@ -24,7 +24,19 @@ import {
   IMeasurementError,
   IStandardsChecks,
   ICriticalFlaw,
+  IInterest,
+  IInterestDemand,
   ILead,
+  ILot,
+  IMaskedLot,
+  IPlatformScan,
+  IReleaseSchedule,
+  IReservationView,
+  IReserveLotResponse,
+  LotBandCode,
+  LotStatus,
+  ReservationStatus,
+  ScanStatus,
   IMvpProject,
   IMvpRenderFailure,
   Serialized,
@@ -626,6 +638,159 @@ export const invitationApi = {
   async accept(token: string): Promise<IAuthSession> {
     const res = await authFetch(`${API_BASE_URL}/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST' });
     return readDataOrThrow<IAuthSession>(res);
+  },
+};
+
+/** A page of a list answered with `pagination` (the admin lists) */
+export interface IPaged<T> {
+  items: T[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+/** The listed lots as `GET /lots` answers (REV-233): masked, one page */
+export interface IMaskedLotPage {
+  items: Serialized<IMaskedLot>[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface LotListQuery {
+  niche?: NicheType;
+  city?: string;
+  band?: LotBandCode;
+  page: number;
+  limit: number;
+}
+
+/** A query string from the values that are set; empty text and undefined are left out */
+const queryString = (params: Record<string, string | number | undefined>): string => {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined) continue;
+    const text = String(value).trim();
+    if (text) search.set(key, text);
+  }
+  const text = search.toString();
+  return text ? `?${text}` : '';
+};
+
+const jsonInit = (method: string, body?: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+  ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+});
+
+/** A record without its id is a malformed response, never given a made-up one (REV-67) */
+function requireIds<T>(rows: T[], key: keyof T & string, what: string): T[] {
+  if (!Array.isArray(rows) || rows.some((row) => !row || !(row as Record<string, unknown>)[key])) {
+    throw new Error(`Malformed server response: ${what} without an id`);
+  }
+  return rows;
+}
+
+async function readPaged<T>(res: Response, key: keyof T & string, what: string): Promise<IPaged<T>> {
+  let body: { error?: Partial<IApiError>; data?: T[]; pagination?: IPaged<T>['pagination'] } | null = null;
+  try {
+    body = await res.json();
+  } catch {
+    // Non-JSON body; fall through to the status-based message
+  }
+  if (!res.ok) {
+    const error = body?.error;
+    throw new ApiError(error?.message || `Server error (${res.status})`, res.status, error?.code, error?.details);
+  }
+  if (!body || !Array.isArray(body.data) || !body.pagination) throw new Error('Malformed server response');
+  return { items: requireIds(body.data, key, what), pagination: body.pagination };
+}
+
+/** The market (REV-238): masked listings, buying, reservations and the studio's interests. Every call needs a session */
+export const marketApi = {
+  async listLots(query: LotListQuery): Promise<IMaskedLotPage> {
+    const res = await authFetch(
+      `${API_BASE_URL}/lots${queryString({ niche: query.niche, city: query.city, band: query.band, page: query.page, limit: query.limit })}`,
+      { headers: { Accept: 'application/json' } },
+    );
+    const page = await readDataOrThrow<IMaskedLotPage>(res);
+    requireIds(page.items, 'id', 'lot');
+    return page;
+  },
+
+  async releases(): Promise<IReleaseSchedule> {
+    return readDataOrThrow<IReleaseSchedule>(await authFetch(`${API_BASE_URL}/lots/releases`, { headers: { Accept: 'application/json' } }));
+  },
+
+  /** Reserves the lot and creates the payment; the client secret comes back once */
+  async reserve(lotId: string): Promise<IReserveLotResponse> {
+    return readDataOrThrow<IReserveLotResponse>(await authFetch(`${API_BASE_URL}/lots/${encodeURIComponent(lotId)}/reserve`, jsonInit('POST')));
+  },
+
+  async reservation(id: string): Promise<Serialized<IReservationView>> {
+    const view = await readDataOrThrow<Serialized<IReservationView>>(
+      await authFetch(`${API_BASE_URL}/reservations/${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' } }),
+    );
+    requireIds([view], 'id', 'reservation');
+    // The secret is useful only while the payment is open; the poll cache must not hold it longer
+    if (view.status === 'PENDING') return view;
+    const rest = { ...view };
+    delete rest.clientSecret;
+    return rest;
+  },
+
+  /** The API answers only the new status, not the reservation */
+  async cancelReservation(id: string): Promise<{ status: ReservationStatus }> {
+    return readDataOrThrow<{ status: ReservationStatus }>(await authFetch(`${API_BASE_URL}/reservations/${encodeURIComponent(id)}/cancel`, jsonInit('POST')));
+  },
+
+  async interests(): Promise<Serialized<IInterest>[]> {
+    const rows = await readDataOrThrow<Serialized<IInterest>[]>(await authFetch(`${API_BASE_URL}/interests`, { headers: { Accept: 'application/json' } }));
+    return requireIds(rows, 'id', 'interest');
+  },
+
+  async addInterest(body: { niche: NicheType; city: string }): Promise<Serialized<IInterest>> {
+    const row = await readDataOrThrow<Serialized<IInterest>>(await authFetch(`${API_BASE_URL}/interests`, jsonInit('POST', body)));
+    requireIds([row], 'id', 'interest');
+    return row;
+  },
+
+  async deleteInterest(id: string): Promise<void> {
+    await readOkOrThrow(await authFetch(`${API_BASE_URL}/interests/${encodeURIComponent(id)}`, { method: 'DELETE' }));
+  },
+};
+
+/** The platform admin's calls (REV-238); the API answers 403 FORBIDDEN to anyone else */
+export const adminApi = {
+  async demand(query: { niche?: NicheType; minStudios?: number }): Promise<Serialized<IInterestDemand>[]> {
+    return readDataOrThrow<Serialized<IInterestDemand>[]>(
+      await authFetch(`${API_BASE_URL}/admin/demand${queryString({ niche: query.niche, minStudios: query.minStudios })}`, { headers: { Accept: 'application/json' } }),
+    );
+  },
+
+  async scans(query: { status?: ScanStatus; page: number; limit: number }): Promise<IPaged<Serialized<IPlatformScan>>> {
+    const res = await authFetch(`${API_BASE_URL}/admin/scans${queryString({ status: query.status, page: query.page, limit: query.limit })}`, {
+      headers: { Accept: 'application/json' },
+    });
+    return readPaged<Serialized<IPlatformScan>>(res, '_id', 'scan');
+  },
+
+  async startScan(body: { niche: NicheType; city: string }): Promise<Serialized<IPlatformScan>> {
+    return readDataOrThrow<Serialized<IPlatformScan>>(await authFetch(`${API_BASE_URL}/admin/scans`, jsonInit('POST', body)));
+  },
+
+  async lots(query: { status?: LotStatus; page: number; limit: number }): Promise<IPaged<Serialized<ILot>>> {
+    const res = await authFetch(`${API_BASE_URL}/admin/lots${queryString({ status: query.status, page: query.page, limit: query.limit })}`, {
+      headers: { Accept: 'application/json' },
+    });
+    return readPaged<Serialized<ILot>>(res, '_id', 'lot');
+  },
+
+  /** An empty body opens the lot at the next release slot */
+  async openLot(id: string): Promise<Serialized<ILot>> {
+    return readDataOrThrow<Serialized<ILot>>(await authFetch(`${API_BASE_URL}/admin/lots/${encodeURIComponent(id)}/open`, jsonInit('POST', {})));
+  },
+
+  async withdrawLot(id: string): Promise<Serialized<ILot>> {
+    return readDataOrThrow<Serialized<ILot>>(await authFetch(`${API_BASE_URL}/admin/lots/${encodeURIComponent(id)}/withdraw`, jsonInit('POST')));
   },
 };
 

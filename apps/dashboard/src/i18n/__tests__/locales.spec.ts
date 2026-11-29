@@ -4,6 +4,7 @@ import { ru } from '../locales/ru.js';
 import { be } from '../locales/be.js';
 import { pl } from '../locales/pl.js';
 import { lt } from '../locales/lt.js';
+import { NEED_LEVELS } from '@revamp/shared-types';
 import { SUPPORTED_LANGUAGES } from '../languages.js';
 import { NICHES } from '../niches.js';
 
@@ -54,6 +55,23 @@ describe('Dashboard translations (REV-24)', () => {
       });
     });
   }
+
+  it('has its own level word for every lot signal and need level in every language (REV-238: the words agree in gender with the signal)', () => {
+    const signals = Object.keys(en.market.lot.signals) as Array<keyof typeof en.market.lot.signals>;
+    expect(signals.sort()).toEqual(['accessibility', 'lcp', 'siteEra', 'standards']);
+    for (const [language, dictionary] of Object.entries(dictionaries)) {
+      const lot = (dictionary as typeof en).market.lot as Record<string, unknown>;
+      expect(lot['levels'], `${language} has no shared level words`).toBeUndefined();
+      const table = lot['signalLevels'] as Record<string, Record<string, string>>;
+      for (const signal of signals) {
+        for (const level of NEED_LEVELS) {
+          expect(table?.[signal]?.[level]?.trim(), `${language} ${signal} ${level}`).toBeTruthy();
+        }
+        // low, medium and high are three different words
+        expect(new Set(NEED_LEVELS.map((level) => table[signal]![level])).size, `${language} ${signal}`).toBe(3);
+      }
+    }
+  });
 
   it('labels every selectable niche in each niche list', () => {
     expect(NICHES).toContain('real_estate');

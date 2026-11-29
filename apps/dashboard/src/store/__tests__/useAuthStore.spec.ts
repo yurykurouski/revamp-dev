@@ -79,6 +79,45 @@ describe('useAuthStore (REV-206)', () => {
   });
 });
 
+describe('platformAdmin in the session (REV-238)', () => {
+  let storage: ReturnType<typeof memoryStorage>;
+  beforeEach(() => {
+    storage = memoryStorage();
+    vi.stubGlobal('localStorage', storage);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const context = { user: session.user, organization: session.organization, role: session.role };
+
+  it('keeps platformAdmin from the current context and stores it', async () => {
+    const { useAuthStore } = await loadStore();
+    useAuthStore.getState().signIn(session);
+    useAuthStore.getState().updateSession({ ...context, platformAdmin: true });
+    expect(useAuthStore.getState().session?.platformAdmin).toBe(true);
+    expect(JSON.parse(storage.data.get(AUTH_STORAGE_KEY)!).platformAdmin).toBe(true);
+  });
+
+  it('drops the flag when a later context does not carry it', async () => {
+    const { useAuthStore } = await loadStore();
+    useAuthStore.getState().signIn({ ...session, platformAdmin: true });
+    useAuthStore.getState().updateSession(context);
+    expect(useAuthStore.getState().session?.platformAdmin).toBeUndefined();
+  });
+
+  it('clears the flag on sign-out', async () => {
+    const { useAuthStore } = await loadStore();
+    useAuthStore.getState().signIn({ ...session, platformAdmin: true });
+    useAuthStore.getState().signOut();
+    expect(useAuthStore.getState().session).toBeNull();
+    expect(storage.data.has(AUTH_STORAGE_KEY)).toBe(false);
+  });
+
+  it('reads only a boolean flag from storage', () => {
+    expect(parseStoredSession(JSON.stringify({ ...session, platformAdmin: true }))?.platformAdmin).toBe(true);
+    expect(parseStoredSession(JSON.stringify({ ...session, platformAdmin: 'yes' }))?.platformAdmin).toBeUndefined();
+  });
+});
+
 describe('parseStoredSession (REV-206)', () => {
   it('accepts a complete session', () => {
     expect(parseStoredSession(JSON.stringify(session))).toEqual(session);

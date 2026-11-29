@@ -26,6 +26,7 @@ export const SHORTCUTS = [
   { id: 'goQueue', key: '1', scope: 'global' },
   { id: 'goLeads', key: '2', scope: 'global' },
   { id: 'goSettings', key: '3', scope: 'global' },
+  { id: 'goMarket', key: '4', scope: 'global' },
   { id: 'openDiscovery', key: 'd', scope: 'global' },
   { id: 'addLead', key: 'n', scope: 'global' },
   { id: 'focusSearch', key: '/', scope: 'global' },

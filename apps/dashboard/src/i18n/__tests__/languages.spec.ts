@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DATE_LOCALES, detectLanguage, formatDate, isAppLanguage, LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from '../languages.js';
+import { DATE_LOCALES, detectLanguage, formatDate, formatDateTime, formatMoney, isAppLanguage, LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from '../languages.js';
 
 describe('Dashboard language helpers (REV-24)', () => {
   it('recognises only supported language codes', () => {
@@ -46,5 +46,20 @@ describe('Dashboard language helpers (REV-24)', () => {
     // Chromium negotiates the chain down to ru-BY; Intl picks the first locale it supports
     const date = new Date('2026-03-05T12:00:00.000Z');
     expect(date.toLocaleDateString(['xx-XX', 'ru-BY'], { day: 'numeric', month: 'short' })).toMatch(/^5 мар/);
+  });
+});
+
+describe('formatDateTime and formatMoney (REV-238)', () => {
+  it('shows a time with its date in the UI language and the given zone', () => {
+    const at = '2026-12-01T09:30:00.000Z';
+    expect(formatDateTime(at, 'en', 'UTC')).toBe('01/12/2026, 09:30');
+    expect(formatDateTime(at, 'pl', 'UTC')).toContain('09:30');
+    expect(formatDateTime(at, 'pl', 'UTC')).not.toBe(formatDateTime(at, 'en', 'UTC'));
+  });
+
+  it('formats minor units as money in the lot currency', () => {
+    expect(formatMoney(4900, 'USD', 'en')).toBe('US$49.00');
+    expect(formatMoney(4900, 'EUR', 'pl')).toMatch(/49,00/);
+    expect(formatMoney(0, 'USD', 'en')).toBe('US$0.00');
   });
 });

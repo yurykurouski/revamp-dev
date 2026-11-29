@@ -9,7 +9,7 @@ import { ThemeProvider } from '@mui/material';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import '../../i18n/index.js';
 import { en } from '../../i18n/locales/en.js';
-import { apiClient, authApi, invitationApi, organizationApi, senderApi, ILeadItem } from '../../api/client.js';
+import { adminApi, apiClient, authApi, invitationApi, marketApi, organizationApi, senderApi, ILeadItem } from '../../api/client.js';
 import { getTheme } from '../../theme/theme.js';
 import { useLeadFilterStore } from '../../store/useLeadFilterStore.js';
 import { useDiscoveryStore } from '../../store/useDiscoveryStore.js';
@@ -293,6 +293,17 @@ describe('app shell and routes (REV-76)', () => {
       expect(path()).toBe('/');
     });
 
+    it('opens the market with 4 (REV-238)', async () => {
+      vi.spyOn(marketApi, 'listLots').mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 });
+      vi.spyOn(marketApi, 'releases').mockResolvedValue({ hoursUtc: [], next: [] });
+      vi.spyOn(marketApi, 'interests').mockResolvedValue([]);
+      await mount('/');
+      await press('4');
+      expect(path()).toBe('/market');
+      expect(heading()).toBe(en.market.title);
+      expect(railEntry('market').getAttribute('aria-current')).toBe('page');
+    });
+
     it('opens discovery with D and Add lead with N', async () => {
       await mount('/leads');
       await press('d');
@@ -457,6 +468,37 @@ describe('app shell and routes (REV-76)', () => {
         expect(path()).toBe('/');
         expect(document.querySelector('[data-rail="team"]')).toBeNull();
         expect(organizationApi.getMembers).not.toHaveBeenCalled();
+      });
+
+      describe('the Admin page (REV-238)', () => {
+        const asAdmin = (platformAdmin: boolean | undefined) => {
+          useAuthStore.setState({ session: { ...SESSION, platformAdmin } });
+          vi.spyOn(authApi, 'me').mockResolvedValue({ user: SESSION.user, organization: SESSION.organization, role: 'owner', ...(platformAdmin === undefined ? {} : { platformAdmin }) });
+          vi.spyOn(adminApi, 'demand').mockResolvedValue([]);
+        };
+
+        it('shows the page and its rail entry to a platform admin', async () => {
+          asAdmin(true);
+          await mount('/admin');
+          expect(path()).toBe('/admin');
+          expect(heading()).toBe(en.admin.title);
+          expect(railEntry('admin').getAttribute('aria-current')).toBe('page');
+        });
+
+        it('sends a user who is not an admin to the queue and shows no rail entry', async () => {
+          asAdmin(false);
+          await mount('/admin');
+          expect(path()).toBe('/');
+          expect(document.querySelector('[data-rail="admin"]')).toBeNull();
+          expect(adminApi.demand).not.toHaveBeenCalled();
+        });
+
+        it('hides the rail entry when the server says the user is no longer an admin', async () => {
+          asAdmin(true);
+          vi.spyOn(authApi, 'me').mockResolvedValue({ user: SESSION.user, organization: SESSION.organization, role: 'owner', platformAdmin: false });
+          await mount('/');
+          expect(document.querySelector('[data-rail="admin"]')).toBeNull();
+        });
       });
 
       it('sends a signed-out visitor from /team to /login', async () => {

@@ -54,3 +54,20 @@ export function formatDate(
 ): string {
   return new Date(value).toLocaleDateString(DATE_LOCALES[language], options);
 }
+
+/** A date with its time in the UI language; `timeZone` defaults to the browser's (the market lists release times in local time, REV-238) */
+export function formatDateTime(value: string | number | Date, language: AppLanguage, timeZone?: string): string {
+  return new Date(value).toLocaleString(DATE_LOCALES[language], {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(timeZone ? { timeZone } : {}),
+  });
+}
+
+/** An amount in minor units (cents) as money in its currency, in the UI language (REV-238) */
+export function formatMoney(cents: number, currency: string, language: AppLanguage): string {
+  return new Intl.NumberFormat(DATE_LOCALES[language], { style: 'currency', currency }).format(cents / 100);
+}

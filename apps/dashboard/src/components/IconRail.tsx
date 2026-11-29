@@ -6,6 +6,8 @@ import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
 import ViewListOutlinedIcon from '@mui/icons-material/ViewListOutlined';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import TuneIcon from '@mui/icons-material/Tune';
+import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
+import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import KeyboardOutlinedIcon from '@mui/icons-material/KeyboardOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
@@ -26,17 +28,21 @@ const initialsOf = (name: string | undefined, email: string): string => {
 };
 
 /** The shortcut that opens each rail page (REV-47), shown in its tooltip (REV-97) */
-const PAGE_SHORTCUT: Partial<Record<RailPage, ShortcutId>> = { queue: 'goQueue', leads: 'goLeads', settings: 'goSettings' };
+const PAGE_SHORTCUT: Partial<Record<RailPage, ShortcutId>> = { queue: 'goQueue', leads: 'goLeads', market: 'goMarket', settings: 'goSettings' };
 
 /** The rail's page entries, top to bottom; Settings sits at the bottom, above the operator */
 export const RAIL_PAGES: ReadonlyArray<{ page: RailPage; to: string; icon: React.ReactNode }> = [
   { page: 'queue', to: ROUTES.queue, icon: <InboxOutlinedIcon /> },
   { page: 'leads', to: ROUTES.leads, icon: <ViewListOutlinedIcon /> },
+  { page: 'market', to: ROUTES.market, icon: <StorefrontOutlinedIcon /> },
   { page: 'settings', to: ROUTES.settings, icon: <TuneIcon /> },
 ];
 
 /** Only for roles that manage members (REV-207); drawn next to Settings, not one of the always-present pages */
 const TEAM_ENTRY = { page: 'team' as const, to: ROUTES.team, icon: <GroupOutlinedIcon /> };
+
+/** Only for platform admins (REV-238); drawn next to Team and Settings */
+const ADMIN_ENTRY = { page: 'admin' as const, to: ROUTES.admin, icon: <AdminPanelSettingsOutlinedIcon /> };
 
 interface IconRailProps {
   /** The rail entry for the current page, if any */
@@ -55,6 +61,8 @@ interface IconRailProps {
   canWrite?: boolean;
   /** The role manages members (REV-207): Team shows only with it. Defaults to false */
   canManageMembers?: boolean;
+  /** The user is a platform admin (REV-238): the Admin page shows only with it. Defaults to false */
+  isPlatformAdmin?: boolean;
 }
 
 const itemSx = (active: boolean): SxProps<Theme> => ({
@@ -69,11 +77,11 @@ const itemSx = (active: boolean): SxProps<Theme> => ({
 });
 
 /** 64px navigation rail of the review-queue layout (REV-76); replaces the collapsible sidebar */
-export const IconRail: React.FC<IconRailProps> = ({ activePage, needsYouCount, discovery, onOpenDiscovery, onOpenShortcuts, account, onSignOut, canWrite = true, canManageMembers = false }) => {
+export const IconRail: React.FC<IconRailProps> = ({ activePage, needsYouCount, discovery, onOpenDiscovery, onOpenShortcuts, account, onSignOut, canWrite = true, canManageMembers = false, isPlatformAdmin = false }) => {
   const { t } = useTranslation();
 
   const pageItem = (page: RailPage) => {
-    const item = [...RAIL_PAGES, TEAM_ENTRY].find((p) => p.page === page)!;
+    const item = [...RAIL_PAGES, TEAM_ENTRY, ADMIN_ENTRY].find((p) => p.page === page)!;
     const active = page === activePage;
     const label = t(`rail.${page}`);
     const icon =
@@ -134,6 +142,7 @@ export const IconRail: React.FC<IconRailProps> = ({ activePage, needsYouCount, d
 
       {pageItem('queue')}
       {pageItem('leads')}
+      {pageItem('market')}
 
       {canWrite && (
         <Tooltip title={<ShortcutTitle label={discoveryLabel} shortcut="openDiscovery" />} placement="right">
@@ -164,6 +173,7 @@ export const IconRail: React.FC<IconRailProps> = ({ activePage, needsYouCount, d
             <KeyboardOutlinedIcon />
           </ButtonBase>
         </Tooltip>
+        {isPlatformAdmin && pageItem('admin')}
         {canManageMembers && pageItem('team')}
         {pageItem('settings')}
         {account && onSignOut && (

@@ -54,6 +54,23 @@ describe('dashboard routes (REV-76)', () => {
     expect(activeRailPage('/unknown')).toBeNull();
   });
 
+  it('has the Market inside the app shell and the Admin page behind its own guard (REV-238)', () => {
+    expect(ROUTES.market).toBe('/market');
+    expect(ROUTES.admin).toBe('/admin');
+    const market = matchRoutes(APP_ROUTES, '/market')!;
+    expect(market.map((m) => m.route.path)).toEqual([undefined, ROUTES.queue, ROUTES.market]);
+    // The pathless route between the shell and the page is the platform-admin guard
+    const admin = matchRoutes(APP_ROUTES, '/admin')!;
+    expect(admin.map((m) => m.route.path)).toEqual([undefined, ROUTES.queue, undefined, ROUTES.admin]);
+  });
+
+  it('marks the Market and Admin rail entries (REV-238)', () => {
+    expect(activeRailPage('/market')).toBe('market');
+    expect(activeRailPage('/market/')).toBe('market');
+    expect(activeRailPage('/admin')).toBe('admin');
+    expect(activeRailPage('/marketing')).toBeNull();
+  });
+
   it('trusts only in-app paths as the page a lead was opened from', () => {
     expect(openedInApp({ from: '/' })).toBe(true);
     expect(openedInApp({ from: '/settings' })).toBe(true);

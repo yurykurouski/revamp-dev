@@ -15,12 +15,13 @@ const render = ({
   account = undefined as { name?: string; email: string; organization: string } | undefined,
   canWrite = undefined as boolean | undefined,
   canManageMembers = undefined as boolean | undefined,
+  isPlatformAdmin = undefined as boolean | undefined,
 } = {}) =>
   renderToStaticMarkup(
     React.createElement(
       MemoryRouter,
       null,
-      React.createElement(IconRail, { activePage, needsYouCount, discovery, onOpenDiscovery: () => {}, onOpenShortcuts: () => {}, account, onSignOut: () => {}, canWrite, canManageMembers }),
+      React.createElement(IconRail, { activePage, needsYouCount, discovery, onOpenDiscovery: () => {}, onOpenShortcuts: () => {}, account, onSignOut: () => {}, canWrite, canManageMembers, isPlatformAdmin }),
     ),
   );
 
@@ -38,10 +39,28 @@ describe('IconRail (REV-76)', () => {
 
   it('links Review queue, All leads and Settings to their routes', () => {
     const html = render();
-    expect(RAIL_PAGES.map((p) => p.page)).toEqual(['queue', 'leads', 'settings']);
+    expect(RAIL_PAGES.map((p) => p.page)).toEqual(['queue', 'leads', 'market', 'settings']);
     expect(entry(html, 'queue')).toContain('href="/"');
     expect(entry(html, 'leads')).toContain('href="/leads"');
     expect(entry(html, 'settings')).toContain('href="/settings"');
+  });
+
+  it('links the Market for every role, with its label and shortcut (REV-238)', () => {
+    for (const html of [render(), render({ canWrite: false })]) {
+      expect(entry(html, 'market')).toContain('href="/market"');
+      expect(entry(html, 'market')).toContain(`aria-label="${en.rail.market}"`);
+      expect(entry(html, 'market')).toContain('aria-keyshortcuts="4"');
+    }
+    expect(entry(render({ activePage: 'market' }), 'market')).toContain('aria-current="page"');
+  });
+
+  it('shows the Admin page only to a platform admin (REV-238)', () => {
+    expect(render()).not.toContain('data-rail="admin"');
+    expect(render({ isPlatformAdmin: false })).not.toContain('data-rail="admin"');
+    const html = render({ isPlatformAdmin: true });
+    expect(entry(html, 'admin')).toContain('href="/admin"');
+    expect(entry(html, 'admin')).toContain(`aria-label="${en.rail.admin}"`);
+    expect(entry(render({ isPlatformAdmin: true, activePage: 'admin' }), 'admin')).toContain('aria-current="page"');
   });
 
   it('gives every entry an aria-label, including Discovery, which is a button', () => {

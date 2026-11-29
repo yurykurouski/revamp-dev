@@ -122,7 +122,7 @@ Each file below holds the detailed rules of its area. Read it before changing co
 | File | Applies to |
 |---|---|
 | [apps/workers/AGENTS.md](apps/workers/AGENTS.md) | Audit, site assessment, content and language extraction, standards and SEO, site era, the MVP page generator and its checks, publishing, outreach images, job failure handling |
-| [apps/dashboard/AGENTS.md](apps/dashboard/AGENTS.md) | Theme and styling, routes, review queue and `LeadReview`, shortcuts, MVP design tools, status columns and buckets, API response types |
+| [apps/dashboard/AGENTS.md](apps/dashboard/AGENTS.md) | Theme and styling, routes, review queue and `LeadReview`, shortcuts, MVP design tools, status columns and buckets, API response types, the market, the buy flow and the admin page |
 | [apps/api/AGENTS.md](apps/api/AGENTS.md) | Add-lead and approval transactions, enqueue timeouts and reverts, repair scripts |
 | [packages/db/AGENTS.md](packages/db/AGENTS.md) | MongoDB users, seed data and dumps, unique indexes and migrations, Mixed-field validation, real-MongoDB tests |
 

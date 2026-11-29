@@ -35,7 +35,8 @@ export function stripeGateway(secretKey: string, webhookSecret: string | undefin
         {
           amount: input.amountCents,
           currency: input.currency.toLowerCase(),
-          automatic_payment_methods: { enabled: true },
+          // Cards only (REV-238): they do 3-D Secure in Stripe's own modal, so the dashboard's `redirect: 'if_required'` never needs a return URL
+          allowed_payment_method_types: ['card'],
           metadata: { reservationId: input.reservationId, lotId: input.lotId, tenantId: input.tenantId },
         },
         { idempotencyKey },
