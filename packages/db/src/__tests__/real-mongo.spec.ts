@@ -2608,6 +2608,40 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(after?.withdrawnAt).toEqual(t0);
       });
 
+      it('an OPEN lot not yet released: the lead gets its own QUEUED audit, never the platform audit, and the lot is withdrawn (REV-237)', async () => {
+        const { lot, audit } = await lotFor('prerelease.example', 'OPEN');
+        await Lot.updateOne({ _id: lot._id }, { releaseAt: new Date(t0.getTime() + 3600_000) });
+        const result = await addAsStudio('prerelease.example', studioA);
+        expect(result.reused).toBe(false);
+        expect(result.sourceAudit).toBeUndefined();
+        expect(result.lead.status).toBe('QUEUED');
+        expect(result.audit).toBeDefined();
+        expect(String(result.audit!._id)).not.toBe(String(audit._id));
+        expect(await Audit.countDocuments()).toBe(2);
+        expect(result.withdrawnLots).toBe(1);
+        expect((await Lot.findById(lot._id).lean())?.status).toBe('WITHDRAWN');
+      });
+
+      it('an OPEN lot whose release time has come: the platform audit is reused as before (REV-237)', async () => {
+        const { lot, audit } = await lotFor('released.example', 'OPEN');
+        await Lot.updateOne({ _id: lot._id }, { releaseAt: new Date(t0.getTime() - 1000) });
+        const result = await addAsStudio('released.example', studioA);
+        expect(result.reused).toBe(true);
+        expect(String(result.sourceAudit?._id)).toBe(String(audit._id));
+        expect(result.lead.status).toBe('AUDITED');
+        expect(await Audit.countDocuments()).toBe(1);
+        expect(result.withdrawnLots).toBe(1);
+      });
+
+      it('a DRAFT lot: the lead gets its own audit (REV-237)', async () => {
+        const { lot } = await lotFor('draftaudit.example');
+        const result = await addAsStudio('draftaudit.example', studioA);
+        expect(result.reused).toBe(false);
+        expect(result.lead.status).toBe('QUEUED');
+        expect(await Audit.countDocuments()).toBe(2);
+        expect((await Lot.findById(lot._id).lean())?.status).toBe('WITHDRAWN');
+      });
+
       it('a DRAFT lot is withdrawn too', async () => {
         const { lot } = await lotFor('draft.example');
         const result = await addAsStudio('draft.example', studioA);

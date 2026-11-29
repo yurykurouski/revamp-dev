@@ -167,7 +167,14 @@ export async function addLeadToBusiness(input: AddLeadInput): Promise<AddLeadRes
         }
       }
 
-      const completed = await Audit.findOne({ businessId: business._id, status: 'COMPLETED' }, null, { session }).sort({ createdAt: -1 });
+      // REV-237: a lot not yet on sale (DRAFT, or OPEN before its release time) must not tell the studio the business was
+      // audited before the release slot, so the studio's lead gets its own audit as for a business with none. The studio's
+      // add still wins over the lot (it is withdrawn below)
+      const clock = input.withdrawLots?.now ?? input.contactRight?.now ?? new Date();
+      const unreleased = input.tenantId
+        ? await Lot.exists({ businessId: business._id, $or: [{ status: 'DRAFT' }, { status: 'OPEN', releaseAt: { $gt: clock } }] }).session(session)
+        : null;
+      const completed = unreleased ? null : await Audit.findOne({ businessId: business._id, status: 'COMPLETED' }, null, { session }).sort({ createdAt: -1 });
       const base = {
         ...input.lead,
         ...(input.tenantId ? { tenantId: input.tenantId } : {}),
