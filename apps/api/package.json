@@ -18,7 +18,8 @@
     "migrate:tenants": "tsx src/scripts/migrate-tenants.ts",
     "migrate:contact-rights": "tsx src/scripts/migrate-contact-rights.ts",
     "repair:queued-leads": "tsx src/scripts/repair-queued-leads.ts",
-    "repair:scheduled-leads": "tsx src/scripts/repair-scheduled-leads.ts"
+    "repair:scheduled-leads": "tsx src/scripts/repair-scheduled-leads.ts",
+    "simulate:market": "tsx src/scripts/simulate-market.ts"
   },
   "dependencies": {
     "@revamp/db": "*",

@@ -37,6 +37,7 @@ export * from './lot-status.js';
 export * from './lot-purchase.js';
 export * from './lot-release.js';
 export * from './scans.js';
+export * from './simulation.js';
 
 // ==============================================================================
 // Accounts and sign-in (REV-206)
