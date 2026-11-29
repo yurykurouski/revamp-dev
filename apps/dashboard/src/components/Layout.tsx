@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Box } from '@mui/material';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { IconRail } from './IconRail.js';
-import { TopBar } from './TopBar.js';
+import { TopBar, TOP_BAR_HEIGHT } from './TopBar.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
 import { AddLeadModal } from './AddLeadModal.js';
 import { DiscoveryDrawer } from './DiscoveryDrawer.js';
@@ -18,8 +18,14 @@ import { useShortcuts } from '../hooks/useShortcuts.js';
 import { activeRailPage, ROUTES } from '../routes/paths.js';
 import { countStatsByBucket } from '../utils/leadStages.js';
 
-/** The height a page gets to fill the main area: the viewport less the top bar and the main area's padding */
-export const MAIN_FILL_HEIGHT = 'calc(100vh - 64px - 48px)';
+/**
+ * The height a page gets to fill the main area: the viewport less the top bar (plus the 1px border of its
+ * AppBar) and the main area's padding
+ */
+export const MAIN_FILL_HEIGHT = `calc(100vh - ${TOP_BAR_HEIGHT + 1}px - 48px)`;
+
+/** The least height of a page that fills the main area; a shorter window scrolls the page as one unit */
+export const MAIN_MIN_HEIGHT = 480;
 
 /** App shell of the review-queue layout (REV-76): icon rail, top bar and the routed page */
 export const Layout: React.FC = () => {

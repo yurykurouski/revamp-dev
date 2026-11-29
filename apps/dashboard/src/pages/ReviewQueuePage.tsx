@@ -27,7 +27,7 @@ import { useLanguageStore } from '../store/useLanguageStore.js';
 import { LeadReview, type ReviewDecision } from '../components/leadReview/LeadReview.js';
 import { AuditFailedActions } from '../components/AuditFailedActions.js';
 import { ScoreChip } from '../components/ScoreChip.js';
-import { MAIN_FILL_HEIGHT } from '../components/Layout.js';
+import { MAIN_FILL_HEIGHT, MAIN_MIN_HEIGHT } from '../components/Layout.js';
 import { isAuditFailed } from '../utils/auditFailure.js';
 import {
   countLeadsByBucket,
@@ -63,11 +63,17 @@ const tabId = (bucket: LeadBucket) => `queue-tab-${bucket}`;
 const LIST_ID = 'queue-list';
 const FILTERS_ID = 'queue-filters';
 
-/** Hidden from sight but read by screen readers, for the page heading the layout has no room for */
-const visuallyHidden = {
+/**
+ * Hidden from sight but read by screen readers, for the page heading the layout has no room for. The sizes are
+ * strings: in MUI `sx` a number up to 1 is a fraction, so `1` would mean 100% and stretch the page (REV-245).
+ */
+export const visuallyHidden = {
   position: 'absolute',
-  width: 1,
-  height: 1,
+  width: '1px',
+  height: '1px',
+  margin: '-1px',
+  padding: 0,
+  border: 0,
   overflow: 'hidden',
   clip: 'rect(0 0 0 0)',
   whiteSpace: 'nowrap',
@@ -284,7 +290,7 @@ export const ReviewQueuePage: React.FC = () => {
     <Box
       sx={{
         height: { lg: MAIN_FILL_HEIGHT },
-        minHeight: { lg: 560 },
+        minHeight: { lg: MAIN_MIN_HEIGHT },
         display: 'flex',
         flexDirection: 'column',
         border: '1px solid',

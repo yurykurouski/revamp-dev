@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useListedLead } from '../hooks/useListedLead.js';
 import { LeadReview } from '../components/leadReview/LeadReview.js';
-import { MAIN_FILL_HEIGHT } from '../components/Layout.js';
+import { MAIN_FILL_HEIGHT, MAIN_MIN_HEIGHT } from '../components/Layout.js';
 import { openedInApp, ROUTES } from '../routes/paths.js';
 
 /**
@@ -51,7 +51,7 @@ export const LeadRoute: React.FC = () => {
   }
 
   return (
-    <Box sx={{ height: { lg: MAIN_FILL_HEIGHT }, minHeight: { lg: 560 } }}>
+    <Box sx={{ height: { lg: MAIN_FILL_HEIGHT }, minHeight: { lg: MAIN_MIN_HEIGHT } }}>
       <LeadReview key={lead.id} lead={lead} onClose={handleClose} />
     </Box>
   );

@@ -13,6 +13,9 @@ import { activeRailPage, ROUTES } from '../routes/paths.js';
 import { ariaKeyShortcuts, getShortcut } from '../utils/shortcuts.js';
 import { KeyCaps, ShortcutTitle } from './KeyCaps.js';
 
+/** The top bar's height in px: `MAIN_FILL_HEIGHT` (Layout) subtracts it, so change it only here */
+export const TOP_BAR_HEIGHT = 56;
+
 interface TopBarProps {
   discovery: DiscoveryIndicator;
   discoveryNewCount: number;
@@ -43,7 +46,7 @@ export const TopBar: React.FC<TopBarProps> = ({ discovery, discoveryNewCount, se
 
   return (
     <AppBar position="static">
-      <Toolbar sx={{ justifyContent: 'space-between', gap: 2, px: { xs: 2, md: 3 }, minHeight: { xs: 56 } }}>
+      <Toolbar sx={{ justifyContent: 'space-between', gap: 2, px: { xs: 2, md: 3 }, minHeight: { xs: TOP_BAR_HEIGHT, sm: TOP_BAR_HEIGHT } }}>
         <TextField
           type="search"
           placeholder={t('topBar.searchPlaceholder')}
