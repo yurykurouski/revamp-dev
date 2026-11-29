@@ -934,6 +934,9 @@ export const pl: Translation = {
     LOT_ALREADY_LIVE: 'Ten lot jest już otwarty.',
     NO_COMPLETED_PLATFORM_AUDIT: 'Firma nie ma jeszcze zakończonego audytu.',
     LOT_NOT_PRICEABLE: 'Audyt nie pozwala ustalić ceny tego lotu.',
+    SCAN_TOO_RECENT: 'Ten obszar był niedawno skanowany. Ponowny skan jest możliwy od {{date}}.',
+    scanTooRecentNoDate: 'Ten obszar był niedawno skanowany. Spróbuj później.',
+    AUDIT_QUEUE_UNAVAILABLE: 'Nie udało się zakolejkować audytu. Spróbuj za chwilę.',
   },
   market: {
     title: 'Rynek',

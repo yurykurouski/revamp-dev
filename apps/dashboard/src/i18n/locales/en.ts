@@ -935,6 +935,9 @@ export const en = {
     LOT_ALREADY_LIVE: 'This lot is already open.',
     NO_COMPLETED_PLATFORM_AUDIT: 'The business has no finished audit yet.',
     LOT_NOT_PRICEABLE: 'The audit gives no price for this lot.',
+    SCAN_TOO_RECENT: 'The area was scanned recently. It can be scanned again from {{date}}.',
+    scanTooRecentNoDate: 'The area was scanned recently. Try again later.',
+    AUDIT_QUEUE_UNAVAILABLE: 'The audit could not be queued. Try again in a moment.',
   },
   market: {
     title: 'Market',

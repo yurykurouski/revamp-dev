@@ -934,6 +934,9 @@ export const ru: Translation = {
     LOT_ALREADY_LIVE: 'Этот лот уже открыт.',
     NO_COMPLETED_PLATFORM_AUDIT: 'У бизнеса ещё нет завершённого аудита.',
     LOT_NOT_PRICEABLE: 'По аудиту нельзя назначить цену этому лоту.',
+    SCAN_TOO_RECENT: 'Район недавно сканировали. Снова сканировать можно с {{date}}.',
+    scanTooRecentNoDate: 'Район недавно сканировали. Попробуйте позже.',
+    AUDIT_QUEUE_UNAVAILABLE: 'Не удалось поставить аудит в очередь. Попробуйте через минуту.',
   },
   market: {
     title: 'Маркет',

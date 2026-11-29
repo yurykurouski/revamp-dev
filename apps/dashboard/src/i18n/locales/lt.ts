@@ -934,6 +934,9 @@ export const lt: Translation = {
     LOT_ALREADY_LIVE: 'Šis lotas jau atidarytas.',
     NO_COMPLETED_PLATFORM_AUDIT: 'Įmonė dar neturi baigto audito.',
     LOT_NOT_PRICEABLE: 'Pagal auditą šiam lotui kainos nustatyti negalima.',
+    SCAN_TOO_RECENT: 'Ši sritis neseniai skenuota. Vėl skenuoti galima nuo {{date}}.',
+    scanTooRecentNoDate: 'Ši sritis neseniai skenuota. Bandykite vėliau.',
+    AUDIT_QUEUE_UNAVAILABLE: 'Audito įdėti į eilę nepavyko. Bandykite po akimirkos.',
   },
   market: {
     title: 'Rinka',
