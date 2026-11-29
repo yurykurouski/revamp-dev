@@ -81,7 +81,7 @@ The app starts without one, but audits and MVP generation need an LLM, and nothi
 apps/
   api/          Express REST API (/api/v1), BullMQ producers
   workers/      BullMQ workers: discovery, audit, AI page generation, deploy, MVP page changes, email
-  dashboard/    Operator UI: React, Vite, MUI v6, TanStack Query, Zustand, i18next
+  dashboard/    Operator UI: React, Vite, MUI v9, TanStack Query, Zustand, i18next
 packages/
   shared-types/ Types, enums, DTOs and queue names shared across the monorepo
   validation/   Zod schemas for HTTP payloads and LLM output

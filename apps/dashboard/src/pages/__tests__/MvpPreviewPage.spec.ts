@@ -222,7 +222,7 @@ describe('MvpPreviewPage (REV-91)', () => {
     await vi.waitFor(() => expect(container.querySelector('[data-testid="mvp-load-error"]')).not.toBeNull());
     expect(container.querySelector('iframe')).not.toBeNull();
     const warning = container.querySelector('[data-testid="mvp-load-error"]')!;
-    expect(warning.className).toContain('MuiAlert-standardWarning');
+    expect(warning.className).toContain('MuiAlert-colorWarning');  // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
     expect(warning.textContent).toContain('Storage is down');
     expect(container.querySelector('[data-testid="mvp-load-retry"]')).not.toBeNull();
   });

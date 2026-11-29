@@ -31,7 +31,14 @@ export const MvpGroundingFlags: React.FC<MvpGroundingFlagsProps> = ({ flags, onS
               <Typography variant="body2" sx={{ fontWeight: 700 }}>
                 {flag.text}
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  flexGrow: 1,
+                  minWidth: 0,
+                  overflowWrap: 'anywhere'
+                }}>
                 {flag.context}
               </Typography>
               <Button size="small" variant="text" color="inherit" onClick={() => onShow(flag.text)}>

@@ -127,12 +127,16 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
                 />
               )}
               {lead.city && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {lead.city}
                 </Typography>
               )}
             </Box>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {t('inspector.original', { url: lead.originalUrl || lead.domain })}
             </Typography>
           </Box>

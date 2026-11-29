@@ -53,7 +53,9 @@ export const OutboxDialog: React.FC<OutboxDialogProps> = ({ leadId, open, onClos
                 ] as const
               ).map(([key, value]) => (
                 <React.Fragment key={key}>
-                  <Typography component="dt" variant="body2" color="text.secondary">
+                  <Typography component="dt" variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {t(`email.outbox.${key}`)}
                   </Typography>
                   <Typography component="dd" variant="body2" sx={{ m: 0, wordBreak: 'break-word' }}>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box, Typography, TextField, Button, Chip, Card, CardContent } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import MailOutlineIcon from '@mui/icons-material/MailOutline';
+import MailOutlineIcon from '@mui/icons-material/MailOutlined';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import type { ISenderView } from '@revamp/shared-types';

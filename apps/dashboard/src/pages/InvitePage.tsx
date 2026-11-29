@@ -149,7 +149,9 @@ export const InvitePage: React.FC = () => {
           {t('invite.title')}
         </Typography>
         <Typography variant="body2">{t('invite.body', { studio: invited.organizationName, role: t(`team.roles.${invited.role}`) })}</Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {t('invite.forEmail', { email: invited.email })}
         </Typography>
       </Box>
@@ -168,7 +170,9 @@ export const InvitePage: React.FC = () => {
           </Button>
         ) : (
           <>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {t('invite.signedInAs', { email: session.user.email, invited: invited.email })}
             </Typography>
             <Button variant="outlined" onClick={signOut}>

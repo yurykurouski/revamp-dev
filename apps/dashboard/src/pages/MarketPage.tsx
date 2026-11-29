@@ -67,7 +67,9 @@ export const MarketPage: React.FC = () => {
         <Typography variant="h5" component="h1">
           {t('market.title')}
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {t('market.subtitle')}
         </Typography>
       </Box>
@@ -106,7 +108,9 @@ export const MarketPage: React.FC = () => {
               ))}
             </Box>
           ) : shown.length === 0 ? (
-            <Typography color="text.secondary">{onlyInterests && items.length > 0 ? t('market.emptyInterests') : t('market.empty')}</Typography>
+            <Typography sx={{
+              color: "text.secondary"
+            }}>{onlyInterests && items.length > 0 ? t('market.emptyInterests') : t('market.empty')}</Typography>
           ) : (
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
               {shown.map((lot) => (

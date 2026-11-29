@@ -78,7 +78,7 @@ describe('Prototype step: a failed MVP request (REV-243)', () => {
   it('shows the preview with a details warning when the lead has a preview URL', () => {
     render({ ...lead, previewUrl: 'about:blank#mvp' });
     expect(container.querySelector('iframe')).not.toBeNull();
-    expect(alert()!.className).toContain('MuiAlert-standardWarning');
+    expect(alert()!.className).toContain('MuiAlert-colorWarning');  // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
   });
 
   it('calls onRetryMvp from Retry', () => {

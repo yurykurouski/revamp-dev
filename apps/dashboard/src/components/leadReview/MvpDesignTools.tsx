@@ -146,7 +146,13 @@ export const MvpDesignTools: React.FC<MvpDesignToolsProps> = ({ tools, lead, loc
           />
         </>
       ) : (
-        <Typography variant="caption" color="text.secondary" role="status" sx={{ maxWidth: 280 }}>
+        <Typography
+          variant="caption"
+          role="status"
+          sx={{
+            color: "text.secondary",
+            maxWidth: 280
+          }}>
           {t('mvpPage.previousGenerator')}
         </Typography>
       )}

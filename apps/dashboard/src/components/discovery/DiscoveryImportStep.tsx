@@ -34,7 +34,9 @@ export const DiscoveryImportStep: React.FC<{ search: DiscoverySearch }> = ({ sea
         <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1.5 }}>
           {stats.map((s) => (
             <Box key={s.key} sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-              <Typography component="dt" variant="caption" color="text.secondary">
+              <Typography component="dt" variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {t(`discovery.importStats.${s.key}`)}
               </Typography>
               <Typography
@@ -48,7 +50,9 @@ export const DiscoveryImportStep: React.FC<{ search: DiscoverySearch }> = ({ sea
           ))}
         </Box>
         {summary.imported > 0 && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {t('discovery.importNextHint')}
           </Typography>
         )}

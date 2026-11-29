@@ -160,7 +160,14 @@ export const ReviewQueuePage: React.FC = () => {
               flexShrink: 0,
             }}
           >
-            <Typography variant="caption" color="text.secondary" data-testid="queue-caption" sx={{ minWidth: 0 }} noWrap>
+            <Typography
+              variant="caption"
+              data-testid="queue-caption"
+              noWrap
+              sx={{
+                color: "text.secondary",
+                minWidth: 0
+              }}>
               {t(`queue.listCaption.${bucket}`)}
               {filtering && ` · ${t('queue.filters.shown', { shown: leads.length, total: bucketLeadsCount })}`}
             </Typography>
@@ -195,7 +202,11 @@ export const ReviewQueuePage: React.FC = () => {
                 <CircularProgress />
               </Box>
             ) : isError ? (
-              <Typography color="error.main" sx={{ p: 2.5 }}>
+              <Typography
+                sx={{
+                  color: "error.main",
+                  p: 2.5
+                }}>
                 {t('leadsPage.loadFailed')}
               </Typography>
             ) : leads.length === 0 && bucketLeadsCount > 0 ? (
@@ -229,9 +240,15 @@ export const ReviewQueuePage: React.FC = () => {
 
           <Typography
             variant="caption"
-            color="text.secondary"
-            sx={{ px: 2.5, py: 1.25, borderTop: '1px solid', borderColor: 'divider', flexShrink: 0, display: { xs: 'none', lg: 'block' } }}
-          >
+            sx={{
+              color: "text.secondary",
+              px: 2.5,
+              py: 1.25,
+              borderTop: '1px solid',
+              borderColor: 'divider',
+              flexShrink: 0,
+              display: { xs: 'none', lg: 'block' }
+            }}>
             {t('queue.keyboardHint')}
           </Typography>
         </Box>

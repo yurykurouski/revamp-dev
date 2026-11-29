@@ -51,7 +51,9 @@ export const SimulationTab: React.FC = () => {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Typography color="text.secondary">{t('admin.simulation.intro')}</Typography>
+      <Typography sx={{
+        color: "text.secondary"
+      }}>{t('admin.simulation.intro')}</Typography>
       <Box component="form" onSubmit={submit} noValidate aria-label={t('admin.tabs.simulation')} sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
         {FIELDS.map((name) => (
           <TextField
@@ -91,7 +93,9 @@ export const SimulationTab: React.FC = () => {
             <Typography variant="h6" component="h2">
               {t('admin.simulation.assumptions')}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {t('admin.simulation.englishNote')}
             </Typography>
             <List dense disablePadding sx={{ listStyle: 'disc', pl: 2.5 }}>
@@ -113,7 +117,13 @@ export const SimulationTab: React.FC = () => {
                   budget: money(scenario.meanBudgetCents, report.currency),
                 })}
               </Typography>
-              <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 0.5 }}>
+              <Typography
+                variant="caption"
+                component="p"
+                sx={{
+                  color: "text.secondary",
+                  mb: 0.5
+                }}>
                 {t('admin.simulation.cutOff', { count: scenario.listingCutOff })}
               </Typography>
               <Table size="small">
@@ -139,7 +149,13 @@ export const SimulationTab: React.FC = () => {
                         <TableCell component="th" scope="row">
                           {t(`admin.simulation.rules.${rule}`)}
                           {m.thin && (
-                            <Typography variant="caption" color="text.secondary" component="span" sx={{ display: 'block' }}>
+                            <Typography
+                              variant="caption"
+                              component="span"
+                              sx={{
+                                color: "text.secondary",
+                                display: 'block'
+                              }}>
                               {t('admin.simulation.thin')}
                             </Typography>
                           )}
@@ -173,7 +189,9 @@ export const SimulationTab: React.FC = () => {
               ))}
             </List>
           </Box>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {t('admin.simulation.cliNote')}
           </Typography>
         </>

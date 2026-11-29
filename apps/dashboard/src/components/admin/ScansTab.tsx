@@ -70,7 +70,9 @@ export const ScansTab: React.FC = () => {
       ) : scans.isError ? (
         <Alert severity="error">{marketErrorMessage(t, scans.error)}</Alert>
       ) : scans.data.items.length === 0 ? (
-        <Typography color="text.secondary">{t('admin.scans.empty')}</Typography>
+        <Typography sx={{
+          color: "text.secondary"
+        }}>{t('admin.scans.empty')}</Typography>
       ) : (
         <Box sx={{ overflowX: 'auto' }}>
           <Table size="small">

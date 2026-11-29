@@ -34,7 +34,9 @@ export const MvpVersionList: React.FC<MvpVersionListProps> = ({ versions, disabl
         </Typography>
       </Box>
       {versions.length === 0 ? (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>
           {t('mvpPage.versions.empty')}
         </Typography>
       ) : (
@@ -64,7 +66,9 @@ export const MvpVersionList: React.FC<MvpVersionListProps> = ({ versions, disabl
                     {version.instruction}
                   </Typography>
                 )}
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {when(version.createdAt)}
                 </Typography>
               </Box>

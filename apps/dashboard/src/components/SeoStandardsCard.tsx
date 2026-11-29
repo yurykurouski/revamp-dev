@@ -53,13 +53,25 @@ export const SeoStandardsCard: React.FC<SeoStandardsCardProps> = ({ audit, mvp }
         </Typography>
         {view && (view.originalScore !== undefined || view.mvpScore !== undefined) && (
           <Box data-testid="seo-scores" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }} data-testid="seo-original-score">
+            <Typography
+              variant="caption"
+              data-testid="seo-original-score"
+              sx={{
+                color: "text.secondary",
+                fontWeight: 700
+              }}>
               {view.originalScore !== undefined ? t('seo.score', { score: view.originalScore }) : '—'}
             </Typography>
             {view.mvpScore !== undefined && (
               <>
                 <ArrowForwardIcon aria-hidden sx={{ fontSize: 14, color: 'text.secondary' }} />
-                <Typography variant="caption" color="primary.main" sx={{ fontWeight: 800 }} data-testid="seo-mvp-score">
+                <Typography
+                  variant="caption"
+                  data-testid="seo-mvp-score"
+                  sx={{
+                    color: "primary.main",
+                    fontWeight: 800
+                  }}>
                   {t('seo.score', { score: view.mvpScore })}
                 </Typography>
               </>
@@ -69,7 +81,9 @@ export const SeoStandardsCard: React.FC<SeoStandardsCardProps> = ({ audit, mvp }
       </Box>
 
       {!view ? (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>
           {t('seo.notMeasured')}
         </Typography>
       ) : (
@@ -97,7 +111,12 @@ export const SeoStandardsCard: React.FC<SeoStandardsCardProps> = ({ audit, mvp }
                         <Typography variant="caption" sx={{ fontWeight: 600 }}>
                           {checkLabel(row.check)}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }}>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            color: "text.secondary",
+                            fontSize: '0.68rem'
+                          }}>
                           {t('seo.points', { points: row.points })}
                         </Typography>
                       </Box>
@@ -110,21 +129,29 @@ export const SeoStandardsCard: React.FC<SeoStandardsCardProps> = ({ audit, mvp }
             </TableBody>
           </Table>
           {!view.originalMeasured && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {t('seo.notMeasured')}
             </Typography>
           )}
           {view.originalMeasured && view.originalScore === undefined && (
-            <Typography variant="caption" color="text.secondary" data-testid="seo-older-audit">
+            <Typography variant="caption" data-testid="seo-older-audit" sx={{
+              color: "text.secondary"
+            }}>
               {t('seo.olderAudit')}
             </Typography>
           )}
           {view.mvpScore === undefined ? (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {t('seo.noMvp')}
             </Typography>
           ) : (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {t('seo.httpsNote')}
             </Typography>
           )}

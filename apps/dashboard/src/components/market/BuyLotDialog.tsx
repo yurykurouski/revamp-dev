@@ -77,7 +77,9 @@ const PaymentForm: React.FC<PaymentFormProps> = ({ state, dispatch, amountLabel,
 
   return (
     <Box component="form" onSubmit={pay} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Typography variant="body2" color="text.secondary" component="div">
+      <Typography variant="body2" component="div" sx={{
+        color: "text.secondary"
+      }}>
         {t('market.buy.timeLeft')}{' '}
         <Box component="span" data-testid="countdown" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: 'text.primary' }}>
           {clock(secondsLeft(state, now))}
@@ -85,7 +87,9 @@ const PaymentForm: React.FC<PaymentFormProps> = ({ state, dispatch, amountLabel,
       </Typography>
       <PaymentElement />
       {state.payError && <Alert severity="error">{state.payError}</Alert>}
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         {t('market.buy.cardNotice')}
       </Typography>
       <DialogActions sx={{ px: 0 }}>

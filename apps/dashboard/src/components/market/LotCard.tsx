@@ -32,7 +32,9 @@ export const LotCard: React.FC<LotCardProps> = ({ lot, matchesInterest, onBuy })
           <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
             {niche}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {lot.city}
           </Typography>
         </Box>
@@ -41,7 +43,9 @@ export const LotCard: React.FC<LotCardProps> = ({ lot, matchesInterest, onBuy })
       <Typography variant="h6" component="p">
         {formatMoney(lot.priceCents, lot.currency, language)}
       </Typography>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         {t('market.lot.opens', { date: formatDateTime(lot.releaseAt, language) })}
       </Typography>
       <SignalLevels signals={lot.signals} />

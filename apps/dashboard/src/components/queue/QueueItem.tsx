@@ -26,13 +26,12 @@ export const QueueItem: React.FC<QueueItemProps> = ({ lead, selected, now, onSel
       selected={selected}
       aria-current={selected ? 'true' : undefined}
       data-queue-item={lead.id}
-      // ButtonBase turns Enter into a click after onKeyDown; that Enter already opened the lead
-      onClick={(event) => {
-        if (!event.defaultPrevented) onSelect(lead.id);
-      }}
+      onClick={() => onSelect(lead.id)}
       onKeyDown={(event) => {
         // Enter on a focused lead opens it, like Enter on the selected lead with nothing focused
         if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          // ButtonBase turns Enter into a click after onKeyDown (v9: unless defaultMuiPrevented); that Enter already opened the lead
+          (event as React.KeyboardEvent & { defaultMuiPrevented?: boolean }).defaultMuiPrevented = true;
           event.preventDefault();
           onOpen(lead.id);
         }
@@ -44,11 +43,19 @@ export const QueueItem: React.FC<QueueItemProps> = ({ lead, selected, now, onSel
         <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }} noWrap>
           {lead.businessName}
         </Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            flexShrink: 0,
+            fontVariantNumeric: 'tabular-nums'
+          }}>
           {formatAge(lead.createdAt, now, language)}
         </Typography>
       </Box>
-      <Typography variant="caption" color="text.secondary" noWrap>
+      <Typography variant="caption" noWrap sx={{
+        color: "text.secondary"
+      }}>
         {[lead.domain, lead.city].filter(Boolean).join(' · ')}
       </Typography>
       <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -58,7 +65,9 @@ export const QueueItem: React.FC<QueueItemProps> = ({ lead, selected, now, onSel
           color={known ? LEAD_STATUS_CHIP_COLOR[lead.status] : 'default'}
         />
         {isAuditFailed(lead) ? (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {t('queue.auditFailedHint')}
           </Typography>
         ) : (

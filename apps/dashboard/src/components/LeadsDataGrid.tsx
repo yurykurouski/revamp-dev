@@ -106,9 +106,10 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
         const score = params.row.totalScore;
         if (score === undefined) {
           return (
-            <Typography variant="caption" color="text.secondary">
-              —
-            </Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>—
+                          </Typography>
           );
         }
         return <ScoreChip score={score} />;
@@ -122,7 +123,9 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
         params.row.siteComplexity && params.row.siteComplexity !== 'UNKNOWN' ? (
           <SiteComplexityChip complexity={params.row.siteComplexity} />
         ) : (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             —
           </Typography>
         ),
@@ -132,7 +135,9 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
       headerName: t('grid.city'),
       width: 140,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {params.row.city || '—'}
         </Typography>
       ),
@@ -151,7 +156,9 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
       headerName: t('grid.dateAdded'),
       width: 140,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {formatDate(params.row.createdAt, language, {
             day: '2-digit',
             month: '2-digit',
@@ -194,7 +201,9 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
                 {t('grid.mvpDemo')}
               </Button>
             ) : (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {t('grid.processing')}
               </Typography>
             )}

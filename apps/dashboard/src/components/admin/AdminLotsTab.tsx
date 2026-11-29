@@ -98,7 +98,9 @@ export const AdminLotsTab: React.FC = () => {
       ) : lots.isError ? (
         <Alert severity="error">{marketErrorMessage(t, lots.error)}</Alert>
       ) : lots.data.items.length === 0 ? (
-        <Typography color="text.secondary">{t('admin.lots.empty')}</Typography>
+        <Typography sx={{
+          color: "text.secondary"
+        }}>{t('admin.lots.empty')}</Typography>
       ) : (
         <Box sx={{ overflowX: 'auto' }}>
           <Table size="small">

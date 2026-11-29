@@ -81,9 +81,13 @@ export const MvpEditPrompt: React.FC<MvpEditPromptProps> = ({ edit, disabled, di
           }
         }}
         helperText={t('mvpEdit.hint', { count: instruction.length, max: MVP_EDIT_INSTRUCTION_MAX })}
-        inputProps={{ maxLength: MVP_EDIT_INSTRUCTION_MAX }}
+        slotProps={{
+          htmlInput: { maxLength: MVP_EDIT_INSTRUCTION_MAX }
+        }}
       />
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         {t('mvpEdit.grounding')}
       </Typography>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>

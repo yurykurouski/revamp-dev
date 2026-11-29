@@ -85,8 +85,10 @@ export const AddLeadModal: React.FC = () => {
       onClose={handleClose}
       maxWidth="sm"
       fullWidth
-      PaperProps={{
-        sx: { p: 1 },
+      slotProps={{
+        paper: {
+          sx: { p: 1 },
+        }
       }}
     >
       <form onSubmit={handleSubmit}>
@@ -109,7 +111,9 @@ export const AddLeadModal: React.FC = () => {
             <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
               {t('addLead.title')}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {t('addLead.subtitle')}
             </Typography>
           </Box>
@@ -132,14 +136,16 @@ export const AddLeadModal: React.FC = () => {
               required
               autoFocus
               disabled={createLeadMutation.isPending}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <LanguageIcon color="action" />
-                  </InputAdornment>
-                ),
-              }}
               helperText={t('addLead.urlHelper')}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <LanguageIcon color="action" />
+                    </InputAdornment>
+                  ),
+                }
+              }}
             />
 
             <FormControl fullWidth disabled={createLeadMutation.isPending}>
@@ -165,14 +171,16 @@ export const AddLeadModal: React.FC = () => {
               onChange={(e) => setEmail(e.target.value)}
               fullWidth
               disabled={createLeadMutation.isPending}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <EmailOutlinedIcon color="action" />
-                  </InputAdornment>
-                ),
-              }}
               helperText={t('addLead.emailHelper')}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <EmailOutlinedIcon color="action" />
+                    </InputAdornment>
+                  ),
+                }
+              }}
             />
           </Box>
         </DialogContent>

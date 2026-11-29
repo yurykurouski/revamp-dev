@@ -56,23 +56,25 @@ export const TopBar: React.FC<TopBarProps> = ({ discovery, discoveryNewCount, se
           inputRef={searchRef}
           onFocus={() => setSearchFocused(true)}
           onBlur={() => setSearchFocused(false)}
-          inputProps={{ 'aria-label': t('topBar.searchLabel'), 'aria-keyshortcuts': ariaKeyShortcuts(getShortcut('focusSearch')) }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon sx={{ color: 'text.secondary', fontSize: 18 }} />
-              </InputAdornment>
-            ),
-            // The `/` hint (REV-97) makes way for the text and the caret
-            endAdornment:
-              !searchQuery && !searchFocused ? (
-                <InputAdornment position="end">
-                  <KeyCaps shortcut="focusSearch" />
-                </InputAdornment>
-              ) : undefined,
-          }}
           sx={{ width: { xs: '100%', md: 440 }, minWidth: 0 }}
-        />
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon sx={{ color: 'text.secondary', fontSize: 18 }} />
+                </InputAdornment>
+              ),
+              // The `/` hint (REV-97) makes way for the text and the caret
+              endAdornment:
+                !searchQuery && !searchFocused ? (
+                  <InputAdornment position="end">
+                    <KeyCaps shortcut="focusSearch" />
+                  </InputAdornment>
+                ) : undefined,
+            },
+
+            htmlInput: { 'aria-label': t('topBar.searchLabel'), 'aria-keyshortcuts': ariaKeyShortcuts(getShortcut('focusSearch')) }
+          }} />
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
           {/* A viewer reads only (REV-207): discovery and adding leads are for owners and operators */}

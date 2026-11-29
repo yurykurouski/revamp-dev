@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Box, Button, Card, IconButton, Skeleton, TextField, Typography } from '@mui/material';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import { useTranslation } from 'react-i18next';
 import { MAX_INTERESTS_PER_STUDIO, type NicheType } from '@revamp/shared-types';
 import { CreateInterestSchema } from '@revamp/validation';
@@ -37,10 +37,14 @@ export const InterestsPanel: React.FC = () => {
 
   return (
     <Card component="section" aria-label={t('market.interests.title')} sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-      <Typography variant="overline" component="h2" color="text.secondary">
+      <Typography variant="overline" component="h2" sx={{
+        color: "text.secondary"
+      }}>
         {t('market.interests.title')}
       </Typography>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         {t('market.interests.hint', { max: MAX_INTERESTS_PER_STUDIO })}
       </Typography>
 
@@ -49,7 +53,9 @@ export const InterestsPanel: React.FC = () => {
       ) : interests.isError ? (
         <Alert severity="error">{marketErrorMessage(t, interests.error)}</Alert>
       ) : interests.data.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {t('market.interests.empty')}
         </Typography>
       ) : (

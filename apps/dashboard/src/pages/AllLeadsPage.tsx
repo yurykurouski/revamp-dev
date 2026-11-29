@@ -62,7 +62,9 @@ export const AllLeadsPage: React.FC = () => {
         <Typography variant="h5" component="h1">
           {t('allLeads.title')}
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {t('allLeads.subtitle')}
         </Typography>
       </Box>

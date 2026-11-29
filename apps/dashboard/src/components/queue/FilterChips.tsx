@@ -13,7 +13,12 @@ interface FilterChipsProps<T extends string> {
 /** One quick-filter group: a toggle chip per value, with how many of the bucket's leads have it */
 export const FilterChips = <T extends string>({ label, group, options, picked, optionLabel, onToggle }: FilterChipsProps<T>) => (
   <Box role="group" aria-label={label} data-filter-group={group} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-    <Typography variant="caption" color="text.secondary" sx={{ minWidth: 44 }}>
+    <Typography
+      variant="caption"
+      sx={{
+        color: "text.secondary",
+        minWidth: 44
+      }}>
       {label}
     </Typography>
     {options.map(({ value, count }) => {

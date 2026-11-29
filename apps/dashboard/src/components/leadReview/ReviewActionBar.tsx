@@ -135,10 +135,17 @@ export const ReviewActionBar: React.FC<ReviewActionBarProps> = ({
         }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', minWidth: 0 }}>
-          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              fontWeight: 600
+            }}>
             {t('review.stepOf', { step: stepNumber, total: REVIEW_STEPS.length })}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {step === 'email' ? t('inspector.hitlNotice') : t(`review.hints.${step}`)}
           </Typography>
           {isEmailStep && canApprove && (
