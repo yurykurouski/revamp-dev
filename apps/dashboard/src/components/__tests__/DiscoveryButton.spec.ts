@@ -10,7 +10,8 @@ const render = (indicator: DiscoveryIndicator, newCount = 0) =>
   renderToStaticMarkup(React.createElement(DiscoveryButton, { indicator, newCount, onClick: () => {} }));
 
 const ariaLabel = (html: string) => html.match(/<button[^>]*aria-label="([^"]*)"/)?.[1];
-const badge = (html: string) => html.match(/<span class="[^"]*MuiBadge-badge[^"]*"[^>]*>([^<]*)<\/span>/);
+// v9: the badge span carries a style attribute (CSS variables) before its class
+const badge = (html: string) => html.match(/<span[^>]*class="[^"]*MuiBadge-badge[^"]*"[^>]*>([^<]*)<\/span>/);
 
 describe('DiscoveryButton (REV-40)', () => {
   it('looks like a plain "Find businesses" button without a search', () => {

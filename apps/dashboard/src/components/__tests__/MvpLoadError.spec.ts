@@ -71,9 +71,9 @@ describe('MvpLoadError (REV-243)', () => {
 
   it('maps the variant to the severity', () => {
     render({ variant: 'blocking' });
-    expect(alert().className).toContain('MuiAlert-standardError');
+    expect(alert().className).toContain('MuiAlert-colorError');  // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
     render({ variant: 'details' });
-    expect(alert().className).toContain('MuiAlert-standardWarning');
+    expect(alert().className).toContain('MuiAlert-colorWarning');  // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
   });
 
   it('uses the details text for the details variant', () => {

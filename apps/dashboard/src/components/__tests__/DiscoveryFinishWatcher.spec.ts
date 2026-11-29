@@ -63,7 +63,7 @@ describe('DiscoveryFinishWatcher (REV-41)', () => {
     await mount(jobStatus('completed', [candidate('a', 'new'), candidate('b', 'new'), candidate('c', 'existing_lead')]));
     expect(useDiscoveryStore.getState()).toMatchObject({ isOpen: false, notifiedJobId: 'disc-1' });
     expect(page()).toContain(en.discovery.backgroundReady.replace('{{count}}', '2'));
-    expect(notice()?.className).toContain('MuiAlert-filledSuccess');
+    expect(notice()?.className).toContain('MuiAlert-colorSuccess');  // v9: Alert severity class is MuiAlert-color<Severity> (was filled<Severity>)
     expect(button(en.discovery.backgroundReview)).toBeDefined();
   });
 
@@ -110,7 +110,7 @@ describe('DiscoveryFinishWatcher (REV-41)', () => {
     await mount(jobStatus('failed'));
     expect(useDiscoveryStore.getState()).toMatchObject({ isOpen: false, notifiedJobId: 'disc-1' });
     expect(page()).toContain(en.discovery.backgroundFailed);
-    expect(notice()?.className).toContain('MuiAlert-filledError');
+    expect(notice()?.className).toContain('MuiAlert-colorError');  // v9: Alert severity class is MuiAlert-color<Severity> (was filled<Severity>)
   });
 
   it('shows a failure notice when the status request fails', async () => {
