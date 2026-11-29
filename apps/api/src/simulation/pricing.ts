@@ -1,9 +1,10 @@
-import { roundToStep, type LotPriceSettings } from '@revamp/validation';
+import { decayedLotPrice, roundToStep, type LotPriceSettings } from '@revamp/validation';
 
 export type PricingRule = { kind: 'audit' } | { kind: 'flat'; priceCents: number } | { kind: 'declining' };
 
 /** Stated assumption: a declining price falls this much after each release slot a lot stays unsold */
-export const DECLINE_PER_SLOT = 0.15;
+export const DECLINE_PERCENT_PER_SLOT = 15;
+export const DECLINE_PER_SLOT = DECLINE_PERCENT_PER_SLOT / 100;
 
 /** The mean audit price of the run's lots, rounded to the price step */
 export function flatPrice(auditPricesCents: readonly number[], settings: LotPriceSettings): number {
@@ -14,11 +15,11 @@ export function flatPrice(auditPricesCents: readonly number[], settings: LotPric
 
 /** After each unsold slot: minus 15 %, rounded to the step, never below the floor */
 export function decliningPrice(auditPriceCents: number, unsoldSlots: number, settings: LotPriceSettings): number {
-  let price = auditPriceCents;
-  for (let k = 0; k < unsoldSlots; k++) {
-    price = Math.max(settings.floorCents, roundToStep(price * (1 - DECLINE_PER_SLOT), settings.stepCents));
-  }
-  return price;
+  return decayedLotPrice(auditPriceCents, unsoldSlots, {
+    decayPercent: DECLINE_PERCENT_PER_SLOT,
+    stepCents: settings.stepCents,
+    floorCents: settings.floorCents,
+  });
 }
 
 export function priceFor(

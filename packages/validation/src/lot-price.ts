@@ -7,6 +7,7 @@
  * Band A is the strongest case for a redesign (the most valuable lot), D the weakest.
  */
 import { z } from 'zod';
+import { releaseSlotsBetween } from './lot-release.js';
 import { LOT_BANDS, type IAudit, type IAuditScores, type LotBandCode, type NeedLevel } from '@revamp/shared-types';
 
 export const LOT_PRICE_SIGNALS = ['siteEra', 'accessibility', 'standards', 'lcp'] as const;
@@ -209,4 +210,48 @@ export function lotPriceSettingsFromEnv(env: Record<string, string | undefined>)
       lcp: num('LOT_PRICE_WEIGHT_LCP', d.weights.lcp),
     },
   });
+}
+
+export const DEFAULT_LOT_PRICE_DECAY_PERCENT = 15;
+
+/** Reads LOT_PRICE_DECAY_PERCENT (integer 0..90, 0 turns the decay off); empty counts as unset. Throws a ZodError on a bad value. */
+export function lotPriceDecayPercentFromEnv(env: Record<string, string | undefined>): number {
+  const raw = env.LOT_PRICE_DECAY_PERCENT?.trim();
+  const value = raw === undefined || raw === '' ? DEFAULT_LOT_PRICE_DECAY_PERCENT : Number(raw);
+  return z.number().int().min(0).max(90).parse(value);
+}
+
+export interface LotPriceDecayOptions {
+  decayPercent: number;
+  stepCents: number;
+  floorCents: number;
+}
+
+/**
+ * REV-242: the price of a lot after `slots` unsold release slots. Per slot: minus `decayPercent`, rounded to the
+ * step, never below the floor; compounding from the stored price, never above it. Stops when the price stops moving.
+ */
+export function decayedLotPrice(storedCents: number, slots: number, opts: LotPriceDecayOptions): number {
+  if (slots <= 0 || opts.decayPercent === 0) return storedCents;
+  const floor = Math.min(opts.floorCents, storedCents);
+  let price = storedCents;
+  for (let k = 0; k < slots; k++) {
+    const next = Math.min(price, Math.max(floor, roundToStep(price * (1 - opts.decayPercent / 100), opts.stepCents)));
+    if (next === price) break;
+    price = next;
+  }
+  return price;
+}
+
+export interface CurrentLotPriceInput extends LotPriceDecayOptions {
+  storedCents: number;
+  releaseAt: Date;
+  now: Date;
+  hoursUtc: readonly number[];
+}
+
+/** REV-242: the price a lot has at `now`: the stored audit price lowered once per release slot after `releaseAt` */
+export function currentLotPrice(input: CurrentLotPriceInput): number {
+  const slots = releaseSlotsBetween(input.releaseAt, input.now, input.hoursUtc);
+  return decayedLotPrice(input.storedCents, slots, input);
 }

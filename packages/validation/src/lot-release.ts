@@ -42,3 +42,17 @@ export function isReleaseSlot(date: Date, hoursUtc: readonly number[]): boolean 
     hoursUtc.includes(date.getUTCHours())
   );
 }
+
+const HOUR_MS = 60 * MINUTE_MS;
+
+/** Number of slots `s` with `from < s <= to` (REV-242); arithmetic, not a day-by-day walk */
+export function releaseSlotsBetween(from: Date, to: Date, hoursUtc: readonly number[]): number {
+  const hours = [...new Set(hoursUtc)];
+  if (hours.length === 0 || to.getTime() <= from.getTime()) return 0;
+  const upTo = (t: number): number => {
+    const day = Math.floor(t / DAY_MS);
+    const dayStart = day * DAY_MS;
+    return day * hours.length + hours.filter((h) => dayStart + h * HOUR_MS <= t).length;
+  };
+  return upTo(to.getTime()) - upTo(from.getTime());
+}
