@@ -8,6 +8,8 @@ import { PlatformScan, type IPlatformScanDocument } from './models/PlatformScan.
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The `error` of a scan whose job could not be queued: it did no work, so it never backs the area off */
+export const SCAN_STALE_ERROR = 'The scan stopped before it finished';
+
 export const SCAN_QUEUE_ERROR = 'Could not queue the scan';
 
 export type ScanErrorCode = 'SCAN_ALREADY_ACTIVE' | 'SCAN_TOO_RECENT';
@@ -36,6 +38,8 @@ export interface RequestScanInput {
   repeatDays: number;
   /** Hours a demand scan waits after the area's latest scan failed for its own reasons (not a queue failure) */
   failedBackoffHours?: number;
+  /** Fails the area's QUEUED or RUNNING scans that have not been updated for this many minutes before anything else */
+  staleMinutes?: number;
 }
 
 /**
@@ -44,6 +48,19 @@ export interface RequestScanInput {
  * created within `repeatDays` and did not fail; an admin request skips this check, never the active one.
  */
 export async function requestScan(input: RequestScanInput): Promise<IPlatformScanDocument> {
+  if (input.staleMinutes) {
+    // A scan whose job or worker was lost would otherwise block its area for ever (REV-237 review)
+    await PlatformScan.updateMany(
+      {
+        niche: input.niche,
+        cityKey: input.cityKey,
+        status: { $in: ['QUEUED', 'RUNNING'] },
+        updatedAt: { $lt: new Date(input.now.getTime() - input.staleMinutes * 60_000) },
+      },
+      { $set: { status: 'FAILED', error: SCAN_STALE_ERROR, finishedAt: input.now } },
+      { timestamps: false },
+    );
+  }
   const since = new Date(input.now.getTime() - input.repeatDays * DAY_MS);
   const recent = await PlatformScan.findOne({
     niche: input.niche,

@@ -176,10 +176,12 @@ describe('processPlatformScan (REV-237)', () => {
     expect(finishScan).not.toHaveBeenCalled();
   });
 
-  it('takes a RUNNING scan back on a retry attempt only', async () => {
-    await run(job({ attemptsMade: 1 }));
+  it('takes a RUNNING scan back on any later start of the job, also one recovered after a stall (REV-237)', async () => {
+    await run(job({ attemptsMade: 0, attemptsStarted: 2 }));
     expect(startScan).toHaveBeenCalledWith(SCAN_ID, expect.objectContaining({ retry: true }));
-    await run(job({ attemptsMade: 0 }));
+    await run(job({ attemptsMade: 1, attemptsStarted: 2 }));
+    expect(startScan).toHaveBeenLastCalledWith(SCAN_ID, expect.objectContaining({ retry: true }));
+    await run(job({ attemptsMade: 0, attemptsStarted: 1 }));
     expect(startScan).toHaveBeenLastCalledWith(SCAN_ID, expect.objectContaining({ retry: false }));
   });
 

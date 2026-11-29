@@ -10,6 +10,8 @@ vi.mock('../../services/discovery.service.js', () => ({
 vi.mock('../../queues/connection.js', () => ({
   redisConnection: {} as any,
 }));
+const failScan = vi.hoisted(() => vi.fn());
+vi.mock('@revamp/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('@revamp/db')>()), failScan }));
 vi.mock('../platform-scan.js', () => ({
   processPlatformScan: vi.fn(),
 }));
@@ -47,6 +49,37 @@ describe('DiscoveryWorker (@revamp/workers)', () => {
     expect(worker.queueName).toBe('discovery-queue');
     expect(capturedOptions.concurrency).toBe(1);
     expect(worker.on).toHaveBeenCalledWith('failed', expect.any(Function));
+  });
+
+  describe('a platform-scan job that failed (REV-237)', () => {
+    const failedHandler = () => {
+      const worker = createDiscoveryWorker() as any;
+      return worker.on.mock.calls.find((c: unknown[]) => c[0] === 'failed')![1] as (job: unknown, err: Error) => Promise<void>;
+    };
+    const scanJob = (over: Record<string, unknown> = {}) => ({ id: 'scan-s1', name: 'platform-scan', attemptsMade: 2, opts: { attempts: 2 }, data: { scanId: 's1' }, ...over });
+
+    it('fails the scan with the sanitized error once the attempts are used up', async () => {
+      await failedHandler()(scanJob(), new Error('Overpass timed out\n  at stack'));
+      expect(failScan).toHaveBeenCalledWith('s1', 'Overpass timed out');
+    });
+
+    it('fails it at once on an unrecoverable error', async () => {
+      await failedHandler()(scanJob({ attemptsMade: 1 }), new UnrecoverableError('Location not found'));
+      expect(failScan).toHaveBeenCalledWith('s1', 'Location not found');
+    });
+
+    it('leaves it for the retry while attempts remain, and ignores studio jobs', async () => {
+      const handler = failedHandler();
+      await handler(scanJob({ attemptsMade: 1 }), new Error('boom'));
+      await handler({ id: 'd', name: 'discover-businesses', attemptsMade: 2, opts: { attempts: 2 }, data: {} }, new Error('boom'));
+      await handler(undefined, new Error('boom'));
+      expect(failScan).not.toHaveBeenCalled();
+    });
+
+    it('never throws when the scan cannot be written', async () => {
+      failScan.mockRejectedValueOnce(new Error('db down'));
+      await expect(failedHandler()(scanJob(), new Error('boom'))).resolves.toBeUndefined();
+    });
   });
 
   it('hands a platform-scan job (REV-237) to the scan processor and never runs a studio discovery for it', async () => {

@@ -2879,6 +2879,30 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await expect(ask({ now: new Date(t0.getTime() + 3000), failedBackoffHours: 24, trigger: 'admin', requestedBy: new Types.ObjectId() })).resolves.toBeDefined();
     });
 
+    it('fails a scan that stopped moving before it blocks the area, and keeps a fresh active scan (REV-237)', async () => {
+      const stuck = await ask();
+      await startScan(stuck._id, { now: t0 });
+      const later = new Date(t0.getTime() + 61 * 60_000);
+      await PlatformScan.collection.updateOne({ _id: stuck._id }, { $set: { updatedAt: t0 } });
+      // 59 minutes later it is still fresh
+      await expect(ask({ now: new Date(t0.getTime() + 59 * 60_000), staleMinutes: 60 })).rejects.toMatchObject({ code: 'SCAN_ALREADY_ACTIVE' });
+      const fresh = await ask({ now: later, staleMinutes: 60, trigger: 'admin', requestedBy: new Types.ObjectId() });
+      expect(fresh.status).toBe('QUEUED');
+      const old = await PlatformScan.findById(stuck._id).lean();
+      expect(old).toMatchObject({ status: 'FAILED', error: 'The scan stopped before it finished' });
+      expect(old?.finishedAt).toEqual(later);
+    });
+
+    it('a stale QUEUED scan is failed too, and a stale scan of another area is left alone (REV-237)', async () => {
+      const queued = await ask();
+      const other = await ask({ niche: 'auto' });
+      const later = new Date(t0.getTime() + 2 * 3600_000);
+      await PlatformScan.collection.updateMany({}, { $set: { updatedAt: t0 } });
+      await expect(ask({ now: later, staleMinutes: 60, trigger: 'admin', requestedBy: new Types.ObjectId() })).resolves.toBeDefined();
+      expect((await PlatformScan.findById(queued._id).lean())?.status).toBe('FAILED');
+      expect((await PlatformScan.findById(other._id).lean())?.status).toBe('QUEUED');
+    });
+
     it('lets an admin scan an area inside the window but not one that is active', async () => {
       const first = await ask();
       await expect(ask({ trigger: 'admin', requestedBy: new Types.ObjectId() })).rejects.toMatchObject({ code: 'SCAN_ALREADY_ACTIVE' });

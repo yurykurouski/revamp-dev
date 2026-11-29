@@ -56,7 +56,7 @@ export async function processPlatformScan(job: Job<IPlatformScanJobData>, deps: 
   const settings = deps.settings ?? scanSettings;
   const { scanId } = job.data;
 
-  const scan: IPlatformScanDocument | null = await startScan(scanId, { now, retry: job.attemptsMade > 0 });
+  const scan: IPlatformScanDocument | null = await startScan(scanId, { now, retry: (job.attemptsStarted ?? 0) > 1 });
   if (!scan) {
     console.warn(`[PlatformScan] Scan ${scanId} is missing or not waiting; skipping job ${job.id}`);
     return { success: false, skipped: true, scanId };

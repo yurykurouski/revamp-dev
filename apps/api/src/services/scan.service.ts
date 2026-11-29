@@ -43,7 +43,7 @@ export async function maybeTriggerDemandScan(
   if (studios < scanSettings.demandThreshold) return null;
   let scan: IPlatformScanDocument;
   try {
-    scan = await requestScan({ niche, city, cityKey, trigger: 'demand', demandStudios: studios, now: new Date(), repeatDays: scanSettings.repeatDays, failedBackoffHours: scanSettings.failedBackoffHours });
+    scan = await requestScan({ niche, city, cityKey, trigger: 'demand', demandStudios: studios, now: new Date(), repeatDays: scanSettings.repeatDays, failedBackoffHours: scanSettings.failedBackoffHours, staleMinutes: scanSettings.staleMinutes });
   } catch (error) {
     if (error instanceof ScanError) return null;
     throw error;
@@ -85,6 +85,7 @@ export async function requestAdminScan(input: CreateScanInput, adminUserId: stri
       now: new Date(),
       repeatDays: scanSettings.repeatDays,
       failedBackoffHours: scanSettings.failedBackoffHours,
+      staleMinutes: scanSettings.staleMinutes,
     });
   } catch (error) {
     if (error instanceof ScanError) throw new AppError(409, error.code, error.message, error.details ? { availableAt: error.details.availableAt.toISOString() } : undefined);

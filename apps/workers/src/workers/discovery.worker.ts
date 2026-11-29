@@ -1,6 +1,7 @@
 import { Worker, Job, UnrecoverableError } from 'bullmq';
 import { IDiscoveryJobData, IDiscoveryJobResult, IPlatformScanJobData, PLATFORM_SCAN_JOB_NAME } from '@revamp/shared-types';
-import { countCandidatesByStatus } from '@revamp/validation';
+import { failScan } from '@revamp/db';
+import { countCandidatesByStatus, sanitizeAuditError } from '@revamp/validation';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { PERMANENT_DISCOVERY_ERRORS } from '../services/discovery.constants.js';
@@ -57,8 +58,21 @@ export const createDiscoveryWorker = (): Worker => {
     },
   );
 
-  worker.on('failed', (job, err) => {
+  worker.on('failed', async (job, err) => {
     console.error(`[DiscoveryWorker] Job ${job?.id} failed permanently or will retry:`, err.message);
+    // REV-237: a platform scan that has no attempts left (or failed for good) must not stay RUNNING and block its area,
+    // also when the job stalled and the processor never got to fail it
+    if (job?.name === PLATFORM_SCAN_JOB_NAME) {
+      const exhausted = job.attemptsMade >= (job.opts?.attempts ?? 1) || err instanceof UnrecoverableError;
+      const scanId = (job.data as IPlatformScanJobData).scanId;
+      if (exhausted && scanId) {
+        try {
+          await failScan(scanId, sanitizeAuditError(err));
+        } catch (writeError) {
+          console.error(`[DiscoveryWorker] Could not fail scan ${scanId}:`, writeError);
+        }
+      }
+    }
   });
 
   return worker;

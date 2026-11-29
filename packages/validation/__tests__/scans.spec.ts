@@ -18,6 +18,7 @@ describe('scanSettingsFromEnv (REV-237)', () => {
       releaseHoursUtc: [9, 17],
       releaseMinLeadMinutes: 60,
       failedBackoffHours: 24,
+      staleMinutes: 60,
     });
     expect(DEFAULT_SCAN_SETTINGS.demandThreshold).toBe(3);
   });
@@ -32,6 +33,7 @@ describe('scanSettingsFromEnv (REV-237)', () => {
         LOT_RELEASE_HOURS_UTC: ' 17 , 9 ',
         LOT_RELEASE_MIN_LEAD_MINUTES: '0',
         SCAN_FAILED_BACKOFF_HOURS: '48',
+        SCAN_STALE_MINUTES: '120',
       }),
     ).toEqual({
       demandThreshold: 2,
@@ -41,6 +43,7 @@ describe('scanSettingsFromEnv (REV-237)', () => {
       releaseHoursUtc: [9, 17],
       releaseMinLeadMinutes: 0,
       failedBackoffHours: 48,
+      staleMinutes: 120,
     });
     expect(scanSettingsFromEnv({ LOT_RELEASE_HOURS_UTC: '', SCAN_PROVIDER: ' ' }).releaseHoursUtc).toEqual([9, 17]);
   });
@@ -53,6 +56,8 @@ describe('scanSettingsFromEnv (REV-237)', () => {
     ['SCAN_REPEAT_DAYS', '0'],
     ['SCAN_MAX_BUSINESSES', '101'],
     ['SCAN_PROVIDER', 'bing'],
+    ['SCAN_STALE_MINUTES', '9'],
+    ['SCAN_STALE_MINUTES', '1441'],
     ['SCAN_FAILED_BACKOFF_HOURS', '0'],
     ['SCAN_FAILED_BACKOFF_HOURS', '169'],
     ['LOT_RELEASE_HOURS_UTC', '9,9'],
