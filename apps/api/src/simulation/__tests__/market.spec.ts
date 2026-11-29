@@ -40,7 +40,7 @@ describe('micro market, audit rule', () => {
   });
 
   it('computes revenue, unsold share, HHI, overpaid share and overpayment exactly', () => {
-    const m = computeMetrics(3, 2, result.purchases, result.capBlocked);
+    const m = computeMetrics(3, 2, result.purchases, result.wantTurns, result.capCutTurns);
     expect(m.revenueCents).toBe(12000);
     expect(m.soldCount).toBe(3);
     expect(m.unsoldShare).toBe(0);
@@ -65,7 +65,7 @@ describe('micro market, flat rule and unsold lots', () => {
     const r = runMarket(inputs, { kind: 'flat', priceCents: 3000 }, S);
     expect(r.purchases.map((p) => p.lot)).toEqual([0]);
     expect(r.unsoldLots).toBe(2);
-    const m = computeMetrics(3, 2, r.purchases, r.capBlocked);
+    const m = computeMetrics(3, 2, r.purchases, r.wantTurns, r.capCutTurns);
     expect(m.unsoldShare).toBeCloseTo(2 / 3, 4);
     expect(m.revenueCents).toBe(3000);
   });
@@ -167,17 +167,20 @@ describe('contact rights expire and the cap is counted (REV-239)', () => {
   it('unlimited (null) never blocks', () => {
     const r = runMarket(one({ rightsLimit: null }), { kind: 'audit' }, S);
     expect(r.purchases).toHaveLength(4);
-    expect(r.capBlocked).toBe(0);
+    expect(r.capCutTurns).toBe(0);
+    expect(r.wantTurns).toBeGreaterThan(0);
   });
 
-  it('capBoundShare is blocked attempts over all attempts on the micro market', () => {
+  it('capBoundShare is turns cut short by the limit over turns that wanted to buy, exactly, on the micro market', () => {
     const inputs = micro();
     inputs.rightsLimit = 1;
     const r = runMarket(inputs, { kind: 'audit' }, S);
-    // studio 0 buys lot 0 then wants lot 2 but is at the limit (blocked); studio 1 buys lot 1
+    // studio 0 wants lot 0, buys it, then still wants lot 2 but is at the limit: its turn is cut short.
+    // studio 1 wants lot 1, buys it, and has nothing left it wants: its turn is not cut short.
     expect(r.purchases).toHaveLength(2);
-    expect(r.capBlocked).toBe(1);
-    expect(computeMetrics(3, 2, r.purchases, r.capBlocked).capBoundShare).toBeCloseTo(1 / 3, 4);
-    expect(computeMetrics(3, 2, [], 0).capBoundShare).toBe(0);
+    expect(r.wantTurns).toBe(2);
+    expect(r.capCutTurns).toBe(1);
+    expect(computeMetrics(3, 2, r.purchases, r.wantTurns, r.capCutTurns).capBoundShare).toBe(0.5);
+    expect(computeMetrics(3, 2, [], 0, 0).capBoundShare).toBe(0);
   });
 });

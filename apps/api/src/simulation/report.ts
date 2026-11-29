@@ -92,7 +92,7 @@ export function runRules(built: BuiltScenario, settings: LotPriceSettings): Reco
   const out = {} as Record<RuleName, RuleMetrics>;
   for (const name of RULES) {
     const result = runMarket(built.market, rules[name], settings);
-    out[name] = computeMetrics(built.lots.length, built.studios.length, result.purchases, result.capBlocked);
+    out[name] = computeMetrics(built.lots.length, built.studios.length, result.purchases, result.wantTurns, result.capCutTurns);
   }
   return out;
 }
@@ -156,7 +156,7 @@ export function runSimulation(
     const rev = best(s.results, (m) => m.revenueCents, true);
     const unsold = best(s.results, (m) => m.unsoldShare, false);
     const over = best(s.results, (m) => m.overpaidShare, false);
-    return `${s.name}: highest revenue ${rev} (${settings.currency} ${(s.results[rev].revenueCents / 100).toFixed(2)}), lowest unsold share ${unsold} (${(s.results[unsold].unsoldShare * 100).toFixed(1)} %), lowest overpaid share ${over} (${(s.results[over].overpaidShare * 100).toFixed(1)} %); the rights limit blocked ${RULES.map((r) => `${r} ${(s.results[r].capBoundShare * 100).toFixed(1)} %`).join(', ')} of purchase attempts.`;
+    return `${s.name}: highest revenue ${rev} (${settings.currency} ${(s.results[rev].revenueCents / 100).toFixed(2)}), lowest unsold share ${unsold} (${(s.results[unsold].unsoldShare * 100).toFixed(1)} %), lowest overpaid share ${over} (${(s.results[over].overpaidShare * 100).toFixed(1)} %); the rights limit cut short ${RULES.map((r) => `${r} ${(s.results[r].capBoundShare * 100).toFixed(1)} %`).join(', ')} of the buying turns.`;
   });
   return { params, currency: settings.currency, assumptions: assumptionsFor(params, settings), scenarios, summary };
 }
@@ -174,7 +174,7 @@ export function renderMarkdown(report: SimulationReport): string {
   for (const s of report.scenarios) {
     lines.push(`## Scenario: ${s.name}`, '');
     lines.push(
-      `| rule | revenue ${report.currency} | sold | unsold % | HHI | top buyer % | overpaid % | overpayment ${report.currency} | mean surplus ${report.currency} | cap-bound % |`,
+      `| rule | revenue ${report.currency} | sold | unsold % | HHI | top buyer % | overpaid % | overpayment ${report.currency} | mean surplus ${report.currency} | cap-cut turns % |`,
       '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
     );
     for (const rule of RULES) {

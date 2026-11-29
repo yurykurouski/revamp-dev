@@ -33,7 +33,7 @@ describe('runSimulation', () => {
     expect(r.assumptions.length).toBeGreaterThan(8);
     expect(r.assumptions.join('\n')).toMatch(/Synthetic simulation/);
     expect(r.summary.length).toBe(8);
-    expect(r.summary[0]).toMatch(/rights limit blocked/);
+    expect(r.summary[0]).toMatch(/rights limit cut short/);
     expect(r.assumptions.join('\n')).toMatch(/28 release slots/);
   });
 

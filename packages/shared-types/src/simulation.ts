@@ -23,7 +23,7 @@ export interface ISimulationRuleMetrics {
   overpaymentCents: number;
   /** Mean of (realized value - price) over purchases */
   meanSurplusCents: number;
-  /** Share of purchase attempts where a studio wanted a lot (positive surplus, budget allows) but was at its rights limit */
+  /** Studio turns (a studio in one release slot) cut short because it hit its rights limit while a positive-surplus, affordable lot remained, over the turns that began with such a lot */
   capBoundShare: number;
 }
 

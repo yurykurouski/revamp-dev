@@ -1101,7 +1101,7 @@ export const lt: Translation = {
       summary: 'Santrauka',
       scenario: 'Vertės sklaida {{value}}, vertinimo triukšmas {{mask}}, teisių riba: {{limit}}',
       noLimit: 'be apribojimo',
-      capBound: 'Pirkimo bandymų, užblokuotų teisių ribos, dalis',
+      capBound: 'Pirkimo ėjimų, nutrauktų teisių ribos, dalis',
       rule: 'Taisyklė',
       revenue: 'Pajamos',
       sold: 'Parduota',

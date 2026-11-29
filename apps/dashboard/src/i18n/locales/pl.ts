@@ -1101,7 +1101,7 @@ export const pl: Translation = {
       summary: 'Podsumowanie',
       scenario: 'Rozrzut wartości {{value}}, szum oceny {{mask}}, limit praw: {{limit}}',
       noLimit: 'bez limitu',
-      capBound: 'Udział prób zakupu zablokowanych limitem praw',
+      capBound: 'Udział tur zakupowych przerwanych limitem praw',
       rule: 'Zasada',
       revenue: 'Przychód',
       sold: 'Sprzedane',

@@ -30,8 +30,10 @@ export interface Purchase {
 export interface MarketResult {
   purchases: Purchase[];
   unsoldLots: number;
-  /** Times a studio wanted a lot it could afford but was at its rights limit */
-  capBlocked: number;
+  /** Studio turns (one studio in one release slot) that began with a lot the studio wanted and could afford */
+  wantTurns: number;
+  /** Of those, the turns that ended because the studio hit its rights limit while it still had such a lot */
+  capCutTurns: number;
 }
 
 /** Lots are split evenly over the release slots in generation order */
@@ -44,7 +46,8 @@ export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: Lot
   const studioCount = inputs.budgetsCents.length;
   const slotOf = Array.from({ length: lotCount }, (_, i) => releaseSlotOf(i, lotCount, inputs.releases));
   const boughtAt: number[][] = Array.from({ length: studioCount }, () => []);
-  let capBlocked = 0;
+  let wantTurns = 0;
+  let capCutTurns = 0;
   const sold = new Array<boolean>(lotCount).fill(false);
   const purchases: Purchase[] = [];
 
@@ -61,6 +64,7 @@ export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: Lot
       let remaining = inputs.budgetsCents[studio]!;
       // a right bought at slot p is held in slots p .. p + rightHoldReleases - 1
       const heldNow = (): number => boughtAt[studio]!.filter((p) => slot - p < inputs.rightHoldReleases).length;
+      let wanted = false;
       for (;;) {
         let best = -1;
         let bestSurplus = 0;
@@ -75,8 +79,12 @@ export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: Lot
           }
         }
         if (best < 0) break;
+        if (!wanted) {
+          wanted = true;
+          wantTurns++;
+        }
         if (inputs.rightsLimit !== null && heldNow() >= inputs.rightsLimit) {
-          capBlocked++;
+          capCutTurns++;
           break;
         }
         const priceCents = priceOf(best);
@@ -87,5 +95,5 @@ export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: Lot
       }
     }
   }
-  return { purchases, unsoldLots: sold.filter((s) => !s).length, capBlocked };
+  return { purchases, unsoldLots: sold.filter((s) => !s).length, wantTurns, capCutTurns };
 }

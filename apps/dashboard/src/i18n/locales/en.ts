@@ -1102,7 +1102,7 @@ export const en = {
       summary: 'Summary',
       scenario: 'Value spread {{value}}, estimate noise {{mask}}, rights limit {{limit}}',
       noLimit: 'none',
-      capBound: 'Purchase attempts blocked by the rights limit',
+      capBound: 'Share of buying turns cut short by the rights limit',
       rule: 'Rule',
       revenue: 'Revenue',
       sold: 'Sold',

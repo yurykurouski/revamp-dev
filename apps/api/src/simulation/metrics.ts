@@ -9,7 +9,8 @@ export function computeMetrics(
   lotCount: number,
   studioCount: number,
   purchases: readonly Purchase[],
-  capBlocked = 0,
+  wantTurns = 0,
+  capCutTurns = 0,
 ): RuleMetrics {
   const sold = purchases.length;
   const counts = new Array<number>(studioCount).fill(0);
@@ -36,6 +37,6 @@ export function computeMetrics(
     overpaidShare: sold === 0 ? 0 : r4(overpaid / sold),
     overpaymentCents: overpayment,
     meanSurplusCents: sold === 0 ? 0 : Math.round(surplus / sold),
-    capBoundShare: sold + capBlocked === 0 ? 0 : r4(capBlocked / (sold + capBlocked)),
+    capBoundShare: wantTurns === 0 ? 0 : r4(capCutTurns / wantTurns),
   };
 }
