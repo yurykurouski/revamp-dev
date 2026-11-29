@@ -19,7 +19,7 @@ describe('stripeGateway.createPaymentIntent (REV-238)', () => {
       'key-1',
     );
     const [params, options] = create.mock.calls[0] as [Record<string, unknown>, { idempotencyKey: string }];
-    expect(params['payment_method_types']).toEqual(['card']);
+    expect(params['allowed_payment_method_types']).toEqual(['card']);
     expect(params).not.toHaveProperty('automatic_payment_methods');
     expect(params).toMatchObject({ amount: 4900, currency: 'usd', metadata: { reservationId: 'r1', lotId: 'l1', tenantId: 't1' } });
     expect(options.idempotencyKey).toBe('key-1');
