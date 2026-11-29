@@ -121,6 +121,12 @@ export const lt: Translation = {
     market: 'Rinka',
     admin: 'Administravimas',
   },
+  errorBoundary: {
+    title: 'Kažkas nepavyko',
+    body: 'Šioje skydelio dalyje įvyko netikėta klaida. Dažniausiai padeda perkrovimas.',
+    reload: 'Perkrauti',
+    backToQueue: 'Atgal į eilę',
+  },
   shortcuts: {
     title: 'Spartieji klavišai',
     close: 'Uždaryti',

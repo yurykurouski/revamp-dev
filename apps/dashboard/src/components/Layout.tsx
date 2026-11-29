@@ -3,6 +3,7 @@ import { Box } from '@mui/material';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { IconRail } from './IconRail.js';
 import { TopBar } from './TopBar.js';
+import { ErrorBoundary } from './ErrorBoundary.js';
 import { AddLeadModal } from './AddLeadModal.js';
 import { DiscoveryDrawer } from './DiscoveryDrawer.js';
 import { DiscoveryFinishWatcher } from './DiscoveryFinishWatcher.js';
@@ -65,7 +66,9 @@ export const Layout: React.FC = () => {
       <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <TopBar discovery={discovery.indicator} discoveryNewCount={discovery.newCount} searchRef={searchRef} />
         <Box component="main" sx={{ flexGrow: 1, px: { xs: 2, md: 3.5 }, py: 3, overflowX: 'auto' }}>
-          <Outlet />
+          <ErrorBoundary variant="section" resetKey={pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </Box>
       </Box>
 

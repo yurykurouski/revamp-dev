@@ -121,6 +121,12 @@ export const be: Translation = {
     market: 'Маркет',
     admin: 'Адмін',
   },
+  errorBoundary: {
+    title: 'Нешта пайшло не так',
+    body: 'У гэтай частцы панэлі адбылася непрадбачаная памылка. Звычайна дапамагае перазагрузка.',
+    reload: 'Перазагрузіць',
+    backToQueue: 'Да чаргі',
+  },
   shortcuts: {
     title: 'Гарачыя клавішы',
     close: 'Закрыць',

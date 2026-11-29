@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { getTheme } from './theme/theme.js';
 import { useThemeStore } from './store/useThemeStore.js';
 import { useLanguageStore } from './store/useLanguageStore.js';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, useLocation } from 'react-router-dom';
+import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { AppRoutes } from './routes/AppRoutes.js';
 import { useClearCacheOnSignOut } from './hooks/useClearCacheOnSignOut.js';
 
@@ -17,6 +18,19 @@ const queryClient = new QueryClient({
   },
 });
 
+/**
+ * The routes inside one page-level error boundary (REV-212): a render error anywhere, also in the full-window preview
+ * outside the app shell, shows the fallback instead of a blank page, and navigating away clears it.
+ */
+export const RoutedApp: React.FC = () => {
+  const { pathname } = useLocation();
+  return (
+    <ErrorBoundary variant="page" resetKey={pathname}>
+      <AppRoutes />
+    </ErrorBoundary>
+  );
+};
+
 export const App: React.FC = () => {
   const { mode } = useThemeStore();
   const { language } = useLanguageStore();
@@ -28,7 +42,7 @@ export const App: React.FC = () => {
       <ThemeProvider theme={currentTheme}>
         <CssBaseline />
         <BrowserRouter>
-          <AppRoutes />
+          <RoutedApp />
         </BrowserRouter>
       </ThemeProvider>
     </QueryClientProvider>

@@ -121,6 +121,12 @@ export const pl: Translation = {
     market: 'Rynek',
     admin: 'Admin',
   },
+  errorBoundary: {
+    title: 'Coś poszło nie tak',
+    body: 'W tej części panelu wystąpił nieoczekiwany błąd. Zwykle pomaga ponowne załadowanie.',
+    reload: 'Załaduj ponownie',
+    backToQueue: 'Wróć do kolejki',
+  },
   shortcuts: {
     title: 'Skróty klawiszowe',
     close: 'Zamknij',
