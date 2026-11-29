@@ -784,6 +784,8 @@ export interface IPlatformAuditJobData {
   businessId: string;
   url: string;
   niche: NicheType;
+  /** Set when a platform scan queued the audit (REV-237): a completed audit then becomes a lot at the next release slot */
+  scanId?: string;
 }
 
 // Local business discovery from maps providers (REV-26)
@@ -1283,6 +1285,11 @@ export const API_ERROR_CODES = [
   'LOT_TRANSITION_NOT_ALLOWED',
   'PLATFORM_AUDIT_NOT_FOUND',
   'NO_COMPLETED_PLATFORM_AUDIT',
+  // Platform scans and release times (REV-237): one active scan per niche and city, a scan of the area ran too
+  // recently (`details.availableAt`), an admin's release time that is not a published slot or is in the past
+  'SCAN_ALREADY_ACTIVE',
+  'SCAN_TOO_RECENT',
+  'RELEASE_TIME_NOT_ALLOWED',
   // Masked listings (REV-233): the studio's request budget is used up (`details.retryAfterSeconds`), or the limiter's
   // store is down and the request is refused rather than served unlimited
   'RATE_LIMITED',
@@ -1643,6 +1650,51 @@ export interface ILot {
   withdrawReason?: LotWithdrawReason;
   createdAt: string | Date;
   updatedAt: string | Date;
+}
+
+// 13b. Platform scans and release schedule (REV-237)
+export const SCAN_STATUSES = ['QUEUED', 'RUNNING', 'DONE', 'FAILED'] as const;
+export type ScanStatus = (typeof SCAN_STATUSES)[number];
+
+export const SCAN_TRIGGERS = ['demand', 'admin'] as const;
+export type ScanTrigger = (typeof SCAN_TRIGGERS)[number];
+
+/** Job name of a platform scan on the discovery queue (a studio's discovery job has none) */
+export const PLATFORM_SCAN_JOB_NAME = 'platform-scan';
+
+/** Payload of the `platform-scan` job: no `tenantId`, the scan writes only platform-owned records */
+export interface IPlatformScanJobData {
+  scanId: string;
+}
+
+export interface IPlatformScanCounts {
+  found: number;
+  eligible: number;
+  /** Platform audits queued */
+  audited: number;
+  skipped: number;
+  lots: number;
+}
+
+export interface IPlatformScan {
+  _id: string;
+  niche: NicheType;
+  city: string;
+  trigger: ScanTrigger;
+  demandStudios?: number;
+  status: ScanStatus;
+  counts: IPlatformScanCounts;
+  error?: string;
+  startedAt?: string | Date;
+  finishedAt?: string | Date;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+/** `GET /lots/releases`: the fixed UTC hours lots open at and the next slots, published to every studio */
+export interface IReleaseSchedule {
+  hoursUtc: number[];
+  next: string[];
 }
 
 // 14. Masked lot listings (REV-233)
