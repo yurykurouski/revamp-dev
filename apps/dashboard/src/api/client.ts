@@ -730,7 +730,11 @@ export const marketApi = {
       await authFetch(`${API_BASE_URL}/reservations/${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' } }),
     );
     requireIds([view], 'id', 'reservation');
-    return view;
+    // The secret is useful only while the payment is open; the poll cache must not hold it longer
+    if (view.status === 'PENDING') return view;
+    const rest = { ...view };
+    delete rest.clientSecret;
+    return rest;
   },
 
   /** The API answers only the new status, not the reservation */

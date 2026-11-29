@@ -85,6 +85,18 @@ describe('marketApi (REV-238)', () => {
     expect(c.init.method).toBe('POST');
   });
 
+  it('keeps the client secret only while the reservation is pending', async () => {
+    const base = { id: 'r1', lotId: ID, expiresAt: '2026-12-01T09:15:00.000Z', amountCents: 4900, currency: 'USD', clientSecret: 'pi_secret' };
+    stub({ success: true, data: { ...base, status: 'PENDING' } });
+    expect((await marketApi.reservation('r1')).clientSecret).toBe('pi_secret');
+    for (const status of ['PAID', 'SUCCEEDED', 'EXPIRED', 'CANCELED', 'REFUNDING', 'REFUNDED']) {
+      stub({ success: true, data: { ...base, status } });
+      const view = await marketApi.reservation('r1');
+      expect(view.status).toBe(status);
+      expect(view).not.toHaveProperty('clientSecret');
+    }
+  });
+
   it('refuses a reservation answer without an id', async () => {
     stub({ success: true, data: { lotId: ID, status: 'PENDING' } });
     await expect(marketApi.reservation('r1')).rejects.toThrow(/Malformed/);
