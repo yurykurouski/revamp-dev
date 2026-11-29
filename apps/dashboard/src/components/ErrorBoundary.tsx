@@ -38,7 +38,7 @@ export const ErrorFallback: React.FC<{ variant: ErrorBoundaryVariant }> = ({ var
         severity="error"
         sx={{ maxWidth: 640, width: '100%' }}
         action={
-          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', whiteSpace: 'nowrap' }}>
             <Button color="inherit" size="small" onClick={() => window.location.reload()}>
               {t('errorBoundary.reload')}
             </Button>
