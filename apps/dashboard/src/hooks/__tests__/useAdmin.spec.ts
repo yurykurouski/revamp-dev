@@ -132,6 +132,6 @@ describe('admin mutations (REV-238)', () => {
     await act(async () => {
       await withdraw.mutateAsync('l1');
     });
-    expect(keys().filter((k) => k === ADMIN_LOTS_QUERY_KEY || JSON.stringify(k) === JSON.stringify(ADMIN_LOTS_QUERY_KEY))).toHaveLength(2);
+    expect(keys().filter((k) => JSON.stringify(k) === JSON.stringify(ADMIN_LOTS_QUERY_KEY))).toHaveLength(2);
   });
 });
