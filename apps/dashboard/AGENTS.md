@@ -17,6 +17,7 @@ Read this when you change the operator dashboard (React, MUI, Zustand, React Que
 ## API responses
 
 * The dashboard types API responses as `Serialized<T>` of the shared-types entities (`ILead`, `IAudit`, `IMvpProject`; dates arrive as strings) instead of redeclaring server shapes (REV-67). Mappers read only fields the API returns, with no legacy fallbacks, and a record without an id is a malformed response, never given a made-up id.
+* A query that can answer "none" (the MVP: 404 → `null`) also shows its failure, with Retry, and never folds it into the empty state (REV-243): `MvpLoadError` is the component for the MVP, and a network error reads "the server could not be reached", never a raw `Failed to fetch`.
 
 ## Sign-in (REV-206)
 

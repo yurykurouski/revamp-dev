@@ -836,6 +836,12 @@ export const lt: Translation = {
     openPublished: 'Atidaryti puslapį, kurį gaus potencialus klientas',
     noMvp: 'Šis potencialus klientas dar neturi MVP.',
   },
+  mvpLoad: {
+    failed: 'Nepavyko įkelti prototipo: {{message}}',
+    detailsFailed: 'Nepavyko įkelti prototipo duomenų (versijų, žymų, pakeitimų santraukos): {{message}}',
+    unreachable: 'serveris nepasiekiamas',
+    retry: 'Bandyti dar kartą',
+  },
   mvpTools: {
     title: 'Dizaino įrankiai',
     move: 'Perkelti dizaino įrankių skydelį. Rodyklės jį perkelia, Home grąžina į vietą',

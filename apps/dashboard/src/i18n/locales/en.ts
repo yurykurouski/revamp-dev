@@ -837,6 +837,12 @@ export const en = {
     openPublished: 'Open the page the lead receives',
     noMvp: 'This lead has no MVP yet.',
   },
+  mvpLoad: {
+    failed: 'Could not load the prototype: {{message}}',
+    detailsFailed: 'Could not load the prototype details (versions, flags, change summary): {{message}}',
+    unreachable: 'the server could not be reached',
+    retry: 'Retry',
+  },
   mvpTools: {
     title: 'Design tools',
     move: 'Move the design tools panel. Arrow keys move it, Home resets it',

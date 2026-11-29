@@ -836,6 +836,12 @@ export const pl: Translation = {
     openPublished: 'Otwórz stronę, którą otrzyma lead',
     noMvp: 'Ten lead nie ma jeszcze MVP.',
   },
+  mvpLoad: {
+    failed: 'Nie udało się wczytać prototypu: {{message}}',
+    detailsFailed: 'Nie udało się wczytać danych prototypu (wersje, oznaczenia, podsumowanie zmian): {{message}}',
+    unreachable: 'serwer jest niedostępny',
+    retry: 'Ponów',
+  },
   mvpTools: {
     title: 'Narzędzia projektu',
     move: 'Przesuń panel narzędzi projektu. Strzałki go przesuwają, Home przywraca na miejsce',

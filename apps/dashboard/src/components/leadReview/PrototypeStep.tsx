@@ -24,6 +24,7 @@ import {
   withPreviewVersion,
 } from '../../hooks/useLeads.js';
 import { MvpPreviewFrame } from '../MvpPreviewFrame.js';
+import { MvpLoadError } from './MvpLoadError.js';
 import { MvpGenerationFailure, hasGenerationFailure } from './MvpGenerationFailure.js';
 import { MvpSourceChip } from '../MvpSourceChip.js';
 import { MvpChangeSummary } from './MvpChangeSummary.js';
@@ -63,6 +64,10 @@ interface PrototypeStepProps {
   lead: ILeadItem;
   audit?: IAuditDetail | null;
   mvp?: IMvpProjectDetail | null;
+  /** The MVP request failed (not a 404, which is `null`), REV-243 */
+  mvpError?: unknown;
+  onRetryMvp?: () => void;
+  isMvpRetrying?: boolean;
 }
 
 /**
@@ -72,7 +77,7 @@ interface PrototypeStepProps {
  * The toolbar and preview fill the card's height and the summary is scrolled into view below them (REV-96),
  * so a long summary never shrinks the preview.
  */
-export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp }) => {
+export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp, mvpError, onRetryMvp, isMvpRetrying = false }) => {
   const { t } = useTranslation();
   const [breakpoint, setBreakpoint] = useState<PreviewBreakpoint>('desktop');
   const isGenerationRequestPending = useIsMvpGenerationPending(lead.id);
@@ -92,6 +97,8 @@ export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp }
   const isDesktop = breakpoint === 'desktop';
   // The last generation the model could not make (REV-132, REV-140); shown until a new one starts
   const failed = hasGenerationFailure(lead) && !isGenerationRequestPending;
+  // Shown instead of the endless generation spinner; a generation in progress keeps its own busy state (REV-243)
+  const mvpLoadError = mvpError && onRetryMvp ? { error: mvpError, onRetry: onRetryMvp } : null;
 
   return (
     <Card
@@ -120,6 +127,12 @@ export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp }
         {failed && previewUrl && (
           <Box sx={{ p: 1.5, pb: 0 }}>
             <MvpGenerationFailure lead={lead} />
+          </Box>
+        )}
+        {/* The page shows from the lead, but its versions, flags and summary could not be read (REV-243) */}
+        {mvpLoadError && previewUrl && (
+          <Box sx={{ p: 1.5, pb: 0, display: 'flex' }}>
+            <MvpLoadError {...mvpLoadError} retrying={isMvpRetrying} variant="details" />
           </Box>
         )}
         {/* Toolbar: breakpoints, MVP facts and actions */}
@@ -272,6 +285,8 @@ export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp }
               >
                 {failed ? (
                   <MvpGenerationFailure lead={lead} />
+                ) : mvpLoadError && !isPreviewBusy ? (
+                  <MvpLoadError {...mvpLoadError} retrying={isMvpRetrying} variant="blocking" />
                 ) : (
                   <>
                     <CircularProgress size={40} />
