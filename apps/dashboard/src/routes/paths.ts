@@ -4,6 +4,8 @@ export const ROUTES = {
   leads: '/leads',
   lead: '/leads/:id',
   leadPreview: '/leads/:id/preview',
+  market: '/market',
+  admin: '/admin',
   settings: '/settings',
   login: '/login',
   register: '/register',
@@ -21,13 +23,15 @@ export const leadPreviewPath = (id: string): string => `${leadPath(id)}/preview`
 export const invitePath = (token: string): string => `/invite/${encodeURIComponent(token)}`;
 
 /** Rail entries that are pages; Discovery opens its overlay instead */
-export type RailPage = 'queue' | 'leads' | 'settings' | 'team';
+export type RailPage = 'queue' | 'leads' | 'market' | 'settings' | 'team' | 'admin';
 
 /** The rail entry to mark as the current page; a lead belongs to All leads */
 export function activeRailPage(pathname: string): RailPage | null {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === ROUTES.queue) return 'queue';
   if (path === ROUTES.leads || path.startsWith(`${ROUTES.leads}/`)) return 'leads';
+  if (path === ROUTES.market || path.startsWith(`${ROUTES.market}/`)) return 'market';
+  if (path === ROUTES.admin || path.startsWith(`${ROUTES.admin}/`)) return 'admin';
   if (path === ROUTES.settings || path.startsWith(`${ROUTES.settings}/`)) return 'settings';
   if (path === ROUTES.team || path.startsWith(`${ROUTES.team}/`)) return 'team';
   return null;

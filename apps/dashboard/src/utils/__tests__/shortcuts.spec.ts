@@ -165,6 +165,7 @@ describe('platform modifier (REV-47)', () => {
     expect(ariaKeyShortcuts(getShortcut('approve'), false)).toBe('Control+Enter');
     expect(ariaKeyShortcuts(getShortcut('addLead'), true)).toBe('N');
     expect(ariaKeyShortcuts(getShortcut('goQueue'), true)).toBe('1');
+    expect(ariaKeyShortcuts(getShortcut('goMarket'), true)).toBe('4');
     expect(ariaKeyShortcuts(getShortcut('focusSearch'), false)).toBe('/');
     expect(ariaKeyShortcuts(getShortcut('showHelp'), false)).toBe('?');
   });

@@ -87,7 +87,7 @@ describe('platformAdmin in the session (REV-238)', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const { token: _token, ...context } = session;
+  const context = { user: session.user, organization: session.organization, role: session.role };
 
   it('keeps platformAdmin from the current context and stores it', async () => {
     const { useAuthStore } = await loadStore();

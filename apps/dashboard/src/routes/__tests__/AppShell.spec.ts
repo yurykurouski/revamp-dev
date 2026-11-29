@@ -9,7 +9,7 @@ import { ThemeProvider } from '@mui/material';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import '../../i18n/index.js';
 import { en } from '../../i18n/locales/en.js';
-import { apiClient, authApi, invitationApi, organizationApi, senderApi, ILeadItem } from '../../api/client.js';
+import { apiClient, authApi, invitationApi, marketApi, organizationApi, senderApi, ILeadItem } from '../../api/client.js';
 import { getTheme } from '../../theme/theme.js';
 import { useLeadFilterStore } from '../../store/useLeadFilterStore.js';
 import { useDiscoveryStore } from '../../store/useDiscoveryStore.js';
@@ -291,6 +291,17 @@ describe('app shell and routes (REV-76)', () => {
       expect(path()).toBe('/settings');
       await press('1');
       expect(path()).toBe('/');
+    });
+
+    it('opens the market with 4 (REV-238)', async () => {
+      vi.spyOn(marketApi, 'listLots').mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 });
+      vi.spyOn(marketApi, 'releases').mockResolvedValue({ hoursUtc: [], next: [] });
+      vi.spyOn(marketApi, 'interests').mockResolvedValue([]);
+      await mount('/');
+      await press('4');
+      expect(path()).toBe('/market');
+      expect(heading()).toBe(en.market.title);
+      expect(railEntry('market').getAttribute('aria-current')).toBe('page');
     });
 
     it('opens discovery with D and Add lead with N', async () => {

@@ -39,6 +39,7 @@ export const Layout: React.FC = () => {
   useShortcuts({
     goQueue: () => navigate(ROUTES.queue),
     goLeads: () => navigate(ROUTES.leads),
+    goMarket: () => navigate(ROUTES.market),
     goSettings: () => navigate(ROUTES.settings),
     // Adding leads and discovery are for roles that can write (REV-207)
     openDiscovery: canWrite ? openDiscovery : undefined,
@@ -59,6 +60,7 @@ export const Layout: React.FC = () => {
         onSignOut={signOut}
         canWrite={canWrite}
         canManageMembers={canManageMembers}
+        isPlatformAdmin={session?.platformAdmin === true}
       />
       <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <TopBar discovery={discovery.indicator} discoveryNewCount={discovery.newCount} searchRef={searchRef} />
