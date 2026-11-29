@@ -11,7 +11,7 @@ import { runMarket, type MarketInputs } from './market.js';
 import { computeMetrics, type RuleMetrics } from './metrics.js';
 import { DECLINE_PER_SLOT, flatPrice, type PricingRule } from './pricing.js';
 import { logNormal, mulberry32, shuffle } from './random.js';
-import { generateStudios, RIGHTS_LIMIT, type SimStudio } from './studios.js';
+import { BUDGET_PER_RELEASE_CENTS, generateStudios, RIGHTS_LIMIT, type SimStudio } from './studios.js';
 
 export const RULES = SIMULATION_RULES;
 export type RuleName = SimulationRuleName;
@@ -108,7 +108,7 @@ function assumptionsFor(params: SimulationParams, s: LotPriceSettings): string[]
     'Lot signals: site era score 0-8 (weights 25, 15, 15, 15, 10, 8, 6, 4, 2 %), accessibility violations = floor(8 x log-normal(0.9)) capped at 60, standards score = 100 - 10 x Binomial(10, 0.35), LCP = 1500 + log-normal(0.6) x 2500 ms; each signal is left out as not measured with 10 % probability.',
     `Audit price: the production formula (priceFromAudit) with floor ${s.currency} ${eur(s.floorCents)}, cap ${s.currency} ${eur(s.capCents)}, step ${s.currency} ${eur(s.stepCents)} and weights ${s.weights.siteEra}/${s.weights.accessibility}/${s.weights.standards}/${s.weights.lcp} (site era, accessibility, standards, LCP).`,
     `True value of a lot to an average studio: ${s.currency} ${eur(BASE_VALUE_CENTS)} x (0.4 + 1.2 x need) x log-normal(valueSigma), mean-one noise; hidden from studios.`,
-    `Studios: valuation multiplier log-normal(${STUDIO_SIGMA}) (some studios value leads more), budget per release slot ${s.currency} 100 x log-normal(0.5).`,
+    `Studios: valuation multiplier log-normal(${STUDIO_SIGMA}) (some studios value leads more), budget per release slot ${s.currency} ${eur(BUDGET_PER_RELEASE_CENTS)} x log-normal(0.5) (about ${s.currency} ${eur(BUDGET_PER_RELEASE_CENTS * 60)} a month of 60 slots; the budget of a slot that is not spent is not carried over to the next).`,
     `Contact rights: a bought lot holds one of the studio's rights for ${RIGHT_HOLD_RELEASES} release slots (14 days at two release slots a day, as CONTACT_RIGHT_DAYS 14 and LOT_RELEASE_HOURS_UTC 9,17), then frees it; a studio holds at most the rights limit at a time, scenarios use ${RIGHTS_LIMITS.map((l) => l ?? 'no limit').join(' and ')}. Horizon: ${params.releases} release slots (${(params.releases / 2).toFixed(0)} days).`,
     'Studio uncertainty: a studio sees only the masked listing (the audit band), so its estimate is multiplier x the average true value of the band x log-normal(maskSigma); its realized value of a bought lot is multiplier x true value.',
     'Behavior: in each slot studios act in a seeded random order and repeatedly buy the listed lot with the highest estimate minus price while that surplus is above zero, the price fits the remaining budget of the slot and the rights limit is not reached.',
