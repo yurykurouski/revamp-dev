@@ -2,7 +2,7 @@ import type { Server } from 'node:http';
 import mongoose, { Types } from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Business, Lot, createOrganizationWithOwner } from '@revamp/db';
 import { priceFromAudit } from '@revamp/validation';
 
@@ -360,5 +360,36 @@ describe('POST /admin/simulations (REV-239)', () => {
   it('403 for a studio owner and 401 without a token', async () => {
     expect((await as(owner).post('/admin/simulations').send({})).status).toBe(403);
     expect((await request(server).post(`${PREFIX}/admin/simulations`).send({})).status).toBe(401);
+  });
+});
+
+describe('GET /admin/lots current price (REV-242)', () => {
+  const releaseAt = new Date('2026-11-29T09:00:00Z');
+  const mk = async (over: Record<string, unknown>) => {
+    const business = await Business.create({ domain: `cp-${++n}.example`, originalUrl: `https://cp-${n}.example`, businessName: 'Cp', niche: 'dental', city: 'Vilnius' });
+    return Lot.create({
+      businessId: business._id, auditId: new Types.ObjectId(), niche: 'dental', city: 'Vilnius', priceCents: 4000, currency: 'EUR',
+      band: 'B', need: 0.6, priceSignals: [], status: 'OPEN', live: true, releaseAt, ...over,
+    });
+  };
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it('adds currentPriceCents to a released OPEN lot and keeps the audit price', async () => {
+    const open = await mk({});
+    vi.setSystemTime(new Date('2026-11-29T17:00:00Z'));
+    const res = await as(admin).get('/admin/lots');
+    const row = res.body.data.find((l: { _id: string }) => l._id === String(open._id));
+    expect(row).toMatchObject({ priceCents: 4000, currentPriceCents: 3500 });
+  });
+
+  it('leaves it out for DRAFT, SOLD and not yet released lots', async () => {
+    await mk({ status: 'DRAFT', releaseAt: undefined });
+    await mk({ status: 'SOLD' });
+    await mk({ releaseAt: new Date('2026-12-30T09:00:00Z') });
+    vi.setSystemTime(new Date('2026-11-29T17:00:00Z'));
+    const res = await as(admin).get('/admin/lots');
+    expect(res.body.data).toHaveLength(3);
+    for (const row of res.body.data) expect(row).not.toHaveProperty('currentPriceCents');
   });
 });

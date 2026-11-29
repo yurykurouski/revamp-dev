@@ -107,7 +107,8 @@ export const AdminLotsTab: React.FC = () => {
                 <TableCell>{t('admin.lots.niche')}</TableCell>
                 <TableCell>{t('admin.lots.city')}</TableCell>
                 <TableCell>{t('admin.lots.band')}</TableCell>
-                <TableCell>{t('admin.lots.price')}</TableCell>
+                <TableCell>{t('admin.lots.auditPrice')}</TableCell>
+                <TableCell>{t('admin.lots.currentPrice')}</TableCell>
                 <TableCell>{t('admin.lots.status')}</TableCell>
                 <TableCell>{t('admin.lots.release')}</TableCell>
                 <TableCell>{t('admin.lots.business')}</TableCell>
@@ -121,6 +122,9 @@ export const AdminLotsTab: React.FC = () => {
                   <TableCell>{lot.city}</TableCell>
                   <TableCell>{lot.band}</TableCell>
                   <TableCell>{formatMoney(lot.priceCents, lot.currency, language)}</TableCell>
+                  <TableCell data-testid="admin-lot-current-price">
+                    {lot.currentPriceCents === undefined ? '' : formatMoney(lot.currentPriceCents, lot.currency, language)}
+                  </TableCell>
                   <TableCell>
                     <Chip size="small" color={STATUS_COLOR[lot.status]} label={t(`admin.lots.statuses.${lot.status}`)} />
                   </TableCell>

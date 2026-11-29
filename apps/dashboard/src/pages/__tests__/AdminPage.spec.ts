@@ -224,6 +224,20 @@ describe('AdminPage (REV-238)', () => {
       expect(rows('admin-lot-row')[1]!.textContent).toContain(formatDateTime('2026-12-01T09:00:00.000Z', 'en'));
     });
 
+    it('shows the audit price and the current price, empty when the lot has none (REV-242)', async () => {
+      vi.mocked(adminApi.lots).mockResolvedValue(
+        paged([lot(1, { status: 'OPEN', releaseAt: '2026-12-01T09:00:00.000Z', currentPriceCents: 2000 }), lot(2)]),
+      );
+      await mount();
+      await tab(en.admin.tabs.lots);
+      expect(app!.container.textContent).toContain(en.admin.lots.currentPrice);
+      expect(app!.container.textContent).toContain(en.admin.lots.auditPrice);
+      const [open, draft] = rows('admin-lot-row');
+      expect(open!.textContent).toContain(formatMoney(2900, 'USD', 'en'));
+      expect(open!.querySelector('[data-testid="admin-lot-current-price"]')!.textContent).toBe(formatMoney(2000, 'USD', 'en'));
+      expect(draft!.querySelector('[data-testid="admin-lot-current-price"]')!.textContent).toBe('');
+    });
+
     it('filters by status through the API', async () => {
       await mount();
       await tab(en.admin.tabs.lots);

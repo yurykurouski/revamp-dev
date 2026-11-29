@@ -1641,7 +1641,10 @@ export interface ILot {
   auditId: string;
   niche: NicheType;
   city: string;
+  /** The audit price; never changes */
   priceCents: number;
+  /** REV-242: the price now (admin list only): OPEN and released lots */
+  currentPriceCents?: number;
   currency: string;
   band: LotBandCode;
   need: number;

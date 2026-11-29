@@ -189,7 +189,14 @@ export async function listLots(query: { status?: LotStatus; page: number; limit:
       .exec(),
     Lot.countDocuments(filter).exec(),
   ]);
-  return { data, pagination: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
+  // REV-242: an OPEN, released lot also shows the price it has now; `priceCents` stays the audit price
+  const now = new Date();
+  const rows = data.map((lot) =>
+    lot.status === 'OPEN' && lot.releaseAt && lot.releaseAt.getTime() <= now.getTime()
+      ? { ...lot, currentPriceCents: currentPriceOfLot(lot, now) }
+      : lot,
+  );
+  return { data: rows, pagination: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
 }
 
 // REV-233: masked listings for studios
