@@ -968,10 +968,27 @@ export const ru: Translation = {
         standards: 'Стандарты',
         lcp: 'Скорость загрузки',
       },
-      levels: {
-        low: 'низкий',
-        medium: 'средний',
-        high: 'высокий',
+      signalLevels: {
+        siteEra: {
+          low: 'низкий',
+          medium: 'средний',
+          high: 'высокий',
+        },
+        accessibility: {
+          low: 'низкая',
+          medium: 'средняя',
+          high: 'высокая',
+        },
+        standards: {
+          low: 'низкие',
+          medium: 'средние',
+          high: 'высокие',
+        },
+        lcp: {
+          low: 'низкая',
+          medium: 'средняя',
+          high: 'высокая',
+        },
       },
     },
     empty: 'Подходящих лотов нет. Лоты открываются в указанное выше время.',

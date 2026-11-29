@@ -969,10 +969,27 @@ export const en = {
         standards: 'Standards',
         lcp: 'Load speed',
       },
-      levels: {
-        low: 'low',
-        medium: 'medium',
-        high: 'high',
+      signalLevels: {
+        siteEra: {
+          low: 'low',
+          medium: 'medium',
+          high: 'high',
+        },
+        accessibility: {
+          low: 'low',
+          medium: 'medium',
+          high: 'high',
+        },
+        standards: {
+          low: 'low',
+          medium: 'medium',
+          high: 'high',
+        },
+        lcp: {
+          low: 'low',
+          medium: 'medium',
+          high: 'high',
+        },
       },
     },
     empty: 'No lots match. Lots open at the release times above.',

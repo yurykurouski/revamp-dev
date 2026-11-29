@@ -56,8 +56,8 @@ describe('MarketPage (REV-238)', () => {
     expect(first).toContain(en.market.lot.band.replace('{{band}}', 'A'));
     expect(first).toContain(formatMoney(4900, 'USD', 'en'));
     expect(first).toContain(formatDateTime('2026-12-01T09:00:00.000Z', 'en'));
-    expect(first).toContain(en.market.lot.signal.replace('{{name}}', en.market.lot.signals.siteEra).replace('{{level}}', en.market.lot.levels.high));
-    expect(first).toContain(en.market.lot.signal.replace('{{name}}', en.market.lot.signals.lcp).replace('{{level}}', en.market.lot.levels.low));
+    expect(first).toContain(en.market.lot.signal.replace('{{name}}', en.market.lot.signals.siteEra).replace('{{level}}', en.market.lot.signalLevels.siteEra.high));
+    expect(first).toContain(en.market.lot.signal.replace('{{name}}', en.market.lot.signals.lcp).replace('{{level}}', en.market.lot.signalLevels.lcp.low));
     expect(cards()[1]!.textContent).toContain(formatMoney(1900, 'EUR', 'en'));
   });
 

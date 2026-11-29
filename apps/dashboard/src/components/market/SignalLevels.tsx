@@ -16,7 +16,7 @@ export const SignalLevels: React.FC<{ signals: Serialized<IMaskedLotSignal>[] }>
           size="small"
           variant="outlined"
           color={LEVEL_COLOR[level]}
-          label={t('market.lot.signal', { name: t(`market.lot.signals.${signal}`), level: t(`market.lot.levels.${level}`) })}
+          label={t('market.lot.signal', { name: t(`market.lot.signals.${signal}`), level: t(`market.lot.signalLevels.${signal}.${level}`) })}
         />
       ))}
     </Box>

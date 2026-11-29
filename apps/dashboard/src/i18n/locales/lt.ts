@@ -968,10 +968,27 @@ export const lt: Translation = {
         standards: 'Standartai',
         lcp: 'Įkėlimo greitis',
       },
-      levels: {
-        low: 'žemas',
-        medium: 'vidutinis',
-        high: 'aukštas',
+      signalLevels: {
+        siteEra: {
+          low: 'žemas',
+          medium: 'vidutinis',
+          high: 'aukštas',
+        },
+        accessibility: {
+          low: 'žemas',
+          medium: 'vidutinis',
+          high: 'aukštas',
+        },
+        standards: {
+          low: 'žemi',
+          medium: 'vidutiniai',
+          high: 'aukšti',
+        },
+        lcp: {
+          low: 'žemas',
+          medium: 'vidutinis',
+          high: 'aukštas',
+        },
       },
     },
     empty: 'Tinkamų lotų nėra. Lotai atsidaro aukščiau nurodytu laiku.',

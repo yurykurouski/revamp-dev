@@ -968,10 +968,27 @@ export const pl: Translation = {
         standards: 'Standardy',
         lcp: 'Szybkość ładowania',
       },
-      levels: {
-        low: 'niski',
-        medium: 'średni',
-        high: 'wysoki',
+      signalLevels: {
+        siteEra: {
+          low: 'niski',
+          medium: 'średni',
+          high: 'wysoki',
+        },
+        accessibility: {
+          low: 'niska',
+          medium: 'średnia',
+          high: 'wysoka',
+        },
+        standards: {
+          low: 'niskie',
+          medium: 'średnie',
+          high: 'wysokie',
+        },
+        lcp: {
+          low: 'niska',
+          medium: 'średnia',
+          high: 'wysoka',
+        },
       },
     },
     empty: 'Brak pasujących lotów. Loty otwierają się o godzinach podanych powyżej.',
