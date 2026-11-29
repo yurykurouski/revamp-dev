@@ -77,11 +77,11 @@ describe('AdminPage (REV-238)', () => {
   const rows = (testId: string) => [...app!.container.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)];
   const alertText = () => app!.container.querySelector('[role="alert"]')?.textContent ?? '';
 
-  it('has the three tabs and opens on the demand', async () => {
+  it('has the four tabs and opens on the demand', async () => {
     const { container } = await mount();
     expect(container.querySelector('h1')!.textContent).toBe(en.admin.title);
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
-    expect(tabs).toEqual([en.admin.tabs.demand, en.admin.tabs.scans, en.admin.tabs.lots]);
+    expect(tabs).toEqual([en.admin.tabs.demand, en.admin.tabs.scans, en.admin.tabs.lots, en.admin.tabs.simulation]);
     expect(rows('demand-row')).toHaveLength(2);
     expect(adminApi.scans).not.toHaveBeenCalled();
     expect(adminApi.lots).not.toHaveBeenCalled();

@@ -168,6 +168,18 @@ describe('adminApi (REV-238)', () => {
     expect(call(fetchMock).query).toEqual({ status: 'DRAFT', page: '1', limit: '20' });
   });
 
+  it('runs a simulation with a POST of the numbers and keeps a refusal code (REV-239)', async () => {
+    const fetchMock = stub({ success: true, data: { params: { seed: 7, lots: 60, studios: 4, releases: 5 }, currency: 'EUR', assumptions: [], scenarios: [], summary: [] } });
+    const report = await adminApi.simulate({ seed: 7, lots: 60, studios: 4, releases: 5 });
+    expect(report.params.seed).toBe(7);
+    const c = call(fetchMock);
+    expect(c.path).toMatch(/\/admin\/simulations$/);
+    expect(c.init.method).toBe('POST');
+    expect(JSON.parse(c.init.body as string)).toEqual({ seed: 7, lots: 60, studios: 4, releases: 5 });
+    stub({ success: false, error: { code: 'FORBIDDEN', message: 'no' } }, 403);
+    await expect(adminApi.simulate({ seed: 7, lots: 60, studios: 4, releases: 5 })).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+  });
+
   it('opens a lot with an empty body (the next slot) and withdraws one', async () => {
     let fetchMock = stub({ success: true, data: { _id: ID, status: 'OPEN', releaseAt: '2026-12-01T09:00:00.000Z' } });
     const opened = await adminApi.openLot(ID);

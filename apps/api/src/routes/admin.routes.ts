@@ -1,5 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { AdminLotsQuerySchema, AdminScansQuerySchema, CreateLotSchema, CreateScanSchema, CreatePlatformAuditSchema, InterestDemandQuerySchema, OpenLotSchema, type InterestDemandQuery } from '@revamp/validation';
+import { AdminLotsQuerySchema, AdminScansQuerySchema, CreateLotSchema, CreateScanSchema, CreatePlatformAuditSchema, InterestDemandQuerySchema, OpenLotSchema, SimulationRequestSchema, type InterestDemandQuery, type SimulationRequest } from '@revamp/validation';
 import { validateBody, validateQuery } from '../middlewares/validate.js';
 import { listInterestDemand } from '../data/interest-demand.js';
 import {
@@ -11,6 +11,8 @@ import {
   withdrawLot,
 } from '../services/lot.service.js';
 import { listScans, requestAdminScan } from '../services/scan.service.js';
+import { lotPriceSettings } from '../config/env.js';
+import { runSimulation } from '../simulation/index.js';
 
 // REV-232: platform admin routes, mounted behind `requireAuth` and `requirePlatformAdmin`. They touch platform-owned
 // records (shared audits, lots), never a studio's leads.
@@ -95,6 +97,15 @@ router.get(
   handler(async (req, res) => {
     const { niche, minStudios } = req.query as unknown as InterestDemandQuery;
     res.status(200).json({ success: true, data: await listInterestDemand({ niche, minStudios: minStudios ?? 1 }) });
+  }),
+);
+
+// REV-239: the synthetic market simulation; pure and seeded (no database, no model), sizes bounded by the schema
+router.post(
+  '/simulations',
+  validateBody(SimulationRequestSchema),
+  handler(async (req, res) => {
+    res.status(200).json({ success: true, data: runSimulation(req.body as SimulationRequest, lotPriceSettings) });
   }),
 );
 

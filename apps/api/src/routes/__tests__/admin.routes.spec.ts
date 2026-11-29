@@ -325,3 +325,40 @@ describe('lots', () => {
     expect((await as(admin).get('/admin/lots?status=SPOILED')).status).toBe(400);
   });
 });
+
+describe('POST /admin/simulations (REV-239)', () => {
+  it('runs the default simulation: 200 with the report, the same bytes for the same seed, in under a second', async () => {
+    const started = performance.now();
+    const res = await as(admin).post('/admin/simulations').send({});
+    expect(performance.now() - started).toBeLessThan(1500);
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.params).toEqual({ seed: 42, lots: 600, studios: 20, releases: 60 });
+    expect(res.body.data.scenarios).toHaveLength(16);
+    expect(Object.keys(res.body.data.scenarios[0].results)).toEqual(['audit', 'flat', 'declining']);
+    expect(res.body.data.assumptions.length).toBeGreaterThan(8);
+    const again = await as(admin).post('/admin/simulations').send({ seed: 42 });
+    expect(again.text).toBe(res.text);
+    const other = await as(admin).post('/admin/simulations').send({ seed: 43 });
+    expect(other.text).not.toBe(res.text);
+  });
+
+  it('prices with the API settings: the report states them', async () => {
+    const res = await as(admin).post('/admin/simulations').send({ lots: 60, studios: 3, releases: 5 });
+    expect(res.body.data.assumptions.join('\n')).toContain(`floor EUR ${(lotPriceSettings.floorCents / 100).toFixed(2)}`);
+  });
+
+  it.each([{ lots: 49 }, { lots: 2001 }, { studios: 1 }, { releases: 4 }, { seed: -1 }, { lots: 'many' }, { nope: 1 }])(
+    '400 VALIDATION_ERROR for %j',
+    async (body) => {
+      const res = await as(admin).post('/admin/simulations').send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+    },
+  );
+
+  it('403 for a studio owner and 401 without a token', async () => {
+    expect((await as(owner).post('/admin/simulations').send({})).status).toBe(403);
+    expect((await request(server).post(`${PREFIX}/admin/simulations`).send({})).status).toBe(401);
+  });
+});

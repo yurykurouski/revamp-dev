@@ -18,6 +18,8 @@ import {
   IOrganizationMembers,
   IOutboxView,
   ISenderView,
+  ISimulationParams,
+  ISimulationReport,
   IStudioSender,
   OrganizationRole,
   IAudit,
@@ -791,6 +793,11 @@ export const adminApi = {
 
   async withdrawLot(id: string): Promise<Serialized<ILot>> {
     return readDataOrThrow<Serialized<ILot>>(await authFetch(`${API_BASE_URL}/admin/lots/${encodeURIComponent(id)}/withdraw`, jsonInit('POST')));
+  },
+
+  /** REV-239: a synthetic, seeded market simulation; the same numbers always give the same report */
+  async simulate(body: ISimulationParams): Promise<ISimulationReport> {
+    return readDataOrThrow<ISimulationReport>(await authFetch(`${API_BASE_URL}/admin/simulations`, jsonInit('POST', body)));
   },
 };
 
