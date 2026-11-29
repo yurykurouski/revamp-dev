@@ -132,8 +132,16 @@ describe('processPlatformScan (REV-237)', () => {
     runDiscovery.mockResolvedValue(result([cand(1)]));
     await run();
     expect(addPlatformAuditJob).not.toHaveBeenCalled();
-    expect(createScanLot).toHaveBeenCalledWith(completed._id.toString(), SCAN_ID, now);
+    expect(createScanLot).toHaveBeenCalledWith(completed._id.toString(), SCAN_ID);
     expect(finishScan).toHaveBeenCalledWith(expect.anything(), { found: 1, eligible: 1, audited: 0, skipped: 0 }, now);
+  });
+
+  it('leaves the clock of a reused audit\'s lot to the moment the lot is made, not the job start (REV-237)', async () => {
+    const completed = { _id: new Types.ObjectId(), status: 'COMPLETED', businessId: bizId() };
+    createPlatformAudit.mockResolvedValueOnce({ business: { _id: bizId() }, audit: completed, queued: false });
+    await run();
+    // no `now` argument: createScanLot reads the clock itself
+    expect(createScanLot.mock.calls[0]).toHaveLength(2);
   });
 
   it('does not queue a second job for an audit that is already waiting, and counts it as skipped', async () => {

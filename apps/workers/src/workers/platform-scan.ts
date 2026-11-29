@@ -96,7 +96,8 @@ export async function processPlatformScan(job: Job<IPlatformScanJobData>, deps: 
         audited += 1;
       } else if (audit.status === 'COMPLETED') {
         // The business was audited before: the audit is reused, never computed again
-        await createScanLot(String(audit._id), scanId, now);
+        // No clock passed: the release slot is computed when the lot is made, after any slow discovery
+        await createScanLot(String(audit._id), scanId);
       } else {
         // Another audit of the business is still running; its own job decides what happens
         skipped += 1;

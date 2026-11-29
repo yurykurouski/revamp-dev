@@ -67,6 +67,22 @@ describe('createScanLot (REV-237)', () => {
     expect(incrementScanCounts).toHaveBeenCalledWith(SCAN_ID, { lots: 1 });
   });
 
+  it('reads the clock when it is called without one: the slot is computed when the lot is made (REV-237)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-01T09:30:00Z'));
+      await createScanLot(AUDIT_ID.toString(), SCAN_ID);
+      // 09:30 + 60 minutes lead = 10:30, so the 17:00 slot
+      expect(transitionLot).toHaveBeenCalledWith(expect.anything(), 'OPEN', { allowedFrom: ['DRAFT'], set: { releaseAt: new Date('2026-12-01T17:00:00.000Z') } });
+      vi.setSystemTime(new Date('2026-12-01T16:30:00Z'));
+      await createScanLot(AUDIT_ID.toString(), SCAN_ID);
+      // 16:30 + 60 = 17:30, so the next day's 09:00
+      expect(transitionLot).toHaveBeenLastCalledWith(expect.anything(), 'OPEN', { allowedFrom: ['DRAFT'], set: { releaseAt: new Date('2026-12-02T09:00:00.000Z') } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('skips an audit that measured no price signal and writes no lot', async () => {
     auditFindById.mockReturnValue(lean(pricedAudit({ webVitals: {} })));
     expect(await createScanLot(AUDIT_ID.toString(), SCAN_ID, now)).toBe('skipped');
