@@ -134,6 +134,40 @@ describe('BuyLotDialog (REV-238)', () => {
     expect(buttonByText(dialog(), en.market.buy.close)).toBeDefined();
   });
 
+  const lotInvalidations = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls.filter(([filters]) => JSON.stringify((filters as { queryKey: unknown[] }).queryKey) === JSON.stringify(LOTS_QUERY_KEY)).length;
+
+  it('refreshes the listing when the dialog closes, whatever state it was in', async () => {
+    await open();
+    const invalidate = vi.spyOn(app!.queryClient, 'invalidateQueries');
+    await act(async () => buttonByText(dialog(), en.market.buy.cancel)!.click());
+    expect(lotInvalidations(invalidate)).toBe(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the listing at expiry and again 5 seconds later, once the worker has released the lot', async () => {
+    await open();
+    await tick(15 * 60_000 - 1);
+    const invalidate = vi.spyOn(app!.queryClient, 'invalidateQueries');
+    await tick(1);
+    expect(text()).toContain(en.market.buy.expired);
+    expect(lotInvalidations(invalidate)).toBe(1);
+    await tick(4_999);
+    expect(lotInvalidations(invalidate)).toBe(1);
+    await tick(1);
+    expect(lotInvalidations(invalidate)).toBe(2);
+  });
+
+  it('makes no refresh after the dialog is unmounted', async () => {
+    await open();
+    await tick(15 * 60_000);
+    const invalidate = vi.spyOn(app!.queryClient, 'invalidateQueries');
+    app!.unmount();
+    app = undefined;
+    await tick(10_000);
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
   it('a declined card keeps the form, shows Stripe\'s message, keeps Pay working and reserves nothing again', async () => {
     stripe.confirmPayment.mockResolvedValue({ error: { message: 'Your card was declined.' } });
     await open();

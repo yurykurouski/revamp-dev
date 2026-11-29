@@ -37,6 +37,9 @@ const stripeFor = (key: string): Promise<Stripe | null> => {
   return promise;
 };
 
+/** How long after an expiry the listing is refreshed once more (the worker expires the reservation a few seconds late) */
+const RELEASE_REFRESH_MS = 5000;
+
 const clock = (seconds: number): string => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
 interface PaymentFormProps {
@@ -212,9 +215,23 @@ export const BuyLotDialog: React.FC<BuyLotDialogProps> = ({ lot, onClose }) => {
     [theme],
   );
 
+  // Closing always refreshes the listing: the lot may be open again or gone
+  const close = () => {
+    void queryClient.invalidateQueries({ queryKey: LOTS_QUERY_KEY });
+    onClose();
+  };
+
+  // The worker releases an expired reservation a few seconds after `expiresAt`, so the refresh at the moment of expiry
+  // can still miss the lot; refresh once more shortly after
+  useEffect(() => {
+    if (state.step !== 'expired') return;
+    const id = setTimeout(() => void queryClient.invalidateQueries({ queryKey: LOTS_QUERY_KEY }), RELEASE_REFRESH_MS);
+    return () => clearTimeout(id);
+  }, [state.step, queryClient]);
+
   const cancelAndClose = () => {
     if (state.step === 'paying' && state.reservationId) void marketApi.cancelReservation(state.reservationId).catch(() => undefined);
-    onClose();
+    close();
   };
 
   const amountLabel = formatMoney(state.amountCents ?? lot.priceCents, state.currency ?? lot.currency, language);
@@ -275,13 +292,13 @@ export const BuyLotDialog: React.FC<BuyLotDialogProps> = ({ lot, onClose }) => {
               variant="contained"
               onClick={() => {
                 openLead(state.leadId!);
-                onClose();
+                close();
               }}
             >
               {t('market.buy.openLead')}
             </Button>
           )}
-          <Button onClick={onClose}>{t('market.buy.close')}</Button>
+          <Button onClick={close}>{t('market.buy.close')}</Button>
         </DialogActions>
       )}
     </Dialog>
