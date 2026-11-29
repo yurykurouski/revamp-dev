@@ -60,7 +60,7 @@ export function buildScenario(
     if (inBand.length > 0) bandMean.set(band, inBand.reduce((a, l) => a + l.trueValueCents, 0) / inBand.length);
   }
   const estimates = studios.map((s) =>
-    lots.map((l) => s.valuationMultiplier * (bandMean.get(l.band) ?? BASE_VALUE_CENTS) * logNormal(rng, maskSigma)),
+    lots.map((l) => s.valuationMultiplier * bandMean.get(l.band)! * logNormal(rng, maskSigma)),
   );
   const realized = studios.map((s) => lots.map((l) => s.valuationMultiplier * l.trueValueCents));
   const studioIds = studios.map((s) => s.index);
@@ -107,6 +107,7 @@ function assumptionsFor(params: SimulationParams, s: LotPriceSettings): string[]
     `Size: ${params.lots} lots, ${params.studios} studios, ${params.releases} release slots, seed ${params.seed}; lots are split evenly across the slots in generation order.`,
     'Lot signals: site era score 0-8 (weights 25, 15, 15, 15, 10, 8, 6, 4, 2 %), accessibility violations = floor(8 x log-normal(0.9)) capped at 60, standards score = 100 - 10 x Binomial(10, 0.35), LCP = 1500 + log-normal(0.6) x 2500 ms; each signal is left out as not measured with 10 % probability.',
     `Audit price: the production formula (priceFromAudit) with floor ${s.currency} ${eur(s.floorCents)}, cap ${s.currency} ${eur(s.capCents)}, step ${s.currency} ${eur(s.stepCents)} and weights ${s.weights.siteEra}/${s.weights.accessibility}/${s.weights.standards}/${s.weights.lcp} (site era, accessibility, standards, LCP).`,
+    `A lot with no measured signal at all (about 0.01 % of lots) is priced at the floor and listed in band "none" (production lists none; the simulation keeps it so every lot has a price); its true value is taken at need 0.5, and studios learned the average of the band "none" like any other band.`,
     `True value of a lot to an average studio: ${s.currency} ${eur(BASE_VALUE_CENTS)} x (0.4 + 1.2 x need) x log-normal(valueSigma), mean-one noise; hidden from studios.`,
     `Studios: valuation multiplier log-normal(${STUDIO_SIGMA}) (some studios value leads more), budget per release slot ${s.currency} ${eur(BUDGET_PER_RELEASE_CENTS)} x log-normal(0.5) (about ${s.currency} ${eur(BUDGET_PER_RELEASE_CENTS * 60)} a month of 60 slots; the budget of a slot that is not spent is not carried over to the next).`,
     `Contact rights: a bought lot holds one of the studio's rights for ${RIGHT_HOLD_RELEASES} release slots (14 days at two release slots a day, as CONTACT_RIGHT_DAYS 14 and LOT_RELEASE_HOURS_UTC 9,17), then frees it; a studio holds at most the rights limit at a time, scenarios use ${RIGHTS_LIMITS.map((l) => l ?? 'no limit').join(' and ')}. Horizon: ${params.releases} release slots (${(params.releases / 2).toFixed(0)} days).`,

@@ -33,6 +33,7 @@ describe('runSimulation', () => {
     // 100 lots over 10 slots, a 4-slot window: the lots of the last 3 slots are cut off by the horizon
     for (const s of r.scenarios) expect(s.listingCutOff).toBe(30);
     expect(r.assumptions.join('\n')).toMatch(/cut off by the horizon/);
+    expect(r.assumptions.join('\n')).toMatch(/no measured signal at all/);
     expect(r.assumptions.length).toBeGreaterThan(8);
     expect(r.assumptions.join('\n')).toMatch(/Synthetic simulation/);
     expect(r.summary.length).toBe(8);

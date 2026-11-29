@@ -32,6 +32,16 @@ describe('generateLots', () => {
     expect(none!.auditPriceCents).toBe(DEFAULT_LOT_PRICE_SETTINGS.floorCents);
   });
 
+  it('values a lot with no measured signal at need 0.5, with the floor price and band none', () => {
+    // valueSigma 0 makes the value noise exactly 1, so the value is base x (0.4 + 1.2 x 0.5) = 6000
+    const lots = generateLots(mulberry32(1), 20000, 0, DEFAULT_LOT_PRICE_SETTINGS);
+    const none = lots.find((l) => l.missingSignals.length === 4)!;
+    expect(none.need).toBeNull();
+    expect(none.trueValueCents).toBe(6000);
+    expect(none.auditPriceCents).toBe(DEFAULT_LOT_PRICE_SETTINGS.floorCents);
+    expect(none.band).toBe('none');
+  });
+
   it('uses all four bands', () => {
     const bands = new Set(gen(42, 500).map((l) => l.band));
     for (const b of ['A', 'B', 'C', 'D']) expect(bands.has(b as never)).toBe(true);
