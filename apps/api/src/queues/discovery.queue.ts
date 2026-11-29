@@ -1,9 +1,9 @@
 import { Queue } from 'bullmq';
-import { IDiscoveryJobData, IDiscoveryJobResult } from '@revamp/shared-types';
+import { IDiscoveryJobData, IDiscoveryJobResult, IPlatformScanJobData, PLATFORM_SCAN_JOB_NAME } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
 import { QUEUE_NAMES } from './queue.constants.js';
 
-export const discoveryQueue = new Queue<IDiscoveryJobData, IDiscoveryJobResult>(QUEUE_NAMES.DISCOVERY, {
+export const discoveryQueue = new Queue<IDiscoveryJobData | IPlatformScanJobData, IDiscoveryJobResult>(QUEUE_NAMES.DISCOVERY, {
   connection: redisConnection,
   defaultJobOptions: {
     attempts: 2,
@@ -28,4 +28,9 @@ export const addDiscoveryJob = async (data: IDiscoveryJobData) => {
 
 export const getDiscoveryJob = async (jobId: string) => {
   return await discoveryQueue.getJob(jobId);
+};
+
+/** A platform scan (REV-237): no `tenantId`, one job id per scan so a repeated add is deduplicated */
+export const addPlatformScanJob = async (data: IPlatformScanJobData) => {
+  return await discoveryQueue.add(PLATFORM_SCAN_JOB_NAME, data, { jobId: `scan-${data.scanId}` });
 };

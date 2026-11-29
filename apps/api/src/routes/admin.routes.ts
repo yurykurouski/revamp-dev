@@ -1,5 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { AdminLotsQuerySchema, CreateLotSchema, CreatePlatformAuditSchema, InterestDemandQuerySchema, OpenLotSchema, type InterestDemandQuery } from '@revamp/validation';
+import { AdminLotsQuerySchema, AdminScansQuerySchema, CreateLotSchema, CreateScanSchema, CreatePlatformAuditSchema, InterestDemandQuerySchema, OpenLotSchema, type InterestDemandQuery } from '@revamp/validation';
 import { validateBody, validateQuery } from '../middlewares/validate.js';
 import { listInterestDemand } from '../data/interest-demand.js';
 import {
@@ -10,6 +10,7 @@ import {
   requestPlatformAudit,
   withdrawLot,
 } from '../services/lot.service.js';
+import { listScans, requestAdminScan } from '../services/scan.service.js';
 
 // REV-232: platform admin routes, mounted behind `requireAuth` and `requirePlatformAdmin`. They touch platform-owned
 // records (shared audits, lots), never a studio's leads.
@@ -66,6 +67,24 @@ router.post(
   '/lots/:id/withdraw',
   handler(async (req, res) => {
     res.status(200).json({ success: true, data: await withdrawLot(String(req.params['id'])) });
+  }),
+);
+
+// REV-237: scan a niche and city on demand (no demand threshold needed) and list the scans, newest first
+router.post(
+  '/scans',
+  validateBody(CreateScanSchema),
+  handler(async (req, res) => {
+    res.status(201).json({ success: true, data: await requestAdminScan(req.body, req.auth!.userId) });
+  }),
+);
+
+router.get(
+  '/scans',
+  validateQuery(AdminScansQuerySchema),
+  handler(async (req, res) => {
+    const { data, pagination } = await listScans(req.query as never);
+    res.status(200).json({ success: true, data, pagination });
   }),
 );
 

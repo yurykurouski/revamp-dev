@@ -10,8 +10,8 @@ export type ScanLotOutcome = 'opened' | 'skipped';
  * REV-237: the lot a scan makes from a COMPLETED platform audit. The price and band come from `priceFromAudit` and
  * `lotBandFromNeed` (deterministic, never a model); an audit with no price signal makes no lot. The lot is created as a
  * DRAFT (`createLot` refuses an opted out, held or cooling down business and a second live lot) and opened with
- * `releaseAt` at the first release slot at least `LOT_RELEASE_MIN_LEAD_MINUTES` after `now`, so the studio whose
- * interest started the scan has no head start. The scan's counters are increased by one write (`lots` or `skipped`).
+ * `releaseAt` at the first release slot at least `LOT_RELEASE_MIN_LEAD_MINUTES` after `now`, so no studio has a
+ * head start on the lots a scan makes. The scan's counters are increased by one write (`lots` or `skipped`).
  */
 export async function createScanLot(auditId: string, scanId: string, now: Date = new Date()): Promise<ScanLotOutcome> {
   const skip = async (reason: string): Promise<ScanLotOutcome> => {

@@ -812,6 +812,8 @@ const NO_TENANT_DATA = [
   'GET /outreach/sender',
   // REV-233: platform lots, masked, the same for every studio
   'GET /lots',
+  // REV-237: the fixed release hours and the next slots, the same for every studio
+  'GET /lots/releases',
   // REV-232: platform-owned lots and audits; admin only (`PLATFORM_ADMIN_EMAILS`), never a studio's records
   'POST /admin/platform-audits',
   'GET /admin/platform-audits/:id',
@@ -821,6 +823,9 @@ const NO_TENANT_DATA = [
   'POST /admin/lots/:id/withdraw',
   // REV-236: counts of distinct studios per niche and city, no studio named
   'GET /admin/demand',
+  // REV-237: platform scans; admin only, they touch platform-owned records
+  'POST /admin/scans',
+  'GET /admin/scans',
 ];
 
 describe('every route is classified (REV-209)', () => {

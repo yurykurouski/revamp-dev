@@ -22,3 +22,12 @@ export async function listInterestDemand({ niche, minStudios }: InterestDemandFi
   ]).exec();
   return rows.map((row) => ({ niche: row.niche, city: row.city, studios: row.studios }));
 }
+
+/**
+ * REV-237: how many distinct studios want one niche and city (`cityKey` is `normalizeCityKey` of the city), the only
+ * thing a scan trigger reads. A number, never a studio.
+ */
+export async function demandFor(niche: NicheType, cityKey: string): Promise<number> {
+  const studios = await Interest.distinct('tenantId', { niche, cityKey }).exec();
+  return studios.length;
+}

@@ -254,9 +254,9 @@ describe('lots', () => {
   it('opens a DRAFT lot with releaseAt, refuses opening it twice, and 404s an unknown id', async () => {
     const { business } = await completedBusiness('open.example');
     const lot = (await as(admin).post('/admin/lots').send({ businessId: String(business._id) })).body.data;
-    const open = await as(admin).post(`/admin/lots/${lot._id}/open`).send({ releaseAt: '2026-12-01T10:00:00.000Z' });
+    const open = await as(admin).post(`/admin/lots/${lot._id}/open`).send({ releaseAt: '2099-01-01T09:00:00.000Z' });
     expect(open.status).toBe(200);
-    expect(open.body.data).toMatchObject({ status: 'OPEN', releaseAt: '2026-12-01T10:00:00.000Z' });
+    expect(open.body.data).toMatchObject({ status: 'OPEN', releaseAt: '2099-01-01T09:00:00.000Z' });
     const again = await as(admin).post(`/admin/lots/${lot._id}/open`).send({});
     expect(again.status).toBe(409);
     expect(again.body.error.code).toBe('LOT_TRANSITION_NOT_ALLOWED');
@@ -282,12 +282,15 @@ describe('lots', () => {
     expect(after?.releaseAt).toBeUndefined();
   });
 
-  it('opens with releaseAt defaulting to now, and does not open a RESERVED lot', async () => {
+  it('opens with releaseAt defaulting to the next release slot, and does not open a RESERVED lot', async () => {
     const { business } = await completedBusiness('reserved.example');
     const lot = (await as(admin).post('/admin/lots').send({ businessId: String(business._id) })).body.data;
     const before = Date.now();
     const open = await as(admin).post(`/admin/lots/${lot._id}/open`).send({});
-    expect(new Date(open.body.data.releaseAt).getTime()).toBeGreaterThanOrEqual(before - 1000);
+    const releaseAt = new Date(open.body.data.releaseAt);
+    expect(releaseAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(releaseAt.getUTCMinutes()).toBe(0);
+    expect([9, 17]).toContain(releaseAt.getUTCHours());
     await Lot.updateOne({ _id: lot._id }, { status: 'RESERVED' });
     expect((await as(admin).post(`/admin/lots/${lot._id}/open`).send({})).status).toBe(409);
   });

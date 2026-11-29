@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
 import { loadFileSecrets } from '@revamp/db';
-import { lotPriceSettingsFromEnv, purchaseSettingsFromEnv } from '@revamp/validation';
+import { lotPriceSettingsFromEnv, purchaseSettingsFromEnv, scanSettingsFromEnv } from '@revamp/validation';
 import { DEFAULT_CONTACT_COOLDOWN_DAYS, DEFAULT_CONTACT_RIGHT_DAYS } from '@revamp/shared-types';
 
 // Load .env from root or local directory
@@ -73,3 +73,6 @@ export const lotPriceSettings = lotPriceSettingsFromEnv(process.env);
 export const platformAdminEmails: ReadonlySet<string> = parsePlatformAdminEmails(env.PLATFORM_ADMIN_EMAILS);
 // REV-234: how long an unpaid reservation holds a lot (minutes) and how many purchased rights a studio may hold at once
 export const purchaseSettings = purchaseSettingsFromEnv(process.env);
+// REV-237: the demand threshold that queues a scan, the repeat window, the cap per scan and the fixed UTC release hours
+// of lots (SCAN_* and LOT_RELEASE_*, the same variables as the workers'); a bad value stops startup
+export const scanSettings = scanSettingsFromEnv(process.env);

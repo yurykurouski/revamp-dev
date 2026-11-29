@@ -1,8 +1,10 @@
 import mongoose from 'mongoose';
-import type { ILotPriceSignal, IMaskedLot } from '@revamp/shared-types';
+import type { ILotPriceSignal, IMaskedLot, IReleaseSchedule } from '@revamp/shared-types';
 import {
   LOT_ADMIN_OPENABLE,
+  isReleaseSlot,
   lotBandFromNeed,
+  nextReleaseTimes,
   lotStatusesInto,
   MaskedLotSchema,
   needLevel,
@@ -13,7 +15,7 @@ import {
 } from '@revamp/validation';
 import type { LotStatus } from '@revamp/shared-types';
 import { LotError, createLot, createPlatformAudit, listMaskedLots, transitionLot, type MaskedLotRow } from '@revamp/db';
-import { env, lotPriceSettings } from '../config/env.js';
+import { env, lotPriceSettings, scanSettings } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { Audit } from '../models/Audit.model.js';
 import { Business } from '../models/Business.model.js';
@@ -120,8 +122,35 @@ async function notFoundOrNotAllowed(id: string): Promise<AppError> {
     : new AppError(404, 'LOT_NOT_FOUND', 'Lot not found');
 }
 
-/** DRAFT to OPEN; `releaseAt` defaults to now */
+/** How many upcoming slots `GET /lots/releases` publishes */
+export const PUBLISHED_RELEASE_COUNT = 6;
+
+/** REV-237: the fixed UTC release hours and the next slots, the same for every studio */
+export function releaseSchedule(now: Date = new Date()): IReleaseSchedule {
+  const hoursUtc = [...scanSettings.releaseHoursUtc];
+  return {
+    hoursUtc,
+    next: nextReleaseTimes({ now, hoursUtc, count: PUBLISHED_RELEASE_COUNT, minLeadMinutes: 0 }).map((slot) => slot.toISOString()),
+  };
+}
+
+/**
+ * DRAFT to OPEN. `releaseAt` is a release slot (a listed UTC hour on the minute) that is not in the past
+ * (`400 RELEASE_TIME_NOT_ALLOWED`); omitted, it is the next slot.
+ */
 export async function openLot(id: string, releaseAt?: string) {
+  const now = new Date();
+  let release: Date;
+  if (releaseAt) {
+    release = new Date(releaseAt);
+    if (!isReleaseSlot(release, scanSettings.releaseHoursUtc) || release.getTime() < now.getTime()) {
+      throw new AppError(400, 'RELEASE_TIME_NOT_ALLOWED', 'The release time must be a published release slot that is not in the past', {
+        hoursUtc: scanSettings.releaseHoursUtc,
+      });
+    }
+  } else {
+    release = nextReleaseTimes({ now, hoursUtc: scanSettings.releaseHoursUtc, count: 1, minLeadMinutes: 0 })[0]!;
+  }
   if (!mongoose.isValidObjectId(id)) throw await notFoundOrNotAllowed(id);
   // A business that opted out or was claimed since the lot was made is not offered (REV-232 review)
   const draft = await Lot.findOne({ _id: id, status: { $in: [...LOT_ADMIN_OPENABLE] } }, { businessId: 1 }).lean().exec();
@@ -134,7 +163,7 @@ export async function openLot(id: string, releaseAt?: string) {
   }
   const lot = await transitionLot(id, 'OPEN', {
     allowedFrom: LOT_ADMIN_OPENABLE,
-    set: { releaseAt: releaseAt ? new Date(releaseAt) : new Date() },
+    set: { releaseAt: release },
   });
   if (!lot) throw await notFoundOrNotAllowed(id);
   return lot;

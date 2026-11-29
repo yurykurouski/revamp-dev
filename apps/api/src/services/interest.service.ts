@@ -3,6 +3,7 @@ import { normalizeCityKey, type CreateInterestInput } from '@revamp/validation';
 import type { IInterestDocument } from '../models/Interest.model.js';
 import type { TenantScope } from '../data/tenant-scope.js';
 import { AppError } from '../middlewares/errorHandler.js';
+import { triggerDemandScanInBackground } from './scan.service.js';
 
 // REV-236: a studio's private interests in a niche and a city. They give no right, priority or reserved lot, and
 // nothing in listings, reservations or purchases reads them.
@@ -31,7 +32,11 @@ export async function createInterest(scope: TenantScope, userId: string, input: 
   }
   const cityKey = normalizeCityKey(input.city);
   try {
-    return toView(await scope.interests.create({ niche: input.niche, city: input.city, cityKey, createdBy: userId }));
+    const view = toView(await scope.interests.create({ niche: input.niche, city: input.city, cityKey, createdBy: userId }));
+    // REV-237: enough studios in one niche and city queue a platform scan. It runs after the answer is decided and
+    // never changes it: the studio learns nothing about a scan and gets no head start on the lots it makes
+    triggerDemandScanInBackground(input.niche, cityKey, input.city);
+    return view;
   } catch (error) {
     if (!isDuplicateKey(error)) throw error;
     const existing = await scope.interests.findOne({ niche: input.niche, cityKey }).exec();
