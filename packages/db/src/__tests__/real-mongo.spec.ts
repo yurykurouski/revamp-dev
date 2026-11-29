@@ -42,7 +42,7 @@ import { Interest } from '../models/Interest.model.js';
 import { LotError, PLATFORM_AUDIT_STALE_MS, createLot, createPlatformAudit, listMaskedLots, transitionLot } from '../lots.js';
 import { LotReservation } from '../models/LotReservation.model.js';
 import { PlatformScan } from '../models/PlatformScan.model.js';
-import { ScanError, failScan, finishScan, incrementScanCounts, requestScan, startScan } from '../scans.js';
+import { SCAN_QUEUE_ERROR, ScanError, failScan, finishScan, incrementScanCounts, requestScan, startScan } from '../scans.js';
 import { LedgerEntry, LedgerAppendOnlyError } from '../models/LedgerEntry.model.js';
 import { appendLedgerEntry } from '../ledger.js';
 import {
@@ -2858,6 +2858,25 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const first = await ask();
       await failScan(first._id, 'Could not queue the scan', t0);
       await expect(ask({ now: new Date(t0.getTime() + 1000) })).resolves.toBeDefined();
+    });
+
+    it('backs a demand scan off after a scan that failed for its own reasons, with the time it is free again (REV-237)', async () => {
+      const first = await ask();
+      await failScan(first._id, 'Location not found: Nowhere', t0);
+      const soon = new Date(t0.getTime() + 3600_000);
+      const error = await ask({ now: soon, failedBackoffHours: 24 }).catch((e) => e);
+      expect(error).toMatchObject({ code: 'SCAN_TOO_RECENT' });
+      expect(error.details.availableAt.toISOString()).toBe(new Date(t0.getTime() + 24 * 3600_000).toISOString());
+      await expect(ask({ now: new Date(t0.getTime() + 24 * 3600_000 + 1000), failedBackoffHours: 24 })).resolves.toBeDefined();
+    });
+
+    it('does not back off after a failure to queue the job, and an admin skips the backoff (REV-237)', async () => {
+      const queued = await ask();
+      await failScan(queued._id, SCAN_QUEUE_ERROR, t0);
+      const again = await ask({ now: new Date(t0.getTime() + 1000), failedBackoffHours: 24 });
+      await failScan(again._id, 'Location not found', new Date(t0.getTime() + 2000));
+      await expect(ask({ now: new Date(t0.getTime() + 3000), failedBackoffHours: 24 })).rejects.toMatchObject({ code: 'SCAN_TOO_RECENT' });
+      await expect(ask({ now: new Date(t0.getTime() + 3000), failedBackoffHours: 24, trigger: 'admin', requestedBy: new Types.ObjectId() })).resolves.toBeDefined();
     });
 
     it('lets an admin scan an area inside the window but not one that is active', async () => {

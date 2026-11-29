@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Audit, Business, Interest, Lot, Membership, PlatformScan, createLot, createOrganizationWithOwner, finishScan, startScan, transitionLot } from '@revamp/db';
+import { Audit, Business, Interest, Lot, Membership, PlatformScan, createLot, createOrganizationWithOwner, failScan, finishScan, startScan, transitionLot } from '@revamp/db';
 
 // REV-237: demand-triggered and admin scans, the published release times and what a studio can buy before a release
 // slot. The lists and settings are read from the environment once, so they are set before the app loads.
@@ -86,6 +86,7 @@ async function account(email: string): Promise<Who> {
 const as = (who: Who) => ({
   get: (url: string) => request(server).get(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
   post: (url: string) => request(server).post(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
+  delete: (url: string) => request(server).delete(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
 });
 const interest = async (who: Who, city = 'Vilnius', niche = 'dental') => {
   const res = await as(who).post('/interests').send({ niche, city });
@@ -182,6 +183,21 @@ describe('the demand threshold (REV-237)', () => {
     vi.mocked(addPlatformScanJob).mockResolvedValue({ id: 'ok' } as never);
     await interest(studios[3]!);
     expect(await PlatformScan.countDocuments({ status: 'QUEUED' })).toBe(1);
+  });
+
+  it('does not re-scan an area whose scan failed for its own reasons, however often a studio re-adds its interest (REV-237)', async () => {
+    for (const s of studios.slice(0, 3)) await interest(s);
+    const first = (await PlatformScan.findOne({}).lean())!;
+    await startScan(first._id);
+    await failScan(first._id, 'Location not found: Nowhere');
+    const mine = (await as(studios[0]!).get('/interests')).body.data[0];
+    await as(studios[0]!).delete(`/interests/${mine.id}`);
+    await interest(studios[0]!);
+    await interest(studios[3]!);
+    expect(await PlatformScan.countDocuments({})).toBe(1);
+    expect(addPlatformScanJob).toHaveBeenCalledTimes(1);
+    // an admin may try again
+    expect((await as(admin).post('/admin/scans').send({ niche: 'dental', city: 'Vilnius' })).status).toBe(201);
   });
 
   it('gives the studio that triggers a scan the same answer as one that does not, and shows no scan anywhere', async () => {

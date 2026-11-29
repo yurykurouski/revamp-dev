@@ -1,4 +1,4 @@
-import { ScanError, failScan, requestScan, type IPlatformScanDocument } from '@revamp/db';
+import { SCAN_QUEUE_ERROR, ScanError, failScan, requestScan, type IPlatformScanDocument } from '@revamp/db';
 import type { NicheType } from '@revamp/shared-types';
 import { normalizeCityKey, type AdminScansQuerySchema, type CreateScanInput } from '@revamp/validation';
 import type { z } from 'zod';
@@ -13,8 +13,6 @@ import { withTimeout } from './with-timeout.js';
 
 // REV-237: platform scans. A scan is queued when enough distinct studios want one niche and city, or when a platform
 // admin asks; the demand count is the only thing read about studios and nothing about it reaches a studio.
-
-export const SCAN_QUEUE_ERROR = 'Could not queue the scan';
 
 /** Queues the scan's job; on failure the scan is FAILED (so the area is free again) and the error is thrown */
 async function queueScan(scan: IPlatformScanDocument, timeoutMs: number): Promise<void> {
@@ -45,7 +43,7 @@ export async function maybeTriggerDemandScan(
   if (studios < scanSettings.demandThreshold) return null;
   let scan: IPlatformScanDocument;
   try {
-    scan = await requestScan({ niche, city, cityKey, trigger: 'demand', demandStudios: studios, now: new Date(), repeatDays: scanSettings.repeatDays });
+    scan = await requestScan({ niche, city, cityKey, trigger: 'demand', demandStudios: studios, now: new Date(), repeatDays: scanSettings.repeatDays, failedBackoffHours: scanSettings.failedBackoffHours });
   } catch (error) {
     if (error instanceof ScanError) return null;
     throw error;
@@ -86,6 +84,7 @@ export async function requestAdminScan(input: CreateScanInput, adminUserId: stri
       requestedBy: adminUserId,
       now: new Date(),
       repeatDays: scanSettings.repeatDays,
+      failedBackoffHours: scanSettings.failedBackoffHours,
     });
   } catch (error) {
     if (error instanceof ScanError) throw new AppError(409, error.code, error.message, error.details ? { availableAt: error.details.availableAt.toISOString() } : undefined);

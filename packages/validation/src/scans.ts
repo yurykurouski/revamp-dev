@@ -17,6 +17,8 @@ export interface ScanSettings {
   releaseHoursUtc: number[];
   /** A scan lot opens at the first slot at least this many minutes ahead */
   releaseMinLeadMinutes: number;
+  /** After a scan that failed for its own reasons, a demand scan of the area waits this many hours */
+  failedBackoffHours: number;
 }
 
 export const DEFAULT_SCAN_SETTINGS: ScanSettings = {
@@ -26,6 +28,7 @@ export const DEFAULT_SCAN_SETTINGS: ScanSettings = {
   provider: 'osm',
   releaseHoursUtc: [9, 17],
   releaseMinLeadMinutes: 60,
+  failedBackoffHours: 24,
 };
 
 const intInRange = (min: number, max: number) => z.number().int().min(min).max(max);
@@ -42,6 +45,7 @@ const ScanSettingsSchema = z.object({
   provider: z.enum(['osm', 'google']),
   releaseHoursUtc: HoursSchema,
   releaseMinLeadMinutes: intInRange(0, 1440),
+  failedBackoffHours: intInRange(1, 168),
 });
 
 /** Reads the SCAN_* and LOT_RELEASE_* variables; an empty string counts as unset. Throws a ZodError on a bad value. */
@@ -65,6 +69,7 @@ export function scanSettingsFromEnv(env: Record<string, string | undefined>): Sc
         ? DEFAULT_SCAN_SETTINGS.releaseHoursUtc
         : hoursRaw.split(',').map((part) => (part.trim() === '' ? Number.NaN : Number(part.trim()))),
     releaseMinLeadMinutes: num('LOT_RELEASE_MIN_LEAD_MINUTES', DEFAULT_SCAN_SETTINGS.releaseMinLeadMinutes),
+    failedBackoffHours: num('SCAN_FAILED_BACKOFF_HOURS', DEFAULT_SCAN_SETTINGS.failedBackoffHours),
   });
   return { ...parsed, releaseHoursUtc: [...parsed.releaseHoursUtc].sort((a, b) => a - b) };
 }

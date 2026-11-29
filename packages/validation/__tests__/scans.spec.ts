@@ -17,6 +17,7 @@ describe('scanSettingsFromEnv (REV-237)', () => {
       provider: 'osm',
       releaseHoursUtc: [9, 17],
       releaseMinLeadMinutes: 60,
+      failedBackoffHours: 24,
     });
     expect(DEFAULT_SCAN_SETTINGS.demandThreshold).toBe(3);
   });
@@ -30,6 +31,7 @@ describe('scanSettingsFromEnv (REV-237)', () => {
         SCAN_PROVIDER: 'google',
         LOT_RELEASE_HOURS_UTC: ' 17 , 9 ',
         LOT_RELEASE_MIN_LEAD_MINUTES: '0',
+        SCAN_FAILED_BACKOFF_HOURS: '48',
       }),
     ).toEqual({
       demandThreshold: 2,
@@ -38,6 +40,7 @@ describe('scanSettingsFromEnv (REV-237)', () => {
       provider: 'google',
       releaseHoursUtc: [9, 17],
       releaseMinLeadMinutes: 0,
+      failedBackoffHours: 48,
     });
     expect(scanSettingsFromEnv({ LOT_RELEASE_HOURS_UTC: '', SCAN_PROVIDER: ' ' }).releaseHoursUtc).toEqual([9, 17]);
   });
@@ -50,6 +53,8 @@ describe('scanSettingsFromEnv (REV-237)', () => {
     ['SCAN_REPEAT_DAYS', '0'],
     ['SCAN_MAX_BUSINESSES', '101'],
     ['SCAN_PROVIDER', 'bing'],
+    ['SCAN_FAILED_BACKOFF_HOURS', '0'],
+    ['SCAN_FAILED_BACKOFF_HOURS', '169'],
     ['LOT_RELEASE_HOURS_UTC', '9,9'],
     ['LOT_RELEASE_HOURS_UTC', '24'],
     ['LOT_RELEASE_HOURS_UTC', '-1'],

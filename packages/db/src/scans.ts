@@ -7,6 +7,9 @@ import { PlatformScan, type IPlatformScanDocument } from './models/PlatformScan.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** The `error` of a scan whose job could not be queued: it did no work, so it never backs the area off */
+export const SCAN_QUEUE_ERROR = 'Could not queue the scan';
+
 export type ScanErrorCode = 'SCAN_ALREADY_ACTIVE' | 'SCAN_TOO_RECENT';
 
 export class ScanError extends Error {
@@ -31,11 +34,13 @@ export interface RequestScanInput {
   demandStudios?: number;
   now: Date;
   repeatDays: number;
+  /** Hours a demand scan waits after the area's latest scan failed for its own reasons (not a queue failure) */
+  failedBackoffHours?: number;
 }
 
 /**
  * Creates a QUEUED scan of an area. `SCAN_ALREADY_ACTIVE`: a scan of the area is QUEUED or RUNNING (decided by the
- * unique index, so concurrent calls have one winner). `SCAN_TOO_RECENT` (`details.availableAt`): a scan of the area was
+ * unique index, so concurrent calls have one winner). `SCAN_TOO_RECENT` (`details.availableAt`): the area's latest scan failed for its own reasons less than `failedBackoffHours` ago, or a scan of the area was
  * created within `repeatDays` and did not fail; an admin request skips this check, never the active one.
  */
 export async function requestScan(input: RequestScanInput): Promise<IPlatformScanDocument> {
@@ -54,6 +59,13 @@ export async function requestScan(input: RequestScanInput): Promise<IPlatformSca
       throw new ScanError('SCAN_TOO_RECENT', 'This area was scanned recently', {
         availableAt: new Date(recent.createdAt.getTime() + input.repeatDays * DAY_MS),
       });
+    }
+  }
+  if (input.trigger !== 'admin' && input.failedBackoffHours) {
+    const latest = await PlatformScan.findOne({ niche: input.niche, cityKey: input.cityKey }).sort({ createdAt: -1 }).lean();
+    if (latest?.status === 'FAILED' && latest.error !== SCAN_QUEUE_ERROR && latest.finishedAt) {
+      const availableAt = new Date(latest.finishedAt.getTime() + input.failedBackoffHours * 3600_000);
+      if (availableAt.getTime() > input.now.getTime()) throw new ScanError('SCAN_TOO_RECENT', 'The last scan of this area failed; it waits before the next', { availableAt });
     }
   }
   try {
