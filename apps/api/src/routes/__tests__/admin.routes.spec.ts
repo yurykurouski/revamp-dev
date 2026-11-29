@@ -333,8 +333,8 @@ describe('POST /admin/simulations (REV-239)', () => {
     expect(performance.now() - started).toBeLessThan(1500);
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.params).toEqual({ seed: 42, lots: 500, studios: 12, releases: 20 });
-    expect(res.body.data.scenarios).toHaveLength(4);
+    expect(res.body.data.params).toEqual({ seed: 42, lots: 600, studios: 20, releases: 60 });
+    expect(res.body.data.scenarios).toHaveLength(8);
     expect(Object.keys(res.body.data.scenarios[0].results)).toEqual(['audit', 'flat', 'declining']);
     expect(res.body.data.assumptions.length).toBeGreaterThan(8);
     const again = await as(admin).post('/admin/simulations').send({ seed: 42 });

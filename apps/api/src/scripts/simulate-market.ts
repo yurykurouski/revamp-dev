@@ -2,7 +2,7 @@
  * REV-239: runs the synthetic market simulation and prints or writes the report. Pure: no database, no network, no
  * model, no clock. The same seed gives the same bytes.
  *
- *   npm run simulate:market --workspace=@revamp/api -- [--seed 42] [--lots 500] [--studios 12] [--releases 20] [--out report.md] [--json report.json]
+ *   npm run simulate:market --workspace=@revamp/api -- [--seed 42] [--lots 600] [--studios 20] [--releases 60] [--out report.md] [--json report.json]
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';

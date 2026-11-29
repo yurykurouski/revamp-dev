@@ -5,7 +5,12 @@ export type RuleMetrics = ISimulationRuleMetrics;
 
 const r4 = (n: number): number => Number(n.toFixed(4));
 
-export function computeMetrics(lotCount: number, studioCount: number, purchases: readonly Purchase[]): RuleMetrics {
+export function computeMetrics(
+  lotCount: number,
+  studioCount: number,
+  purchases: readonly Purchase[],
+  capBlocked = 0,
+): RuleMetrics {
   const sold = purchases.length;
   const counts = new Array<number>(studioCount).fill(0);
   let revenue = 0;
@@ -31,5 +36,6 @@ export function computeMetrics(lotCount: number, studioCount: number, purchases:
     overpaidShare: sold === 0 ? 0 : r4(overpaid / sold),
     overpaymentCents: overpayment,
     meanSurplusCents: sold === 0 ? 0 : Math.round(surplus / sold),
+    capBoundShare: sold + capBlocked === 0 ? 0 : r4(capBlocked / (sold + capBlocked)),
   };
 }

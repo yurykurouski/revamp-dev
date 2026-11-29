@@ -18,17 +18,23 @@ describe('runSimulation', () => {
 
   it('runs four sensitivity scenarios with all three rules and states the assumptions', () => {
     const r = runSimulation(small);
-    expect(r.scenarios).toHaveLength(4);
-    expect(r.scenarios.map((s) => [s.valueSigma, s.maskSigma])).toEqual([
-      [0.3, 0.2],
-      [0.3, 0.5],
-      [0.6, 0.2],
-      [0.6, 0.5],
+    expect(r.scenarios).toHaveLength(8);
+    expect(r.scenarios.map((s) => [s.rightsLimit, s.valueSigma, s.maskSigma])).toEqual([
+      [10, 0.3, 0.2],
+      [10, 0.3, 0.5],
+      [10, 0.6, 0.2],
+      [10, 0.6, 0.5],
+      [null, 0.3, 0.2],
+      [null, 0.3, 0.5],
+      [null, 0.6, 0.2],
+      [null, 0.6, 0.5],
     ]);
     for (const s of r.scenarios) expect(Object.keys(s.results)).toEqual([...RULES]);
     expect(r.assumptions.length).toBeGreaterThan(8);
     expect(r.assumptions.join('\n')).toMatch(/Synthetic simulation/);
-    expect(r.summary.length).toBe(4);
+    expect(r.summary.length).toBe(8);
+    expect(r.summary[0]).toMatch(/rights limit blocked/);
+    expect(r.assumptions.join('\n')).toMatch(/28 release slots/);
   });
 
   it('every metric is present and in range', () => {
@@ -45,13 +51,16 @@ describe('runSimulation', () => {
         expect(m.overpaidShare).toBeGreaterThanOrEqual(0);
         expect(m.overpaidShare).toBeLessThanOrEqual(1);
         expect(m.overpaymentCents).toBeGreaterThanOrEqual(0);
+        expect(m.capBoundShare).toBeGreaterThanOrEqual(0);
+        expect(m.capBoundShare).toBeLessThanOrEqual(1);
+        if (s.rightsLimit === null) expect(m.capBoundShare).toBe(0);
       }
     }
   });
 
   it('runs the default sizes in under a second', () => {
     const t = performance.now();
-    runSimulation({ seed: 42, lots: 500, studios: 12, releases: 20 });
+    runSimulation({ seed: 42, lots: 600, studios: 20, releases: 60 });
     expect(performance.now() - t).toBeLessThan(1000);
   });
 });
@@ -66,7 +75,7 @@ describe('fair comparison', () => {
   };
 
   it('all rules run on one frozen set of lots, studios, estimates and studio order', () => {
-    const built = buildScenario(small, 0.6, 0.5, DEFAULT_LOT_PRICE_SETTINGS);
+    const built = buildScenario(small, 0.6, 0.5, 10, DEFAULT_LOT_PRICE_SETTINGS);
     deepFreeze(built);
     // a rule that changed the shared inputs would throw on the frozen objects
     const first = runRules(built, DEFAULT_LOT_PRICE_SETTINGS);
@@ -77,8 +86,8 @@ describe('fair comparison', () => {
   });
 
   it('the lots and studios of a scenario come from the seed alone', () => {
-    const a = buildScenario(small, 0.6, 0.5, DEFAULT_LOT_PRICE_SETTINGS);
-    const b = buildScenario(small, 0.6, 0.5, DEFAULT_LOT_PRICE_SETTINGS);
+    const a = buildScenario(small, 0.6, 0.5, 10, DEFAULT_LOT_PRICE_SETTINGS);
+    const b = buildScenario(small, 0.6, 0.5, 10, DEFAULT_LOT_PRICE_SETTINGS);
     expect(a.lots).toEqual(b.lots);
     expect(a.studios).toEqual(b.studios);
     expect(a.market.orders).toEqual(b.market.orders);
@@ -89,7 +98,7 @@ describe('renderMarkdown', () => {
   it('starts with the synthetic notice and has a table per scenario', () => {
     const md = renderMarkdown(runSimulation(small));
     expect(md.split('\n')[0]).toBe('Synthetic simulation — not market data');
-    expect(md.match(/^\| audit /gm)).toHaveLength(4);
+    expect(md.match(/^\| audit /gm)).toHaveLength(8);
     expect(md).toContain('## Assumptions');
     expect(md).toContain('## Summary');
   });

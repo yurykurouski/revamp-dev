@@ -23,12 +23,16 @@ export interface ISimulationRuleMetrics {
   overpaymentCents: number;
   /** Mean of (realized value - price) over purchases */
   meanSurplusCents: number;
+  /** Share of purchase attempts where a studio wanted a lot (positive surplus, budget allows) but was at its rights limit */
+  capBoundShare: number;
 }
 
 export interface ISimulationScenario {
   name: string;
   valueSigma: number;
   maskSigma: number;
+  /** Most contact rights a studio holds at once; null = no limit */
+  rightsLimit: number | null;
   results: Record<SimulationRuleName, ISimulationRuleMetrics>;
 }
 

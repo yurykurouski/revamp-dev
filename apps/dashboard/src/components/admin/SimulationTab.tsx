@@ -9,7 +9,9 @@ import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { marketErrorMessage } from '../../utils/marketErrors.js';
 
 const FIELDS = ['seed', 'lots', 'studios', 'releases'] as const;
-const DEFAULTS: Record<(typeof FIELDS)[number], string> = { seed: '42', lots: '500', studios: '12', releases: '20' };
+const DEFAULTS: Record<(typeof FIELDS)[number], string> = Object.fromEntries(
+  Object.entries(SimulationRequestSchema.parse({})).map(([key, value]) => [key, String(value)]),
+) as Record<(typeof FIELDS)[number], string>;
 
 const percent = (share: number, language: string): string => new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(share * 100);
 
@@ -104,7 +106,11 @@ export const SimulationTab: React.FC = () => {
           {report.scenarios.map((scenario) => (
             <Box key={scenario.name} data-testid="simulation-scenario" sx={{ overflowX: 'auto' }}>
               <Typography variant="subtitle1" component="h3" sx={{ mb: 0.5 }}>
-                {t('admin.simulation.scenario', { value: scenario.valueSigma.toFixed(1), mask: scenario.maskSigma.toFixed(1) })}
+                {t('admin.simulation.scenario', {
+                  value: scenario.valueSigma.toFixed(1),
+                  mask: scenario.maskSigma.toFixed(1),
+                  limit: scenario.rightsLimit ?? t('admin.simulation.noLimit'),
+                })}
               </Typography>
               <Table size="small">
                 <TableHead>
@@ -118,6 +124,7 @@ export const SimulationTab: React.FC = () => {
                     <TableCell align="right">{t('admin.simulation.overpaid')} (%)</TableCell>
                     <TableCell align="right">{t('admin.simulation.overpayment')}</TableCell>
                     <TableCell align="right">{t('admin.simulation.surplus')}</TableCell>
+                    <TableCell align="right">{t('admin.simulation.capBound')} (%)</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -136,6 +143,7 @@ export const SimulationTab: React.FC = () => {
                         <TableCell align="right">{percent(m.overpaidShare, language)}</TableCell>
                         <TableCell align="right">{money(m.overpaymentCents, report.currency)}</TableCell>
                         <TableCell align="right">{money(m.meanSurplusCents, report.currency)}</TableCell>
+                        <TableCell align="right">{percent(m.capBoundShare, language)}</TableCell>
                       </TableRow>
                     );
                   })}

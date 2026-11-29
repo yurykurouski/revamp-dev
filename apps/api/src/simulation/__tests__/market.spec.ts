@@ -20,6 +20,7 @@ const micro = (): MarketInputs => ({
   ],
   budgetsCents: [10000, 10000],
   rightsLimit: 10,
+  rightHoldReleases: 28,
   orders: [[0, 1]],
   releases: 1,
   maxListedReleases: 4,
@@ -39,7 +40,7 @@ describe('micro market, audit rule', () => {
   });
 
   it('computes revenue, unsold share, HHI, overpaid share and overpayment exactly', () => {
-    const m = computeMetrics(3, 2, result.purchases);
+    const m = computeMetrics(3, 2, result.purchases, result.capBlocked);
     expect(m.revenueCents).toBe(12000);
     expect(m.soldCount).toBe(3);
     expect(m.unsoldShare).toBe(0);
@@ -64,7 +65,7 @@ describe('micro market, flat rule and unsold lots', () => {
     const r = runMarket(inputs, { kind: 'flat', priceCents: 3000 }, S);
     expect(r.purchases.map((p) => p.lot)).toEqual([0]);
     expect(r.unsoldLots).toBe(2);
-    const m = computeMetrics(3, 2, r.purchases);
+    const m = computeMetrics(3, 2, r.purchases, r.capBlocked);
     expect(m.unsoldShare).toBeCloseTo(2 / 3, 4);
     expect(m.revenueCents).toBe(3000);
   });
@@ -99,6 +100,7 @@ describe('declining rule', () => {
       realized: [[4000]],
       budgetsCents: [10000],
       rightsLimit: 10,
+      rightHoldReleases: 28,
       orders: [[0], [0], [0], [0]],
       releases: 4,
       maxListedReleases: 4,
@@ -119,6 +121,7 @@ describe('declining rule', () => {
       realized: [[100]],
       budgetsCents: [10000],
       rightsLimit: 10,
+      rightHoldReleases: 28,
       orders: [[0], [0], [0], [0], [0], [0]],
       releases: 6,
       maxListedReleases: 2,
@@ -132,5 +135,49 @@ describe('flatPrice', () => {
   it('is the mean audit price rounded to the step', () => {
     expect(flatPrice([2000, 4000, 6000], S)).toBe(4000);
     expect(flatPrice([1500, 1500, 2000], S)).toBe(1500);
+  });
+});
+
+describe('contact rights expire and the cap is counted (REV-239)', () => {
+  const one = (over: Partial<MarketInputs>): MarketInputs => ({
+    auditPricesCents: [2000, 2000, 2000, 2000],
+    estimates: [[9000, 9000, 9000, 9000]],
+    realized: [[9000, 9000, 9000, 9000]],
+    budgetsCents: [100000],
+    rightsLimit: 1,
+    rightHoldReleases: 3,
+    orders: [[0], [0], [0], [0], [0], [0], [0], [0]],
+    releases: 8,
+    maxListedReleases: 8,
+    ...over,
+  });
+
+  it('a right frees after exactly rightHoldReleases slots', () => {
+    // 4 lots released in slots 0,2,4,6; limit 1, hold 3: a buy at slot 0 holds the right in slots 0-2, free at 3;
+    // the buy at slot 3 holds 3-5, free at 6; the lot released at 6 then finds the right taken by the slot-6 buy
+    const r = runMarket(one({}), { kind: 'audit' }, S);
+    expect(r.purchases.map((p) => p.slot)).toEqual([0, 3, 6]);
+  });
+
+  it('with hold 3 the second right is not free at slot 2 but is at slot 3', () => {
+    const r = runMarket(one({ releases: 4, orders: [[0], [0], [0], [0]], auditPricesCents: [2000, 2000, 2000, 2000], maxListedReleases: 4 }), { kind: 'audit' }, S);
+    expect(r.purchases.map((p) => p.slot)).toEqual([0, 3]);
+  });
+
+  it('unlimited (null) never blocks', () => {
+    const r = runMarket(one({ rightsLimit: null }), { kind: 'audit' }, S);
+    expect(r.purchases).toHaveLength(4);
+    expect(r.capBlocked).toBe(0);
+  });
+
+  it('capBoundShare is blocked attempts over all attempts on the micro market', () => {
+    const inputs = micro();
+    inputs.rightsLimit = 1;
+    const r = runMarket(inputs, { kind: 'audit' }, S);
+    // studio 0 buys lot 0 then wants lot 2 but is at the limit (blocked); studio 1 buys lot 1
+    expect(r.purchases).toHaveLength(2);
+    expect(r.capBlocked).toBe(1);
+    expect(computeMetrics(3, 2, r.purchases, r.capBlocked).capBoundShare).toBeCloseTo(1 / 3, 4);
+    expect(computeMetrics(3, 2, [], 0).capBoundShare).toBe(0);
   });
 });

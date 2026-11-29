@@ -22,6 +22,7 @@ const metrics = (extra: Partial<ISimulationRuleMetrics> = {}): ISimulationRuleMe
   overpaidShare: 0.4444,
   overpaymentCents: 44704,
   meanSurplusCents: 878,
+  capBoundShare: 0.1234,
   ...extra,
 });
 const report: ISimulationReport = {
@@ -29,8 +30,8 @@ const report: ISimulationReport = {
   currency: 'EUR',
   assumptions: ['Synthetic simulation — not market data: all generated.', 'Size: 500 lots.'],
   scenarios: [
-    { name: 'valueSigma 0.3, maskSigma 0.2', valueSigma: 0.3, maskSigma: 0.2, results: { audit: metrics(), flat: metrics({ revenueCents: 450000 }), declining: metrics({ revenueCents: 458500 }) } },
-    { name: 'valueSigma 0.6, maskSigma 0.5', valueSigma: 0.6, maskSigma: 0.5, results: { audit: metrics(), flat: metrics(), declining: metrics() } },
+    { name: 'valueSigma 0.3, maskSigma 0.2', valueSigma: 0.3, maskSigma: 0.2, rightsLimit: 10, results: { audit: metrics(), flat: metrics({ revenueCents: 450000 }), declining: metrics({ revenueCents: 458500 }) } },
+    { name: 'valueSigma 0.6, maskSigma 0.5', valueSigma: 0.6, maskSigma: 0.5, rightsLimit: null, results: { audit: metrics(), flat: metrics(), declining: metrics() } },
   ],
   summary: ['valueSigma 0.3, maskSigma 0.2: highest revenue declining.'],
 };
@@ -56,7 +57,7 @@ describe('SimulationTab (REV-239)', () => {
   it('shows the form with the defaults and runs nothing until Run', async () => {
     const simulate = vi.spyOn(adminApi, 'simulate').mockResolvedValue(report);
     await mount();
-    expect([field('seed').value, field('lots').value, field('studios').value, field('releases').value]).toEqual(['42', '500', '12', '20']);
+    expect([field('seed').value, field('lots').value, field('studios').value, field('releases').value]).toEqual(['42', '600', '20', '60']);
     expect(simulate).not.toHaveBeenCalled();
     expect(app!.container.querySelectorAll('[data-testid="simulation-scenario"]')).toHaveLength(0);
   });
@@ -67,7 +68,7 @@ describe('SimulationTab (REV-239)', () => {
     await typeInto(field('seed'), '7');
     await typeInto(field('lots'), '100');
     await run();
-    expect(simulate).toHaveBeenCalledWith({ seed: 7, lots: 100, studios: 12, releases: 20 });
+    expect(simulate).toHaveBeenCalledWith({ seed: 7, lots: 100, studios: 20, releases: 60 });
     const text = app!.container.textContent!;
     for (const a of report.assumptions) expect(text).toContain(a);
     expect(text).toContain(report.summary[0]);
@@ -83,6 +84,10 @@ describe('SimulationTab (REV-239)', () => {
     expect(declining).toContain('44.4');
     expect(declining).toContain(formatMoney(44704, 'EUR', 'en'));
     expect(declining).toContain(formatMoney(878, 'EUR', 'en'));
+    expect(declining).toContain('12.3');
+    const titles = scenarios.map((sc) => sc.querySelector('h3')!.textContent);
+    expect(titles[0]).toContain('rights limit 10');
+    expect(titles[1]).toContain(`rights limit ${en.admin.simulation.noLimit}`);
     expect(text).toContain(en.admin.simulation.cliNote);
   });
 

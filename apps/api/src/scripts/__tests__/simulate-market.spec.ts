@@ -11,7 +11,7 @@ afterEach(() => {
 
 describe('parseSimulateArgs', () => {
   it('uses the defaults', () => {
-    expect(parseSimulateArgs([])).toEqual({ params: { seed: 42, lots: 500, studios: 12, releases: 20 } });
+    expect(parseSimulateArgs([])).toEqual({ params: { seed: 42, lots: 600, studios: 20, releases: 60 } });
   });
 
   it('reads every option', () => {
@@ -43,6 +43,6 @@ describe('runSimulateCli', () => {
     runSimulateCli([...args, '--out', join(dir, 'b.md'), '--json', join(dir, 'b.json')], () => undefined);
     expect(readFileSync(join(dir, 'a.md'), 'utf8')).toBe(readFileSync(join(dir, 'b.md'), 'utf8'));
     expect(readFileSync(join(dir, 'a.json'), 'utf8')).toBe(readFileSync(join(dir, 'b.json'), 'utf8'));
-    expect(JSON.parse(readFileSync(join(dir, 'a.json'), 'utf8')).scenarios).toHaveLength(4);
+    expect(JSON.parse(readFileSync(join(dir, 'a.json'), 'utf8')).scenarios).toHaveLength(8);
   });
 });

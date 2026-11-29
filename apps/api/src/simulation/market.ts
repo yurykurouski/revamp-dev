@@ -9,7 +9,10 @@ export interface MarketInputs {
   /** realized[studio][lot]: what the lot turns out to be worth to the studio if bought */
   realized: readonly (readonly number[])[];
   budgetsCents: readonly number[];
-  rightsLimit: number;
+  /** Most rights a studio holds at once; null = no limit */
+  rightsLimit: number | null;
+  /** A bought lot holds one right for this many release slots, then frees it */
+  rightHoldReleases: number;
   /** orders[slot]: the order studios act in at that slot (one entry per release slot) */
   orders: readonly (readonly number[])[];
   releases: number;
@@ -27,6 +30,8 @@ export interface Purchase {
 export interface MarketResult {
   purchases: Purchase[];
   unsoldLots: number;
+  /** Times a studio wanted a lot it could afford but was at its rights limit */
+  capBlocked: number;
 }
 
 /** Lots are split evenly over the release slots in generation order */
@@ -38,7 +43,8 @@ export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: Lot
   const lotCount = inputs.auditPricesCents.length;
   const studioCount = inputs.budgetsCents.length;
   const slotOf = Array.from({ length: lotCount }, (_, i) => releaseSlotOf(i, lotCount, inputs.releases));
-  const held = new Array<number>(studioCount).fill(0);
+  const boughtAt: number[][] = Array.from({ length: studioCount }, () => []);
+  let capBlocked = 0;
   const sold = new Array<boolean>(lotCount).fill(false);
   const purchases: Purchase[] = [];
 
@@ -53,7 +59,9 @@ export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: Lot
 
     for (const studio of inputs.orders[slot] ?? []) {
       let remaining = inputs.budgetsCents[studio]!;
-      while (held[studio]! < inputs.rightsLimit) {
+      // a right bought at slot p is held in slots p .. p + rightHoldReleases - 1
+      const heldNow = (): number => boughtAt[studio]!.filter((p) => slot - p < inputs.rightHoldReleases).length;
+      for (;;) {
         let best = -1;
         let bestSurplus = 0;
         for (const lot of pool) {
@@ -67,13 +75,17 @@ export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: Lot
           }
         }
         if (best < 0) break;
+        if (inputs.rightsLimit !== null && heldNow() >= inputs.rightsLimit) {
+          capBlocked++;
+          break;
+        }
         const priceCents = priceOf(best);
         remaining -= priceCents;
-        held[studio]!++;
+        boughtAt[studio]!.push(slot);
         sold[best] = true;
         purchases.push({ studio, lot: best, slot, priceCents, realizedCents: inputs.realized[studio]![best]! });
       }
     }
   }
-  return { purchases, unsoldLots: sold.filter((s) => !s).length };
+  return { purchases, unsoldLots: sold.filter((s) => !s).length, capBlocked };
 }
