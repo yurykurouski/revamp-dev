@@ -60,7 +60,7 @@ Tests are `.spec.ts` with `React.createElement` (`.spec.tsx` is not run), with `
    * Back to queue is a link to `/`;
    * changing `resetKey` after an error renders the children again (with a child that no longer throws).
    Implement `ErrorBoundary.tsx` and `ErrorFallback`.
-5. `routes/__tests__` or `components/__tests__/LayoutErrorBoundary.spec.ts`: render the real `APP_ROUTES` in a `MemoryRouter` at `/settings`, with `SettingsPage` mocked (`vi.mock('../../pages/SettingsPage.js', …)`) to throw, and with a signed-in session and API calls stubbed as the existing route tests do (copy their setup). The section fallback shows *inside* the shell: the icon rail's navigation is still in the document. Then wire `Layout.tsx` and `App.tsx` (`RoutedApp`).
+5. `routes/__tests__/ErrorBoundaryPlacement.spec.ts`: render the app shell the way `routes/__tests__/AppShell.spec.ts` does (copy its session and API stubs), at `/settings`, with `SettingsPage` mocked (`vi.mock('../../pages/SettingsPage.js', …)`) to throw. The section fallback shows *inside* the shell: the icon rail's navigation is still in the document. Then wire `Layout.tsx` and `App.tsx` (`RoutedApp`).
 6. `utils/__tests__/globalErrorLogging.spec.ts`: dispatch an `ErrorEvent('error', { message, error, filename, lineno })` and a `PromiseRejectionEvent`-like `Event('unhandledrejection')` with a `reason` property → logged with the right kinds; an `ApiError` with status 404 as the reason is not logged; the cleanup removes both listeners (a second dispatch logs nothing). Implement and call it from `main.tsx`.
 7. i18n keys in all five locales; the locale-parity test stays green.
 
