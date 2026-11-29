@@ -35,6 +35,7 @@ import {
   IReserveLotResponse,
   LotBandCode,
   LotStatus,
+  ReservationStatus,
   ScanStatus,
   IMvpProject,
   IMvpRenderFailure,
@@ -732,12 +733,9 @@ export const marketApi = {
     return view;
   },
 
-  async cancelReservation(id: string): Promise<Serialized<IReservationView>> {
-    const view = await readDataOrThrow<Serialized<IReservationView>>(
-      await authFetch(`${API_BASE_URL}/reservations/${encodeURIComponent(id)}/cancel`, jsonInit('POST')),
-    );
-    requireIds([view], 'id', 'reservation');
-    return view;
+  /** The API answers only the new status, not the reservation */
+  async cancelReservation(id: string): Promise<{ status: ReservationStatus }> {
+    return readDataOrThrow<{ status: ReservationStatus }>(await authFetch(`${API_BASE_URL}/reservations/${encodeURIComponent(id)}/cancel`, jsonInit('POST')));
   },
 
   async interests(): Promise<Serialized<IInterest>[]> {

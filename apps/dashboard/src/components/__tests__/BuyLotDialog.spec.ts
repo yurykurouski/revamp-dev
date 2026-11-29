@@ -73,7 +73,7 @@ describe('BuyLotDialog (REV-238)', () => {
     stripe.elementsOptions.length = 0;
     vi.spyOn(marketApi, 'reserve').mockResolvedValue(RESERVED);
     vi.spyOn(marketApi, 'reservation').mockResolvedValue(view('PENDING'));
-    vi.spyOn(marketApi, 'cancelReservation').mockResolvedValue(view('CANCELED'));
+    vi.spyOn(marketApi, 'cancelReservation').mockResolvedValue({ status: 'CANCELED' });
   });
   afterEach(() => {
     app?.unmount();

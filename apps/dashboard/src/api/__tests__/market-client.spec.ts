@@ -77,8 +77,9 @@ describe('marketApi (REV-238)', () => {
     let fetchMock = stub({ success: true, data: view });
     expect(await marketApi.reservation('r1')).toEqual(view);
     expect(call(fetchMock).path).toMatch(/\/reservations\/r1$/);
-    fetchMock = stub({ success: true, data: { ...view, status: 'CANCELED' } });
-    expect((await marketApi.cancelReservation('r1')).status).toBe('CANCELED');
+    // The API answers only the new status
+    fetchMock = stub({ success: true, data: { status: 'CANCELED' } });
+    expect(await marketApi.cancelReservation('r1')).toEqual({ status: 'CANCELED' });
     const c = call(fetchMock);
     expect(c.path).toMatch(/\/reservations\/r1\/cancel$/);
     expect(c.init.method).toBe('POST');
