@@ -110,6 +110,7 @@ export const SimulationTab: React.FC = () => {
                   value: scenario.valueSigma.toFixed(1),
                   mask: scenario.maskSigma.toFixed(1),
                   limit: scenario.rightsLimit ?? t('admin.simulation.noLimit'),
+                  budget: money(scenario.meanBudgetCents, report.currency),
                 })}
               </Typography>
               <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 0.5 }}>
@@ -137,6 +138,11 @@ export const SimulationTab: React.FC = () => {
                       <TableRow key={rule}>
                         <TableCell component="th" scope="row">
                           {t(`admin.simulation.rules.${rule}`)}
+                          {m.thin && (
+                            <Typography variant="caption" color="text.secondary" component="span" sx={{ display: 'block' }}>
+                              {t('admin.simulation.thin')}
+                            </Typography>
+                          )}
                         </TableCell>
                         <TableCell align="right">{money(m.revenueCents, report.currency)}</TableCell>
                         <TableCell align="right">{m.soldCount}</TableCell>

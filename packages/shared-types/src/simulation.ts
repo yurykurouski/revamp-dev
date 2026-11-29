@@ -26,6 +26,8 @@ export interface ISimulationRuleMetrics {
   meanSurplusCents: number;
   /** Studio turns (a studio in one release slot) cut short because it hit its rights limit while a positive-surplus, affordable lot remained, over the turns that began with such a lot */
   capBoundShare: number;
+  /** Fewer than 30 sales or a single buyer: too thin to compare, left out of the winner sentences */
+  thin: boolean;
 }
 
 export interface ISimulationScenario {
@@ -34,6 +36,8 @@ export interface ISimulationScenario {
   maskSigma: number;
   /** Most contact rights a studio holds at once; null = no limit */
   rightsLimit: number | null;
+  /** Mean studio budget per release slot, in cents */
+  meanBudgetCents: number;
   /** Lots released so late that the horizon ends before their listing window; not counted as unsold */
   listingCutOff: number;
   results: Record<SimulationRuleName, ISimulationRuleMetrics>;

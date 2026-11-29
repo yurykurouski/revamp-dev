@@ -3,6 +3,10 @@ import type { Purchase } from './market.js';
 
 export type RuleMetrics = ISimulationRuleMetrics;
 
+/** A rule row with fewer sales than this, or a single buyer, is too thin to compare */
+export const THIN_MIN_SALES = 30;
+export const THIN_MIN_HHI = 0.99;
+
 const r4 = (n: number): number => Number(n.toFixed(4));
 
 export interface MetricsInput {
@@ -44,6 +48,7 @@ export function computeMetrics(input: MetricsInput): RuleMetrics {
     overpaidShare: sold === 0 ? 0 : r4(overpaid / sold),
     overpaymentCents: overpayment,
     meanSurplusCents: sold === 0 ? 0 : Math.round(surplus / sold),
+    thin: sold < THIN_MIN_SALES || hhi >= THIN_MIN_HHI,
     capBoundShare: wantTurns === 0 ? 0 : r4(capCutTurns / wantTurns),
   };
 }

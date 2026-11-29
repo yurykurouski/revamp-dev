@@ -23,6 +23,7 @@ const metrics = (extra: Partial<ISimulationRuleMetrics> = {}): ISimulationRuleMe
   overpaymentCents: 44704,
   meanSurplusCents: 878,
   capBoundShare: 0.1234,
+  thin: false,
   ...extra,
 });
 const report: ISimulationReport = {
@@ -30,8 +31,8 @@ const report: ISimulationReport = {
   currency: 'EUR',
   assumptions: ['Synthetic simulation — not market data: all generated.', 'Size: 500 lots.'],
   scenarios: [
-    { name: 'valueSigma 0.3, maskSigma 0.2', valueSigma: 0.3, maskSigma: 0.2, rightsLimit: 10, listingCutOff: 30, results: { audit: metrics(), flat: metrics({ revenueCents: 450000 }), declining: metrics({ revenueCents: 458500 }) } },
-    { name: 'valueSigma 0.6, maskSigma 0.5', valueSigma: 0.6, maskSigma: 0.5, rightsLimit: null, listingCutOff: 30, results: { audit: metrics(), flat: metrics(), declining: metrics() } },
+    { name: 'valueSigma 0.3, maskSigma 0.2', valueSigma: 0.3, maskSigma: 0.2, rightsLimit: 10, meanBudgetCents: 2500, listingCutOff: 30, results: { audit: metrics(), flat: metrics({ revenueCents: 450000, soldCount: 20, thin: true }), declining: metrics({ revenueCents: 458500 }) } },
+    { name: 'valueSigma 0.6, maskSigma 0.5', valueSigma: 0.6, maskSigma: 0.5, rightsLimit: null, meanBudgetCents: 7500, listingCutOff: 30, results: { audit: metrics(), flat: metrics(), declining: metrics() } },
   ],
   summary: ['valueSigma 0.3, maskSigma 0.2: highest revenue declining.'],
 };
@@ -75,7 +76,11 @@ describe('SimulationTab (REV-239)', () => {
     const scenarios = [...app!.container.querySelectorAll<HTMLElement>('[data-testid="simulation-scenario"]')];
     expect(scenarios).toHaveLength(2);
     const rows = [...scenarios[0]!.querySelectorAll('tbody tr')];
-    expect(rows.map((r) => r.querySelector('th,td')!.textContent)).toEqual([en.admin.simulation.rules.audit, en.admin.simulation.rules.flat, en.admin.simulation.rules.declining]);
+    expect(rows.map((r) => r.querySelector('th,td')!.textContent)).toEqual([
+      en.admin.simulation.rules.audit,
+      `${en.admin.simulation.rules.flat}${en.admin.simulation.thin}`,
+      en.admin.simulation.rules.declining,
+    ]);
     const declining = rows[2]!.textContent!;
     expect(declining).toContain(formatMoney(458500, 'EUR', 'en'));
     expect(declining).toContain('108');
@@ -87,6 +92,10 @@ describe('SimulationTab (REV-239)', () => {
     expect(declining).toContain('12.3');
     const titles = scenarios.map((sc) => sc.querySelector('h3')!.textContent);
     expect(titles[0]).toContain('rights limit 10');
+    expect(titles[0]).toContain(`budget per slot ${formatMoney(2500, 'EUR', 'en')}`);
+    expect(titles[1]).toContain(`budget per slot ${formatMoney(7500, 'EUR', 'en')}`);
+    expect(rows[1]!.textContent).toContain(en.admin.simulation.thin);
+    expect(rows[0]!.textContent).not.toContain(en.admin.simulation.thin);
     expect(titles[1]).toContain(`rights limit ${en.admin.simulation.noLimit}`);
     expect(text).toContain(en.admin.simulation.cutOff.replace('{{count}}', '30'));
     expect(text).toContain(en.admin.simulation.cliNote);

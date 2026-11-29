@@ -14,11 +14,19 @@ export interface SimStudio {
   budgetPerReleaseCents: number;
 }
 
-export function generateStudios(rng: Rng, count: number, studioSigma: number): SimStudio[] {
+/** Sensitivity axis: the mean budget per release slot, EUR 25 and EUR 75 */
+export const BUDGET_LEVELS_CENTS: readonly number[] = [BUDGET_PER_RELEASE_CENTS, 3 * BUDGET_PER_RELEASE_CENTS];
+
+export function generateStudios(
+  rng: Rng,
+  count: number,
+  studioSigma: number,
+  meanBudgetCents: number = BUDGET_PER_RELEASE_CENTS,
+): SimStudio[] {
   const studios: SimStudio[] = [];
   for (let index = 0; index < count; index++) {
     const valuationMultiplier = logNormal(rng, studioSigma);
-    const budgetPerReleaseCents = Math.round(BUDGET_PER_RELEASE_CENTS * logNormal(rng, 0.5));
+    const budgetPerReleaseCents = Math.round(meanBudgetCents * logNormal(rng, 0.5));
     studios.push({ index, valuationMultiplier, budgetPerReleaseCents });
   }
   return studios;

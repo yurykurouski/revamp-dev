@@ -11,6 +11,13 @@ describe('generateStudios', () => {
     expect(new Set(studios.map((s) => s.budgetPerReleaseCents)).size).toBeGreaterThan(100);
   });
 
+  it('takes the mean budget as a parameter and keeps the draws the same', () => {
+    const a = generateStudios(mulberry32(3), 10, 0.4, 2500);
+    const b = generateStudios(mulberry32(3), 10, 0.4, 7500);
+    expect(b.map((s) => s.valuationMultiplier)).toEqual(a.map((s) => s.valuationMultiplier));
+    b.forEach((s, i) => expect(s.budgetPerReleaseCents / a[i]!.budgetPerReleaseCents).toBeCloseTo(3, 2));
+  });
+
   it('is deterministic', () => {
     expect(generateStudios(mulberry32(1), 5, 0.4)).toEqual(generateStudios(mulberry32(1), 5, 0.4));
   });

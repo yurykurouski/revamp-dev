@@ -43,6 +43,6 @@ describe('runSimulateCli', () => {
     runSimulateCli([...args, '--out', join(dir, 'b.md'), '--json', join(dir, 'b.json')], () => undefined);
     expect(readFileSync(join(dir, 'a.md'), 'utf8')).toBe(readFileSync(join(dir, 'b.md'), 'utf8'));
     expect(readFileSync(join(dir, 'a.json'), 'utf8')).toBe(readFileSync(join(dir, 'b.json'), 'utf8'));
-    expect(JSON.parse(readFileSync(join(dir, 'a.json'), 'utf8')).scenarios).toHaveLength(8);
+    expect(JSON.parse(readFileSync(join(dir, 'a.json'), 'utf8')).scenarios).toHaveLength(16);
   });
 });
