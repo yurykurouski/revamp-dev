@@ -13,6 +13,14 @@ describe('README › Containers', () => {
   const keysOf = (file: string): string[] =>
     [...fs.readFileSync(path.join(rootDir, file), 'utf-8').matchAll(/^[#\s]*([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1] ?? '');
 
+  it('names the Chainguard MinIO image and a troubleshooting row for a failed pull (REV-244)', () => {
+    const row = section.split('\n').find((line) => line.includes('`minio-volume`') && line.startsWith('|')) ?? '';
+    expect(row).toContain('cgr.dev/chainguard/minio');
+    expect(row).not.toMatch(/official/i);
+    const readmeRows = readme.split('\n').filter((line) => line.startsWith('|') && line.includes('unauthorized'));
+    expect(readmeRows.length).toBeGreaterThan(0);
+  });
+
   it('has the section before CI/CD', () => {
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);

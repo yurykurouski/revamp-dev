@@ -207,6 +207,54 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
   });
 
+  describe('S3 storage image (REV-244)', () => {
+    const IMAGE = /^cgr\.dev\/chainguard\/minio@sha256:[0-9a-f]{64}$/;
+    /** The text of one top-level service: from its `  name:` line to the next service */
+    const serviceOf = (content: string, name: string): string => {
+      const start = content.indexOf(`\n  ${name}:\n`);
+      expect(start, `service ${name}`).toBeGreaterThan(-1);
+      const rest = content.slice(start + 1);
+      const next = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n|\n[a-z#]/);
+      return next === -1 ? rest : rest.slice(0, next + 1);
+    };
+    const imageOf = (block: string): string => /^\s+image:\s*(\S+)/m.exec(block)?.[1] ?? '';
+
+    describe.each(['docker-compose.yml', 'docker-compose.full.yml'])('%s', (file) => {
+      const content = fs.readFileSync(path.join(rootDir, file), 'utf-8');
+
+      it('runs the server, the volume fix and the bucket init from one digest-pinned image anyone can pull', () => {
+        const images = ['minio', 'minio-volume', 'minio-init'].map((name) => imageOf(serviceOf(content, name)));
+        for (const image of images) expect(image).toMatch(IMAGE);
+        expect(new Set(images).size).toBe(1);
+        expect(content).not.toContain('quay.io/minio');
+        expect(content).not.toContain('minio/mc');
+      });
+
+      it('fixes the owner of an existing volume with a one-shot root service before the server starts', () => {
+        const volume = serviceOf(content, 'minio-volume');
+        expect(volume).toContain('user: "0:0"');
+        expect(volume).toContain('chown -R 65532:65532 /data');
+        expect(volume).toContain('minio_data:/data');
+        expect(volume).toContain('restart: "no"');
+        expect(volume).toContain('network_mode: none');
+        expect(serviceOf(content, 'minio')).toMatch(/minio-volume:\n\s+condition: service_completed_successfully/);
+        if (file === 'docker-compose.full.yml') {
+          expect(volume).toContain('logging: *logging');
+          expect(volume).toMatch(/limits: \{ cpus: "[\d.]+", memory: \w+ \}/);
+        }
+      });
+
+      it('creates both buckets and makes them anonymously downloadable with the mc of the same image', () => {
+        const init = serviceOf(content, 'minio-init');
+        expect(init).toMatch(/entrypoint:[^\n]*\n?\s*\/bin\/sh|entrypoint: \["\/bin\/sh"/);
+        for (const bucket of ['revamp-assets', 'revamp-demos']) {
+          expect(init).toContain(`mc mb --ignore-existing myminio/${bucket}`);
+          expect(init).toContain(`mc anonymous set download myminio/${bucket}`);
+        }
+      });
+    });
+  });
+
   describe('Container stack (docker-compose.full.yml, REV-218)', () => {
     const content = fs.readFileSync(path.join(rootDir, 'docker-compose.full.yml'), 'utf-8');
     const dev = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
