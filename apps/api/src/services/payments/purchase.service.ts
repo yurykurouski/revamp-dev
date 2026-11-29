@@ -11,12 +11,13 @@ import {
   type ILotReservationDocument,
 } from '@revamp/db';
 import { StripePaymentIntentEventSchema, StripeRefundEventSchema } from '@revamp/validation';
-import { env, purchaseSettings } from '../../config/env.js';
+import { env, lotPriceDecayPercent, purchaseSettings } from '../../config/env.js';
 import { reservationByPaymentIntent } from '../../data/payment-lookup.js';
 import { tenantIdOf, type TenantScope } from '../../data/tenant-scope.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { addLotReservationExpiryJob, addPurchaseVerificationJob } from '../../queues/lot-reservation.queue.js';
 import { AUDIT_ENQUEUE_TIMEOUT_MS } from '../audit-enqueue.js';
+import { currentPriceOfLot } from '../lot.service.js';
 import { withTimeout } from '../with-timeout.js';
 import { getPaymentGateway, type PaymentGateway } from './stripe-gateway.js';
 
@@ -37,7 +38,12 @@ const message = (error: unknown): string => (error instanceof Error ? error.mess
  * reservation is the idempotency key of the PaymentIntent; when Stripe fails the reservation is canceled and the lot
  * reopens (502). The client secret goes to the studio's browser once: it is never stored or logged.
  */
-export async function reserveLotForStudio(scope: TenantScope, userId: string, lotId: string): Promise<IReserveLotResponse> {
+export async function reserveLotForStudio(
+  scope: TenantScope,
+  userId: string,
+  lotId: string,
+  deps: { decayPercent?: number } = {},
+): Promise<IReserveLotResponse> {
   const gateway = requireGateway();
   const tenantId = tenantIdOf(scope);
   let reserved;
@@ -48,6 +54,8 @@ export async function reserveLotForStudio(scope: TenantScope, userId: string, lo
       userId,
       minutes: purchaseSettings.reservationMinutes,
       maxPurchasedRights: purchaseSettings.maxPurchasedRights,
+      // REV-242: the studio pays the price of this moment; it is stored on the reservation and never changes
+      priceOf: (lot, now) => currentPriceOfLot(lot, now, deps.decayPercent ?? lotPriceDecayPercent),
     });
   } catch (error) {
     if (error instanceof LotPurchaseError) throw new AppError(409, error.code, error.message);

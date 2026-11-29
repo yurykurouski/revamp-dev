@@ -3,7 +3,7 @@ import mongoose, { Types } from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import Stripe from 'stripe';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Audit, Business, ContactRight, Lead, LedgerEntry, Lot, LotReservation, Membership, completeLotPurchase, createOrganizationWithOwner, markReservationInvalid, type DeriveFromAudit } from '@revamp/db';
 import { leadFieldsFromAudit } from '@revamp/validation';
 
@@ -18,6 +18,8 @@ vi.hoisted(() => {
 });
 
 import { createApp } from '../../app.js';
+import { reserveLotForStudio } from '../../services/payments/purchase.service.js';
+import { scopeFor } from '../../data/tenant-scope.js';
 import { env } from '../../config/env.js';
 import { signSessionToken } from '../../services/token.js';
 import { addAiGenerationJob } from '../../queues/ai.queue.js';
@@ -589,5 +591,48 @@ describe('POST /payments/webhook (REV-234)', () => {
     expect((await webhook(noMeta)).status).toBe(200);
     expect(await ContactRight.countDocuments({})).toBe(0);
     expect(await LedgerEntry.countDocuments({ type: { $ne: 'PAYMENT_CREATED' } })).toBe(0);
+  });
+});
+
+describe('the reservation charges the current price (REV-242)', () => {
+  const releaseAt = new Date('2026-11-29T09:00:00Z');
+  const clockAt = (iso: string) => vi.setSystemTime(new Date(iso));
+  const piAmounts = () => stripe.gateway!['createPaymentIntent']!.mock.calls.map((c) => (c[0] as { amountCents: number }).amountCents);
+
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it('charges the price of the moment of reserving and keeps it across the next slot', async () => {
+    const { lot } = await openLot({ priceCents: 4000, releaseAt });
+    clockAt('2026-11-29T16:59:30Z');
+    const res = await reserve(A, lot._id);
+    expect(res.status).toBe(201);
+    expect(res.body.data.amountCents).toBe(4000);
+    clockAt('2026-11-29T17:00:30Z');
+    const view = await as(A).get(`/reservations/${res.body.data.reservationId}`);
+    expect(view.body.data.amountCents).toBe(4000);
+    expect((await LotReservation.findById(res.body.data.reservationId).lean())?.amountCents).toBe(4000);
+    expect((await Lot.findById(lot._id).lean())?.priceCents).toBe(4000);
+    expect(piAmounts()).toEqual([4000]);
+  });
+
+  it('a reopened lot is reserved at the lower price after the slot', async () => {
+    const { lot } = await openLot({ priceCents: 4000, releaseAt });
+    clockAt('2026-11-29T16:59:30Z');
+    const first = await reserve(A, lot._id);
+    expect((await as(A).post(`/reservations/${first.body.data.reservationId}/cancel`).send({})).status).toBe(200);
+    clockAt('2026-11-29T17:10:00Z');
+    const second = await reserve(B, lot._id);
+    expect(second.status).toBe(201);
+    expect(second.body.data.amountCents).toBe(3500);
+    expect(piAmounts()).toEqual([4000, 3500]);
+  });
+
+  it('charges the stored price when the decay is off', async () => {
+    const { lot } = await openLot({ priceCents: 4000, releaseAt });
+    clockAt('2026-11-30T17:10:00Z');
+    const scope = scopeFor(new Types.ObjectId(A.organizationId));
+    const res = await reserveLotForStudio(scope, A.userId, String(lot._id), { decayPercent: 0 });
+    expect(res.amountCents).toBe(4000);
   });
 });

@@ -39,6 +39,11 @@ export interface ReserveLotInput {
   minutes: number;
   /** The most purchased rights (active) plus pending reservations the studio may have at once */
   maxPurchasedRights: number;
+  /**
+   * REV-242: the price to charge, called inside the transaction with the reservation's `now`; the default is the lot's
+   * stored price. A result that is not a non-negative integer or is above the stored price throws a plain Error.
+   */
+  priceOf?: (lot: { priceCents: number; releaseAt?: Date }, now: Date) => number;
 }
 
 /**
@@ -83,6 +88,10 @@ export async function reserveLot(input: ReserveLotInput): Promise<{ reservation:
         { session, new: true },
       );
       if (!lot) throw new LotPurchaseError('LOT_NOT_AVAILABLE', 'The lot cannot be reserved');
+      const amountCents = input.priceOf ? input.priceOf({ priceCents: lot.priceCents, releaseAt: lot.releaseAt }, now) : lot.priceCents;
+      if (!Number.isInteger(amountCents) || amountCents < 0 || amountCents > lot.priceCents) {
+        throw new Error(`reserveLot: the price ${amountCents} is not an integer between 0 and the lot's stored price`);
+      }
       const [reservation] = await LotReservation.create(
         [
           {
@@ -92,7 +101,7 @@ export async function reserveLot(input: ReserveLotInput): Promise<{ reservation:
             businessId: lot.businessId,
             auditId: lot.auditId,
             userId: tid(input.userId),
-            amountCents: lot.priceCents,
+            amountCents,
             currency: lot.currency,
             status: 'PENDING',
             expiresAt,
