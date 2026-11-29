@@ -1,3 +1,10 @@
+import {
+  SIMULATION_RULES,
+  type ISimulationParams,
+  type ISimulationReport,
+  type ISimulationScenario,
+  type SimulationRuleName,
+} from '@revamp/shared-types';
 import { DEFAULT_LOT_PRICE_SETTINGS, type LotPriceSettings } from '@revamp/validation';
 import { generateLots, BASE_VALUE_CENTS, type SimBand, type SimLot } from './lots.js';
 import { runMarket, type MarketInputs } from './market.js';
@@ -6,8 +13,8 @@ import { DECLINE_PER_SLOT, flatPrice, type PricingRule } from './pricing.js';
 import { logNormal, mulberry32, shuffle } from './random.js';
 import { generateStudios, RIGHTS_LIMIT, type SimStudio } from './studios.js';
 
-export const RULES = ['audit', 'flat', 'declining'] as const;
-export type RuleName = (typeof RULES)[number];
+export const RULES = SIMULATION_RULES;
+export type RuleName = SimulationRuleName;
 
 export const MAX_LISTED_RELEASES = 4;
 export const STUDIO_SIGMA = 0.4;
@@ -15,28 +22,12 @@ export const STUDIO_SIGMA = 0.4;
 export const VALUE_SIGMAS = [0.3, 0.6] as const;
 export const MASK_SIGMAS = [0.2, 0.5] as const;
 
-export interface SimulationParams {
-  seed: number;
-  lots: number;
-  studios: number;
-  releases: number;
-}
+export type SimulationParams = ISimulationParams;
 
 export const DEFAULT_SIMULATION_PARAMS: SimulationParams = { seed: 42, lots: 500, studios: 12, releases: 20 };
 
-export interface ScenarioResult {
-  name: string;
-  valueSigma: number;
-  maskSigma: number;
-  results: Record<RuleName, RuleMetrics>;
-}
-
-export interface SimulationReport {
-  params: SimulationParams;
-  assumptions: string[];
-  scenarios: ScenarioResult[];
-  summary: string[];
-}
+export type ScenarioResult = ISimulationScenario;
+export type SimulationReport = ISimulationReport;
 
 export interface BuiltScenario {
   lots: SimLot[];
@@ -109,9 +100,9 @@ function assumptionsFor(params: SimulationParams, s: LotPriceSettings): string[]
     'Synthetic simulation — not market data: every lot, studio and valuation below is generated from the seed; no real business, studio or payment is involved.',
     `Size: ${params.lots} lots, ${params.studios} studios, ${params.releases} release slots, seed ${params.seed}; lots are split evenly across the slots in generation order.`,
     'Lot signals: site era score 0-8 (weights 25, 15, 15, 15, 10, 8, 6, 4, 2 %), accessibility violations = floor(8 x log-normal(0.9)) capped at 60, standards score = 100 - 10 x Binomial(10, 0.35), LCP = 1500 + log-normal(0.6) x 2500 ms; each signal is left out as not measured with 10 % probability.',
-    `Audit price: the production formula (priceFromAudit) with floor EUR ${eur(s.floorCents)}, cap EUR ${eur(s.capCents)}, step EUR ${eur(s.stepCents)} and weights ${s.weights.siteEra}/${s.weights.accessibility}/${s.weights.standards}/${s.weights.lcp} (site era, accessibility, standards, LCP).`,
-    `True value of a lot to an average studio: EUR ${eur(BASE_VALUE_CENTS)} x (0.4 + 1.2 x need) x log-normal(valueSigma), mean-one noise; hidden from studios.`,
-    `Studios: valuation multiplier log-normal(${STUDIO_SIGMA}) (some studios value leads more), budget per release slot EUR 100 x log-normal(0.5), at most ${RIGHTS_LIMIT} contact rights held.`,
+    `Audit price: the production formula (priceFromAudit) with floor ${s.currency} ${eur(s.floorCents)}, cap ${s.currency} ${eur(s.capCents)}, step ${s.currency} ${eur(s.stepCents)} and weights ${s.weights.siteEra}/${s.weights.accessibility}/${s.weights.standards}/${s.weights.lcp} (site era, accessibility, standards, LCP).`,
+    `True value of a lot to an average studio: ${s.currency} ${eur(BASE_VALUE_CENTS)} x (0.4 + 1.2 x need) x log-normal(valueSigma), mean-one noise; hidden from studios.`,
+    `Studios: valuation multiplier log-normal(${STUDIO_SIGMA}) (some studios value leads more), budget per release slot ${s.currency} 100 x log-normal(0.5), at most ${RIGHTS_LIMIT} contact rights held.`,
     'Studio uncertainty: a studio sees only the masked listing (the audit band), so its estimate is multiplier x the average true value of the band x log-normal(maskSigma); its realized value of a bought lot is multiplier x true value.',
     'Behavior: in each slot studios act in a seeded random order and repeatedly buy the listed lot with the highest estimate minus price while that surplus is above zero, the price fits the remaining budget of the slot and the rights limit is not reached.',
     `Listing: an unsold lot stays listed for ${MAX_LISTED_RELEASES} release slots and then counts as unsold.`,
@@ -155,9 +146,9 @@ export function runSimulation(
     const rev = best(s.results, (m) => m.revenueCents, true);
     const unsold = best(s.results, (m) => m.unsoldShare, false);
     const over = best(s.results, (m) => m.overpaidShare, false);
-    return `${s.name}: highest revenue ${rev} (EUR ${(s.results[rev].revenueCents / 100).toFixed(2)}), lowest unsold share ${unsold} (${(s.results[unsold].unsoldShare * 100).toFixed(1)} %), lowest overpaid share ${over} (${(s.results[over].overpaidShare * 100).toFixed(1)} %).`;
+    return `${s.name}: highest revenue ${rev} (${settings.currency} ${(s.results[rev].revenueCents / 100).toFixed(2)}), lowest unsold share ${unsold} (${(s.results[unsold].unsoldShare * 100).toFixed(1)} %), lowest overpaid share ${over} (${(s.results[over].overpaidShare * 100).toFixed(1)} %).`;
   });
-  return { params, assumptions: assumptionsFor(params, settings), scenarios, summary };
+  return { params, currency: settings.currency, assumptions: assumptionsFor(params, settings), scenarios, summary };
 }
 
 const eur = (c: number): string => (c / 100).toFixed(2);
@@ -173,7 +164,7 @@ export function renderMarkdown(report: SimulationReport): string {
   for (const s of report.scenarios) {
     lines.push(`## Scenario: ${s.name}`, '');
     lines.push(
-      '| rule | revenue EUR | sold | unsold % | HHI | top buyer % | overpaid % | overpayment EUR | mean surplus EUR |',
+      `| rule | revenue ${report.currency} | sold | unsold % | HHI | top buyer % | overpaid % | overpayment ${report.currency} | mean surplus ${report.currency} |`,
       '|---|---:|---:|---:|---:|---:|---:|---:|---:|',
     );
     for (const rule of RULES) {

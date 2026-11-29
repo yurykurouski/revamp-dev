@@ -1,19 +1,7 @@
+import type { ISimulationRuleMetrics } from '@revamp/shared-types';
 import type { Purchase } from './market.js';
 
-export interface RuleMetrics {
-  revenueCents: number;
-  soldCount: number;
-  unsoldShare: number;
-  /** Herfindahl index of purchase counts across studios, 0 to 1 */
-  buyerHHI: number;
-  topBuyerShare: number;
-  /** Purchases whose price was above the realized value, as a share of purchases */
-  overpaidShare: number;
-  /** Sum of (price - realized value) over the overpaid purchases */
-  overpaymentCents: number;
-  /** Mean of (realized value - price) over purchases */
-  meanSurplusCents: number;
-}
+export type RuleMetrics = ISimulationRuleMetrics;
 
 const r4 = (n: number): number => Number(n.toFixed(4));
 

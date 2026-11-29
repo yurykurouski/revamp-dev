@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { IPlatformScan, LotStatus, NicheType, ScanStatus, Serialized } from '@revamp/shared-types';
+import type { ISimulationParams, IPlatformScan, LotStatus, NicheType, ScanStatus, Serialized } from '@revamp/shared-types';
 import { adminApi, type IPaged } from '../api/client.js';
 import { LOTS_QUERY_KEY } from './useMarket.js';
 
@@ -50,3 +50,6 @@ function useLotMutation(mutationFn: (id: string) => Promise<unknown>) {
 
 export const useOpenLot = () => useLotMutation((id: string) => adminApi.openLot(id));
 export const useWithdrawLot = () => useLotMutation((id: string) => adminApi.withdrawLot(id));
+
+/** Nothing is stored: the report lives in the mutation result, so there is no cache to invalidate (REV-239) */
+export const useSimulate = () => useMutation({ mutationFn: (body: ISimulationParams) => adminApi.simulate(body) });
