@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import type { ILotPriceSignal, IMaskedLot, IReleaseSchedule } from '@revamp/shared-types';
 import {
   LOT_ADMIN_OPENABLE,
+  currentLotPrice,
   isReleaseSlot,
   lotBandFromNeed,
   nextReleaseTimes,
@@ -15,7 +16,7 @@ import {
 } from '@revamp/validation';
 import type { LotStatus } from '@revamp/shared-types';
 import { LotError, createLot, createPlatformAudit, listMaskedLots, transitionLot, type MaskedLotRow } from '@revamp/db';
-import { env, lotPriceSettings, scanSettings } from '../config/env.js';
+import { env, lotPriceDecayPercent, lotPriceSettings, scanSettings } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { Audit } from '../models/Audit.model.js';
 import { Business } from '../models/Business.model.js';
@@ -188,7 +189,14 @@ export async function listLots(query: { status?: LotStatus; page: number; limit:
       .exec(),
     Lot.countDocuments(filter).exec(),
   ]);
-  return { data, pagination: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
+  // REV-242: an OPEN, released lot also shows the price it has now; `priceCents` stays the audit price
+  const now = new Date();
+  const rows = data.map((lot) =>
+    lot.status === 'OPEN' && lot.releaseAt && lot.releaseAt.getTime() <= now.getTime()
+      ? { ...lot, currentPriceCents: currentPriceOfLot(lot, now) }
+      : lot,
+  );
+  return { data: rows, pagination: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
 }
 
 // REV-233: masked listings for studios
@@ -208,9 +216,31 @@ const truncateToMinute = (value: Date | string): string => {
   return new Date(ms - (((ms % 60_000) + 60_000) % 60_000)).toISOString();
 };
 
+/**
+ * REV-242: the price of a lot at `now`: the stored audit price lowered at every release slot after `releaseAt`. The only
+ * place the API computes a lot's price (listing, reservation, admin list); `Lot.priceCents` stays the audit price.
+ */
+export function currentPriceOfLot(
+  lot: { priceCents: number; releaseAt?: Date | string | null },
+  now: Date,
+  decayPercent: number = lotPriceDecayPercent,
+): number {
+  if (!lot.releaseAt) return lot.priceCents;
+  return currentLotPrice({
+    storedCents: lot.priceCents,
+    releaseAt: new Date(lot.releaseAt),
+    now,
+    hoursUtc: scanSettings.releaseHoursUtc,
+    decayPercent,
+    stepCents: lotPriceSettings.stepCents,
+    floorCents: lotPriceSettings.floorCents,
+  });
+}
+
 /** Spreads the row so that any field the projection adds reaches the strict schema, which refuses it */
-const toMaskedCandidate = (row: MaskedLotRow) => ({
+const toMaskedCandidate = (row: MaskedLotRow, now: Date) => ({
   ...row,
+  priceCents: currentPriceOfLot(row, now),
   releaseAt: truncateToMinute(row.releaseAt),
   signals: row.signals.map((s) => ({ signal: s.signal, level: needLevel(s.need) })),
 });
@@ -224,6 +254,7 @@ export async function listMaskedLotsForStudio(
   deps: { fetchLots?: MaskedLotFetcher; now?: () => Date; minGroup?: number } = {},
 ): Promise<MaskedLotPage> {
   const fetchLots = deps.fetchLots ?? listMaskedLots;
+  const now = (deps.now ?? (() => new Date()))();
   const { items, total } = await fetchLots({
     niche: query.niche,
     city: query.city,
@@ -231,9 +262,9 @@ export async function listMaskedLotsForStudio(
     page: query.page,
     limit: query.limit,
     minGroup: deps.minGroup ?? env.LOT_LISTING_MIN_GROUP,
-    now: (deps.now ?? (() => new Date()))(),
+    now,
   });
-  const parsed = items.map((row) => MaskedLotSchema.safeParse(toMaskedCandidate(row)));
+  const parsed = items.map((row) => MaskedLotSchema.safeParse(toMaskedCandidate(row, now)));
   if (parsed.some((p) => !p.success)) {
     throw new AppError(500, 'INTERNAL', 'The listing could not be produced');
   }

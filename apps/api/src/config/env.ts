@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
 import { loadFileSecrets } from '@revamp/db';
-import { lotPriceSettingsFromEnv, purchaseSettingsFromEnv, scanSettingsFromEnv } from '@revamp/validation';
+import { lotPriceDecayPercentFromEnv, lotPriceSettingsFromEnv, purchaseSettingsFromEnv, scanSettingsFromEnv } from '@revamp/validation';
 import { DEFAULT_CONTACT_COOLDOWN_DAYS, DEFAULT_CONTACT_RIGHT_DAYS } from '@revamp/shared-types';
 
 // Load .env from root or local directory
@@ -69,6 +69,8 @@ const EnvSchema = z.object({
 export const env = EnvSchema.parse(process.env);
 // REV-231: lot price floor, cap, currency and signal weights; a bad value stops startup
 export const lotPriceSettings = lotPriceSettingsFromEnv(process.env);
+// REV-242: percent an unsold OPEN lot loses at each release slot (0 turns it off); a bad value stops startup
+export const lotPriceDecayPercent = lotPriceDecayPercentFromEnv(process.env);
 // REV-232: the platform admins; a studio owner who is not listed gets 403 on `/admin/*`
 export const platformAdminEmails: ReadonlySet<string> = parsePlatformAdminEmails(env.PLATFORM_ADMIN_EMAILS);
 // REV-234: how long an unpaid reservation holds a lot (minutes) and how many purchased rights a studio may hold at once

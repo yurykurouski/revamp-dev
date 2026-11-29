@@ -3078,6 +3078,38 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect((await Lot.findById(lot._id).lean())?.reservation?.expiresAt).toEqual(reservation.expiresAt);
       });
 
+      describe('reserveLot price (REV-242)', () => {
+        it('charges the price priceOf returns and leaves the stored audit price alone', async () => {
+          const { lot } = await openLot();
+          const { reservation } = await reserve(lot._id, studioA, { priceOf: () => 3500 });
+          expect(reservation.amountCents).toBe(3500);
+          expect((await Lot.findById(lot._id).lean())?.priceCents).toBe(5000);
+        });
+
+        it('charges the stored price without priceOf', async () => {
+          const { lot } = await openLot();
+          expect((await reserve(lot._id)).reservation.amountCents).toBe(5000);
+        });
+
+        it.each([5500, -1, 3500.5, Number.NaN])('refuses a price of %s and writes nothing', async (bad) => {
+          const { lot } = await openLot();
+          await expect(reserve(lot._id, studioA, { priceOf: () => bad })).rejects.toThrow();
+          expect((await Lot.findById(lot._id).lean())?.status).toBe('OPEN');
+          expect(await LotReservation.countDocuments({})).toBe(0);
+        });
+
+        it('passes the lot and the reservation time to priceOf', async () => {
+          const { lot } = await openLot();
+          const priceOf = vi.fn(() => 4000);
+          await reserve(lot._id, studioA, { priceOf });
+          expect(priceOf).toHaveBeenCalledTimes(1);
+          const [seenLot, seenNow] = priceOf.mock.calls[0] as unknown as [{ priceCents: number; releaseAt?: Date }, Date];
+          expect(seenNow).toEqual(t0);
+          expect(seenLot.priceCents).toBe(5000);
+          expect(seenLot.releaseAt).toEqual(at('2026-10-31T00:00:00Z'));
+        });
+      });
+
       it.each([
         ['a lot not released yet', () => openLot(at('2026-12-01T00:00:00Z'))],
         ['a missing lot', async () => ({ lot: { _id: new Types.ObjectId() } })],

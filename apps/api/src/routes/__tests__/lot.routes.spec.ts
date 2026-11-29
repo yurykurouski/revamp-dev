@@ -10,6 +10,7 @@ import { errorHandler } from '../../middlewares/errorHandler.js';
 import { requireAuth, requireWriter } from '../../middlewares/requireAuth.js';
 import type { RateLimitStore } from '../../middlewares/rateLimit.js';
 import { signSessionToken } from '../../services/token.js';
+import { currentPriceOfLot } from '../../services/lot.service.js';
 import { createLotRoutes, type LotRoutesDeps } from '../lot.routes.js';
 import { closeServer, listenOnLoopback } from './loopback-server.js';
 
@@ -179,5 +180,41 @@ describe('GET /lots rate limit', () => {
     const res = await get(server, studioA);
     expect(res.status).toBe(503);
     expect(res.body.error.code).toBe('LISTINGS_UNAVAILABLE');
+  });
+});
+
+describe('GET /lots current price (REV-242)', () => {
+  const releaseAt = new Date('2026-11-29T09:00:00Z');
+  const pricesAt = async (iso: string, over: Record<string, unknown> = {}) => {
+    const res = await get(await serve({ now: () => new Date(iso).getTime() }), studioA);
+    expect(res.status).toBe(200);
+    return (res.body.data.items as { priceCents: number }[]).map((i) => i.priceCents);
+  };
+
+  it('shows the stored price before the first slot, then one drop per slot', async () => {
+    await lots(3, { priceCents: 4000, releaseAt });
+    expect(await pricesAt('2026-11-29T16:59:00Z')).toEqual([4000, 4000, 4000]);
+    expect(await pricesAt('2026-11-29T17:00:00Z')).toEqual([3500, 3500, 3500]);
+    expect(await pricesAt('2026-11-30T09:00:00Z')).toEqual([3000, 3000, 3000]);
+  });
+
+  it('stops at the floor', async () => {
+    await lots(3, { priceCents: 1500, releaseAt });
+    expect(await pricesAt('2026-12-09T09:00:00Z')).toEqual([1500, 1500, 1500]);
+  });
+
+  it('adds no field that reveals the decay', async () => {
+    await lots(3, { priceCents: 4000, releaseAt });
+    const res = await get(await serve({ now: () => new Date('2026-11-30T09:00:00Z').getTime() }), studioA);
+    for (const item of res.body.data.items) {
+      expect(Object.keys(item).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals']);
+    }
+  });
+
+  it('currentPriceOfLot is the stored price with decay 0 or without a release time', () => {
+    const now = new Date('2026-12-02T09:00:00Z');
+    expect(currentPriceOfLot({ priceCents: 4000, releaseAt }, now, 0)).toBe(4000);
+    expect(currentPriceOfLot({ priceCents: 4000 }, now)).toBe(4000);
+    expect(currentPriceOfLot({ priceCents: 4000, releaseAt }, now)).toBeLessThan(4000);
   });
 });

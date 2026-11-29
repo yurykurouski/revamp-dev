@@ -3,7 +3,11 @@ import { ZodError } from 'zod';
 import {
   DEFAULT_LOT_PRICE_SETTINGS,
   LotPriceSettingsSchema,
+  DEFAULT_LOT_PRICE_DECAY_PERCENT,
   auditBand,
+  currentLotPrice,
+  decayedLotPrice,
+  lotPriceDecayPercentFromEnv,
   lotBandFromNeed,
   lotPriceSettingsFromEnv,
   priceFromAudit,
@@ -269,5 +273,65 @@ describe('price step (REV-233)', () => {
 
   it.each(['0', '-5', '1.5', '10001', 'abc'])('rejects LOT_PRICE_STEP_CENTS=%s', (v) => {
     expect(() => lotPriceSettingsFromEnv({ LOT_PRICE_STEP_CENTS: v })).toThrow(ZodError);
+  });
+});
+
+describe('decayedLotPrice / currentLotPrice (REV-242)', () => {
+  const o = { decayPercent: 15, stepCents: 500, floorCents: 1500 };
+  it('drops 15 percent per slot, rounded to the step', () => {
+    expect(decayedLotPrice(4000, 1, o)).toBe(3500);
+    expect(decayedLotPrice(4000, 2, o)).toBe(3000);
+    expect(decayedLotPrice(9900, 1, o)).toBe(8500);
+  });
+  it('never goes below the floor', () => {
+    expect(decayedLotPrice(2000, 1, o)).toBe(1500);
+    expect(decayedLotPrice(2000, 5, o)).toBe(1500);
+  });
+  it('stops at a rounding fixed point in bounded time', () => {
+    expect(decayedLotPrice(1500, 100, o)).toBe(1500);
+    expect(decayedLotPrice(1500, 10, { ...o, floorCents: 1000 })).toBe(1500);
+    expect(decayedLotPrice(9900, 100_000, o)).toBe(1500);
+  });
+  it('never goes below one price step, even with a floor of 0', () => {
+    const z = { decayPercent: 90, stepCents: 500, floorCents: 0 };
+    expect(decayedLotPrice(4000, 1, z)).toBe(500);
+    expect(decayedLotPrice(4000, 50, z)).toBe(500);
+    expect(decayedLotPrice(300, 5, z)).toBe(300);
+  });
+  it('never raises a price stored below a raised floor', () => {
+    expect(decayedLotPrice(1500, 3, { ...o, floorCents: 2000 })).toBe(1500);
+  });
+  it('is off with decay 0 or no slots', () => {
+    expect(decayedLotPrice(4000, 9, { ...o, decayPercent: 0 })).toBe(4000);
+    expect(decayedLotPrice(4000, 0, o)).toBe(4000);
+  });
+  it('currentLotPrice counts slots after the release up to now', () => {
+    const base = { storedCents: 4000, hoursUtc: [9, 17], ...o };
+    const releaseAt = new Date('2026-11-29T09:00:00Z');
+    expect(currentLotPrice({ ...base, releaseAt, now: new Date('2026-11-29T16:59:00Z') })).toBe(4000);
+    expect(currentLotPrice({ ...base, releaseAt, now: new Date('2026-11-29T17:00:00Z') })).toBe(3500);
+    expect(
+      currentLotPrice({ ...base, releaseAt: new Date('2026-12-01T09:00:00Z'), now: new Date('2026-11-29T17:00:00Z') }),
+    ).toBe(4000);
+  });
+  it('matches the old simulation loop', () => {
+    const old = (p0: number, n: number) => {
+      let p = p0;
+      for (let k = 0; k < n; k++) p = Math.max(1500, roundToStep(p * (1 - 0.15), 500));
+      return p;
+    };
+    for (const stored of [1500, 2500, 4000, 9900]) {
+      for (let n = 0; n <= 30; n++) expect(decayedLotPrice(stored, n, o)).toBe(old(stored, n));
+    }
+  });
+  it('reads LOT_PRICE_DECAY_PERCENT', () => {
+    expect(DEFAULT_LOT_PRICE_DECAY_PERCENT).toBe(15);
+    expect(lotPriceDecayPercentFromEnv({})).toBe(15);
+    expect(lotPriceDecayPercentFromEnv({ LOT_PRICE_DECAY_PERCENT: '' })).toBe(15);
+    expect(lotPriceDecayPercentFromEnv({ LOT_PRICE_DECAY_PERCENT: '0' })).toBe(0);
+    expect(lotPriceDecayPercentFromEnv({ LOT_PRICE_DECAY_PERCENT: '90' })).toBe(90);
+    for (const bad of ['91', '-1', '2.5', 'abc']) {
+      expect(() => lotPriceDecayPercentFromEnv({ LOT_PRICE_DECAY_PERCENT: bad })).toThrow(ZodError);
+    }
   });
 });

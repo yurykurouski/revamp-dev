@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isReleaseSlot, nextReleaseTimes } from '../src/lot-release';
+import { isReleaseSlot, nextReleaseTimes, releaseSlotsBetween } from '../src/lot-release';
 
 const at = (iso: string) => new Date(iso);
 const iso = (dates: Date[]) => dates.map((d) => d.toISOString());
@@ -61,5 +61,40 @@ describe('isReleaseSlot (REV-237)', () => {
     expect(isReleaseSlot(at('2026-11-29T09:00:00.001Z'), [9, 17])).toBe(false);
     expect(isReleaseSlot(at('2026-11-29T09:01:00.000Z'), [9, 17])).toBe(false);
     expect(isReleaseSlot(at('2026-11-29T10:00:00.000Z'), [9, 17])).toBe(false);
+  });
+});
+
+describe('releaseSlotsBetween (REV-242)', () => {
+  const H = [9, 17];
+  it('counts slots after from and up to and including to', () => {
+    expect(releaseSlotsBetween(at('2026-11-29T09:00:00Z'), at('2026-11-29T16:59:59.999Z'), H)).toBe(0);
+    expect(releaseSlotsBetween(at('2026-11-29T09:00:00Z'), at('2026-11-29T17:00:00.000Z'), H)).toBe(1);
+    expect(releaseSlotsBetween(at('2026-11-29T09:00:00Z'), at('2026-11-30T09:00:00Z'), H)).toBe(2);
+    expect(releaseSlotsBetween(at('2026-11-29T09:00:00Z'), at('2026-12-06T09:00:00Z'), H)).toBe(14);
+  });
+  it('handles a release that is not a slot and empty or reversed ranges', () => {
+    expect(releaseSlotsBetween(at('2026-11-29T12:34:00Z'), at('2026-11-29T17:00:00Z'), H)).toBe(1);
+    expect(releaseSlotsBetween(at('2026-11-29T17:00:00Z'), at('2026-11-29T09:00:00Z'), H)).toBe(0);
+    expect(releaseSlotsBetween(at('2026-11-29T17:00:00Z'), at('2026-11-29T17:00:00Z'), H)).toBe(0);
+    expect(releaseSlotsBetween(at('2026-11-29T09:00:00Z'), at('2026-12-06T09:00:00Z'), [])).toBe(0);
+  });
+  it('matches a brute-force count over nextReleaseTimes', () => {
+    let seed = 42;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    const base = at('2026-11-01T00:00:00Z').getTime();
+    const span = 30 * 24 * 3600 * 1000;
+    for (let i = 0; i < 200; i++) {
+      const a = base + Math.floor(rnd() * span);
+      const b = base + Math.floor(rnd() * span);
+      const from = new Date(Math.min(a, b));
+      const to = new Date(Math.max(a, b));
+      const brute = nextReleaseTimes({ now: from, hoursUtc: H, count: 200, minLeadMinutes: 0 }).filter(
+        (s) => s.getTime() > from.getTime() && s.getTime() <= to.getTime(),
+      ).length;
+      expect(releaseSlotsBetween(from, to, H)).toBe(brute);
+    }
   });
 });

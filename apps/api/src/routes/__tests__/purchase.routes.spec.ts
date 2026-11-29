@@ -3,7 +3,7 @@ import mongoose, { Types } from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import Stripe from 'stripe';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Audit, Business, ContactRight, Lead, LedgerEntry, Lot, LotReservation, Membership, completeLotPurchase, createOrganizationWithOwner, markReservationInvalid, type DeriveFromAudit } from '@revamp/db';
 import { leadFieldsFromAudit } from '@revamp/validation';
 
@@ -18,6 +18,8 @@ vi.hoisted(() => {
 });
 
 import { createApp } from '../../app.js';
+import { reserveLotForStudio } from '../../services/payments/purchase.service.js';
+import { scopeFor } from '../../data/tenant-scope.js';
 import { env } from '../../config/env.js';
 import { signSessionToken } from '../../services/token.js';
 import { addAiGenerationJob } from '../../queues/ai.queue.js';
@@ -86,7 +88,7 @@ async function openLot(over: Record<string, unknown> = {}) {
   const business = await Business.create({ domain: `secret-${++n}.example`, originalUrl: `https://secret-${n}.example`, businessName: `Secret Clinic ${n}`, niche: 'dental', city: 'Vilnius' });
   const audit = await Audit.create({ businessId: business._id, status: 'COMPLETED', scores: { total: 61 } });
   const lot = await Lot.create({
-    businessId: business._id, auditId: audit._id, niche: 'dental', city: 'Vilnius', priceCents: 2000, currency: 'EUR',
+    businessId: business._id, auditId: audit._id, niche: 'dental', city: 'Vilnius', priceCents: 1500, currency: 'EUR',
     band: 'B', need: 0.6, priceSignals: [], status: 'OPEN', live: true, releaseAt: new Date(Date.now() - 60_000), ...over,
   });
   return { business, audit, lot };
@@ -97,7 +99,7 @@ let evtSeq = 0;
 function eventBody(type: string, pi: string, reservationId: string, over: Record<string, unknown> = {}, eventId = `evt_${++evtSeq}`) {
   return JSON.stringify({
     id: eventId, object: 'event', type,
-    data: { object: { id: pi, object: 'payment_intent', amount: 2000, currency: 'eur', metadata: { reservationId }, ...over } },
+    data: { object: { id: pi, object: 'payment_intent', amount: 1500, currency: 'eur', metadata: { reservationId }, ...over } },
   });
 }
 const webhook = (payload: string, signature: string | null = sign(payload)) => {
@@ -153,7 +155,7 @@ describe('POST /lots/:id/reserve (REV-234)', () => {
     const res = await reserve(A, lot._id);
     expect(res.status).toBe(201);
     const data = res.body.data;
-    expect(data).toMatchObject({ amountCents: 2000, currency: 'EUR', publishableKey: 'pk_test_dummy' });
+    expect(data).toMatchObject({ amountCents: 1500, currency: 'EUR', publishableKey: 'pk_test_dummy' });
     expect(data.clientSecret).toMatch(/_secret_/);
     expect(new Date(data.expiresAt).getTime()).toBeGreaterThan(Date.now() + 9 * 60_000);
     const reservation = await LotReservation.findById(data.reservationId).lean();
@@ -163,7 +165,7 @@ describe('POST /lots/:id/reserve (REV-234)', () => {
     const gw = stripe.gateway!;
     expect(gw['createPaymentIntent']).toHaveBeenCalledTimes(1);
     expect(gw['createPaymentIntent']!.mock.calls[0]![1]).toBe(`reserve-${data.reservationId}`);
-    expect(gw['createPaymentIntent']!.mock.calls[0]![0]).toMatchObject({ amountCents: 2000, currency: 'EUR', reservationId: data.reservationId, lotId: String(lot._id), tenantId: A.organizationId });
+    expect(gw['createPaymentIntent']!.mock.calls[0]![0]).toMatchObject({ amountCents: 1500, currency: 'EUR', reservationId: data.reservationId, lotId: String(lot._id), tenantId: A.organizationId });
     expect(await LedgerEntry.countDocuments({ reservationId: data.reservationId, type: 'PAYMENT_CREATED' })).toBe(1);
     expect(addLotReservationExpiryJob).toHaveBeenCalledTimes(1);
     const [payload, delay] = vi.mocked(addLotReservationExpiryJob).mock.calls[0]!;
@@ -239,7 +241,7 @@ describe('GET /reservations/:id and POST /reservations/:id/cancel (REV-234)', ()
     const { reservationId } = (await reserve(A, lot._id)).body.data;
     const res = await as(A).get(`/reservations/${reservationId}`);
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ id: reservationId, lotId: String(lot._id), status: 'PENDING', amountCents: 2000, currency: 'EUR' });
+    expect(res.body.data).toMatchObject({ id: reservationId, lotId: String(lot._id), status: 'PENDING', amountCents: 1500, currency: 'EUR' });
     expect(res.body.data.clientSecret).toMatch(/_secret_fresh$/);
     expect(res.body.data).not.toHaveProperty('tenantId');
   });
@@ -309,7 +311,7 @@ describe('refunds (REV-234 review)', () => {
     return { reservationId: String(reservationId), pi };
   }
   const refundEvent = (type: string, pi: string, refund: Record<string, unknown>, eventId = `evt_${++evtSeq}`) =>
-    JSON.stringify({ id: eventId, object: 'event', type, data: { object: { object: 'refund', amount: 2000, currency: 'eur', payment_intent: pi, ...refund } } });
+    JSON.stringify({ id: eventId, object: 'event', type, data: { object: { object: 'refund', amount: 1500, currency: 'eur', payment_intent: pi, ...refund } } });
   const count = (reservationId: string, type: string) => LedgerEntry.countDocuments({ reservationId, type });
 
   it('records REFUND_CREATED only while the refund is pending; refund.updated succeeded finishes it once', async () => {
@@ -399,7 +401,7 @@ describe('POST /payments/webhook (REV-234)', () => {
       expect(res.body.error.code).toBe('INVALID_WEBHOOK_SIGNATURE');
     }
     // A body altered after signing
-    const tampered = await webhook(payload.replace('2000', '1'), sign(payload));
+    const tampered = await webhook(payload.replace('1500', '1'), sign(payload));
     expect(tampered.status).toBe(400);
     expect(await ContactRight.countDocuments({})).toBe(0);
     expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
@@ -570,7 +572,7 @@ describe('POST /payments/webhook (REV-234)', () => {
     expect((await webhook(payload)).status).toBe(200);
     expect((await webhook(payload)).status).toBe(200);
     expect(await LedgerEntry.find({ reservationId, type: 'PAYMENT_FAILED' }).lean()).toEqual([
-      expect.objectContaining({ stripeEventId: 'evt_f', reason: 'Your card was declined.', amountCents: 2000, paymentIntentId: pi }),
+      expect.objectContaining({ stripeEventId: 'evt_f', reason: 'Your card was declined.', amountCents: 1500, paymentIntentId: pi }),
     ]);
     expect((await LotReservation.findById(reservationId).lean())?.status).toBe('PENDING');
   });
@@ -585,9 +587,52 @@ describe('POST /payments/webhook (REV-234)', () => {
     const { reservationId, pi } = await reserved();
     expect((await webhook(eventBody('charge.refunded', pi, reservationId))).status).toBe(200);
     expect((await webhook(eventBody('payment_intent.succeeded', 'pi_unknown', String(new Types.ObjectId())))).status).toBe(200);
-    const noMeta = JSON.stringify({ id: 'evt_nm', object: 'event', type: 'payment_intent.succeeded', data: { object: { id: pi, amount: 2000, currency: 'eur', metadata: {} } } });
+    const noMeta = JSON.stringify({ id: 'evt_nm', object: 'event', type: 'payment_intent.succeeded', data: { object: { id: pi, amount: 1500, currency: 'eur', metadata: {} } } });
     expect((await webhook(noMeta)).status).toBe(200);
     expect(await ContactRight.countDocuments({})).toBe(0);
     expect(await LedgerEntry.countDocuments({ type: { $ne: 'PAYMENT_CREATED' } })).toBe(0);
+  });
+});
+
+describe('the reservation charges the current price (REV-242)', () => {
+  const releaseAt = new Date('2026-11-29T09:00:00Z');
+  const clockAt = (iso: string) => vi.setSystemTime(new Date(iso));
+  const piAmounts = () => stripe.gateway!['createPaymentIntent']!.mock.calls.map((c) => (c[0] as { amountCents: number }).amountCents);
+
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it('charges the price of the moment of reserving and keeps it across the next slot', async () => {
+    const { lot } = await openLot({ priceCents: 4000, releaseAt });
+    clockAt('2026-11-29T16:59:30Z');
+    const res = await reserve(A, lot._id);
+    expect(res.status).toBe(201);
+    expect(res.body.data.amountCents).toBe(4000);
+    clockAt('2026-11-29T17:00:30Z');
+    const view = await as(A).get(`/reservations/${res.body.data.reservationId}`);
+    expect(view.body.data.amountCents).toBe(4000);
+    expect((await LotReservation.findById(res.body.data.reservationId).lean())?.amountCents).toBe(4000);
+    expect((await Lot.findById(lot._id).lean())?.priceCents).toBe(4000);
+    expect(piAmounts()).toEqual([4000]);
+  });
+
+  it('a reopened lot is reserved at the lower price after the slot', async () => {
+    const { lot } = await openLot({ priceCents: 4000, releaseAt });
+    clockAt('2026-11-29T16:59:30Z');
+    const first = await reserve(A, lot._id);
+    expect((await as(A).post(`/reservations/${first.body.data.reservationId}/cancel`).send({})).status).toBe(200);
+    clockAt('2026-11-29T17:10:00Z');
+    const second = await reserve(B, lot._id);
+    expect(second.status).toBe(201);
+    expect(second.body.data.amountCents).toBe(3500);
+    expect(piAmounts()).toEqual([4000, 3500]);
+  });
+
+  it('charges the stored price when the decay is off', async () => {
+    const { lot } = await openLot({ priceCents: 4000, releaseAt });
+    clockAt('2026-11-30T17:10:00Z');
+    const scope = scopeFor(new Types.ObjectId(A.organizationId));
+    const res = await reserveLotForStudio(scope, A.userId, String(lot._id), { decayPercent: 0 });
+    expect(res.amountCents).toBe(4000);
   });
 });
