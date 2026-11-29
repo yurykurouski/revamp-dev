@@ -61,7 +61,7 @@
   - `lotPriceDecayPercentFromEnv`: unset/empty → 15; `"0"` → 0; `"90"` → 90; `"91"`, `"-1"`, `"2.5"`, `"abc"` throw
 - [ ] **Step 3: Run** `npx vitest run packages/validation/__tests__/lot-price.spec.ts packages/validation/__tests__/lot-release.spec.ts` → FAIL (functions not exported)
 - [ ] **Step 4: Implement** the four exports; export them from the package index if `lot-price.ts` / `lot-release.ts` are re-exported by name.
-- [ ] **Step 5: Simulation delegates:** add `DECLINE_PERCENT_PER_SLOT = 15` in `pricing.ts`, define `DECLINE_PER_SLOT = DECLINE_PERCENT_PER_SLOT / 100` (keep its comment), and make `decliningPrice(auditPriceCents, unsoldSlots, settings)` return `decayedLotPrice(auditPriceCents, unsoldSlots, { decayPercent: DECLINE_PERCENT_PER_SLOT, stepCents: settings.stepCents, floorCents: settings.floorCents })`. Never pass `DECLINE_PER_SLOT * 100`: in JS it is `15.000000000000002`.
+- [ ] **Step 5: Simulation delegates:** add `DECLINE_PERCENT_PER_SLOT = 15` in `pricing.ts`, define `DECLINE_PER_SLOT = DECLINE_PERCENT_PER_SLOT / 100` (keep its comment), and make `decliningPrice(auditPriceCents, unsoldSlots, settings)` return `decayedLotPrice(auditPriceCents, unsoldSlots, { decayPercent: DECLINE_PERCENT_PER_SLOT, stepCents: settings.stepCents, floorCents: settings.floorCents })`. The percent is the integer constant, so the setting and the simulation share one integer-percent input.
 - [ ] **Step 6: Run** `npm run build:packages && npx vitest run packages/validation apps/api/src/simulation` → PASS, including `seed42-report.spec.ts` (byte-identical report).
 - [ ] **Step 7: Commit** `feat(REV-242): current lot price falls at each release slot (pure, shared with the simulation)`
 
