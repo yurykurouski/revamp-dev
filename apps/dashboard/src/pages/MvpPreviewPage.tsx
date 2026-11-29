@@ -51,7 +51,7 @@ const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
     return (
       <Box sx={{ minHeight: '100vh', p: 3, backgroundColor: 'background.default' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <MvpLoadError error={mvpError} onRetry={() => void refetch()} retrying={isFetching} variant="blocking" />
+          <MvpLoadError error={mvpError} onRetry={() => void refetch()} retrying={isFetching} variant="blocking" sx={{ flexGrow: 1 }} />
           <Button component={RouterLink} to={leadPath(lead.id)} size="small" startIcon={<ArrowBackIcon />}>
             {t('mvpPreviewPage.backToReview')}
           </Button>
@@ -114,7 +114,7 @@ const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
 
       {mvpError && previewUrl && (
         <Box sx={{ px: 1.5, py: 1, display: 'flex' }}>
-          <MvpLoadError error={mvpError} onRetry={() => void refetch()} retrying={isFetching} variant="details" />
+          <MvpLoadError error={mvpError} onRetry={() => void refetch()} retrying={isFetching} variant="details" sx={{ flexGrow: 1 }} />
         </Box>
       )}
 

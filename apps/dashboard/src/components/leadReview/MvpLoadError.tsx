@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Button, CircularProgress } from '@mui/material';
+import { Alert, Button, CircularProgress, type SxProps, type Theme } from '@mui/material';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/client.js';
@@ -14,10 +14,12 @@ interface MvpLoadErrorProps {
   retrying: boolean;
   /** `blocking`: there is no page to show; `details`: the page shows from the lead, only its versions, flags and summary are missing */
   variant: 'blocking' | 'details';
+  /** Layout from the caller: the alert grows along a row bar, but must not fill a column (the Prototype step) */
+  sx?: SxProps<Theme>;
 }
 
 /** A failed read of the lead's MVP, told apart from "no MVP yet" (404), with Retry (REV-243) */
-export const MvpLoadError: React.FC<MvpLoadErrorProps> = ({ error, onRetry, retrying, variant }) => {
+export const MvpLoadError: React.FC<MvpLoadErrorProps> = ({ error, onRetry, retrying, variant, sx }) => {
   const { t } = useTranslation();
   const message = mvpLoadErrorMessage(error, t);
   return (
@@ -25,7 +27,7 @@ export const MvpLoadError: React.FC<MvpLoadErrorProps> = ({ error, onRetry, retr
       data-testid="mvp-load-error"
       role="alert"
       severity={variant === 'blocking' ? 'error' : 'warning'}
-      sx={{ flexGrow: 1, minWidth: 0 }}
+      sx={[{ minWidth: 0 }, ...(Array.isArray(sx) ? sx : [sx])]}
       action={
         <Button
           data-testid="mvp-load-retry"

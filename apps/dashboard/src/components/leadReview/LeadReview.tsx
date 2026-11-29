@@ -196,14 +196,16 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
             sx={{ height: s === 'email' ? undefined : { lg: '100%' } }}
           >
             {s === 'audit' && <AuditStep audit={audit} mvp={mvp} isLoading={isAuditLoading} error={auditError} />}
-            {s === 'prototype' && <PrototypeStep
+            {s === 'prototype' && (
+              <PrototypeStep
                 lead={lead}
                 audit={audit}
                 mvp={mvp}
                 mvpError={mvpError}
                 onRetryMvp={() => void refetchMvp()}
                 isMvpRetrying={isMvpFetching}
-              />}
+              />
+            )}
             {s === 'email' && (
               <>
                 {OUTBOX_STATUSES.includes(lead.status) && (

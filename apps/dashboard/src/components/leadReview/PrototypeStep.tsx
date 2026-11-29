@@ -132,7 +132,7 @@ export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp, 
         {/* The page shows from the lead, but its versions, flags and summary could not be read (REV-243) */}
         {mvpLoadError && previewUrl && (
           <Box sx={{ p: 1.5, pb: 0, display: 'flex' }}>
-            <MvpLoadError {...mvpLoadError} retrying={isMvpRetrying} variant="details" />
+            <MvpLoadError {...mvpLoadError} retrying={isMvpRetrying} variant="details" sx={{ flexGrow: 1 }} />
           </Box>
         )}
         {/* Toolbar: breakpoints, MVP facts and actions */}
@@ -286,7 +286,7 @@ export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp, 
                 {failed ? (
                   <MvpGenerationFailure lead={lead} />
                 ) : mvpLoadError && !isPreviewBusy ? (
-                  <MvpLoadError {...mvpLoadError} retrying={isMvpRetrying} variant="blocking" />
+                  <MvpLoadError {...mvpLoadError} retrying={isMvpRetrying} variant="blocking" sx={{ width: '100%', maxWidth: 560 }} />
                 ) : (
                   <>
                     <CircularProgress size={40} />
