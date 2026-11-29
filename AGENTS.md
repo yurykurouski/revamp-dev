@@ -46,7 +46,7 @@ Revamp-dev/
 ├── apps/                # each app has its own AGENTS.md with area rules (§3.3)
 │   ├── api/             # Express.js REST API Gateway (Node.js + TypeScript)
 │   ├── workers/         # BullMQ background workers (Playwright, AI, Deploy, Email)
-│   └── dashboard/       # Operator frontend (React 18+, Material UI v6, Vite, Zustand)
+│   └── dashboard/       # Operator frontend (React 18+, Material UI v9, Vite, Zustand)
 ├── packages/
 │   ├── shared-types/    # Shared interfaces, enums, DTOs and queue names across the monorepo
 │   ├── validation/      # Shared Zod validation schemas (API and frontend forms)
