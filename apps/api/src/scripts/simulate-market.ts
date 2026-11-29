@@ -6,7 +6,6 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { SimulationRequestSchema } from '@revamp/validation';
 import { renderMarkdown, runSimulation, type SimulationParams } from '../simulation/index.js';
 
@@ -59,7 +58,8 @@ export function runSimulateCli(argv: readonly string[], print: (text: string) =>
   else print(markdown);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// run only as a script (CommonJS build); importing it from a test runs nothing
+if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   try {
     runSimulateCli(process.argv.slice(2), (text) => process.stdout.write(text));
   } catch (error) {

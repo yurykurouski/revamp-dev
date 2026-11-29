@@ -831,6 +831,8 @@ const NO_TENANT_DATA = [
   // REV-237: platform scans; admin only, they touch platform-owned records
   'POST /admin/scans',
   'GET /admin/scans',
+  // REV-239: a synthetic simulation, no stored record at all; admin only
+  'POST /admin/simulations',
 ];
 
 describe('every route is classified (REV-209)', () => {
