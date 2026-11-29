@@ -29,7 +29,9 @@ export const ShortcutsDialog: React.FC<ShortcutsDialogProps> = ({ open, onClose,
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
         {SHORTCUT_SCOPES.map((scope) => (
           <Box key={scope} component="section" data-shortcut-scope={scope}>
-            <Typography variant="overline" component="h3" color="text.secondary">
+            <Typography variant="overline" component="h3" sx={{
+              color: "text.secondary"
+            }}>
               {t(`shortcuts.scopes.${scope}`)}
             </Typography>
             <Box component="dl" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -46,7 +48,9 @@ export const ShortcutsDialog: React.FC<ShortcutsDialogProps> = ({ open, onClose,
             </Box>
           </Box>
         ))}
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {t('shortcuts.typingHint')}
         </Typography>
       </DialogContent>

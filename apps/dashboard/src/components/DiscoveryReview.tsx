@@ -119,7 +119,13 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
               aria-label={t('discovery.assessment.filterLabel')}
               sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}
             >
-              <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mr: 0.5 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  fontWeight: 600,
+                  mr: 0.5
+                }}>
                 {t('discovery.assessment.filterLabel')}
               </Typography>
               <Chip
@@ -151,12 +157,21 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
                 sx={{ mr: 0 }}
                 control={<Switch size="small" checked={sortBest} onChange={(e) => setSortBest(e.target.checked)} />}
                 label={
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {t('discovery.assessment.sortBest')}
                   </Typography>
                 }
               />
-              <Typography variant="caption" color="text.secondary" component="p" sx={{ width: '100%', m: 0 }}>
+              <Typography
+                variant="caption"
+                component="p"
+                sx={{
+                  color: "text.secondary",
+                  width: '100%',
+                  m: 0
+                }}>
                 {t('discovery.assessment.hint')} {t('discovery.assessment.scoring')}
               </Typography>
             </Box>
@@ -195,7 +210,9 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
               sx={{ mr: 0 }}
               control={<Switch size="small" checked={showExisting} onChange={(e) => setShowExisting(e.target.checked)} />}
               label={
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {t('discovery.existingSummary', { existing: counts.existing_lead })}
                 </Typography>
               }
@@ -206,7 +223,9 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
               sx={{ mr: 0 }}
               control={<Switch size="small" checked={showSkipped} onChange={(e) => setShowSkipped(e.target.checked)} />}
               label={
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {t('discovery.showSkipped', { skipped: otherSkippedCount })}
                 </Typography>
               }

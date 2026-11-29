@@ -15,13 +15,17 @@ export const ReleaseStrip: React.FC = () => {
 
   return (
     <Box data-testid="release-strip" sx={{ display: 'flex', gap: 1, alignItems: 'baseline', flexWrap: 'wrap' }}>
-      <Typography variant="overline" color="text.secondary">
+      <Typography variant="overline" sx={{
+        color: "text.secondary"
+      }}>
         {t('market.releases.label')}
       </Typography>
       {isPending ? (
         <Skeleton width={260} />
       ) : next.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {t('market.releases.none')}
         </Typography>
       ) : (

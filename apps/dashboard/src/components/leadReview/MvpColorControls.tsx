@@ -84,7 +84,9 @@ export const MvpColorControls: React.FC<MvpColorControlsProps> = ({ seed, saved,
       </Box>
       {brand.length > 0 && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {t('mvpPage.colors.brand')}
           </Typography>
           {brand.map((color, index) => (
@@ -121,9 +123,11 @@ export const MvpColorControls: React.FC<MvpColorControlsProps> = ({ seed, saved,
           error={!HEX.test(draft[role])}
           disabled={disabled}
           onChange={(event) => set(event.target.value)}
-          inputProps={{ maxLength: 7, spellCheck: false }}
           data-testid="mvp-color-hex"
           sx={{ width: 120 }}
+          slotProps={{
+            htmlInput: { maxLength: 7, spellCheck: false }
+          }}
         />
       </Box>
       <Typography variant="caption" color={contrast.ok ? 'text.secondary' : 'warning.main'} role="status">

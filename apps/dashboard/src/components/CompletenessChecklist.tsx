@@ -41,7 +41,12 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
         {t('completeness.title')}
       </Typography>
       {report?.status === 'verified' && report.score !== undefined && (
-        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            fontWeight: 700
+          }}>
           {t('completeness.score', { score: report.score })}
         </Typography>
       )}
@@ -52,7 +57,9 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
     return (
       <Card sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1, flexShrink: 0 }}>
         {header}
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>
           {t('completeness.notChecked')}
         </Typography>
       </Card>
@@ -118,7 +125,12 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
             <TableRow key={`${check.field}-${check.status}-${idx}`}>
               <TableCell>
                 <Box sx={{ fontWeight: 600 }}>{fieldLabel(check.field)}</Box>
-                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                    fontSize: '0.65rem'
+                  }}>
                   {t(`completeness.tiers.${check.tier}`)}
                 </Typography>
               </TableCell>
@@ -143,7 +155,14 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
                   />
                 </Tooltip>
                 {check.judgedBy && (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.6rem', mt: 0.3 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      display: 'block',
+                      fontSize: '0.6rem',
+                      mt: 0.3
+                    }}>
                     {t(`completeness.judgedBy.${check.judgedBy}`)}
                   </Typography>
                 )}
@@ -153,7 +172,9 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
         </TableBody>
       </Table>
 
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         {t('completeness.checkedAt', {
           date: formatDate(report.checkedAt, language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
         })}

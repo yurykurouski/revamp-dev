@@ -44,11 +44,19 @@ export const QueueItem: React.FC<QueueItemProps> = ({ lead, selected, now, onSel
         <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }} noWrap>
           {lead.businessName}
         </Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            flexShrink: 0,
+            fontVariantNumeric: 'tabular-nums'
+          }}>
           {formatAge(lead.createdAt, now, language)}
         </Typography>
       </Box>
-      <Typography variant="caption" color="text.secondary" noWrap>
+      <Typography variant="caption" noWrap sx={{
+        color: "text.secondary"
+      }}>
         {[lead.domain, lead.city].filter(Boolean).join(' · ')}
       </Typography>
       <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -58,7 +66,9 @@ export const QueueItem: React.FC<QueueItemProps> = ({ lead, selected, now, onSel
           color={known ? LEAD_STATUS_CHIP_COLOR[lead.status] : 'default'}
         />
         {isAuditFailed(lead) ? (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {t('queue.auditFailedHint')}
           </Typography>
         ) : (

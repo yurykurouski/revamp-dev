@@ -117,7 +117,13 @@ export const MvpPreviewFrame = forwardRef<HTMLIFrameElement, MvpPreviewFrameProp
           <Typography variant="subtitle2" sx={{ position: 'relative', fontWeight: 700 }}>
             {t('inspector.regeneratingTitle')}
           </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ position: 'relative', maxWidth: 320 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              position: 'relative',
+              maxWidth: 320
+            }}>
             {t('inspector.regeneratingBody')}
           </Typography>
         </Box>

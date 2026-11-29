@@ -88,13 +88,27 @@ const Stat: React.FC<{ value: React.ReactNode; label: string; before?: React.Rea
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
       {before !== undefined && (
         <>
-          <Typography variant="h6" component="span" color="text.secondary" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
+          <Typography
+            variant="h6"
+            component="span"
+            sx={{
+              color: "text.secondary",
+              fontWeight: 700,
+              lineHeight: 1.2
+            }}>
             {before}
           </Typography>
           <ArrowForwardIcon aria-hidden sx={{ fontSize: 16, color: 'text.secondary' }} />
         </>
       )}
-      <Typography variant="h6" component="span" color="primary.main" sx={{ fontWeight: 800, lineHeight: 1.2 }}>
+      <Typography
+        variant="h6"
+        component="span"
+        sx={{
+          color: "primary.main",
+          fontWeight: 800,
+          lineHeight: 1.2
+        }}>
         {value}
       </Typography>
     </Box>
@@ -201,7 +215,13 @@ const SummaryCards: React.FC<{ summary: Summary }> = ({ summary }) => {
           <Box component="ul" sx={{ m: 0, pl: 2.5, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
             {design.changes.map(({ change, reason }, idx) => (
               <Box component="li" key={idx} sx={{ display: 'flex', flexDirection: 'column' }}>
-                <Typography variant="caption" color="text.primary" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.primary",
+                    fontWeight: 600,
+                    overflowWrap: 'anywhere'
+                  }}>
                   {change}
                 </Typography>
                 <Text muted>{reason}</Text>
@@ -245,7 +265,9 @@ export const MvpChangeSummary: React.FC<MvpChangeSummaryProps> = ({ mvp, audit }
       <Collapse in={open}>
         <Box id="mvp-changes-body" sx={{ pt: 1, pb: 0.5, maxHeight: 520, overflowY: 'auto' }}>
           {isMvpChangeSummaryEmpty(summary) ? (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {t('mvpChanges.empty')}
             </Typography>
           ) : (

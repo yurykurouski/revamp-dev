@@ -293,7 +293,9 @@ export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp, 
                     <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                       {t('inspector.generatingTitle')}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>
                       {t('inspector.generatingBody')}
                     </Typography>
                   </>

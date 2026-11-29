@@ -51,11 +51,20 @@ export const AssessmentDetails: React.FC<{ assessment: ISiteAssessment }> = ({ a
 
   return (
     <>
-      <Typography variant="caption" color="text.secondary" component="div" noWrap title={text} data-testid="assessment-details">
+      <Typography variant="caption" component="div" noWrap title={text} data-testid="assessment-details" sx={{
+        color: "text.secondary"
+      }}>
         {text}
       </Typography>
       {argument && (
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ fontStyle: 'italic' }} data-testid="assessment-reason">
+        <Typography
+          variant="caption"
+          component="div"
+          data-testid="assessment-reason"
+          sx={{
+            color: "text.secondary",
+            fontStyle: 'italic'
+          }}>
           {t(`discovery.assessment.verdictReason.${argument.reason}`, argument.values)}
         </Typography>
       )}

@@ -11,7 +11,7 @@ import {
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined';
 import { useTranslation } from 'react-i18next';
 import type { ILeadItem } from '../../api/client.js';
@@ -182,7 +182,12 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({ lead, stage }) => {
           gap: 0.5,
         }}
       >
-        <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            mr: 'auto'
+          }}>
           {formatDate(lead.createdAt, language, {
             day: 'numeric',
             month: 'short',

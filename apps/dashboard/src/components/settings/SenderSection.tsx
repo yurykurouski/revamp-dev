@@ -63,12 +63,16 @@ export const SenderSection: React.FC = () => {
         </Box>
       )}
       {data && !canManageMembers && (
-        <Typography variant="caption" color="text.secondary" data-testid="sender-owner-only">
+        <Typography variant="caption" data-testid="sender-owner-only" sx={{
+          color: "text.secondary"
+        }}>
           {t('settings.sender.ownerOnly')}
         </Typography>
       )}
       {message && <Alert severity={message.severity}>{message.text}</Alert>}
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         {t('settings.sender.simulatedNote')}
       </Typography>
     </Box>

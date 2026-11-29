@@ -86,7 +86,9 @@ export const AuthPage: React.FC<{ mode: Mode }> = ({ mode }) => {
             <Typography variant="h5" component="h1">
               {t(registering ? 'auth.registerTitle' : 'auth.signInTitle')}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {t(registering ? 'auth.registerSubtitle' : 'auth.signInSubtitle')}
             </Typography>
           </Box>
@@ -111,7 +113,9 @@ export const AuthPage: React.FC<{ mode: Mode }> = ({ mode }) => {
           <Button type="submit" variant="contained" disabled={busy} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}>
             {busy ? t(registering ? 'auth.registering' : 'auth.signingIn') : t(registering ? 'auth.register' : 'auth.signIn')}
           </Button>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {t(registering ? 'auth.haveAccount' : 'auth.noAccount')}{' '}
             <MuiLink component={Link} to={registering ? ROUTES.login : ROUTES.register}>
               {t(registering ? 'auth.goSignIn' : 'auth.goRegister')}

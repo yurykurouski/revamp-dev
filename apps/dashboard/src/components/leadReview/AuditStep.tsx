@@ -4,8 +4,8 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import SpeedIcon from '@mui/icons-material/Speed';
 import AccessibilityNewIcon from '@mui/icons-material/AccessibilityNew';
 import SmartphoneIcon from '@mui/icons-material/Smartphone';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import { useTranslation } from 'react-i18next';
 import { AUDIT_MEASUREMENTS } from '@revamp/shared-types';
 import type { IAuditDetail, IMvpProjectDetail } from '../../api/client.js';
@@ -48,13 +48,26 @@ const Metric: React.FC<MetricProps> = ({ icon, label, value, color, hint }) => (
   <Card sx={{ p: 1.5, display: 'flex', alignItems: 'flex-start', gap: 1.2 }}>
     {icon}
     <Box sx={{ minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: "text.secondary",
+          display: 'block'
+        }}>
         {label}
       </Typography>
       <Typography variant="body2" sx={{ fontWeight: 600, color }}>
         {value}
       </Typography>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5, lineHeight: 1.35 }} data-testid="metric-hint">
+      <Typography
+        variant="caption"
+        data-testid="metric-hint"
+        sx={{
+          color: "text.secondary",
+          display: 'block',
+          mt: 0.5,
+          lineHeight: 1.35
+        }}>
         {hint}
       </Typography>
     </Box>
@@ -112,7 +125,9 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               {t('review.originalSite')}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {isFullPage ? t('inspector.fullPage') : t('inspector.firstScreen')}
             </Typography>
           </Box>
@@ -160,7 +175,14 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
               <CircularProgress size={24} />
             </Box>
           ) : !screenshotAvailable ? (
-            <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center', p: 3, textAlign: 'center' }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                alignSelf: 'center',
+                p: 3,
+                textAlign: 'center'
+              }}>
               {t('inspector.noScreenshot')}
             </Typography>
           ) : (
@@ -258,7 +280,13 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
                 <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary', mb: 0.5 }}>
                   {idx + 1}. {flaw.title}
                 </Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                    display: 'block',
+                    mb: 0.5
+                  }}>
                   <strong>{t('inspector.impact')}</strong> {flaw.impact}
                 </Typography>
                 <Typography variant="caption" sx={{ color: 'primary.main', display: 'block' }}>
@@ -279,7 +307,12 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
             {audit?.quickWins.map((win, idx) => (
               <Box key={idx} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <CheckCircleOutlineIcon sx={{ color: 'success.main', fontSize: 16, flexShrink: 0 }} />
-                <Typography variant="caption" color="text.primary" sx={{ fontWeight: 500 }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.primary",
+                    fontWeight: 500
+                  }}>
                   {win}
                 </Typography>
               </Box>

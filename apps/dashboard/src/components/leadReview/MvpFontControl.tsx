@@ -21,8 +21,6 @@ export const MvpFontControl: React.FC<MvpFontControlProps> = ({ value, disabled,
       label={t('mvpPage.fonts.title')}
       value={value ?? ''}
       disabled={disabled}
-      SelectProps={{ native: true }}
-      InputLabelProps={{ shrink: true }}
       data-testid="mvp-font-control"
       onChange={(event) => {
         const id = event.target.value;
@@ -30,7 +28,10 @@ export const MvpFontControl: React.FC<MvpFontControlProps> = ({ value, disabled,
         const choice = MVP_FONT_CHOICES.find((c) => c.id === id);
         onChange(choice ? { heading: choice.heading, body: choice.body } : null);
       }}
-    >
+      slotProps={{
+        select: { native: true },
+        inputLabel: { shrink: true }
+      }}>
       <option value="">{t('mvpPage.fonts.pageOwn')}</option>
       {MVP_FONT_CHOICES.map((choice) => (
         <option key={choice.id} value={choice.id}>

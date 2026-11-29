@@ -59,16 +59,20 @@ export const DiscoveryCandidateRow: React.FC<DiscoveryCandidateRowProps> = ({
       <Checkbox
         checked={isSelected}
         disabled={!selectable || isImporting}
-        inputProps={{ 'aria-label': c.name }}
         onClick={(e) => e.stopPropagation()}
         onChange={onToggle}
         sx={{ ml: -1 }}
+        slotProps={{
+          input: { 'aria-label': c.name }
+        }}
       />
       <Box sx={{ minWidth: 0 }}>
         <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap title={c.name}>
           {c.name}
         </Typography>
-        <Typography variant="caption" color="text.secondary" component="div" noWrap>
+        <Typography variant="caption" component="div" noWrap sx={{
+          color: "text.secondary"
+        }}>
           {c.website && (
             <Link href={c.website} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
               {c.domain ?? c.website}

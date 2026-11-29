@@ -79,7 +79,12 @@ export const DiscoveryDrawer: React.FC = () => {
       return renderReviewNotice(
         <Box>
           <LinearProgress />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mt: 1.5
+            }}>
             {t('discovery.runningHint')}
           </Typography>
         </Box>,
@@ -111,22 +116,23 @@ export const DiscoveryDrawer: React.FC = () => {
       anchor="right"
       open={isOpen}
       onClose={close}
-      // The focus trap takes focus while the drawer slides in, so the form's first field gets it once it has
-      SlideProps={{ onEntered: () => locationRef.current?.focus() }}
-      PaperProps={{
-        role: 'dialog',
-        'aria-modal': true,
-        'aria-labelledby': TITLE_ID,
-        sx: {
-          width: { xs: '100%', sm: 600 },
-          display: 'flex',
-          flexDirection: 'column',
-          borderRight: 'none',
-          borderLeft: '1px solid',
-          borderColor: 'divider',
+      slotProps={{
+        paper: {
+          role: 'dialog',
+          'aria-modal': true,
+          'aria-labelledby': TITLE_ID,
+          sx: {
+            width: { xs: '100%', sm: 600 },
+            display: 'flex',
+            flexDirection: 'column',
+            borderRight: 'none',
+            borderLeft: '1px solid',
+            borderColor: 'divider',
+          },
         },
-      }}
-    >
+        // The focus trap takes focus while the drawer slides in, so the form's first field gets it once it has
+        transition: { onEntered: () => locationRef.current?.focus() }
+      }}>
       {/* Header: the title, "Run in background" while a search runs, and close */}
       <Box
         sx={{

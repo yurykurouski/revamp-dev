@@ -14,7 +14,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useTranslation } from 'react-i18next';
 import { ORGANIZATION_ROLES, type IOrganizationMember, type OrganizationRole } from '@revamp/shared-types';
@@ -48,7 +48,9 @@ const useErrorText = () => {
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <Card component="section" aria-label={title}>
     <Box sx={{ px: 2.5, py: 2 }}>
-      <Typography variant="overline" component="h2" color="text.secondary">
+      <Typography variant="overline" component="h2" sx={{
+        color: "text.secondary"
+      }}>
         {title}
       </Typography>
     </Box>
@@ -157,7 +159,9 @@ export const TeamPage: React.FC = () => {
         <Typography variant="h5" component="h1">
           {t('team.title')}
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {t('team.subtitle')}
         </Typography>
       </Box>
@@ -177,13 +181,21 @@ export const TeamPage: React.FC = () => {
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 {member.name ?? member.email}
                 {member.userId === me && (
-                  <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.75 }}>
+                  <Typography
+                    component="span"
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      ml: 0.75
+                    }}>
                     {t('team.you')}
                   </Typography>
                 )}
               </Typography>
               {member.name && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {member.email}
                 </Typography>
               )}
@@ -234,7 +246,9 @@ export const TeamPage: React.FC = () => {
                 {copied ? t('team.copied') : t('team.copy')}
               </Button>
             </Box>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {t('team.linkHint')}
             </Typography>
           </Box>
@@ -243,7 +257,13 @@ export const TeamPage: React.FC = () => {
 
       <Section title={t('team.pending')}>
         {members.data && members.data.invitations.length === 0 && (
-          <Typography variant="body2" color="text.secondary" sx={{ px: 2.5, pb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              px: 2.5,
+              pb: 2
+            }}>
             {t('team.noPending')}
           </Typography>
         )}
@@ -253,7 +273,9 @@ export const TeamPage: React.FC = () => {
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 {invitation.email} · {t(`team.roles.${invitation.role}`)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {t('team.expires', { date: formatDate(invitation.expiresAt, language, { day: 'numeric', month: 'short', year: 'numeric' }) })}
               </Typography>
             </Box>
@@ -274,7 +296,9 @@ export const TeamPage: React.FC = () => {
       <Dialog open={removing !== null} onClose={() => setRemoving(null)}>
         <DialogTitle sx={{ fontWeight: 700 }}>{t('team.removeTitle')}</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {t('team.removeBody', { email: removing?.email ?? '' })}
           </Typography>
         </DialogContent>

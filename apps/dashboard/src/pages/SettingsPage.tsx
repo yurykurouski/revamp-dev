@@ -24,7 +24,9 @@ import { AppLanguage, LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from '../i18n/langua
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <Card component="section" aria-label={title}>
     <Box sx={{ px: 2.5, py: 2 }}>
-      <Typography variant="overline" component="h2" color="text.secondary">
+      <Typography variant="overline" component="h2" sx={{
+        color: "text.secondary"
+      }}>
         {title}
       </Typography>
     </Box>
@@ -56,7 +58,9 @@ const Row: React.FC<{ label: string; hint?: string; labelId?: string; children: 
         {label}
       </Typography>
       {hint && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>
           {hint}
         </Typography>
       )}
@@ -113,7 +117,9 @@ export const SettingsPage: React.FC = () => {
           <Typography variant="h5" component="h1">
             {t('settings.title')}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {t('settings.subtitle')}
           </Typography>
         </Box>
