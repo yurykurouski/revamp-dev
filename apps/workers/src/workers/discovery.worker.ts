@@ -1,17 +1,20 @@
 import { Worker, Job, UnrecoverableError } from 'bullmq';
-import { IDiscoveryJobData, IDiscoveryJobResult } from '@revamp/shared-types';
+import { IDiscoveryJobData, IDiscoveryJobResult, IPlatformScanJobData, PLATFORM_SCAN_JOB_NAME } from '@revamp/shared-types';
 import { countCandidatesByStatus } from '@revamp/validation';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
+import { PERMANENT_DISCOVERY_ERRORS } from '../services/discovery.constants.js';
 import { runDiscovery } from '../services/discovery.service.js';
+import { processPlatformScan } from './platform-scan.js';
 
-// Failures that a retry cannot fix
-const PERMANENT_ERRORS = [/not configured/i, /Location not found/i, /no usable geometry/i, /Unknown discovery provider/i, /HTTP 4(00|01|03)/];
 
 export const createDiscoveryWorker = (): Worker => {
-  const worker = new Worker<IDiscoveryJobData, IDiscoveryJobResult>(
+  const worker = new Worker<IDiscoveryJobData | IPlatformScanJobData, IDiscoveryJobResult | Record<string, unknown>>(
     QUEUE_NAMES.DISCOVERY,
-    async (job: Job<IDiscoveryJobData>) => {
+    async (queued: Job<IDiscoveryJobData | IPlatformScanJobData>) => {
+      // A platform scan (REV-237) carries no studio and writes only platform-owned records
+      if (queued.name === PLATFORM_SCAN_JOB_NAME) return processPlatformScan(queued as Job<IPlatformScanJobData>);
+      const job = queued as Job<IDiscoveryJobData>;
       const { provider, niche, location, keyword, limit, excludeDomains } = job.data;
       console.log(
         `[DiscoveryWorker] Job ${job.id}: ${provider} search for ${keyword ?? niche} in "${location}" (limit ${limit}` +
@@ -41,7 +44,7 @@ export const createDiscoveryWorker = (): Worker => {
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
         console.error(`[DiscoveryWorker] Job ${job.id} failed:`, message);
-        if (PERMANENT_ERRORS.some((pattern) => pattern.test(message))) {
+        if (PERMANENT_DISCOVERY_ERRORS.some((pattern) => pattern.test(message))) {
           throw new UnrecoverableError(message);
         }
         throw error;

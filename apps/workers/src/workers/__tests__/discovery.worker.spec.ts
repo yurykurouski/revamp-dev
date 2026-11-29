@@ -2,12 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { UnrecoverableError } from 'bullmq';
 import { createDiscoveryWorker } from '../discovery.worker.js';
 import { runDiscovery } from '../../services/discovery.service.js';
+import { processPlatformScan } from '../platform-scan.js';
 
 vi.mock('../../services/discovery.service.js', () => ({
   runDiscovery: vi.fn(),
 }));
 vi.mock('../../queues/connection.js', () => ({
   redisConnection: {} as any,
+}));
+vi.mock('../platform-scan.js', () => ({
+  processPlatformScan: vi.fn(),
 }));
 
 let capturedProcessor: ((job: any) => Promise<any>) | null = null;
@@ -43,6 +47,15 @@ describe('DiscoveryWorker (@revamp/workers)', () => {
     expect(worker.queueName).toBe('discovery-queue');
     expect(capturedOptions.concurrency).toBe(1);
     expect(worker.on).toHaveBeenCalledWith('failed', expect.any(Function));
+  });
+
+  it('hands a platform-scan job (REV-237) to the scan processor and never runs a studio discovery for it', async () => {
+    vi.mocked(processPlatformScan).mockResolvedValue({ success: true, scanId: 's1' } as any);
+    createDiscoveryWorker();
+    const scanJob = { id: 'scan-s1', name: 'platform-scan', data: { scanId: 's1' } };
+    await expect(capturedProcessor!(scanJob)).resolves.toEqual({ success: true, scanId: 's1' });
+    expect(processPlatformScan).toHaveBeenCalledWith(scanJob);
+    expect(runDiscovery).not.toHaveBeenCalled();
   });
 
   it('should run discovery and return the import summary', async () => {

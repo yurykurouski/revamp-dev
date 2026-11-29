@@ -3,6 +3,7 @@ import path from 'path';
 import { z } from 'zod';
 import { loadFileSecrets } from '@revamp/db';
 import { DEFAULT_CONTACT_COOLDOWN_DAYS, DEFAULT_CONTACT_RIGHT_DAYS } from '@revamp/shared-types';
+import { lotPriceSettingsFromEnv, scanSettingsFromEnv } from '@revamp/validation';
 
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
@@ -80,3 +81,8 @@ export const EnvSchema = z.object({
 });
 
 export const env = EnvSchema.parse(process.env);
+
+// REV-237: platform scans and release slots (SCAN_* and LOT_RELEASE_*, the same variables as the API's) and the lot
+// price settings (LOT_*, REV-231) a scan lot is priced with; a bad value stops the process at start
+export const scanSettings = scanSettingsFromEnv(process.env);
+export const lotPriceSettings = lotPriceSettingsFromEnv(process.env);

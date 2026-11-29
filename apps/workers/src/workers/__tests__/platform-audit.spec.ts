@@ -18,6 +18,10 @@ vi.mock('../../models/AnalyticsEvent.model.js');
 vi.mock('../../services/site-audit.js');
 vi.mock('../../queues/ai.queue.js', () => ({ addAiGenerationJob: vi.fn() }));
 vi.mock('../../queues/connection.js', () => ({ redisConnection: {} as any }));
+const createScanLot = vi.hoisted(() => vi.fn());
+vi.mock('../../services/scan-lot.js', () => ({ createScanLot }));
+const incrementScanCounts = vi.hoisted(() => vi.fn());
+vi.mock('@revamp/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('@revamp/db')>()), incrementScanCounts }));
 
 let capturedProcessor: ((job: any) => Promise<any>) | null = null;
 vi.mock('bullmq', () => {
@@ -62,6 +66,8 @@ describe('platform audit job (REV-232)', () => {
     vi.mocked(Business.findById).mockReturnValue({ lean: vi.fn().mockResolvedValue({ businessName: 'Biz Dental' }) } as any);
     vi.mocked(Audit.findOneAndUpdate).mockReturnValue(exec({ _id: AUDIT_ID }));
     vi.mocked(measureSite).mockResolvedValue(measured() as any);
+    createScanLot.mockResolvedValue('opened');
+    incrementScanCounts.mockResolvedValue(undefined);
   });
 
   const run = (job = platformJob()) => {
@@ -143,6 +149,49 @@ describe('platform audit job (REV-232)', () => {
     await expect(run()).rejects.toThrow(/./);
     const failed = vi.mocked(Audit.findOneAndUpdate).mock.calls[1]!;
     expect(failed[1]).toMatchObject({ status: 'FAILED' });
+  });
+
+  describe('audits queued by a scan (REV-237)', () => {
+    const SCAN_ID = '5eed00000000000000000c01';
+    const scanJob = (extra: Record<string, unknown> = {}) =>
+      platformJob({ data: { auditId: AUDIT_ID, businessId: BUSINESS_ID, url: 'https://biz.example', niche: 'dental', scanId: SCAN_ID }, ...extra });
+
+    it('makes the scan lot after the COMPLETED write', async () => {
+      await run(scanJob());
+      expect(createScanLot).toHaveBeenCalledWith(AUDIT_ID, SCAN_ID);
+      expect(vi.mocked(Audit.findOneAndUpdate).mock.invocationCallOrder[1]!).toBeLessThan(createScanLot.mock.invocationCallOrder[0]!);
+    });
+
+    it('makes no lot for an audit of the admin route (no scanId)', async () => {
+      await run();
+      expect(createScanLot).not.toHaveBeenCalled();
+    });
+
+    it('makes no lot for an audit it could not claim', async () => {
+      vi.mocked(Audit.findOneAndUpdate).mockReturnValue(exec(null));
+      await run(scanJob());
+      expect(createScanLot).not.toHaveBeenCalled();
+    });
+
+    it('a lot that cannot be made does not fail the finished audit', async () => {
+      createScanLot.mockRejectedValue(new Error('db down'));
+      await expect(run(scanJob())).resolves.toMatchObject({ success: true });
+    });
+
+    it('counts a failed audit of a scan as skipped on the last attempt only', async () => {
+      vi.mocked(measureSite).mockRejectedValue(new Error('page timed out'));
+      await expect(run(scanJob({ attemptsMade: 0 }))).rejects.toThrow();
+      expect(incrementScanCounts).not.toHaveBeenCalled();
+      await expect(run(scanJob({ attemptsMade: 2 }))).rejects.toThrow();
+      expect(incrementScanCounts).toHaveBeenCalledWith(SCAN_ID, { skipped: 1 });
+      expect(createScanLot).not.toHaveBeenCalled();
+    });
+
+    it('counts nothing for a failed audit that no scan queued', async () => {
+      vi.mocked(measureSite).mockRejectedValue(new Error('page timed out'));
+      await expect(run(platformJob({ attemptsMade: 2 }))).rejects.toThrow();
+      expect(incrementScanCounts).not.toHaveBeenCalled();
+    });
   });
 
   it('a lead job still needs its studio', async () => {
