@@ -18,7 +18,7 @@ describe('runSimulation', () => {
     expect(JSON.stringify(runSimulation({ ...small, seed: 43 }))).not.toBe(JSON.stringify(runSimulation(small)));
   });
 
-  it('runs four sensitivity scenarios with all three rules and states the assumptions', () => {
+  it('runs sixteen sensitivity scenarios with all three rules and states the assumptions', () => {
     const r = runSimulation(small);
     expect(r.scenarios).toHaveLength(16);
     expect(r.scenarios.map((s) => [s.rightsLimit, s.meanBudgetCents, s.valueSigma, s.maskSigma])).toEqual(
