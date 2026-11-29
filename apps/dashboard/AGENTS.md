@@ -22,7 +22,7 @@ Read this when you change the operator dashboard (React, MUI, Zustand, React Que
 ## Sign-in (REV-206)
 
 * Every page except `/login` and `/register` sits under `RequireAuth` in `APP_ROUTES`; a new page goes inside it. The session (`useAuthStore`: token, user, organization, role) is kept in local storage, and signing out drops the React Query cache so the next user sees none of it.
-* Call the API through `authFetch` (`api/client.ts`), never plain `fetch`: it sends the bearer token and signs out on a 401. Only `authApi.register` / `login` use plain `fetch`, because a 401 there is a wrong password. A `src` or `href` the browser loads itself (an iframe, an image) cannot send the header, so its route must be public on the API side, and that is decided in `apps/api/src/routes/index.ts`.
+* Call the API through `authFetch` (`api/http.ts`), never plain `fetch`: it sends the bearer token and signs out on a 401. Only `authApi.register` / `login` use plain `fetch`, because a 401 there is a wrong password. A `src` or `href` the browser loads itself (an iframe, an image) cannot send the header, so its route must be public on the API side, and that is decided in `apps/api/src/routes/index.ts`.
 * Labels of the sign-in pages are the `auth` block of all five locales.
 
 ## Roles, Team and invitations (REV-207)
@@ -53,9 +53,25 @@ Read this when you change the operator dashboard (React, MUI, Zustand, React Que
 * Admin (`AdminPage`: Demand, Scans, Lots, Simulation; only the open tab loads; Simulation (REV-239, `SimulationTab`) posts the bounded numbers to `/admin/simulations` through `useSimulate`, keeps nothing and draws the report's assumptions, one table per scenario and the summary; assumptions and summary are the server's English text): demand lists counts of studios per niche and city, never a studio; a row or the form starts a scan (`SCAN_ALREADY_ACTIVE` is a normal answer); the scans list refreshes every 10 s while one is `QUEUED` or `RUNNING`; lots show business ids, Open (DRAFT only, no body = next release slot, the answer's `releaseAt` is shown) and Withdraw (any lot that can still change, after a confirmation). Release times are shown in the browser's time zone with the UTC hours as a tooltip.
 * Known limits: the expiry countdown uses the browser clock (a skewed clock ends it early or late; the server stays the authority). Reopening Buy right after closing during `reserving` may answer `LOT_NOT_AVAILABLE` until the late cancel lands.
 
+## API layer (REV-246)
+
+`apps/dashboard/src/api/` is a transport plus one module per area:
+
+| File | Holds |
+|---|---|
+| `http.ts` | `API_BASE_URL`, `loggedFetch`, `authFetch`, `refreshSessionContext`, `ApiError`, the readers (`readDataOrThrow`, `readOkOrThrow`, `readPaged`), `requireIds`, `queryString`, `jsonInit`, `operatorLocale` |
+| `leads.ts`, `audit.ts`, `mvp.ts`, `outreach.ts`, `discovery.ts` | `leadsApi`, `auditApi`, `mvpApi`, `outreachApi`, `discoveryApi` and their types and mappers |
+| `auth.ts`, `team.ts`, `sender.ts`, `market.ts`, `admin.ts` | `authApi` and `invitationApi`, `organizationApi`, `senderApi`, `marketApi`, `adminApi` |
+| `client.ts` | a barrel: re-exports the modules and builds the `apiClient` object from the five lead-flow area objects |
+
+* Only `http.ts` calls `fetch` or reads an error body; area modules use `authFetch` / `loggedFetch` and the readers and never build an `ApiError` (`api/__tests__/boundaries.spec.ts` fails otherwise; `fetchAllLeadPages` reading `pagination` is its one listed exception).
+* A new request goes into its area module (a new area gets a module), with its Zod check before the request. `client.ts` stays a barrel with no logic; export a new name from it only when callers outside the module need it (`client-surface.spec.ts` lists the exact export surface and the `apiClient` keys, so update it with the change).
+* New code may import from the area module directly. `apiClient` methods must not use `this`: the object is a spread of the area objects, and tests spy on its properties.
+* `http.ts` imports `authApi` from `auth.ts` (for `refreshSessionContext`) and `auth.ts` imports `http.ts`: a cycle that is safe because each side uses the other only inside function bodies. Keep it so.
+
 ## Errors and logging (REV-212)
 
 * Log only through `logClientError` (`utils/logger.ts`, console only; a remote sink would be added there). ESLint forbids `console` everywhere else in `apps/dashboard/src` (`no-console: error`; tests and the logger are exempt). Context is method, path, status, code or route: never a token, a request or response body, or a query string.
-* Requests go through `authFetch` or `loggedFetch` (`api/client.ts`), never a bare `fetch`: `loggedFetch` logs a network failure and a 5xx (with the error code), not a 4xx, and returns the response untouched.
+* Requests go through `authFetch` or `loggedFetch` (`api/http.ts`), never a bare `fetch`: `loggedFetch` logs a network failure and a 5xx (with the error code), not a 4xx, and returns the response untouched.
 * Render errors are caught by `ErrorBoundary` (`components/ErrorBoundary.tsx`): the `page` boundary wraps `AppRoutes` in `RoutedApp` (`App.tsx`, so it also covers the full-window preview outside the shell), the `section` boundary wraps the `Outlet` in `Layout` (the rail and top bar keep working). Both clear on navigation (`resetKey` = path). The fallback uses only i18n, MUI and plain links, so it never depends on what failed; its strings are the `errorBoundary` block of all five locales.
 * `installGlobalErrorLogging` (`utils/globalErrorLogging.ts`, called once in `main.tsx`) logs uncaught errors and unhandled rejections, except a rejected 4xx `ApiError`.
