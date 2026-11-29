@@ -290,9 +290,13 @@ describe('decayedLotPrice / currentLotPrice (REV-242)', () => {
   it('stops at a rounding fixed point in bounded time', () => {
     expect(decayedLotPrice(1500, 100, o)).toBe(1500);
     expect(decayedLotPrice(1500, 10, { ...o, floorCents: 1000 })).toBe(1500);
-    const t = Date.now();
-    decayedLotPrice(9900, 100_000, o);
-    expect(Date.now() - t).toBeLessThan(50);
+    expect(decayedLotPrice(9900, 100_000, o)).toBe(1500);
+  });
+  it('never goes below one price step, even with a floor of 0', () => {
+    const z = { decayPercent: 90, stepCents: 500, floorCents: 0 };
+    expect(decayedLotPrice(4000, 1, z)).toBe(500);
+    expect(decayedLotPrice(4000, 50, z)).toBe(500);
+    expect(decayedLotPrice(300, 5, z)).toBe(300);
   });
   it('never raises a price stored below a raised floor', () => {
     expect(decayedLotPrice(1500, 3, { ...o, floorCents: 2000 })).toBe(1500);

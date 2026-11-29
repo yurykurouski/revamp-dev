@@ -229,11 +229,12 @@ export interface LotPriceDecayOptions {
 
 /**
  * REV-242: the price of a lot after `slots` unsold release slots. Per slot: minus `decayPercent`, rounded to the
- * step, never below the floor; compounding from the stored price, never above it. Stops when the price stops moving.
+ * step, never below the floor or one price step; compounding from the stored price, never above it. Stops when the price stops moving.
  */
 export function decayedLotPrice(storedCents: number, slots: number, opts: LotPriceDecayOptions): number {
   if (slots <= 0 || opts.decayPercent === 0) return storedCents;
-  const floor = Math.min(opts.floorCents, storedCents);
+  // Never below one price step (a zero price cannot be charged), nor above the stored price
+  const floor = Math.min(storedCents, Math.max(opts.floorCents, opts.stepCents));
   let price = storedCents;
   for (let k = 0; k < slots; k++) {
     const next = Math.min(price, Math.max(floor, roundToStep(price * (1 - opts.decayPercent / 100), opts.stepCents)));

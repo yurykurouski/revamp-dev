@@ -13,7 +13,12 @@ export function flatPrice(auditPricesCents: readonly number[], settings: LotPric
   return roundToStep(mean, settings.stepCents);
 }
 
-/** After each unsold slot: minus 15 %, rounded to the step, never below the floor */
+/**
+ * After each unsold slot: minus 15 %, rounded to the step, never below the floor.
+ * Shared with the product (REV-242): `decayedLotPrice` never raises a price above its stored value and stops at a fixed
+ * point, so for settings where `roundToStep(0.85 * p) > p` (a step larger than the price range) the result differs from
+ * the pre-REV-242 loop; at the defaults they are identical (the seed-42 report test).
+ */
 export function decliningPrice(auditPriceCents: number, unsoldSlots: number, settings: LotPriceSettings): number {
   return decayedLotPrice(auditPriceCents, unsoldSlots, {
     decayPercent: DECLINE_PERCENT_PER_SLOT,
