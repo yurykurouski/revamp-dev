@@ -41,6 +41,8 @@ import { Lot } from '../models/Lot.model.js';
 import { Interest } from '../models/Interest.model.js';
 import { LotError, PLATFORM_AUDIT_STALE_MS, createLot, createPlatformAudit, listMaskedLots, transitionLot } from '../lots.js';
 import { LotReservation } from '../models/LotReservation.model.js';
+import { PlatformScan } from '../models/PlatformScan.model.js';
+import { ScanError, failScan, finishScan, incrementScanCounts, requestScan, startScan } from '../scans.js';
 import { LedgerEntry, LedgerAppendOnlyError } from '../models/LedgerEntry.model.js';
 import { appendLedgerEntry } from '../ledger.js';
 import {
@@ -2766,6 +2768,110 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(Object.keys(items[0]!).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals']);
       expect(items[0]!.signals).toEqual([{ signal: 'siteEra', need: 0.6 }]);
       expect(typeof items[0]!.id).toBe('string');
+    });
+  });
+
+  describe('platform scans (REV-237)', () => {
+    const day = 24 * 60 * 60 * 1000;
+    const t0 = at('2026-12-01T10:00:00Z');
+    const ask = (over: Record<string, unknown> = {}) =>
+      requestScan({ niche: 'dental', city: 'Vilnius', cityKey: 'vilnius', trigger: 'demand', demandStudios: 3, now: t0, repeatDays: 7, ...over } as never);
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-scans-test' });
+      await PlatformScan.init();
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+    beforeEach(async () => {
+      await PlatformScan.deleteMany({});
+    });
+
+    it('creates a QUEUED scan with zero counts', async () => {
+      const scan = await ask();
+      expect(scan).toMatchObject({ niche: 'dental', city: 'Vilnius', cityKey: 'vilnius', trigger: 'demand', status: 'QUEUED', demandStudios: 3 });
+      expect(scan.counts).toMatchObject({ found: 0, eligible: 0, audited: 0, skipped: 0, lots: 0 });
+    });
+
+    it('lets one of five concurrent requests for an area win, the others get SCAN_ALREADY_ACTIVE', async () => {
+      const results = await Promise.allSettled(Array.from({ length: 5 }, () => ask()));
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      for (const r of results.filter((r) => r.status === 'rejected')) {
+        expect((r as PromiseRejectedResult).reason).toMatchObject({ code: 'SCAN_ALREADY_ACTIVE' });
+      }
+      expect(await PlatformScan.countDocuments({})).toBe(1);
+    });
+
+    it('lets two different niches or cities scan at once', async () => {
+      await ask();
+      await expect(ask({ niche: 'auto' })).resolves.toBeDefined();
+      await expect(ask({ city: 'Kaunas', cityKey: 'kaunas' })).resolves.toBeDefined();
+    });
+
+    it('refuses an area that scanned within the repeat window, with the time it is free again', async () => {
+      const first = await ask();
+      await startScan(first._id);
+      await finishScan(first._id, {}, t0);
+      const error = await ask({ now: new Date(t0.getTime() + 2 * day) }).catch((e) => e);
+      expect(error).toBeInstanceOf(ScanError);
+      expect(error).toMatchObject({ code: 'SCAN_TOO_RECENT' });
+      expect(error.details.availableAt.toISOString()).toBe(new Date(t0.getTime() + 7 * day).toISOString());
+      await expect(ask({ now: new Date(t0.getTime() + 7 * day + 1000) })).resolves.toBeDefined();
+    });
+
+    it('does not count a failed scan as a recent one', async () => {
+      const first = await ask();
+      await failScan(first._id, 'Could not queue the scan', t0);
+      await expect(ask({ now: new Date(t0.getTime() + 1000) })).resolves.toBeDefined();
+    });
+
+    it('lets an admin scan an area inside the window but not one that is active', async () => {
+      const first = await ask();
+      await expect(ask({ trigger: 'admin', requestedBy: new Types.ObjectId() })).rejects.toMatchObject({ code: 'SCAN_ALREADY_ACTIVE' });
+      await startScan(first._id);
+      await finishScan(first._id, {}, t0);
+      const admin = await ask({ trigger: 'admin', requestedBy: new Types.ObjectId(), now: new Date(t0.getTime() + day) });
+      expect(admin.trigger).toBe('admin');
+      expect(admin.requestedBy).toBeDefined();
+    });
+
+    it('shares an area between spellings of the city that have one key', async () => {
+      await ask({ city: 'Vilnius', cityKey: 'vilnius' });
+      await expect(ask({ city: '  VILNIUS ', cityKey: 'vilnius' })).rejects.toMatchObject({ code: 'SCAN_ALREADY_ACTIVE' });
+    });
+
+    it('moves QUEUED to RUNNING to DONE once and never backwards', async () => {
+      const scan = await ask();
+      expect(await startScan(scan._id, { now: t0 })).toMatchObject({ status: 'RUNNING' });
+      expect(await startScan(scan._id)).toBeNull();
+      await incrementScanCounts(scan._id, { lots: 1, skipped: 2 });
+      await incrementScanCounts(scan._id, { lots: 1 });
+      const done = await finishScan(scan._id, { found: 5, eligible: 3, audited: 2, skipped: 1 }, t0);
+      expect(done).toMatchObject({ status: 'DONE' });
+      expect(done!.counts).toMatchObject({ found: 5, eligible: 3, audited: 2, skipped: 3, lots: 2 });
+      expect(done!.finishedAt).toEqual(t0);
+      expect(await finishScan(scan._id, {})).toBeNull();
+      expect(await failScan(scan._id, 'late')).toBeNull();
+      expect(await startScan(scan._id)).toBeNull();
+      expect((await PlatformScan.findById(scan._id))!.status).toBe('DONE');
+    });
+
+    it('does not finish a QUEUED scan, and fails a QUEUED or RUNNING one with its error', async () => {
+      const queued = await ask();
+      expect(await finishScan(queued._id, {})).toBeNull();
+      expect(await failScan(queued._id, 'Could not queue the scan', t0)).toMatchObject({ status: 'FAILED', error: 'Could not queue the scan' });
+      const running = await ask();
+      await startScan(running._id);
+      expect(await failScan(running._id, 'boom')).toMatchObject({ status: 'FAILED' });
+    });
+
+    it('a retried job takes a RUNNING scan back with retry, a DONE one never', async () => {
+      const scan = await ask();
+      await startScan(scan._id);
+      expect(await startScan(scan._id, { retry: true })).toMatchObject({ status: 'RUNNING' });
+      await finishScan(scan._id, {});
+      expect(await startScan(scan._id, { retry: true })).toBeNull();
     });
   });
 
