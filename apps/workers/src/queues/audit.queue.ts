@@ -17,4 +17,8 @@ export const auditQueue = new Queue<IPlatformAuditJobData>(QUEUE_NAMES.AUDIT, {
 
 /** The platform audit job of a business no studio owns yet: no `tenantId`, one job id per audit */
 export const addPlatformAuditJob = async (data: IPlatformAuditJobData) =>
-  auditQueue.add(AUDIT_JOB_NAMES.PLATFORM, data, { jobId: `platform-audit-${data.auditId}` });
+  auditQueue.add(AUDIT_JOB_NAMES.PLATFORM, data, {
+    jobId: `platform-audit-${data.auditId}`,
+    // An audit a scan queued is never retried: a failure is skipped and counted, so one business costs at most one Vision call
+    ...(data.scanId ? { attempts: 1 } : {}),
+  });
