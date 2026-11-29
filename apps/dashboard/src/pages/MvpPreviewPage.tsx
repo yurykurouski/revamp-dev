@@ -9,6 +9,7 @@ import type { ILeadItem } from '../api/client.js';
 import { mvpPreviewVersion, useAuditQuery, useIsMvpGenerationPending, useMvpQuery, withPreviewVersion } from '../hooks/useLeads.js';
 import { useListedLead } from '../hooks/useListedLead.js';
 import { MvpPreviewFrame } from '../components/MvpPreviewFrame.js';
+import { MvpLoadError } from '../components/leadReview/MvpLoadError.js';
 import { MvpDesignTools, useMvpDesignTools } from '../components/leadReview/MvpDesignTools.js';
 import { ROUTES, leadPath } from '../routes/paths.js';
 
@@ -36,7 +37,7 @@ const Notice: React.FC<{ severity: 'error' | 'info'; message: string; to: string
 const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
   const { t } = useTranslation();
   const { data: audit } = useAuditQuery(lead.auditId || lead.id);
-  const { data: mvp, isLoading: isMvpLoading } = useMvpQuery(lead.id);
+  const { data: mvp, isLoading: isMvpLoading, error: mvpError, refetch, isFetching } = useMvpQuery(lead.id);
   const isGenerationRequestPending = useIsMvpGenerationPending(lead.id);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const tools = useMvpDesignTools({ lead, audit, mvp });
@@ -44,6 +45,20 @@ const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
   // Versioned by the generation or free-text change time, as in the Prototype step (REV-31, REV-85)
   const previewUrl = withPreviewVersion(mvp?.fullPreviewUrl || lead.previewUrl || '', mvpPreviewVersion(lead, mvp));
   const isPreviewBusy = isGenerationRequestPending || lead.status === 'GENERATING';
+
+  // A failed request is not "no MVP yet" (a 404 answers null): say so and offer Retry (REV-243)
+  if (!previewUrl && mvpError) {
+    return (
+      <Box sx={{ minHeight: '100vh', p: 3, backgroundColor: 'background.default' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <MvpLoadError error={mvpError} onRetry={() => void refetch()} retrying={isFetching} variant="blocking" sx={{ flexGrow: 1 }} />
+          <Button component={RouterLink} to={leadPath(lead.id)} size="small" startIcon={<ArrowBackIcon />}>
+            {t('mvpPreviewPage.backToReview')}
+          </Button>
+        </Box>
+      </Box>
+    );
+  }
 
   if (!previewUrl && !isMvpLoading) {
     return (
@@ -96,6 +111,12 @@ const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
           </span>
         </Tooltip>
       </Box>
+
+      {mvpError && previewUrl && (
+        <Box sx={{ px: 1.5, py: 1, display: 'flex' }}>
+          <MvpLoadError error={mvpError} onRetry={() => void refetch()} retrying={isFetching} variant="details" sx={{ flexGrow: 1 }} />
+        </Box>
+      )}
 
       <Box
         data-testid="mvp-preview-viewport"

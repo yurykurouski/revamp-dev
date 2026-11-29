@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material';
 import '../../i18n/index.js';
 import { en } from '../../i18n/locales/en.js';
-import { apiClient, senderApi, IAuditDetail, ILeadItem } from '../../api/client.js';
+import { ApiError, apiClient, senderApi, IAuditDetail, ILeadItem } from '../../api/client.js';
 import { getTheme } from '../../theme/theme.js';
 import { LeadReview, type ReviewDecision } from '../leadReview/LeadReview.js';
 import { APPROVE_ARM_DELAY_MS } from '../leadReview/ReviewActionBar.js';
@@ -111,6 +111,22 @@ describe('LeadReview (REV-77)', () => {
     expect(document.body.querySelector('[data-testid="contact-right-chip"]')!.textContent).toBe(en.contactRight.expired);
     await mount({ ...lead, contactRight: null });
     expect(document.body.querySelector('[data-testid="contact-right-chip"]')).toBeNull();
+  });
+
+  it('shows a failed MVP request in the Prototype step with a Retry that refetches (REV-243)', async () => {
+    vi.mocked(apiClient.getMvp).mockRejectedValue(new ApiError('Storage is down', 500, 'INTERNAL'));
+    await mount({ ...lead, previewUrl: undefined });
+    const tab = document.body.querySelector<HTMLElement>('#lead-review-tab-prototype')!;
+    await act(async () => tab.click());
+    await flush();
+    const alert = document.body.querySelector('[data-testid="mvp-load-error"]')!;
+    expect(alert.textContent).toContain('Storage is down');
+    expect(apiClient.getMvp).toHaveBeenCalledTimes(1);
+    vi.mocked(apiClient.getMvp).mockResolvedValue(null);
+    await act(async () => document.body.querySelector<HTMLButtonElement>('[data-testid="mvp-load-retry"]')!.click());
+    await flush();
+    expect(apiClient.getMvp).toHaveBeenCalledTimes(2);
+    expect(document.body.querySelector('[data-testid="mvp-load-error"]')).toBeNull();
   });
 
   it('fetches the MVP again once a generation publishes one, so a first MVP shows its design tools (REV-132)', async () => {

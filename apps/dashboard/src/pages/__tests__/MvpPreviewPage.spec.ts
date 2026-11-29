@@ -83,12 +83,13 @@ describe('MvpPreviewPage (REV-91)', () => {
 
   const render = async (
     leads: ILeadItem[] | Error,
-    mvpDoc: IMvpProjectDetail | null = mvp,
+    mvpDoc: IMvpProjectDetail | null | Error = mvp,
     path = '/leads/lead-1/preview',
   ) => {
     if (leads instanceof Error) vi.spyOn(apiClient, 'getLeads').mockRejectedValue(leads);
     else vi.spyOn(apiClient, 'getLeads').mockResolvedValue({ leads, total: leads.length });
-    vi.spyOn(apiClient, 'getMvp').mockResolvedValue(mvpDoc);
+    if (mvpDoc instanceof Error) vi.spyOn(apiClient, 'getMvp').mockRejectedValue(mvpDoc);
+    else vi.spyOn(apiClient, 'getMvp').mockResolvedValue(mvpDoc);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     await act(async () => {
       root.render(
@@ -181,6 +182,49 @@ describe('MvpPreviewPage (REV-91)', () => {
     await render([{ ...lead, previewUrl: undefined }], null);
     await vi.waitFor(() => expect(document.body.textContent).toContain(en.mvpPreviewPage.noMvp));
     expect(container.querySelector('iframe')).toBeNull();
+  });
+
+  it('does not offer Retry for a lead with no MVP (404)', async () => {
+    await render([{ ...lead, previewUrl: undefined }], null);
+    expect(container.querySelector('[data-testid="mvp-load-retry"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mvp-load-error"]')).toBeNull();
+  });
+
+  it('shows an error with Retry, not "no MVP yet", when the request fails (REV-243)', async () => {
+    await render([{ ...lead, previewUrl: undefined }], new ApiError('Storage is down', 500, 'INTERNAL'));
+    await vi.waitFor(() => expect(container.querySelector('[data-testid="mvp-load-error"]')).not.toBeNull());
+    expect(container.querySelector('[data-testid="mvp-load-error"]')!.textContent).toContain('Storage is down');
+    expect(container.querySelector('[data-testid="mvp-load-retry"]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain(en.mvpPreviewPage.noMvp);
+    expect(container.querySelector('iframe')).toBeNull();
+  });
+
+  it('shows a plain unreachable message for a network error', async () => {
+    await render([{ ...lead, previewUrl: undefined }], new TypeError('Failed to fetch'));
+    await vi.waitFor(() => expect(container.querySelector('[data-testid="mvp-load-error"]')).not.toBeNull());
+    expect(container.querySelector('[data-testid="mvp-load-error"]')!.textContent).toContain(en.mvpLoad.unreachable);
+    expect(document.body.textContent).not.toContain('Failed to fetch');
+  });
+
+  it('Retry fetches the MVP again and shows the preview on success', async () => {
+    await render([{ ...lead, previewUrl: undefined }], new ApiError('Storage is down', 500, 'INTERNAL'));
+    await vi.waitFor(() => expect(container.querySelector('[data-testid="mvp-load-retry"]')).not.toBeNull());
+    vi.mocked(apiClient.getMvp).mockResolvedValue(mvp);
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mvp-load-retry"]')!.click());
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    await vi.waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+    expect(container.querySelector('[data-testid="mvp-load-error"]')).toBeNull();
+    expect(apiClient.getMvp).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the preview from the lead and warns about the missing details when the request fails', async () => {
+    await render([lead], new ApiError('Storage is down', 500, 'INTERNAL'));
+    await vi.waitFor(() => expect(container.querySelector('[data-testid="mvp-load-error"]')).not.toBeNull());
+    expect(container.querySelector('iframe')).not.toBeNull();
+    const warning = container.querySelector('[data-testid="mvp-load-error"]')!;
+    expect(warning.className).toContain('MuiAlert-standardWarning');
+    expect(warning.textContent).toContain('Storage is down');
+    expect(container.querySelector('[data-testid="mvp-load-retry"]')).not.toBeNull();
   });
 
   it('says so when the lead does not exist', async () => {

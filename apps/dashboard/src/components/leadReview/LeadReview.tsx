@@ -58,7 +58,7 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
   const [step, setStep] = useState<ReviewStep>('audit');
 
   const { data: audit, isLoading: isAuditLoading, error: auditError } = useAuditQuery(lead.auditId || lead.id);
-  const { data: mvp } = useMvpQuery(lead.id);
+  const { data: mvp, error: mvpError, refetch: refetchMvp, isFetching: isMvpFetching } = useMvpQuery(lead.id);
   // A generation that publishes the lead's MVP is fetched at once, also the first one, which the query had
   // answered with none (REV-132)
   const queryClient = useQueryClient();
@@ -196,7 +196,16 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
             sx={{ height: s === 'email' ? undefined : { lg: '100%' } }}
           >
             {s === 'audit' && <AuditStep audit={audit} mvp={mvp} isLoading={isAuditLoading} error={auditError} />}
-            {s === 'prototype' && <PrototypeStep lead={lead} audit={audit} mvp={mvp} />}
+            {s === 'prototype' && (
+              <PrototypeStep
+                lead={lead}
+                audit={audit}
+                mvp={mvp}
+                mvpError={mvpError}
+                onRetryMvp={() => void refetchMvp()}
+                isMvpRetrying={isMvpFetching}
+              />
+            )}
             {s === 'email' && (
               <>
                 {OUTBOX_STATUSES.includes(lead.status) && (
