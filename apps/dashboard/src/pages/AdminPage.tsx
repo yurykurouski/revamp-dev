@@ -1,0 +1,40 @@
+import React, { useState } from 'react';
+import { Box, Tab, Tabs, Typography } from '@mui/material';
+import { useTranslation } from 'react-i18next';
+import { AdminLotsTab } from '../components/admin/AdminLotsTab.js';
+import { DemandTab } from '../components/admin/DemandTab.js';
+import { ScansTab } from '../components/admin/ScansTab.js';
+
+const TABS = ['demand', 'scans', 'lots'] as const;
+type AdminTab = (typeof TABS)[number];
+
+/**
+ * The platform admin's page (REV-238): demand, scans and lots. The route guard (`RequireAdmin`) keeps everyone else
+ * out and the API answers 403 to them; only the open tab loads its data.
+ */
+export const AdminPage: React.FC = () => {
+  const { t } = useTranslation();
+  const [tab, setTab] = useState<AdminTab>('demand');
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+      <Box>
+        <Typography variant="h5" component="h1">
+          {t('admin.title')}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {t('admin.subtitle')}
+        </Typography>
+      </Box>
+      <Tabs value={tab} onChange={(_event, value: AdminTab) => setTab(value)} aria-label={t('admin.tabs.label')}>
+        {TABS.map((name) => (
+          <Tab key={name} value={name} label={t(`admin.tabs.${name}`)} id={`admin-tab-${name}`} aria-controls={`admin-panel-${name}`} />
+        ))}
+      </Tabs>
+      <Box role="tabpanel" id={`admin-panel-${tab}`} aria-labelledby={`admin-tab-${tab}`}>
+        {tab === 'demand' && <DemandTab />}
+        {tab === 'scans' && <ScansTab />}
+        {tab === 'lots' && <AdminLotsTab />}
+      </Box>
+    </Box>
+  );
+};
