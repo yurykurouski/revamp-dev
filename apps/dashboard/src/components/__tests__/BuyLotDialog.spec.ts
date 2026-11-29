@@ -160,6 +160,28 @@ describe('BuyLotDialog (REV-238)', () => {
     expect(buttonByText(dialog(), /^Pay /)!.disabled).toBe(false);
   });
 
+  it('a throw from confirmPayment returns to the form with the message, Pay works, the countdown still ends it, and Cancel works', async () => {
+    stripe.confirmPayment.mockRejectedValue(new Error('x'));
+    await open();
+    await pay();
+    expect(text()).toContain(en.market.buy.payFailed);
+    expect(dialog().querySelector('[data-testid="payment-element"]')).not.toBeNull();
+    expect(buttonByText(dialog(), /^Pay /)!.disabled).toBe(false);
+    // The expiry timer runs again
+    await tick(15 * 60_000);
+    expect(text()).toContain(en.market.buy.expired);
+  });
+
+  it('can cancel after a throw from confirmPayment', async () => {
+    stripe.confirmPayment.mockRejectedValue(new Error('x'));
+    await open();
+    await pay();
+    await act(async () => buttonByText(dialog(), en.market.buy.cancel)!.click());
+    await tick(0);
+    expect(marketApi.cancelReservation).toHaveBeenCalledWith('r1');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('uses its own text when Stripe gives no message', async () => {
     stripe.confirmPayment.mockResolvedValue({ error: {} });
     await open();

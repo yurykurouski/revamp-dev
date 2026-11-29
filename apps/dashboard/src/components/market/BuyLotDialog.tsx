@@ -58,12 +58,17 @@ const PaymentForm: React.FC<PaymentFormProps> = ({ state, dispatch, amountLabel,
     event.preventDefault();
     if (!stripe || !elements || !canPay(state, Date.now())) return;
     dispatch({ type: 'payStarted' });
-    const result = await stripe.confirmPayment({ elements, redirect: 'if_required' });
-    if (result.error) {
-      // A decline or a failed 3-D Secure check: the reservation stays pending until it ends, the form stays
-      dispatch({ type: 'payFailed', message: result.error.message || t('market.buy.payFailed') });
-    } else {
-      dispatch({ type: 'paid', now: Date.now() });
+    try {
+      const result = await stripe.confirmPayment({ elements, redirect: 'if_required' });
+      if (result.error) {
+        // A decline or a failed 3-D Secure check: the reservation stays pending until it ends, the form stays
+        dispatch({ type: 'payFailed', message: result.error.message || t('market.buy.payFailed') });
+      } else {
+        dispatch({ type: 'paid', now: Date.now() });
+      }
+    } catch {
+      // Stripe throws on integration errors; the form must not stay locked in `confirming`
+      dispatch({ type: 'payFailed', message: t('market.buy.payFailed') });
     }
   };
 
