@@ -610,15 +610,19 @@ describe('a platform audit is read only through a lead of its business (REV-232)
 
 describe('a studio adding a business that has a lot wins (REV-232)', () => {
   const body = { businessName: 'Lot Dental', originalUrl: 'https://lot-site.example', niche: 'dental' };
-  const makeLot = async (status: 'DRAFT' | 'OPEN' | 'RESERVED') => {
+  const makeLot = async (status: 'DRAFT' | 'OPEN' | 'RESERVED', releaseAt?: Date) => {
     const business = await Business.create({ domain: 'lot-site.example', originalUrl: 'https://lot-site.example', businessName: 'Lot Dental', niche: 'dental', city: 'Vilnius' });
     const audit = await Audit.create({ businessId: business._id, status: 'COMPLETED', scores: { total: 40, standards: 0 } });
-    const lot = await Lot.create({ businessId: business._id, auditId: audit._id, niche: 'dental', city: 'Vilnius', priceCents: 5000, currency: 'EUR', band: 'B', need: 0.6, status, live: true });
+    const lot = await Lot.create({ businessId: business._id, auditId: audit._id, niche: 'dental', city: 'Vilnius', priceCents: 5000, currency: 'EUR', band: 'B', need: 0.6, status, live: true, ...(releaseAt ? { releaseAt } : {}) });
     return { business, audit, lot };
   };
 
-  it.each(['DRAFT', 'OPEN'] as const)('the add answers 201 as for any business, withdraws the %s lot and reuses the platform audit', async (status) => {
-    const { lot, audit } = await makeLot(status);
+  it.each([
+    ['DRAFT', 'DRAFT', undefined, false],
+    ['OPEN before its release time', 'OPEN', new Date(Date.now() + 3600_000), false],
+    ['OPEN and released', 'OPEN', new Date(Date.now() - 3600_000), true],
+  ] as const)('the add answers 201 as for any business and withdraws the %s lot; the platform audit is reused only after release (REV-237)', async (_name, status, releaseAt, reused) => {
+    const { lot, audit } = await makeLot(status, releaseAt);
     const res = await as(B).post('/leads').send(body);
     expect(res.status).toBe(201);
     const text = JSON.stringify(res.body);
@@ -628,9 +632,10 @@ describe('a studio adding a business that has a lot wins (REV-232)', () => {
     const after = await Lot.findById(lot._id).lean();
     expect(after).toMatchObject({ status: 'WITHDRAWN', withdrawReason: 'claimed_by_studio' });
     expect(after?.live).toBeUndefined();
-    expect(String((await Lead.findOne({ tenantId: B.tenantId, domain: 'lot-site.example' }).lean())?.status)).toBe('AUDITED');
-    expect(await Audit.countDocuments({ businessId: audit.businessId })).toBe(1);
-    expect(addAuditJob).not.toHaveBeenCalled();
+    expect(String((await Lead.findOne({ tenantId: B.tenantId, domain: 'lot-site.example' }).lean())?.status)).toBe(reused ? 'AUDITED' : 'QUEUED');
+    expect(await Audit.countDocuments({ businessId: audit.businessId })).toBe(reused ? 1 : 2);
+    if (reused) expect(addAuditJob).not.toHaveBeenCalled();
+    else expect(addAuditJob).toHaveBeenCalledTimes(1);
   });
 
   it('a RESERVED lot is left alone and the add is held until its reservation ends (REV-234)', async () => {
