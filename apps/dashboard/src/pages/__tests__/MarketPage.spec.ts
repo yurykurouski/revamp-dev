@@ -80,6 +80,12 @@ describe('MarketPage (REV-238)', () => {
     expect(strip.querySelector('[aria-label]')?.getAttribute('aria-label')).toContain('09:00, 15:00');
   });
 
+  it('lets a keyboard user focus the release times to open the UTC tooltip', async () => {
+    const { container } = await mount();
+    const trigger = container.querySelector<HTMLElement>('[data-testid="release-strip"] [aria-label]')!;
+    expect(trigger.getAttribute('tabindex')).toBe('0');
+  });
+
   it('says so when no release times are published, and keeps the lots', async () => {
     vi.mocked(marketApi.releases).mockResolvedValue({ hoursUtc: [], next: [] });
     const { container } = await mount();

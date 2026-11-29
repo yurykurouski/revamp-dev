@@ -26,7 +26,7 @@ export const ReleaseStrip: React.FC = () => {
         </Typography>
       ) : (
         <Tooltip title={t('market.releases.daily', { hours: hoursLabel(data!.hoursUtc) })}>
-          <Typography variant="body2" component="span" sx={{ cursor: 'help' }}>
+          <Typography variant="body2" component="span" tabIndex={0} sx={{ cursor: 'help' }}>
             {next.map((at) => formatDateTime(at, language)).join(' · ')}
           </Typography>
         </Tooltip>
