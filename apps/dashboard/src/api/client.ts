@@ -1,3 +1,4 @@
+import { logClientError } from '../utils/logger.js';
 import {
   QuickAddLeadInput,
   QuickAddLeadSchema,
@@ -110,14 +111,56 @@ const getApiBaseUrl = (): string => {
 
 const API_BASE_URL = getApiBaseUrl();
 
+/** The request's path without origin or query string: a search text or filter must never reach a log (REV-212) */
+function logPath(input: string): string {
+  try {
+    return new URL(input, typeof window !== 'undefined' ? window.location.origin : 'http://localhost').pathname;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * `fetch` that records failures the operator cannot see (REV-212): a thrown network error and a 5xx answer go to
+ * `logClientError` with method, path (no query), status and error code, never the token or a body. 4xx answers are
+ * expected (validation, 404, 409, ...) and are not logged. The response is returned untouched; its error code is read
+ * from a clone without making the caller wait. Every request goes through this or `authFetch`, never a bare `fetch`.
+ */
+export async function loggedFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  let res: Response;
+  try {
+    res = await fetch(input, init);
+  } catch (error) {
+    logClientError('network', error instanceof Error ? error.message : 'Network error', { method, path: logPath(input) }, error);
+    throw error;
+  }
+  if (res.status >= 500) {
+    const context = { method, path: logPath(input), status: res.status };
+    const log = (code?: string) => logClientError('request', `${method} ${context.path} answered ${res.status}`, { ...context, code });
+    try {
+      void res
+        .clone()
+        .json()
+        .then(
+          (body: { error?: { code?: unknown } } | null) => log(typeof body?.error?.code === 'string' ? body.error.code : undefined),
+          () => log(),
+        );
+    } catch {
+      log();
+    }
+  }
+  return res;
+}
+
 /**
  * `fetch` that sends the session token (REV-206). A 401 to a signed-in request means the token expired or is no
  * longer valid, so it signs out and the route guard shows the sign-in page. Signed out, the request goes unchanged.
  */
 export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const token = getAuthToken();
-  if (!token) return fetch(input, init);
-  const res = await fetch(input, {
+  if (!token) return loggedFetch(input, init);
+  const res = await loggedFetch(input, {
     ...init,
     headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` },
   });
@@ -535,7 +578,7 @@ export class ApiError extends Error {
   }
 }
 
-/** Register and login need no token, so they use plain `fetch`: a 401 here is a wrong password, not an expired session */
+/** Register and login need no token, so they use `loggedFetch` rather than `authFetch`: a 401 here is a wrong password, not an expired session */
 export const authApi = {
   async register(body: {
     email: string;
@@ -545,7 +588,7 @@ export const authApi = {
     /** Joins the invited organization instead of creating one (REV-207) */
     invitationToken?: string;
   }): Promise<IAuthSession> {
-    const res = await fetch(`${API_BASE_URL}/auth/register`, {
+    const res = await loggedFetch(`${API_BASE_URL}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -560,7 +603,7 @@ export const authApi = {
   },
 
   async login(body: { email: string; password: string }): Promise<IAuthSession> {
-    const res = await fetch(`${API_BASE_URL}/auth/login`, {
+    const res = await loggedFetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -622,13 +665,13 @@ export const organizationApi = {
 export const invitationApi = {
   /** Public: the token in the link is the secret, so the join page needs no session */
   async preview(token: string): Promise<IInvitationPreview> {
-    const res = await fetch(`${API_BASE_URL}/invitations/${encodeURIComponent(token)}`, { headers: { Accept: 'application/json' } });
+    const res = await loggedFetch(`${API_BASE_URL}/invitations/${encodeURIComponent(token)}`, { headers: { Accept: 'application/json' } });
     return readDataOrThrow<IInvitationPreview>(res);
   },
 
   /** The invitee has an account: its password proves it, and the invitation is accepted (REV-207); public like the preview */
   async join(token: string, password: string): Promise<IAuthSession> {
-    const res = await fetch(`${API_BASE_URL}/invitations/${encodeURIComponent(token)}/join`, {
+    const res = await loggedFetch(`${API_BASE_URL}/invitations/${encodeURIComponent(token)}/join`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password }),

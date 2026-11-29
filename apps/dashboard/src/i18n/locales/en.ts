@@ -122,6 +122,12 @@ export const en = {
     market: 'Market',
     admin: 'Admin',
   },
+  errorBoundary: {
+    title: 'Something went wrong',
+    body: 'This part of the dashboard hit an unexpected error. Reloading usually fixes it.',
+    reload: 'Reload',
+    backToQueue: 'Back to queue',
+  },
   shortcuts: {
     title: 'Keyboard shortcuts',
     close: 'Close',

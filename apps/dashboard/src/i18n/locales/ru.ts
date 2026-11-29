@@ -121,6 +121,12 @@ export const ru: Translation = {
     market: 'Маркет',
     admin: 'Админ',
   },
+  errorBoundary: {
+    title: 'Что-то пошло не так',
+    body: 'В этой части панели произошла непредвиденная ошибка. Обычно помогает перезагрузка.',
+    reload: 'Перезагрузить',
+    backToQueue: 'К очереди',
+  },
   shortcuts: {
     title: 'Горячие клавиши',
     close: 'Закрыть',
