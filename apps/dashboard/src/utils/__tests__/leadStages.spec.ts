@@ -10,8 +10,10 @@ import {
   countStatsByBucket,
   leadBucket,
   leadStage,
+  groupLeadsByStage,
   matchesBucket,
 } from '../leadStages.js';
+import type { ILeadItem } from '../../api/client.js';
 import { STAGES } from '../../theme/theme.js';
 import { en } from '../../i18n/locales/en.js';
 import { ru } from '../../i18n/locales/ru.js';
@@ -134,5 +136,25 @@ describe('review-queue bucket texts (REV-79)', () => {
       expect(locale.queue.empty[bucket]).toBeTruthy();
     }
     expect(Object.keys(locale.queue.empty).sort()).toEqual([...LEAD_BUCKETS].sort());
+  });
+});
+
+describe('groupLeadsByStage (REV-247)', () => {
+  const lead = (id: string, status: string) => ({ id, status }) as ILeadItem;
+
+  it('puts every lead in exactly one stage and keeps the order inside it', () => {
+    const leads = LEAD_STATUSES.flatMap((status, i) => [lead(`a${i}`, status), lead(`b${i}`, status)]);
+    const groups = groupLeadsByStage(leads);
+    expect(Object.keys(groups).sort()).toEqual([...STAGES].sort());
+    expect(Object.values(groups).flat()).toHaveLength(leads.length);
+    for (const stage of STAGES) {
+      const ids = groups[stage].map((l) => l.id);
+      expect(ids).toEqual(leads.filter((l) => leadStage(l.status) === stage).map((l) => l.id));
+    }
+  });
+
+  it('leaves a lead with an unknown status out', () => {
+    const groups = groupLeadsByStage([lead('x', 'WHATEVER')]);
+    expect(Object.values(groups).flat()).toEqual([]);
   });
 });

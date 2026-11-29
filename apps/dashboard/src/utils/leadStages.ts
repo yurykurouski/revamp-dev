@@ -1,5 +1,6 @@
 import { LEAD_STATUSES, type LeadStatus } from '@revamp/shared-types';
-import type { Stage } from '../theme/theme.js';
+import { STAGES, type Stage } from '../theme/theme.js';
+import type { ILeadItem } from '../api/client.js';
 
 /**
  * The Kanban column every lead status belongs to (REV-62). Typed over the shared `LeadStatus`, so a
@@ -24,6 +25,16 @@ export const LEAD_STATUS_STAGE: Readonly<Record<LeadStatus, Stage>> = {
 /** The lead's Kanban column; undefined for a status the dashboard does not know */
 export const leadStage = (status: string): Stage | undefined =>
   (LEAD_STATUSES as readonly string[]).includes(status) ? LEAD_STATUS_STAGE[status as LeadStatus] : undefined;
+
+/** The leads of each Kanban column, in their original order; a lead with an unknown status is in none */
+export function groupLeadsByStage(leads: ReadonlyArray<ILeadItem>): Record<Stage, ILeadItem[]> {
+  const groups = Object.fromEntries(STAGES.map((stage) => [stage, [] as ILeadItem[]])) as Record<Stage, ILeadItem[]>;
+  for (const lead of leads) {
+    const stage = leadStage(lead.status);
+    if (stage) groups[stage].push(lead);
+  }
+  return groups;
+}
 
 /** MUI palette color of a status chip */
 export type StatusChipColor = 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning';
