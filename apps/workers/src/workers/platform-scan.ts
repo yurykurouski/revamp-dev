@@ -88,7 +88,8 @@ export async function processPlatformScan(job: Job<IPlatformScanJobData>, deps: 
         originalUrl: candidate.website!,
         businessName: candidate.name,
         niche: scan.niche,
-        city: scan.city,
+        // The listing's own city wins over the spelling a studio typed; an existing business keeps the city it has
+        city: candidate.city ?? scan.city,
       });
       if (queued) {
         await addPlatformAuditJob({ auditId: String(audit._id), businessId: String(audit.businessId), url: candidate.website!, niche: scan.niche, scanId });

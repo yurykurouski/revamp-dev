@@ -91,6 +91,17 @@ describe('processPlatformScan (REV-237)', () => {
     expect(outcome).toMatchObject({ success: true, audited: 2 });
   });
 
+  it('gives the business the city the listing says, and the scan area when the listing has none (REV-237)', async () => {
+    runDiscovery.mockResolvedValue(result([cand(1, { city: 'Vilnius' }), cand(2)]));
+    await run();
+    expect(createPlatformAudit.mock.calls.map((c) => c[0].city)).toEqual(['Vilnius', 'Vilnius']);
+    startScan.mockResolvedValue({ _id: new Types.ObjectId(SCAN_ID), niche: 'dental', city: 'vilnius', status: 'RUNNING' });
+    createPlatformAudit.mockClear();
+    runDiscovery.mockResolvedValue(result([cand(1, { city: 'Antakalnis' }), cand(2)]));
+    await run();
+    expect(createPlatformAudit.mock.calls.map((c) => c[0].city)).toEqual(['Antakalnis', 'vilnius']);
+  });
+
   it('keeps only sites assessed good or maybe, drops poor ones and failed assessments, and takes them in discovery order', async () => {
     runDiscovery.mockResolvedValue(
       result([

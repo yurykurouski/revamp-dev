@@ -227,7 +227,7 @@ const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\
 
 /**
  * Lots a studio may see: OPEN and released (`releaseAt <= now`), in a (niche, city, band) group of at least `minGroup`
- * such lots. Every filter is a group key, so filtering before counting keeps or drops whole groups. Newest release first.
+ * such lots; the city is compared case-insensitively, so two spellings of one city form one group (REV-237). Every filter is a group key, so filtering before counting keeps or drops whole groups. Newest release first.
  */
 export async function listMaskedLots(input: ListMaskedLotsInput): Promise<{ items: MaskedLotRow[]; total: number }> {
   const match: Record<string, unknown> = { status: 'OPEN', releaseAt: { $lte: input.now } };
@@ -239,7 +239,7 @@ export async function listMaskedLots(input: ListMaskedLotsInput): Promise<{ item
     { $match: match },
     {
       $setWindowFields: {
-        partitionBy: { niche: '$niche', city: '$city', band: '$band' },
+        partitionBy: { niche: '$niche', city: { $toLower: '$city' }, band: '$band' },
         output: { groupSize: { $count: {} } },
       },
     },

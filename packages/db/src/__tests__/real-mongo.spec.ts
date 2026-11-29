@@ -2743,6 +2743,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(result.items.every((i) => i.niche === 'dental')).toBe(true);
     });
 
+    it('two spellings of one city form one group: 2 + 2 lots with k = 3 are all listed (REV-237)', async () => {
+      await many(2, { city: 'Vilnius' });
+      await many(2, { city: 'vilnius' });
+      const result = await list();
+      expect(result.total).toBe(4);
+      expect(result.items).toHaveLength(4);
+      // a different city is still its own group
+      await many(2, { city: 'Kaunas' });
+      expect((await list()).total).toBe(4);
+    });
+
     it('a band filter selecting a group of 3 returns 3 with total 3', async () => {
       await many(3, { band: 'B' });
       await many(5, { band: 'C' });
