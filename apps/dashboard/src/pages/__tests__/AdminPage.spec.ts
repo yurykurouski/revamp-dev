@@ -95,12 +95,22 @@ describe('AdminPage (REV-238)', () => {
       expect(rows('demand-row')[0]!.textContent).toContain('3');
     });
 
-    it('asks for the minimum number of studios', async () => {
+    it('asks for the minimum number of studios after a 400 ms pause, not on every keystroke', async () => {
       const { container } = await mount();
       expect(adminApi.demand).toHaveBeenLastCalledWith({ minStudios: 1 });
-      await typeInto(container.querySelector<HTMLInputElement>('input[name="minStudios"]')!, '3');
+      const calls = vi.mocked(adminApi.demand).mock.calls.length;
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const input = () => container.querySelector<HTMLInputElement>('input[name="minStudios"]')!;
+      await typeInto(input(), '2');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(399)));
+      await typeInto(input(), '3');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(399)));
+      expect(vi.mocked(adminApi.demand).mock.calls.length).toBe(calls);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
+      vi.useRealTimers();
       await flushAll();
       expect(adminApi.demand).toHaveBeenLastCalledWith({ minStudios: 3 });
+      expect(vi.mocked(adminApi.demand).mock.calls.length).toBe(calls + 1);
     });
 
     it('starts a scan of a row, and says it is queued', async () => {

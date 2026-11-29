@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, TextField } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { NicheType } from '@revamp/shared-types';
@@ -16,7 +16,13 @@ const minStudiosOf = (text: string): number => {
 export const DemandTab: React.FC = () => {
   const { t } = useTranslation();
   const [minText, setMinText] = useState('1');
-  const demand = useDemand({ minStudios: minStudiosOf(minText) });
+  // The minimum is applied after a pause, so each keystroke does not make a request (like the city filter of the market)
+  const [minStudios, setMinStudios] = useState(1);
+  useEffect(() => {
+    const id = setTimeout(() => setMinStudios(minStudiosOf(minText)), 400);
+    return () => clearTimeout(id);
+  }, [minText]);
+  const demand = useDemand({ minStudios });
   const scan = useStartScan();
   const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | null>(null);
 
