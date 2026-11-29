@@ -29,7 +29,12 @@ export interface Purchase {
 
 export interface MarketResult {
   purchases: Purchase[];
+  /** Unsold lots among those whose whole listing window ends inside the horizon */
   unsoldLots: number;
+  /** Lots whose whole listing window ends inside the horizon */
+  observedLots: number;
+  /** Lots released so late that the horizon ends before their window does; not counted as unsold */
+  listingCutOff: number;
   /** Studio turns (one studio in one release slot) that began with a lot the studio wanted and could afford */
   wantTurns: number;
   /** Of those, the turns that ended because the studio hit its rights limit while it still had such a lot */
@@ -39,6 +44,12 @@ export interface MarketResult {
 /** Lots are split evenly over the release slots in generation order */
 export function releaseSlotOf(lotIndex: number, lotCount: number, releases: number): number {
   return Math.min(releases - 1, Math.floor((lotIndex * releases) / lotCount));
+}
+
+export function listingCutOffCount(lotCount: number, releases: number, maxListedReleases: number): number {
+  let n = 0;
+  for (let i = 0; i < lotCount; i++) if (releaseSlotOf(i, lotCount, releases) + maxListedReleases > releases) n++;
+  return n;
 }
 
 export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: LotPriceSettings): MarketResult {
@@ -95,5 +106,7 @@ export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: Lot
       }
     }
   }
-  return { purchases, unsoldLots: sold.filter((s) => !s).length, wantTurns, capCutTurns };
+  const cutOff = listingCutOffCount(lotCount, inputs.releases, inputs.maxListedReleases);
+  const unsoldLots = sold.filter((isSold, lot) => !isSold && slotOf[lot]! + inputs.maxListedReleases <= inputs.releases).length;
+  return { purchases, unsoldLots, observedLots: lotCount - cutOff, listingCutOff: cutOff, wantTurns, capCutTurns };
 }

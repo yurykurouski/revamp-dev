@@ -30,6 +30,9 @@ describe('runSimulation', () => {
       [null, 0.6, 0.5],
     ]);
     for (const s of r.scenarios) expect(Object.keys(s.results)).toEqual([...RULES]);
+    // 100 lots over 10 slots, a 4-slot window: the lots of the last 3 slots are cut off by the horizon
+    for (const s of r.scenarios) expect(s.listingCutOff).toBe(30);
+    expect(r.assumptions.join('\n')).toMatch(/cut off by the horizon/);
     expect(r.assumptions.length).toBeGreaterThan(8);
     expect(r.assumptions.join('\n')).toMatch(/Synthetic simulation/);
     expect(r.summary.length).toBe(8);
@@ -44,7 +47,8 @@ describe('runSimulation', () => {
         const m = s.results[rule];
         expect(m.revenueCents).toBeGreaterThanOrEqual(0);
         expect(m.soldCount).toBeLessThanOrEqual(small.lots);
-        expect(m.unsoldShare).toBeCloseTo((small.lots - m.soldCount) / small.lots, 3);
+        expect(m.unsoldShare).toBeGreaterThanOrEqual(0);
+        expect(m.unsoldShare).toBeLessThanOrEqual(1);
         expect(m.buyerHHI).toBeGreaterThanOrEqual(0);
         expect(m.buyerHHI).toBeLessThanOrEqual(1);
         expect(m.topBuyerShare).toBeGreaterThanOrEqual(0);

@@ -1103,6 +1103,7 @@ export const en = {
       scenario: 'Value spread {{value}}, estimate noise {{mask}}, rights limit {{limit}}',
       noLimit: 'none',
       capBound: 'Share of buying turns cut short by the rights limit',
+      cutOff: 'Lots released too late for their full listing window are not counted as unsold: {{count}}.',
       rule: 'Rule',
       revenue: 'Revenue',
       sold: 'Sold',

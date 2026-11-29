@@ -5,13 +5,20 @@ export type RuleMetrics = ISimulationRuleMetrics;
 
 const r4 = (n: number): number => Number(n.toFixed(4));
 
-export function computeMetrics(
-  lotCount: number,
-  studioCount: number,
-  purchases: readonly Purchase[],
-  wantTurns = 0,
-  capCutTurns = 0,
-): RuleMetrics {
+export interface MetricsInput {
+  lotCount: number;
+  studioCount: number;
+  purchases: readonly Purchase[];
+  /** Unsold among the lots with a complete listing window */
+  unsoldLots: number;
+  /** Lots with a complete listing window: the denominator of the unsold share */
+  observedLots: number;
+  wantTurns?: number;
+  capCutTurns?: number;
+}
+
+export function computeMetrics(input: MetricsInput): RuleMetrics {
+  const { studioCount, purchases, unsoldLots, observedLots, wantTurns = 0, capCutTurns = 0 } = input;
   const sold = purchases.length;
   const counts = new Array<number>(studioCount).fill(0);
   let revenue = 0;
@@ -31,7 +38,7 @@ export function computeMetrics(
   return {
     revenueCents: revenue,
     soldCount: sold,
-    unsoldShare: lotCount === 0 ? 0 : r4((lotCount - sold) / lotCount),
+    unsoldShare: observedLots === 0 ? 0 : r4(unsoldLots / observedLots),
     buyerHHI: r4(hhi),
     topBuyerShare: sold === 0 ? 0 : r4(Math.max(...counts) / sold),
     overpaidShare: sold === 0 ? 0 : r4(overpaid / sold),

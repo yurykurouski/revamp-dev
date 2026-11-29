@@ -30,8 +30,8 @@ const report: ISimulationReport = {
   currency: 'EUR',
   assumptions: ['Synthetic simulation — not market data: all generated.', 'Size: 500 lots.'],
   scenarios: [
-    { name: 'valueSigma 0.3, maskSigma 0.2', valueSigma: 0.3, maskSigma: 0.2, rightsLimit: 10, results: { audit: metrics(), flat: metrics({ revenueCents: 450000 }), declining: metrics({ revenueCents: 458500 }) } },
-    { name: 'valueSigma 0.6, maskSigma 0.5', valueSigma: 0.6, maskSigma: 0.5, rightsLimit: null, results: { audit: metrics(), flat: metrics(), declining: metrics() } },
+    { name: 'valueSigma 0.3, maskSigma 0.2', valueSigma: 0.3, maskSigma: 0.2, rightsLimit: 10, listingCutOff: 30, results: { audit: metrics(), flat: metrics({ revenueCents: 450000 }), declining: metrics({ revenueCents: 458500 }) } },
+    { name: 'valueSigma 0.6, maskSigma 0.5', valueSigma: 0.6, maskSigma: 0.5, rightsLimit: null, listingCutOff: 30, results: { audit: metrics(), flat: metrics(), declining: metrics() } },
   ],
   summary: ['valueSigma 0.3, maskSigma 0.2: highest revenue declining.'],
 };
@@ -88,6 +88,7 @@ describe('SimulationTab (REV-239)', () => {
     const titles = scenarios.map((sc) => sc.querySelector('h3')!.textContent);
     expect(titles[0]).toContain('rights limit 10');
     expect(titles[1]).toContain(`rights limit ${en.admin.simulation.noLimit}`);
+    expect(text).toContain(en.admin.simulation.cutOff.replace('{{count}}', '30'));
     expect(text).toContain(en.admin.simulation.cliNote);
   });
 

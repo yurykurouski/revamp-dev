@@ -112,6 +112,9 @@ export const SimulationTab: React.FC = () => {
                   limit: scenario.rightsLimit ?? t('admin.simulation.noLimit'),
                 })}
               </Typography>
+              <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 0.5 }}>
+                {t('admin.simulation.cutOff', { count: scenario.listingCutOff })}
+              </Typography>
               <Table size="small">
                 <TableHead>
                   <TableRow>

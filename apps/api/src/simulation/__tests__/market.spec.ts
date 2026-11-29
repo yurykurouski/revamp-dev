@@ -3,6 +3,11 @@ import { DEFAULT_LOT_PRICE_SETTINGS } from '@revamp/validation';
 import { decliningPrice, flatPrice } from '../pricing.js';
 import { runMarket, type MarketInputs } from '../market.js';
 import { computeMetrics } from '../metrics.js';
+import type { MarketResult } from '../market.js';
+
+// the metrics of a market result, the way the report builds them
+const metricsOf = (r: MarketResult, lotCount: number, studioCount: number) =>
+  computeMetrics({ lotCount, studioCount, ...r });
 
 const S = DEFAULT_LOT_PRICE_SETTINGS;
 
@@ -23,7 +28,7 @@ const micro = (): MarketInputs => ({
   rightHoldReleases: 28,
   orders: [[0, 1]],
   releases: 1,
-  maxListedReleases: 4,
+  maxListedReleases: 1,
 });
 
 describe('micro market, audit rule', () => {
@@ -40,7 +45,7 @@ describe('micro market, audit rule', () => {
   });
 
   it('computes revenue, unsold share, HHI, overpaid share and overpayment exactly', () => {
-    const m = computeMetrics(3, 2, result.purchases, result.wantTurns, result.capCutTurns);
+    const m = metricsOf(result, 3, 2);
     expect(m.revenueCents).toBe(12000);
     expect(m.soldCount).toBe(3);
     expect(m.unsoldShare).toBe(0);
@@ -65,7 +70,7 @@ describe('micro market, flat rule and unsold lots', () => {
     const r = runMarket(inputs, { kind: 'flat', priceCents: 3000 }, S);
     expect(r.purchases.map((p) => p.lot)).toEqual([0]);
     expect(r.unsoldLots).toBe(2);
-    const m = computeMetrics(3, 2, r.purchases, r.wantTurns, r.capCutTurns);
+    const m = metricsOf(r, 3, 2);
     expect(m.unsoldShare).toBeCloseTo(2 / 3, 4);
     expect(m.revenueCents).toBe(3000);
   });
@@ -180,7 +185,50 @@ describe('contact rights expire and the cap is counted (REV-239)', () => {
     expect(r.purchases).toHaveLength(2);
     expect(r.wantTurns).toBe(2);
     expect(r.capCutTurns).toBe(1);
-    expect(computeMetrics(3, 2, r.purchases, r.wantTurns, r.capCutTurns).capBoundShare).toBe(0.5);
-    expect(computeMetrics(3, 2, [], 0, 0).capBoundShare).toBe(0);
+    expect(metricsOf(r, 3, 2).capBoundShare).toBe(0.5);
+    expect(metricsOf({ purchases: [], unsoldLots: 3, observedLots: 3, listingCutOff: 0, wantTurns: 0, capCutTurns: 0 }, 3, 2).capBoundShare).toBe(0);
+  });
+});
+
+describe('the horizon cuts off late listings (REV-239)', () => {
+  it('counts unsold only for lots whose whole listing window ends inside the horizon', () => {
+    const inputs: MarketInputs = {
+      auditPricesCents: [5000, 5000, 5000, 5000],
+      estimates: [[100, 100, 100, 100]],
+      realized: [[100, 100, 100, 100]],
+      budgetsCents: [10000],
+      rightsLimit: null,
+      rightHoldReleases: 28,
+      orders: [[0], [0], [0], [0]],
+      releases: 4,
+      maxListedReleases: 3,
+    };
+    // lots are released in slots 0,1,2,3; windows end in slots 2,3,4,5: the last two reach past slot 3
+    const r = runMarket(inputs, { kind: 'audit' }, S);
+    expect(r.unsoldLots).toBe(2);
+    expect(r.observedLots).toBe(2);
+    expect(r.listingCutOff).toBe(2);
+    expect(metricsOf(r, 4, 1).unsoldShare).toBe(1);
+  });
+
+  it('a sold lot with a late release counts as sold but is not in the unsold share', () => {
+    const inputs: MarketInputs = {
+      auditPricesCents: [2000, 2000],
+      estimates: [[5000, 5000]],
+      realized: [[5000, 5000]],
+      budgetsCents: [10000],
+      rightsLimit: null,
+      rightHoldReleases: 28,
+      orders: [[0], [0]],
+      releases: 2,
+      maxListedReleases: 2,
+    };
+    // lot 0 released at slot 0 (window 0-1, observed), lot 1 at slot 1 (window 1-2, cut off); both sell
+    const r = runMarket(inputs, { kind: 'audit' }, S);
+    expect(r.purchases).toHaveLength(2);
+    expect(r.listingCutOff).toBe(1);
+    expect(r.observedLots).toBe(1);
+    expect(r.unsoldLots).toBe(0);
+    expect(metricsOf(r, 2, 1).unsoldShare).toBe(0);
   });
 });

@@ -1102,6 +1102,7 @@ export const pl: Translation = {
       scenario: 'Rozrzut wartości {{value}}, szum oceny {{mask}}, limit praw: {{limit}}',
       noLimit: 'bez limitu',
       capBound: 'Udział tur zakupowych przerwanych limitem praw',
+      cutOff: 'Loty opublikowane zbyt późno na pełny okres oferowania nie wchodzą do niesprzedanych: {{count}}.',
       rule: 'Zasada',
       revenue: 'Przychód',
       sold: 'Sprzedane',

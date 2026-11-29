@@ -7,7 +7,7 @@ import {
 } from '@revamp/shared-types';
 import { DEFAULT_LOT_PRICE_SETTINGS, type LotPriceSettings } from '@revamp/validation';
 import { generateLots, BASE_VALUE_CENTS, type SimBand, type SimLot } from './lots.js';
-import { runMarket, type MarketInputs } from './market.js';
+import { listingCutOffCount, runMarket, type MarketInputs } from './market.js';
 import { computeMetrics, type RuleMetrics } from './metrics.js';
 import { DECLINE_PER_SLOT, flatPrice, type PricingRule } from './pricing.js';
 import { logNormal, mulberry32, shuffle } from './random.js';
@@ -92,7 +92,7 @@ export function runRules(built: BuiltScenario, settings: LotPriceSettings): Reco
   const out = {} as Record<RuleName, RuleMetrics>;
   for (const name of RULES) {
     const result = runMarket(built.market, rules[name], settings);
-    out[name] = computeMetrics(built.lots.length, built.studios.length, result.purchases, result.wantTurns, result.capCutTurns);
+    out[name] = computeMetrics({ lotCount: built.lots.length, studioCount: built.studios.length, ...result });
   }
   return out;
 }
@@ -112,7 +112,7 @@ function assumptionsFor(params: SimulationParams, s: LotPriceSettings): string[]
     `Contact rights: a bought lot holds one of the studio's rights for ${RIGHT_HOLD_RELEASES} release slots (14 days at two release slots a day, as CONTACT_RIGHT_DAYS 14 and LOT_RELEASE_HOURS_UTC 9,17), then frees it; a studio holds at most the rights limit at a time, scenarios use ${RIGHTS_LIMITS.map((l) => l ?? 'no limit').join(' and ')}. Horizon: ${params.releases} release slots (${(params.releases / 2).toFixed(0)} days).`,
     'Studio uncertainty: a studio sees only the masked listing (the audit band), so its estimate is multiplier x the average true value of the band x log-normal(maskSigma); its realized value of a bought lot is multiplier x true value.',
     'Behavior: in each slot studios act in a seeded random order and repeatedly buy the listed lot with the highest estimate minus price while that surplus is above zero, the price fits the remaining budget of the slot and the rights limit is not reached.',
-    `Listing: an unsold lot stays listed for ${MAX_LISTED_RELEASES} release slots and then counts as unsold.`,
+    `Listing: an unsold lot stays listed for ${MAX_LISTED_RELEASES} release slots and then counts as unsold. Lots released in the last ${MAX_LISTED_RELEASES - 1} slots of the horizon are cut off by the horizon before their window ends: they can sell but are not counted as unsold, the unsold share is over the other lots, and each scenario reports how many were cut off (listingCutOff).`,
     `Pricing rules: audit = the audit price; flat = the mean audit price of the run's lots rounded to the step; declining = the audit price, minus ${Math.round(DECLINE_PER_SLOT * 100)} % (rounded to the step, not below the floor) after each slot the lot stays unsold.`,
     `Sensitivity: rights limit in {${RIGHTS_LIMITS.map((l) => l ?? 'none').join(', ')}} x valueSigma in {${VALUE_SIGMAS.join(', ')}} x maskSigma in {${MASK_SIGMAS.join(', ')}} with studio sigma ${STUDIO_SIGMA}; all rules run on the same lots, studios, estimates and studio order within a scenario.`,
     'Overpayment: a purchase is overpaid when its price is above the realized value; overpayment is the sum of price minus realized value over those purchases.',
@@ -147,6 +147,7 @@ export function runSimulation(
           valueSigma,
           maskSigma,
           rightsLimit,
+          listingCutOff: listingCutOffCount(params.lots, params.releases, MAX_LISTED_RELEASES),
           results: runRules(built, settings),
         });
       }

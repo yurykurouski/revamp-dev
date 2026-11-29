@@ -13,6 +13,7 @@ export interface ISimulationParams {
 export interface ISimulationRuleMetrics {
   revenueCents: number;
   soldCount: number;
+  /** Unsold lots over the lots whose whole listing window ends inside the horizon */
   unsoldShare: number;
   /** Herfindahl index of purchase counts across studios, 0 to 1 */
   buyerHHI: number;
@@ -33,6 +34,8 @@ export interface ISimulationScenario {
   maskSigma: number;
   /** Most contact rights a studio holds at once; null = no limit */
   rightsLimit: number | null;
+  /** Lots released so late that the horizon ends before their listing window; not counted as unsold */
+  listingCutOff: number;
   results: Record<SimulationRuleName, ISimulationRuleMetrics>;
 }
 
