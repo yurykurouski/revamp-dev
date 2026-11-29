@@ -1,0 +1,79 @@
+import type { LotPriceSettings } from '@revamp/validation';
+import { priceFor, type PricingRule } from './pricing.js';
+
+/** Everything a market run needs; fixed before any rule runs, so every rule sees the same market */
+export interface MarketInputs {
+  auditPricesCents: readonly number[];
+  /** estimates[studio][lot]: what the studio thinks the lot is worth from the masked listing */
+  estimates: readonly (readonly number[])[];
+  /** realized[studio][lot]: what the lot turns out to be worth to the studio if bought */
+  realized: readonly (readonly number[])[];
+  budgetsCents: readonly number[];
+  rightsLimit: number;
+  /** orders[slot]: the order studios act in at that slot (one entry per release slot) */
+  orders: readonly (readonly number[])[];
+  releases: number;
+  maxListedReleases: number;
+}
+
+export interface Purchase {
+  studio: number;
+  lot: number;
+  slot: number;
+  priceCents: number;
+  realizedCents: number;
+}
+
+export interface MarketResult {
+  purchases: Purchase[];
+  unsoldLots: number;
+}
+
+/** Lots are split evenly over the release slots in generation order */
+export function releaseSlotOf(lotIndex: number, lotCount: number, releases: number): number {
+  return Math.min(releases - 1, Math.floor((lotIndex * releases) / lotCount));
+}
+
+export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: LotPriceSettings): MarketResult {
+  const lotCount = inputs.auditPricesCents.length;
+  const studioCount = inputs.budgetsCents.length;
+  const slotOf = Array.from({ length: lotCount }, (_, i) => releaseSlotOf(i, lotCount, inputs.releases));
+  const held = new Array<number>(studioCount).fill(0);
+  const sold = new Array<boolean>(lotCount).fill(false);
+  const purchases: Purchase[] = [];
+
+  for (let slot = 0; slot < inputs.releases; slot++) {
+    // listed: released at or before this slot and still inside the listing window
+    const pool: number[] = [];
+    for (let lot = 0; lot < lotCount; lot++) {
+      if (!sold[lot] && slotOf[lot]! <= slot && slot - slotOf[lot]! < inputs.maxListedReleases) pool.push(lot);
+    }
+    const priceOf = (lot: number): number =>
+      priceFor(rule, inputs.auditPricesCents[lot]!, slot - slotOf[lot]!, settings);
+
+    for (const studio of inputs.orders[slot] ?? []) {
+      let remaining = inputs.budgetsCents[studio]!;
+      while (held[studio]! < inputs.rightsLimit) {
+        let best = -1;
+        let bestSurplus = 0;
+        for (const lot of pool) {
+          if (sold[lot]) continue;
+          const price = priceOf(lot);
+          if (price > remaining) continue;
+          const surplus = inputs.estimates[studio]![lot]! - price;
+          if (surplus > bestSurplus) {
+            best = lot;
+            bestSurplus = surplus;
+          }
+        }
+        if (best < 0) break;
+        const priceCents = priceOf(best);
+        remaining -= priceCents;
+        held[studio]!++;
+        sold[best] = true;
+        purchases.push({ studio, lot: best, slot, priceCents, realizedCents: inputs.realized[studio]![best]! });
+      }
+    }
+  }
+  return { purchases, unsoldLots: sold.filter((s) => !s).length };
+}

@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_LOT_PRICE_SETTINGS } from '@revamp/validation';
+import { decliningPrice, flatPrice } from '../pricing.js';
+import { runMarket, type MarketInputs } from '../market.js';
+import { computeMetrics } from '../metrics.js';
+
+const S = DEFAULT_LOT_PRICE_SETTINGS;
+
+// A hand-built micro-market: 2 studios, 3 lots, one release slot each, no randomness.
+// lot prices 2000, 4000, 6000; estimates and realized values are fixed by hand.
+const micro = (): MarketInputs => ({
+  auditPricesCents: [2000, 4000, 6000],
+  estimates: [
+    [5000, 3000, 7000], // studio 0
+    [1000, 5000, 2000], // studio 1
+  ],
+  realized: [
+    [1500, 9999, 9000], // studio 0
+    [9999, 4500, 9999], // studio 1
+  ],
+  budgetsCents: [10000, 10000],
+  rightsLimit: 10,
+  orders: [[0, 1]],
+  releases: 1,
+  maxListedReleases: 4,
+});
+
+describe('micro market, audit rule', () => {
+  const result = runMarket(micro(), { kind: 'audit' }, S);
+
+  it('assigns lots by surplus: studio 0 buys lots 2 then 0, studio 1 buys lot 1', () => {
+    // studio 0 surpluses: lot0 3000, lot1 -1000, lot2 1000 -> lot0 first, then lot2; studio 1: lot1 1000
+    expect(result.purchases.map((p) => [p.studio, p.lot, p.priceCents])).toEqual([
+      [0, 0, 2000],
+      [0, 2, 6000],
+      [1, 1, 4000],
+    ]);
+    expect(result.unsoldLots).toBe(0);
+  });
+
+  it('computes revenue, unsold share, HHI, overpaid share and overpayment exactly', () => {
+    const m = computeMetrics(3, 2, result.purchases);
+    expect(m.revenueCents).toBe(12000);
+    expect(m.soldCount).toBe(3);
+    expect(m.unsoldShare).toBe(0);
+    // counts 2 and 1 -> (2/3)^2 + (1/3)^2 = 5/9
+    expect(m.buyerHHI).toBeCloseTo(5 / 9, 4);
+    expect(m.topBuyerShare).toBeCloseTo(2 / 3, 4);
+    // lot0: price 2000 > realized 1500 (over by 500); lot2: 6000 < 9000; lot1: 4000 < 4500
+    expect(m.overpaidShare).toBeCloseTo(1 / 3, 4);
+    expect(m.overpaymentCents).toBe(500);
+    // surplus: -500 + 3000 + 500 = 3000 over 3 purchases
+    expect(m.meanSurplusCents).toBe(1000);
+  });
+});
+
+describe('micro market, flat rule and unsold lots', () => {
+  it('a flat price of 3000 leaves the lot nobody values above it unsold', () => {
+    const inputs = micro();
+    inputs.estimates = [
+      [5000, 2500, 2500],
+      [1000, 2900, 2000],
+    ];
+    const r = runMarket(inputs, { kind: 'flat', priceCents: 3000 }, S);
+    expect(r.purchases.map((p) => p.lot)).toEqual([0]);
+    expect(r.unsoldLots).toBe(2);
+    const m = computeMetrics(3, 2, r.purchases);
+    expect(m.unsoldShare).toBeCloseTo(2 / 3, 4);
+    expect(m.revenueCents).toBe(3000);
+  });
+
+  it('a studio over its rights limit or budget cannot buy', () => {
+    const inputs = micro();
+    inputs.rightsLimit = 1;
+    inputs.budgetsCents = [10000, 3000];
+    const r = runMarket(inputs, { kind: 'audit' }, S);
+    expect(r.purchases.filter((p) => p.studio === 0)).toHaveLength(1);
+    expect(r.purchases.filter((p) => p.studio === 1)).toHaveLength(0);
+  });
+});
+
+describe('declining rule', () => {
+  it('never goes below the floor and stays on the price step', () => {
+    for (let k = 0; k < 30; k++) {
+      for (const base of [1500, 3000, 9500]) {
+        const p = decliningPrice(base, k, S);
+        expect(p).toBeGreaterThanOrEqual(S.floorCents);
+        expect(p % S.stepCents).toBe(0);
+      }
+    }
+    expect(decliningPrice(9500, 0, S)).toBe(9500);
+    expect(decliningPrice(9500, 1, S)).toBeLessThan(9500);
+  });
+
+  it('sells a lot after the price falls to what a studio will pay', () => {
+    const inputs: MarketInputs = {
+      auditPricesCents: [5000],
+      estimates: [[4000]],
+      realized: [[4000]],
+      budgetsCents: [10000],
+      rightsLimit: 10,
+      orders: [[0], [0], [0], [0]],
+      releases: 4,
+      maxListedReleases: 4,
+    };
+    const r = runMarket(inputs, { kind: 'declining' }, S);
+    expect(r.purchases).toHaveLength(1);
+    expect(r.purchases[0]!.slot).toBe(3); // 5000 -> 4500 -> 4000 (surplus 0, no buy) -> 3500: bought at slot 3
+    expect(r.purchases[0]!.priceCents).toBe(3500);
+    const audit = runMarket(inputs, { kind: 'audit' }, S);
+    expect(audit.purchases).toHaveLength(0);
+    expect(audit.unsoldLots).toBe(1);
+  });
+
+  it('counts a lot unsold after its listing window once', () => {
+    const inputs: MarketInputs = {
+      auditPricesCents: [5000],
+      estimates: [[100]],
+      realized: [[100]],
+      budgetsCents: [10000],
+      rightsLimit: 10,
+      orders: [[0], [0], [0], [0], [0], [0]],
+      releases: 6,
+      maxListedReleases: 2,
+    };
+    const r = runMarket(inputs, { kind: 'audit' }, S);
+    expect(r.unsoldLots).toBe(1);
+  });
+});
+
+describe('flatPrice', () => {
+  it('is the mean audit price rounded to the step', () => {
+    expect(flatPrice([2000, 4000, 6000], S)).toBe(4000);
+    expect(flatPrice([1500, 1500, 2000], S)).toBe(1500);
+  });
+});
