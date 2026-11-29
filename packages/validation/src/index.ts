@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LOT_PRICE_SIGNALS, LotBandSchema } from './lot-price.js';
+import { ScanStatusSchema } from './scans.js';
 import {
   LEAD_OUTREACH_ERROR_CODES,
   NEED_LEVELS,
@@ -34,6 +35,8 @@ export * from './lead-status.js';
 export * from './lot-price.js';
 export * from './lot-status.js';
 export * from './lot-purchase.js';
+export * from './lot-release.js';
+export * from './scans.js';
 
 // ==============================================================================
 // Accounts and sign-in (REV-206)
@@ -294,6 +297,22 @@ export type LotListingQuery = z.infer<typeof LotListingQuerySchema>;
 export function normalizeCityKey(city: string): string {
   return city.normalize('NFC').replace(/\p{Cf}/gu, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
 }
+
+/** Body of `POST /admin/scans` (REV-237): a platform admin scans one niche and city on demand */
+export const CreateScanSchema = z
+  .object({
+    niche: NicheEnumSchema,
+    city: z.string().trim().min(1).max(100).refine((city) => normalizeCityKey(city).length > 0, 'city must contain visible characters'),
+  })
+  .strict();
+export type CreateScanInput = z.infer<typeof CreateScanSchema>;
+
+/** Query of `GET /admin/scans` (REV-237) */
+export const AdminScansQuerySchema = z.object({
+  status: ScanStatusSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
 
 /** Body of `POST /interests` (REV-236) */
 export const CreateInterestSchema = z.object({ niche: NicheEnumSchema, city: z.string().trim().min(1).max(100).refine((city) => normalizeCityKey(city).length > 0, 'city must contain visible characters') }).strict();

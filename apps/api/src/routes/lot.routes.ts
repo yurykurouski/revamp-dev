@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 import { createTenantRateLimiter, redisRateLimitStore, type RateLimitStore } from '../middlewares/rateLimit.js';
 import { validateParams, validateQuery } from '../middlewares/validate.js';
 import { redisConnection } from '../queues/connection.js';
-import { listMaskedLotsForStudio, type MaskedLotFetcher } from '../services/lot.service.js';
+import { listMaskedLotsForStudio, releaseSchedule, type MaskedLotFetcher } from '../services/lot.service.js';
 import { reserveLotForStudio } from '../services/payments/purchase.service.js';
 
 export interface LotRoutesDeps {
@@ -40,6 +40,11 @@ export function createLotRoutes(deps: LotRoutesDeps = {}): Router {
       (data) => void res.status(200).json({ success: true, data }),
       next,
     );
+  });
+
+  // REV-237: the fixed release hours and the next slots, published to every studio member (a viewer reads); not rate limited
+  router.get('/releases', (_req: Request, res: Response): void => {
+    res.status(200).json({ success: true, data: releaseSchedule(new Date(deps.now ? deps.now() : Date.now())) });
   });
 
   // REV-234: buy a lot. Behind `requireWriter`, so a viewer gets 403; the lot is reserved and its PaymentIntent created

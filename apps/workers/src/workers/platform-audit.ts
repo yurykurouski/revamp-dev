@@ -1,10 +1,12 @@
 import { UnrecoverableError, type Job } from 'bullmq';
+import { incrementScanCounts } from '@revamp/db';
 import type { IPlatformAuditJobData } from '@revamp/shared-types';
 import { isPermanentAuditError, sanitizeAuditError } from '@revamp/validation';
 import type { LlmUsage } from '../services/llm-client.js';
 import { Audit } from '../models/Audit.model.js';
 import { Business } from '../models/Business.model.js';
 import { AnalyticsEvent } from '../models/AnalyticsEvent.model.js';
+import { createScanLot } from '../services/scan-lot.js';
 import { measureSite } from '../services/site-audit.js';
 import { isFinalAuditAttempt } from './audit-failure.js';
 
@@ -15,7 +17,7 @@ import { isFinalAuditAttempt } from './audit-failure.js';
  * the one job that writes only platform-owned records.
  */
 export async function processPlatformAudit(job: Job<IPlatformAuditJobData>) {
-  const { auditId, businessId, url, niche } = job.data;
+  const { auditId, businessId, url, niche, scanId } = job.data;
   console.log(`[PlatformAudit] Received job ${job.id} for business ${businessId}, URL: ${url}, niche: ${niche}`);
 
   // The audit of this business, with no lead, still waiting or running: a stale retry never overwrites a finished
@@ -58,8 +60,18 @@ export async function processPlatformAudit(job: Job<IPlatformAuditJobData>) {
       recordTokens,
     });
 
-    await Audit.findOneAndUpdate({ ...own, status: 'PROCESSING' }, measured.update).exec();
+    const written = await Audit.findOneAndUpdate({ ...own, status: 'PROCESSING' }, measured.update).exec();
     console.log(`[PlatformAudit] Completed audit ${auditId} of business ${businessId}:\n${measured.summary}`);
+    // REV-237: an audit a scan queued becomes a lot that opens at the next release slot. A lot that cannot be made never
+    // fails the finished audit: the scan counts it as skipped and an admin can still open a lot by hand
+    if (scanId && written) {
+      try {
+        await createScanLot(auditId, scanId);
+      } catch (lotError) {
+        console.error(`[PlatformAudit] Could not make the lot of audit ${auditId} (scan ${scanId}):`, lotError);
+        await incrementScanCounts(scanId, { skipped: 1 }).catch(() => undefined);
+      }
+    }
     return {
       success: true,
       auditId,
@@ -78,6 +90,7 @@ export async function processPlatformAudit(job: Job<IPlatformAuditJobData>) {
     // Same retry policy as the lead audit: the audit stays PROCESSING while retries remain, so the retry can claim it
     if (isFinalAuditAttempt(job, permanent)) {
       await Audit.findOneAndUpdate({ ...own, status: { $in: ['QUEUED', 'PROCESSING'] } }, { status: 'FAILED', errorMessage }).exec();
+      if (scanId) await incrementScanCounts(scanId, { skipped: 1 }).catch(() => undefined);
     }
     if (permanent) throw new UnrecoverableError(errorMessage);
     throw error;
