@@ -1,4 +1,5 @@
 import type { Server } from 'node:http';
+import { createHash } from 'node:crypto';
 import express from 'express';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
@@ -13,6 +14,7 @@ import { closeServer, listenOnLoopback } from './loopback-server.js';
 
 vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', multi: vi.fn() } }));
 vi.mock('../../services/lot.service.js', () => ({ requestPlatformAudit: vi.fn() }));
+vi.mock('../../services/audit-enqueue.js', () => ({ AUDIT_ENQUEUE_TIMEOUT_MS: 5000 }));
 
 // REV-254: the public owner check against a real in-memory replica set; the audit request, the captcha and the limiter's store are test doubles
 let mongo: MongoMemoryReplSet;
@@ -24,13 +26,15 @@ const memoryStore = (): RateLimitStore => {
   return { hit: async (key) => counts.set(key, (counts.get(key) ?? 0) + 1).get(key)! };
 };
 
+const publicLookup = async () => [{ address: '93.184.216.34', family: 4 }];
+
 const body = (over: Record<string, unknown> = {}) => ({ url: 'https://example-clinic.test', niche: 'dental', city: 'Vilnius', captchaToken: 'tok', ...over });
 
 async function serve(deps: PublicRoutesDeps = {}, trustProxy = 0) {
   const app = express();
   if (trustProxy) app.set('trust proxy', trustProxy);
   app.use(express.json());
-  app.use('/public', createPublicRoutes({ store: memoryStore(), verifyCaptcha: async () => undefined, ...deps }));
+  app.use('/public', createPublicRoutes({ store: memoryStore(), verifyCaptcha: async () => undefined, lookup: publicLookup, ...deps }));
   app.use(errorHandler);
   const server = await listenOnLoopback(app);
   servers.push(server);
@@ -70,7 +74,11 @@ describe('POST /public/checks (REV-254)', () => {
     expect(res.body.data).toMatchObject({ status: 'AUDITING', domain: 'example-clinic.test', niche: 'dental', city: 'Vilnius', audit: { status: 'QUEUED', measurementErrors: [] } });
     expect(res.body.data.viewToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(res.body.data.audit.scores).toBeUndefined();
-    expect(vi.mocked(requestPlatformAudit)).toHaveBeenCalledWith({ url: 'https://example-clinic.test', businessName: 'example-clinic.test', niche: 'dental', city: 'Vilnius' });
+    expect(vi.mocked(requestPlatformAudit)).toHaveBeenCalledWith(
+      { url: 'https://example-clinic.test/', businessName: 'example-clinic.test', niche: 'dental', city: 'Vilnius' },
+      5000,
+      { reuseCompleted: 'owner-checks' },
+    );
     expect(await OwnerRequest.findOne({ viewTokenHash: hashOwnerToken(res.body.data.viewToken) })).not.toBeNull();
   });
 
@@ -82,11 +90,12 @@ describe('POST /public/checks (REV-254)', () => {
     expect(res.body.data.audit).toMatchObject({ status: 'COMPLETED', scores: { total: 61, performance: 40 }, webVitals: { lcp: 4200, cls: 0.1 }, completedAt: '2026-11-01T00:00:00.000Z' });
   });
 
-  it('shows a FAILED audit as a failure with its message', async () => {
-    await platformAudit({ status: 'FAILED', errorMessage: 'The site did not load' });
+  it('shows a FAILED audit as a failure with a fixed message, never the stored error', async () => {
+    await platformAudit({ status: 'FAILED', errorMessage: 'net::ERR_CONNECTION_REFUSED at 10.0.0.5:3000' });
     const res = await request(await serve()).post('/public/checks').send(body());
     expect(res.body.data.status).toBe('FAILED');
-    expect(res.body.data.audit).toMatchObject({ status: 'FAILED', errorMessage: 'The site did not load' });
+    expect(res.body.data.audit).toMatchObject({ status: 'FAILED', errorMessage: 'The audit of this site could not be completed' });
+    expect(JSON.stringify(res.body)).not.toContain('ERR_CONNECTION');
   });
 
   it('answers 400 for a bad body and counts nothing against the limiter', async () => {
@@ -164,6 +173,94 @@ describe('POST /public/checks (REV-254)', () => {
     expect(hashed).toMatch(/^[a-f0-9]{64}$/);
   });
 
+  it('keeps the queue-down 503 free of the internal audit id', async () => {
+    vi.mocked(requestPlatformAudit).mockRejectedValue(new AppError(503, 'AUDIT_QUEUE_UNAVAILABLE', 'The audit could not be queued; try again', { auditId: 'abc123' }));
+    const res = await request(await serve()).post('/public/checks').send(body());
+    expect([res.status, res.body.error.code]).toEqual([503, 'AUDIT_QUEUE_UNAVAILABLE']);
+    expect(res.body.error.details).toBeUndefined();
+    expect(JSON.stringify(res.body)).not.toContain('abc123');
+  });
+
+  it('stores only the origin of the URL: scheme and host, no path, query, fragment or port', async () => {
+    await platformAudit();
+    await request(await serve()).post('/public/checks').send(body({ url: 'http://victim.com/x?y' }));
+    await request(await serve()).post('/public/checks').send(body({ url: 'https://www.shop.test:443/a#b' }));
+    const urls = vi.mocked(requestPlatformAudit).mock.calls.map((call) => call[0].url);
+    expect(urls).toEqual(['http://victim.com/', 'https://www.shop.test/']);
+  });
+
+  describe('refuses a site address that is not a public site (SSRF)', () => {
+    const refused = async (url: string, lookup: PublicRoutesDeps['lookup'] = publicLookup) => {
+      const res = await request(await serve({ lookup })).post('/public/checks').send(body({ url }));
+      expect([res.status, res.body.error.code]).toEqual([400, 'VALIDATION_ERROR']);
+      expect(requestPlatformAudit).not.toHaveBeenCalled();
+      expect(await OwnerRequest.countDocuments()).toBe(0);
+      return res;
+    };
+
+    it('when the name resolves to a loopback address (nip.io style)', async () => {
+      await refused('https://127.0.0.1.nip.io', async () => [{ address: '127.0.0.1', family: 4 }]);
+    });
+    it('when it resolves to the cloud metadata address', async () => {
+      await refused('https://metadata.example.test', async () => [{ address: '169.254.169.254', family: 4 }]);
+    });
+    it('when it resolves to an IPv4-mapped private address', async () => {
+      await refused('https://mapped.example.test', async () => [{ address: '::ffff:10.0.0.1', family: 6 }]);
+    });
+    it('when ANY of its addresses is private', async () => {
+      await refused('https://mixed.example.test', async () => [{ address: '93.184.216.34', family: 4 }, { address: 'fd00::1', family: 6 }]);
+    });
+    it('when it cannot be resolved', async () => {
+      const res = await refused('https://nowhere.example.test', async () => { throw Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }); });
+      expect(res.body.error.message).toBe('The site address could not be found');
+      expect(JSON.stringify(res.body)).not.toContain('ENOTFOUND');
+    });
+    it('when it resolves to nothing', async () => {
+      await refused('https://empty.example.test', async () => []);
+    });
+    it('when it names a port other than 80 or 443', async () => {
+      await refused('https://example-clinic.test:8080/');
+    });
+    it('when it carries user info', async () => {
+      await refused('https://user:pass@example-clinic.test/');
+    });
+
+    it('but accepts an explicit port 443 or 80', async () => {
+      await platformAudit();
+      const server = await serve();
+      expect((await request(server).post('/public/checks').send(body({ url: 'https://site-a.test:443/' }))).status).toBe(201);
+      expect((await request(server).post('/public/checks').send(body({ url: 'http://site-b.test:80/' }))).status).toBe(201);
+    });
+
+    it('looks the name up once per request with all addresses', async () => {
+      await platformAudit();
+      const lookup = vi.fn(publicLookup);
+      await request(await serve({ lookup })).post('/public/checks').send(body());
+      expect(lookup).toHaveBeenCalledWith('example-clinic.test');
+    });
+  });
+
+  it('counts an IPv6 caller by its /64 and an IPv4-mapped one as its IPv4 address', async () => {
+    await platformAudit();
+    const server = await serve({ ipLimit: 1, domainLimit: 100 }, 1);
+    const post = (ip: string, n: number) => request(server).post('/public/checks').set('X-Forwarded-For', ip).send(body({ url: `https://v6-${n}.test` }));
+    expect((await post('2001:db8:1:2:aaaa::1', 1)).status).toBe(201);
+    expect((await post('2001:db8:1:2:bbbb::9', 2)).status).toBe(429);
+    expect((await post('2001:db8:1:3::1', 3)).status).toBe(201);
+    expect((await post('198.51.100.7', 4)).status).toBe(201);
+    expect((await post('::ffff:198.51.100.7', 5)).status).toBe(429);
+  });
+
+  it('stores the requester IP keyed by the /64 form, as an HMAC, not as a plain SHA-256', async () => {
+    await platformAudit();
+    await request(await serve({}, 1)).post('/public/checks').set('X-Forwarded-For', '2001:db8:1:2:aaaa::1').send(body());
+    const { requesterIpHash } = (await OwnerRequest.findOne())!;
+    const plain = (ip: string) => createHash('sha256').update(ip).digest('hex');
+    expect(requesterIpHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(requesterIpHash).not.toBe(plain('2001:db8:1:2:aaaa::1'));
+    expect(requesterIpHash).not.toBe(plain('2001:db8:1:2::/64'));
+  });
+
   it('does not tell a business held by a studio from a free one: same keys, and no hold, right, lead, lot or tenant word', async () => {
     const keysOf = (value: unknown, prefix = ''): string[] =>
       value && typeof value === 'object' && !Array.isArray(value)
@@ -228,6 +325,30 @@ describe('GET /public/checks/:viewToken (REV-254)', () => {
     const { auditId } = (await OwnerRequest.findById(id))!;
     await Audit.updateOne({ _id: auditId }, { $set: { status: 'FAILED', errorMessage: 'Timed out' } });
     const res = await request(server).get(`/public/checks/${token}`);
-    expect(res.body.data).toMatchObject({ status: 'FAILED', audit: { status: 'FAILED', errorMessage: 'Timed out' } });
+    expect(res.body.data).toMatchObject({ status: 'FAILED', audit: { status: 'FAILED', errorMessage: 'The audit of this site could not be completed' } });
+  });
+
+  it('rate limits the view per IP with the view budget and answers 429 with Retry-After', async () => {
+    const server = await serve({ viewLimit: 2 });
+    const url = `/public/checks/${'a'.repeat(43)}`;
+    expect((await request(server).get(url)).status).toBe(404);
+    expect((await request(server).get(url)).status).toBe(404);
+    const res = await request(server).get(url);
+    expect(res.status).toBe(429);
+    expect(res.body.error.code).toBe('RATE_LIMITED');
+    expect(Number(res.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does not use the view budget for a malformed token (400 first)', async () => {
+    const store = { hit: vi.fn() };
+    expect((await request(await serve({ store })).get('/public/checks/short')).status).toBe(400);
+    expect(store.hit).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for an expired FAILED request too and stores EXPIRED', async () => {
+    const { server, token, id } = await create({ status: 'FAILED', errorMessage: 'x' });
+    await OwnerRequest.updateOne({ _id: id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    expect((await request(server).get(`/public/checks/${token}`)).status).toBe(404);
+    expect((await OwnerRequest.findById(id))!.status).toBe('EXPIRED');
   });
 });

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { Types } from 'mongoose';
 import type { AuditStatus, NicheType, OwnerRequestStatus } from '@revamp/shared-types';
 import { OwnerRequest, type IOwnerRequestDocument } from './models/OwnerRequest.model.js';
@@ -24,7 +24,10 @@ export interface CreateOwnerRequestInput {
   city: string;
   /** The status of the (maybe reused) platform audit: a COMPLETED one starts the request AUDITED, a FAILED one FAILED */
   auditStatus: AuditStatus;
+  /** The caller's IP in its rate-limit form (an IPv6 address as its /64); stored only as a keyed hash */
   requesterIp: string;
+  /** The secret the IP is hashed under (HMAC-SHA256), so the stored hash cannot be reversed by hashing every address */
+  ipHashKey: string;
   ttlDays: number;
   now?: Date;
 }
@@ -42,7 +45,7 @@ export async function createOwnerRequest(input: CreateOwnerRequestInput): Promis
     city: input.city,
     status,
     viewTokenHash: hashOwnerToken(viewToken),
-    requesterIpHash: sha256(input.requesterIp),
+    requesterIpHash: createHmac('sha256', input.ipHashKey).update(input.requesterIp).digest('hex'),
     expiresAt: new Date(now.getTime() + input.ttlDays * DAY_MS),
   });
   return { request, viewToken };

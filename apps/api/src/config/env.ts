@@ -59,6 +59,7 @@ const EnvSchema = z.object({
   TURNSTILE_SECRET_KEY: optionalSecret,
   PUBLIC_CHECK_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(5),
   PUBLIC_CHECK_RATE_WINDOW_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
+  PUBLIC_VIEW_RATE_LIMIT: z.coerce.number().int().min(1).max(10000).default(120),
   PUBLIC_CHECK_DOMAIN_RATE_LIMIT: z.coerce.number().int().min(1).max(100).default(3),
   PUBLIC_CHECK_DOMAIN_RATE_WINDOW_SECONDS: z.coerce.number().int().min(60).max(604800).default(86400),
   OWNER_REQUEST_REPEAT_DAYS: z.coerce.number().int().min(1).max(90).default(30),

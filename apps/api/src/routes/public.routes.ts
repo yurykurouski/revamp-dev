@@ -5,7 +5,8 @@ import { createKeyedRateLimiter, redisRateLimitStore, type RateLimitStore } from
 import { validateBody, validateParams } from '../middlewares/validate.js';
 import { redisConnection } from '../queues/connection.js';
 import { verifyTurnstile } from '../services/captcha.js';
-import { createOwnerCheck, domainOfUrl, getOwnerCheck } from '../services/owner-check.service.js';
+import { rateLimitIpKey } from '../services/ip-address.js';
+import { createOwnerCheck, domainOfUrl, getOwnerCheck, type HostLookup } from '../services/owner-check.service.js';
 
 export interface PublicRoutesDeps {
   /** The limiters' store; Redis at runtime */
@@ -15,6 +16,9 @@ export interface PublicRoutesDeps {
   ipWindowSeconds?: number;
   domainLimit?: number;
   domainWindowSeconds?: number;
+  viewLimit?: number;
+  /** DNS lookup of the site's name; the system resolver at runtime */
+  lookup?: HostLookup;
   now?: () => number;
 }
 
@@ -35,7 +39,16 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
     limit: deps.ipLimit ?? env.PUBLIC_CHECK_RATE_LIMIT,
     windowSeconds: deps.ipWindowSeconds ?? env.PUBLIC_CHECK_RATE_WINDOW_SECONDS,
     store,
-    key: (req) => req.ip ?? 'unknown',
+    key: (req) => rateLimitIpKey(req.ip),
+    unavailable: UNAVAILABLE,
+    now: deps.now,
+  });
+  const viewLimiter = createKeyedRateLimiter({
+    name: 'public-view-ip',
+    limit: deps.viewLimit ?? env.PUBLIC_VIEW_RATE_LIMIT,
+    windowSeconds: deps.ipWindowSeconds ?? env.PUBLIC_CHECK_RATE_WINDOW_SECONDS,
+    store,
+    key: (req) => rateLimitIpKey(req.ip),
     unavailable: UNAVAILABLE,
     now: deps.now,
   });
@@ -59,14 +72,14 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
     },
     domainLimiter,
     (req: Request, res: Response, next: NextFunction): void => {
-      createOwnerCheck(req.body as CreateOwnerCheck, req.ip ?? 'unknown').then(
+      createOwnerCheck(req.body as CreateOwnerCheck, req.ip ?? 'unknown', { lookup: deps.lookup }).then(
         (data) => void res.status(201).json({ success: true, data }),
         next,
       );
     },
   );
 
-  router.get('/checks/:viewToken', validateParams(OwnerViewTokenParamsSchema), (req: Request, res: Response, next: NextFunction): void => {
+  router.get('/checks/:viewToken', validateParams(OwnerViewTokenParamsSchema), viewLimiter, (req: Request, res: Response, next: NextFunction): void => {
     getOwnerCheck(String(req.params['viewToken'])).then(
       (data) => void res.status(200).json({ success: true, data }),
       next,

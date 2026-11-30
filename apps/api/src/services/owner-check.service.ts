@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+import { lookup as dnsLookup } from 'node:dns/promises';
 import { syncOwnerRequestWithAudit, createOwnerRequest, findOwnerRequestByViewToken } from '@revamp/db';
 import type { IOwnerAuditSummary, IOwnerCheckCreated, IOwnerCheckView, OwnerRequestStatus } from '@revamp/shared-types';
 import {
@@ -10,12 +12,21 @@ import { env } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { Audit } from '../models/Audit.model.js';
 import type { IOwnerRequestDocument } from '../models/OwnerRequest.model.js';
+import { AUDIT_ENQUEUE_TIMEOUT_MS } from './audit-enqueue.js';
+import { isBlockedAddress, rateLimitIpKey } from './ip-address.js';
 import { requestPlatformAudit } from './lot.service.js';
 
 // REV-254: the public owner check. Platform-owned records; a response never says whether a studio holds a right for
 // the business, or which one: it is built from the request and the audit's measurements only.
 
-const AUDIT_UNAVAILABLE = 'The audit is not available';
+/** The only failure text the owner sees: the stored message can name hosts, ports and internals of the crawler */
+export const OWNER_AUDIT_FAILED_MESSAGE = 'The audit of this site could not be completed';
+
+export type HostLookup = (host: string) => Promise<Array<{ address: string; family: number }>>;
+const resolveHost: HostLookup = (host) => dnsLookup(host, { all: true });
+
+/** The secret the requester IP is hashed under, derived from JWT_SECRET so it needs no setting of its own */
+const ipHashKey = (): string => createHmac('sha256', env.JWT_SECRET).update('owner-ip-hash').digest('hex');
 
 /** A registrable-looking public name: dotted labels and a letter (or punycode) top level; not an IP, not a bare label */
 const PUBLIC_DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
@@ -40,7 +51,7 @@ export function domainOfUrl(url: string): string | undefined {
 
 async function auditSummary(request: IOwnerRequestDocument): Promise<IOwnerAuditSummary> {
   const audit = await Audit.findById(request.auditId).lean().exec();
-  if (!audit) return { status: 'FAILED', measurementErrors: [], errorMessage: AUDIT_UNAVAILABLE };
+  if (!audit) return { status: 'FAILED', measurementErrors: [], errorMessage: OWNER_AUDIT_FAILED_MESSAGE };
   const done = audit.status === 'COMPLETED';
   return {
     status: audit.status,
@@ -49,7 +60,7 @@ async function auditSummary(request: IOwnerRequestDocument): Promise<IOwnerAudit
     ...(done && audit.webVitals ? { webVitals: audit.webVitals } : {}),
     measurementErrors: audit.measurementErrors ?? [],
     ...(audit.completedAt ? { completedAt: audit.completedAt.toISOString() } : {}),
-    ...(audit.errorMessage ? { errorMessage: audit.errorMessage } : {}),
+    ...(audit.status === 'FAILED' ? { errorMessage: OWNER_AUDIT_FAILED_MESSAGE } : {}),
   };
 }
 
@@ -64,13 +75,47 @@ async function viewOf(request: IOwnerRequestDocument, status: OwnerRequestStatus
   };
 }
 
+const invalidSite = (message = 'The URL is not valid') => new AppError(400, 'VALIDATION_ERROR', message);
+
+/**
+ * What the owner may point the audit at: the origin of an http or https URL, on port 80 or 443 (or none), without user
+ * info, whose name resolves only to public addresses. Anything else is a 400 before an audit or a request is written.
+ * The origin (scheme and host, no path, query or port) is what is stored as the business's URL, so a crafted URL cannot
+ * be planted in the catalog.
+ */
+export async function ownerSiteOrigin(rawUrl: string, lookup: HostLookup = resolveHost): Promise<{ origin: string; domain: string }> {
+  const domain = domainOfUrl(rawUrl);
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw invalidSite();
+  }
+  if (!domain || (url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password || !['', '80', '443'].includes(url.port)) {
+    throw invalidSite();
+  }
+  let addresses: Array<{ address: string }>;
+  try {
+    addresses = await lookup(url.hostname);
+  } catch {
+    throw invalidSite('The site address could not be found');
+  }
+  if (addresses.length === 0) throw invalidSite('The site address could not be found');
+  if (addresses.some(({ address }) => isBlockedAddress(address))) throw invalidSite();
+  return { origin: `${url.protocol}//${url.hostname}/`, domain };
+}
+
 /** Starts or reuses the shared platform audit and records the owner's request; the raw view token is returned once */
-export async function createOwnerCheck(dto: CreateOwnerCheck, requesterIp: string): Promise<IOwnerCheckCreated> {
-  const domain = domainOfUrl(dto.url);
-  if (!domain) throw new AppError(400, 'VALIDATION_ERROR', 'The URL is not valid');
-  // A COMPLETED audit of the business is reused by `createPlatformAudit`, so a repeat check never re-audits; when the
-  // queue is down this throws 503 before any request is written
-  const audit = await requestPlatformAudit({ url: dto.url, businessName: domain, niche: dto.niche, city: dto.city });
+export async function createOwnerCheck(dto: CreateOwnerCheck, requesterIp: string, deps: { lookup?: HostLookup } = {}): Promise<IOwnerCheckCreated> {
+  const { origin, domain } = await ownerSiteOrigin(dto.url, deps.lookup);
+  // Only an audit an earlier owner check used is reused (never a studio's lead audit or an admin or scan audit); when
+  // the queue is down this throws 503 before any request is written, without the audit id the error carries
+  const audit = await requestPlatformAudit({ url: origin, businessName: domain, niche: dto.niche, city: dto.city }, AUDIT_ENQUEUE_TIMEOUT_MS, {
+    reuseCompleted: 'owner-checks',
+  }).catch((error: unknown) => {
+    if (error instanceof AppError && error.statusCode === 503) throw new AppError(503, error.code as 'AUDIT_QUEUE_UNAVAILABLE', error.message);
+    throw error;
+  });
   const { request, viewToken } = await createOwnerRequest({
     businessId: audit.businessId,
     auditId: audit.auditId,
@@ -78,7 +123,8 @@ export async function createOwnerCheck(dto: CreateOwnerCheck, requesterIp: strin
     niche: dto.niche,
     city: dto.city,
     auditStatus: audit.status,
-    requesterIp,
+    requesterIp: rateLimitIpKey(requesterIp),
+    ipHashKey: ipHashKey(),
     ttlDays: env.OWNER_REQUEST_REPEAT_DAYS,
   });
   return { ...(await viewOf(request)), viewToken };

@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'node:crypto';
 import mongoose, { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkLeadChildIndexes, migrateLeadChildren } from '../lead-children-migration.js';
@@ -3003,7 +3004,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
   });
   describe('owner requests (REV-254)', () => {
-    const EXPIRABLE = ['AUDITING', 'AUDITED', 'CONFIRMATION_SENT', 'CONFIRMED'] as const;
+    const EXPIRABLE = ['AUDITING', 'AUDITED', 'FAILED', 'CONFIRMATION_SENT', 'CONFIRMED'] as const;
     const INTO = { AUDITED: ['AUDITING'], FAILED: ['AUDITING'] } as const;
     const base = () => ({
       businessId: new Types.ObjectId(),
@@ -3013,6 +3014,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       city: 'Vilnius',
       auditStatus: 'QUEUED' as const,
       requesterIp: '203.0.113.9',
+      ipHashKey: 'test-ip-hash-key',
       ttlDays: 30,
     });
 
@@ -3035,6 +3037,14 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(Object.values(raw).map(String)).not.toContain(viewToken);
       expect(raw['requesterIpHash']).toMatch(/^[a-f0-9]{64}$/);
       expect(JSON.stringify(raw)).not.toContain('203.0.113.9');
+    });
+
+    it('hashes the requester IP with an HMAC under the given key, not a plain SHA-256', async () => {
+      const { request } = await createOwnerRequest(base());
+      const plain = createHash('sha256').update('203.0.113.9').digest('hex');
+      const keyed = createHmac('sha256', 'test-ip-hash-key').update('203.0.113.9').digest('hex');
+      expect(request.requesterIpHash).toBe(keyed);
+      expect(request.requesterIpHash).not.toBe(plain);
     });
 
     it('starts AUDITED, AUDITING or FAILED by the status of the audit, and expires in exactly ttlDays', async () => {
@@ -3075,6 +3085,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE })).toBeNull();
       });
 
+      it('expires a FAILED request past its date too', async () => {
+        const { request, viewToken } = await createOwnerRequest({ ...base(), auditStatus: 'FAILED' });
+        const now = new Date(request.expiresAt.getTime() + 1);
+        expect(await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE, now })).toBeNull();
+        expect((await OwnerRequest.findById(request._id))?.status).toBe('EXPIRED');
+      });
+
       it('still returns a request that is not expirable past its date (CONSENTED)', async () => {
         const { request, viewToken } = await createOwnerRequest(base());
         await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'CONSENTED' } });
@@ -3100,6 +3117,64 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const { request } = await createOwnerRequest(base());
         await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'EXPIRED' } });
         expect((await syncOwnerRequestWithAudit(request._id, 'COMPLETED', INTO))?.status).toBe('EXPIRED');
+      });
+    });
+
+    describe('createPlatformAudit with reuseCompleted owner-checks (REV-254)', () => {
+      const input = { domain: 'owner-reuse.test', originalUrl: 'https://owner-reuse.test/', businessName: 'owner-reuse.test', niche: 'dental' as const, city: 'Vilnius' };
+
+      beforeAll(async () => {
+        await Promise.all([Business.init(), Audit.init()]);
+      });
+      beforeEach(async () => {
+        await Promise.all([Business.deleteMany({}), Audit.deleteMany({})]);
+      });
+
+      const seedBusiness = async () => (await createPlatformAudit(input)).business;
+
+      it('does not reuse a COMPLETED lead audit: it queues a fresh platform audit', async () => {
+        const business = await seedBusiness();
+        await Audit.deleteMany({});
+        const leadAudit = await Audit.create({ businessId: business._id, leadId: new Types.ObjectId(), status: 'COMPLETED' });
+        const result = await createPlatformAudit(input, { reuseCompleted: 'owner-checks' });
+        expect(result.queued).toBe(true);
+        expect(String(result.audit._id)).not.toBe(String(leadAudit._id));
+        expect(result.audit.status).toBe('QUEUED');
+        expect(result.audit.leadId).toBeUndefined();
+      });
+
+      it('does not reuse a COMPLETED admin or scan platform audit', async () => {
+        const business = await seedBusiness();
+        await Audit.updateMany({ businessId: business._id }, { $set: { status: 'COMPLETED' } });
+        const result = await createPlatformAudit(input, { reuseCompleted: 'owner-checks' });
+        expect(result.queued).toBe(true);
+        expect(result.audit.status).toBe('QUEUED');
+      });
+
+      it('reuses a COMPLETED audit that an earlier OwnerRequest of the business used', async () => {
+        const business = await seedBusiness();
+        const audit = await Audit.findOne({ businessId: business._id });
+        await Audit.updateOne({ _id: audit!._id }, { $set: { status: 'COMPLETED' } });
+        await OwnerRequest.deleteMany({});
+        await createOwnerRequest({ businessId: business._id, auditId: audit!._id, domain: input.domain, niche: 'dental', city: 'Vilnius', auditStatus: 'COMPLETED', requesterIp: '1.1.1.1', ttlDays: 30, ipHashKey: 'k' });
+        const result = await createPlatformAudit(input, { reuseCompleted: 'owner-checks' });
+        expect(result.queued).toBe(false);
+        expect(String(result.audit._id)).toBe(String(audit!._id));
+      });
+
+      it('still reuses a running platform audit', async () => {
+        const first = await createPlatformAudit(input, { reuseCompleted: 'owner-checks' });
+        const again = await createPlatformAudit(input, { reuseCompleted: 'owner-checks' });
+        expect(again.queued).toBe(false);
+        expect(String(again.audit._id)).toBe(String(first.audit._id));
+      });
+
+      it('keeps reusing any COMPLETED audit by default', async () => {
+        const business = await seedBusiness();
+        await Audit.updateMany({ businessId: business._id }, { $set: { status: 'COMPLETED' } });
+        const result = await createPlatformAudit(input);
+        expect(result.queued).toBe(false);
+        expect(result.audit.status).toBe('COMPLETED');
       });
     });
   });

@@ -10,15 +10,16 @@ import {
 import { CreateOwnerCheckSchema } from '../src/index';
 
 describe('owner request status table', () => {
-  it('has an entry for every status, and the terminal ones have no moves', () => {
+  it('has an entry for every status, and the terminal ones have no moves (a FAILED one may only expire)', () => {
     expect(Object.keys(OWNER_REQUEST_TRANSITIONS).sort()).toEqual([...OWNER_REQUEST_STATUSES].sort());
-    for (const status of ['WITHDRAWN', 'FAILED', 'EXPIRED'] as const) {
+    expect(OWNER_REQUEST_TRANSITIONS.FAILED).toEqual(['EXPIRED']);
+    for (const status of ['WITHDRAWN', 'EXPIRED'] as const) {
       expect(OWNER_REQUEST_TRANSITIONS[status]).toEqual([]);
     }
   });
 
   it('lists the expirable statuses as the ones that may move to EXPIRED', () => {
-    expect(ownerRequestStatusesInto('EXPIRED')).toEqual(['AUDITING', 'AUDITED', 'CONFIRMATION_SENT', 'CONFIRMED']);
+    expect(ownerRequestStatusesInto('EXPIRED')).toEqual(['AUDITING', 'AUDITED', 'CONFIRMATION_SENT', 'CONFIRMED', 'FAILED']);
     expect([...OWNER_REQUEST_EXPIRABLE]).toEqual(ownerRequestStatusesInto('EXPIRED'));
   });
 

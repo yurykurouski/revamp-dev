@@ -17,7 +17,7 @@ export interface IOwnerRequestDocument extends Document {
   status: OwnerRequestStatus;
   /** SHA-256 of the private view token returned once by the POST */
   viewTokenHash: string;
-  /** SHA-256 of the requester's IP (kept for abuse review, never the address itself) */
+  /** HMAC-SHA256 of the requester's IP, keyed by a secret derived from JWT_SECRET (kept for abuse review, never the address itself) */
   requesterIpHash: string;
   expiresAt: Date;
   createdAt: Date;

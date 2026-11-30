@@ -7,7 +7,7 @@ import { OWNER_REQUEST_STATUSES, type OwnerRequestStatus } from '@revamp/shared-
 export const OwnerRequestStatusSchema = z.enum(OWNER_REQUEST_STATUSES);
 
 /**
- * - AUDITING: the shared platform audit runs (or is waiting). AUDITED: it completed. FAILED: it failed (final).
+ * - AUDITING: the shared platform audit runs (or is waiting). AUDITED: it completed. FAILED: it failed (it may only expire).
  * - CONFIRMATION_SENT, CONFIRMED, CONSENTED: the later tickets' steps. WITHDRAWN: the owner took the consent back.
  * - EXPIRED: the request ran out before consent; CONSENTED never expires, consent outlives the window.
  */
@@ -18,7 +18,7 @@ export const OWNER_REQUEST_TRANSITIONS: Readonly<Record<OwnerRequestStatus, read
   CONFIRMED: ['CONSENTED', 'EXPIRED'],
   CONSENTED: ['WITHDRAWN'],
   WITHDRAWN: [],
-  FAILED: [],
+  FAILED: ['EXPIRED'],
   EXPIRED: [],
 };
 
