@@ -8,7 +8,8 @@
  * Chromium with Lighthouse's mobile throttling (150 ms RTT, 1.6 Mbit/s down, 4x CPU), cache off, the API routed with
  * fixed demo data. For sign-in, the queue and All leads it prints the median FCP, LCP, TBT (long tasks over 50 ms),
  * CLS, JS bytes on the wire and the number of JS files; for the navigation queue -> All leads it prints the median
- * time until the All leads page is on screen and the JS it fetched on the way.
+ * time until the All leads page is on screen and the JS it fetched on the way, without and with a 300 ms hover
+ * on the rail item before the click.
  */
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -139,24 +140,35 @@ for (const [name, path, auth] of scenarios) {
   for (const k of ['fcp', 'lcp', 'tbt', 'cls', 'loadMs', 'jsKB', 'jsFiles', 'errs']) out[name][k] = median(runs, k, k === 'cls' ? 3 : 0);
 }
 
-// Navigation from the queue to All leads: what the page's chunk costs
-const navRuns = [];
-for (let r = 0; r < RUNS; r++) {
-  const { ctx, page, net, errors } = await newPage(browser, true);
-  await page.goto(ORIGIN + '/', { waitUntil: 'load' });
-  await page.getByText('Business 0').first().waitFor();
-  await page.waitForTimeout(2000);
-  const beforeKB = net.bytes;
-  const beforeFiles = net.files.length;
-  const t0 = Date.now();
-  await page.locator('[data-rail="leads"]').click();
-  await page.getByText('Every lead in every status').waitFor();
-  const navMs = Date.now() - t0;
-  navRuns.push({ navMs, navKB: Math.round((net.bytes - beforeKB) / 1024), navFiles: net.files.length - beforeFiles, errs: errors.length });
-  await ctx.close();
-}
-out['queue-to-all-leads'] = {};
-for (const k of ['navMs', 'navKB', 'navFiles', 'errs']) out['queue-to-all-leads'][k] = median(navRuns, k);
+// Navigation from the queue to All leads: what the page's chunk costs, without and with a hover before the click
+// (the rail preloads a page on hover; 300 ms is a realistic hover-to-click gap)
+const navigate = async (hover) => {
+  const navRuns = [];
+  for (let r = 0; r < RUNS; r++) {
+    const { ctx, page, net, errors } = await newPage(browser, true);
+    await page.goto(ORIGIN + '/', { waitUntil: 'load' });
+    await page.getByText('Business 0').first().waitFor();
+    await page.waitForTimeout(2000);
+    const beforeKB = net.bytes;
+    const beforeFiles = net.files.length;
+    const item = page.locator('[data-rail="leads"]');
+    if (hover) {
+      await item.hover();
+      await page.waitForTimeout(300);
+    }
+    const t0 = Date.now();
+    await item.click();
+    await page.getByText('Every lead in every status').waitFor();
+    const navMs = Date.now() - t0;
+    navRuns.push({ navMs, navKB: Math.round((net.bytes - beforeKB) / 1024), navFiles: net.files.length - beforeFiles, errs: errors.length });
+    await ctx.close();
+  }
+  const result = {};
+  for (const k of ['navMs', 'navKB', 'navFiles', 'errs']) result[k] = median(navRuns, k);
+  return result;
+};
+out['queue-to-all-leads'] = await navigate(false);
+out['queue-to-all-leads-hover'] = await navigate(true);
 
 console.log(JSON.stringify(out, null, 1));
 await browser.close();

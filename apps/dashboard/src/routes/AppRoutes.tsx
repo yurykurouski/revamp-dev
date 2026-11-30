@@ -8,16 +8,25 @@ import { RequireAdmin } from './RequireAdmin.js';
 import { RequireOwner } from './RequireOwner.js';
 import { RequireAuth } from './RequireAuth.js';
 import { ROUTES } from './paths.js';
+import {
+  loadAdminPage,
+  loadAllLeadsPage,
+  loadInvitePage,
+  loadMarketPage,
+  loadMvpPreviewPage,
+  loadSettingsPage,
+  loadTeamPage,
+} from './lazyPages.js';
 
 // Every page but the sign-in and the review queue (the first screens) loads its code on first visit (REV-248);
 // the Suspense that waits for it is in `Layout` (inside the shell) and `RoutedApp` (outside it)
-const AllLeadsPage = lazy(() => import('../pages/AllLeadsPage.js').then((m) => ({ default: m.AllLeadsPage })));
-const SettingsPage = lazy(() => import('../pages/SettingsPage.js').then((m) => ({ default: m.SettingsPage })));
-const MvpPreviewPage = lazy(() => import('../pages/MvpPreviewPage.js').then((m) => ({ default: m.MvpPreviewPage })));
-const InvitePage = lazy(() => import('../pages/InvitePage.js').then((m) => ({ default: m.InvitePage })));
-const TeamPage = lazy(() => import('../pages/TeamPage.js').then((m) => ({ default: m.TeamPage })));
-const MarketPage = lazy(() => import('../pages/MarketPage.js').then((m) => ({ default: m.MarketPage })));
-const AdminPage = lazy(() => import('../pages/AdminPage.js').then((m) => ({ default: m.AdminPage })));
+const AllLeadsPage = lazy(() => loadAllLeadsPage().then((m) => ({ default: m.AllLeadsPage })));
+const SettingsPage = lazy(() => loadSettingsPage().then((m) => ({ default: m.SettingsPage })));
+const MvpPreviewPage = lazy(() => loadMvpPreviewPage().then((m) => ({ default: m.MvpPreviewPage })));
+const InvitePage = lazy(() => loadInvitePage().then((m) => ({ default: m.InvitePage })));
+const TeamPage = lazy(() => loadTeamPage().then((m) => ({ default: m.TeamPage })));
+const MarketPage = lazy(() => loadMarketPage().then((m) => ({ default: m.MarketPage })));
+const AdminPage = lazy(() => loadAdminPage().then((m) => ({ default: m.AdminPage })));
 
 /**
  * The dashboard's routes (REV-76); a lead's review (REV-77) is a page of its own under All leads. A lead's
