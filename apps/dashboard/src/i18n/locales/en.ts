@@ -122,6 +122,9 @@ export const en = {
     market: 'Market',
     admin: 'Admin',
   },
+  routeFallback: {
+    loading: 'Loading page',
+  },
   errorBoundary: {
     title: 'Something went wrong',
     body: 'This part of the dashboard hit an unexpected error. Reloading usually fixes it.',

@@ -121,6 +121,9 @@ export const lt: Translation = {
     market: 'Rinka',
     admin: 'Administravimas',
   },
+  routeFallback: {
+    loading: 'Įkeliamas puslapis',
+  },
   errorBoundary: {
     title: 'Kažkas nepavyko',
     body: 'Šioje skydelio dalyje įvyko netikėta klaida. Dažniausiai padeda perkrovimas.',

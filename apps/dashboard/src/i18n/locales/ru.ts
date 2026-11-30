@@ -121,6 +121,9 @@ export const ru: Translation = {
     market: 'Маркет',
     admin: 'Админ',
   },
+  routeFallback: {
+    loading: 'Загрузка страницы',
+  },
   errorBoundary: {
     title: 'Что-то пошло не так',
     body: 'В этой части панели произошла непредвиденная ошибка. Обычно помогает перезагрузка.',

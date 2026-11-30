@@ -13,6 +13,7 @@ import KeyboardOutlinedIcon from '@mui/icons-material/KeyboardOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useTranslation } from 'react-i18next';
 import { ROUTES, RailPage } from '../routes/paths.js';
+import { preloadRailPage } from '../routes/lazyPages.js';
 import { ariaKeyShortcuts, getShortcut, type ShortcutId } from '../utils/shortcuts.js';
 import { ShortcutTitle } from './KeyCaps.js';
 import { RevampLogo } from './RevampLogo.js';
@@ -101,6 +102,9 @@ export const IconRail: React.FC<IconRailProps> = ({ activePage, needsYouCount, d
           aria-current={active ? 'page' : undefined}
           aria-keyshortcuts={PAGE_SHORTCUT[page] ? ariaKeyShortcuts(getShortcut(PAGE_SHORTCUT[page]!)) : undefined}
           data-rail={page}
+          onMouseEnter={() => preloadRailPage(page)}
+          onFocus={() => preloadRailPage(page)}
+          onPointerDown={() => preloadRailPage(page)}
           sx={itemSx(active)}
         >
           {icon}
