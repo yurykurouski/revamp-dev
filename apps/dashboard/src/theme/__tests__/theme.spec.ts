@@ -16,7 +16,10 @@ function over(foreground: string, background: string): string {
   return recomposeColor({ type: 'rgb', values: values as [number, number, number] });
 }
 
-type StyleFn = (props: { ownerState: Record<string, unknown>; theme: Theme }) => Record<string, unknown>;
+type StyleFn = (props: {
+  ownerState: Record<string, unknown>;
+  theme: Theme;
+}) => Record<string, unknown>;
 
 describe.each(MODES)('getTheme(%s) (REV-49)', (mode) => {
   const theme = getTheme(mode);
@@ -48,32 +51,43 @@ describe.each(MODES)('getTheme(%s) (REV-49)', (mode) => {
     }
   });
 
-  it.each(TONES)('keeps %s readable as text, on its own tint and under its contrast text', (tone) => {
-    const { main, soft, contrastText } = palette[tone];
-    expect(getContrastRatio(main, tk.background.default)).toBeGreaterThanOrEqual(AA_TEXT);
-    expect(getContrastRatio(main, tk.background.paper)).toBeGreaterThanOrEqual(AA_TEXT);
-    // Tinted chips and alerts put `main` text on `soft` over the paper
-    expect(getContrastRatio(main, over(soft, tk.background.paper))).toBeGreaterThanOrEqual(AA_TEXT);
-    expect(getContrastRatio(contrastText, main)).toBeGreaterThanOrEqual(AA_TEXT);
-  });
+  it.each(TONES)(
+    'keeps %s readable as text, on its own tint and under its contrast text',
+    (tone) => {
+      const { main, soft, contrastText } = palette[tone];
+      expect(getContrastRatio(main, tk.background.default)).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(getContrastRatio(main, tk.background.paper)).toBeGreaterThanOrEqual(AA_TEXT);
+      // Tinted chips and alerts put `main` text on `soft` over the paper
+      expect(getContrastRatio(main, over(soft, tk.background.paper))).toBeGreaterThanOrEqual(
+        AA_TEXT,
+      );
+      expect(getContrastRatio(contrastText, main)).toBeGreaterThanOrEqual(AA_TEXT);
+    },
+  );
 
   it('keeps every stage color readable on the Kanban columns and its count badge', () => {
     for (const stage of STAGES) {
       const color = palette.stage[stage];
       expect(getContrastRatio(color, tk.surface.sunken)).toBeGreaterThanOrEqual(AA_TEXT);
       expect(getContrastRatio(color, tk.background.paper)).toBeGreaterThanOrEqual(AA_TEXT);
-      expect(getContrastRatio(color, over(alpha(color, tk.softAlpha), tk.surface.sunken))).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(
+        getContrastRatio(color, over(alpha(color, tk.softAlpha), tk.surface.sunken)),
+      ).toBeGreaterThanOrEqual(AA_TEXT);
     }
   });
 
   it('gives each stage its own color', () => {
-    expect(new Set(STAGES.map((stage) => palette.stage[stage].toLowerCase())).size).toBe(STAGES.length);
+    expect(new Set(STAGES.map((stage) => palette.stage[stage].toLowerCase())).size).toBe(
+      STAGES.length,
+    );
   });
 
   it('uses small radii and tabular numerals', () => {
     expect(theme.shape.borderRadius).toBe(RADIUS.md);
     expect(theme.typography.metric.fontVariantNumeric).toBe('tabular-nums');
-    const baseline = theme.components?.MuiCssBaseline?.styleOverrides as { body: Record<string, unknown> };
+    const baseline = theme.components?.MuiCssBaseline?.styleOverrides as {
+      body: Record<string, unknown>;
+    };
     expect(baseline.body.fontVariantNumeric).toBe('tabular-nums');
   });
 
@@ -119,7 +133,12 @@ describe.each(MODES)('getTheme(%s) (REV-49)', (mode) => {
 
   it('styles the leads DataGrid from the tokens', () => {
     const grid = theme.components?.MuiDataGrid?.styleOverrides?.root as Record<string, unknown>;
-    expect(grid['--DataGrid-containerBackground']).toBe(tk.surface.sunken);
+    expect((theme.palette as unknown as { DataGrid: unknown }).DataGrid).toEqual({
+      bg: tk.background.paper,
+      headerBg: tk.surface.sunken,
+      pinnedBg: tk.background.paper,
+    });
+    expect(grid).not.toHaveProperty('--DataGrid-containerBackground');
     expect(grid['--DataGrid-rowBorderColor']).toBe(tk.border.subtle);
   });
 });
