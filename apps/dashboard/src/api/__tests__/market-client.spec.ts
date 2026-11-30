@@ -168,6 +168,18 @@ describe('adminApi (REV-238)', () => {
     expect(call(fetchMock).query).toEqual({ status: 'DRAFT', page: '1', limit: '20' });
   });
 
+  it('lists the platform outbox with page and limit and refuses a message without an id (REV-255)', async () => {
+    const mail = { id: ID, kind: 'OWNER_CONFIRMATION', deliveryMode: 'SIMULATED', to: 'a@example.com', subject: 's', text: 't', html: 'h', from: 'f', createdAt: '2026-11-30T10:00:00.000Z' };
+    const fetchMock = stub({ success: true, data: [mail], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } });
+    const result = await adminApi.platformEmails({ page: 1, limit: 20 });
+    expect(result.items).toEqual([mail]);
+    const c = call(fetchMock);
+    expect(c.path).toMatch(/\/admin\/platform-emails$/);
+    expect(c.query).toEqual({ page: '1', limit: '20' });
+    stub({ success: true, data: [{ ...mail, id: undefined }], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } });
+    await expect(adminApi.platformEmails({ page: 1, limit: 20 })).rejects.toThrow(/Malformed/);
+  });
+
   it('runs a simulation with a POST of the numbers and keeps a refusal code (REV-239)', async () => {
     const fetchMock = stub({ success: true, data: { params: { seed: 7, lots: 60, studios: 4, releases: 5 }, currency: 'EUR', assumptions: [], scenarios: [], summary: [] } });
     const report = await adminApi.simulate({ seed: 7, lots: 60, studios: 4, releases: 5 });

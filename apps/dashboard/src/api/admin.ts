@@ -1,4 +1,4 @@
-import type { IInterestDemand, ILot, IPlatformScan, ISimulationParams, ISimulationReport, LotStatus, NicheType, ScanStatus, Serialized } from '@revamp/shared-types';
+import type { IInterestDemand, ILot, IPlatformEmailView, IPlatformScan, ISimulationParams, ISimulationReport, LotStatus, NicheType, ScanStatus, Serialized } from '@revamp/shared-types';
 import { API_BASE_URL, authFetch, jsonInit, queryString, readDataOrThrow, readPaged, type IPaged } from './http.js';
 
 /** The platform admin's calls (REV-238); the API answers 403 FORBIDDEN to anyone else */
@@ -34,6 +34,14 @@ export const adminApi = {
 
   async withdrawLot(id: string): Promise<Serialized<ILot>> {
     return readDataOrThrow<Serialized<ILot>>(await authFetch(`${API_BASE_URL}/admin/lots/${encodeURIComponent(id)}/withdraw`, jsonInit('POST')));
+  },
+
+  /** REV-255: the simulated platform outbox, newest first */
+  async platformEmails(query: { page: number; limit: number }): Promise<IPaged<Serialized<IPlatformEmailView>>> {
+    const res = await authFetch(`${API_BASE_URL}/admin/platform-emails${queryString({ page: query.page, limit: query.limit })}`, {
+      headers: { Accept: 'application/json' },
+    });
+    return readPaged<Serialized<IPlatformEmailView>>(res, 'id', 'platform email');
   },
 
   /** REV-239: a synthetic, seeded market simulation; the same numbers always give the same report */
