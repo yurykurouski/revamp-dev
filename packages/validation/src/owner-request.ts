@@ -1,0 +1,44 @@
+import { z } from 'zod';
+import { OWNER_REQUEST_STATUSES, type OwnerRequestStatus } from '@revamp/shared-types';
+
+// The owner's request of the public check (REV-254). Its state machine is one table, like LOT_TRANSITIONS: every write
+// of `OwnerRequest.status` is an atomic `status: { $in: ownerRequestStatusesInto(to) }` filter.
+
+export const OwnerRequestStatusSchema = z.enum(OWNER_REQUEST_STATUSES);
+
+/**
+ * - AUDITING: the shared platform audit runs (or is waiting). AUDITED: it completed. FAILED: it failed (final).
+ * - CONFIRMATION_SENT, CONFIRMED, CONSENTED: the later tickets' steps. WITHDRAWN: the owner took the consent back.
+ * - EXPIRED: the request ran out before consent; CONSENTED never expires, consent outlives the window.
+ */
+export const OWNER_REQUEST_TRANSITIONS: Readonly<Record<OwnerRequestStatus, readonly OwnerRequestStatus[]>> = {
+  AUDITING: ['AUDITED', 'FAILED', 'EXPIRED'],
+  AUDITED: ['CONFIRMATION_SENT', 'EXPIRED'],
+  CONFIRMATION_SENT: ['CONFIRMED', 'EXPIRED'],
+  CONFIRMED: ['CONSENTED', 'EXPIRED'],
+  CONSENTED: ['WITHDRAWN'],
+  WITHDRAWN: [],
+  FAILED: [],
+  EXPIRED: [],
+};
+
+export const isOwnerRequestStatus = (status: unknown): status is OwnerRequestStatus =>
+  (OWNER_REQUEST_STATUSES as readonly unknown[]).includes(status);
+
+/** True when a request in `from` may move to `to` */
+export function canOwnerRequestTransition(from: string | null | undefined, to: OwnerRequestStatus): boolean {
+  return isOwnerRequestStatus(from) && OWNER_REQUEST_TRANSITIONS[from].includes(to);
+}
+
+/** The statuses a request may move to `to` from, for an atomic `status: { $in: ... }` update filter */
+export function ownerRequestStatusesInto(to: OwnerRequestStatus): OwnerRequestStatus[] {
+  return OWNER_REQUEST_STATUSES.filter((status) => canOwnerRequestTransition(status, to));
+}
+
+/** The statuses that run out at `expiresAt` */
+export const OWNER_REQUEST_EXPIRABLE: readonly OwnerRequestStatus[] = ownerRequestStatusesInto('EXPIRED');
+
+/** A view token: 32 random bytes as base64url, 43 characters */
+export const OwnerViewTokenParamsSchema = z.object({
+  viewToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid token'),
+});

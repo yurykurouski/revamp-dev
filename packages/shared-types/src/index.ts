@@ -1308,6 +1308,13 @@ export const API_ERROR_CODES = [
   'RESERVATION_NOT_FOUND',
   'RESERVATION_NOT_PENDING',
   'INVALID_WEBHOOK_SIGNATURE',
+  // Public owner check (REV-254): no Turnstile secret (no stand-in captcha), a captcha that did not verify, Turnstile or
+  // the rate limit store unreachable, and a view token that is unknown or expired (one answer for both)
+  'CAPTCHA_NOT_CONFIGURED',
+  'CAPTCHA_FAILED',
+  'CAPTCHA_UNAVAILABLE',
+  'CHECKS_UNAVAILABLE',
+  'OWNER_REQUEST_NOT_FOUND',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -1595,6 +1602,44 @@ export interface IContactRightView {
   /** Set when the right ended before `expiresAt` (REV-228) */
   endedAt?: string;
   endReason?: 'opted_out';
+}
+
+// 14. Public owner check (REV-254)
+/** The states of an owner's request, from the audit to consent and withdrawal; the table lives in `@revamp/validation` */
+export const OWNER_REQUEST_STATUSES = [
+  'AUDITING',
+  'AUDITED',
+  'CONFIRMATION_SENT',
+  'CONFIRMED',
+  'CONSENTED',
+  'WITHDRAWN',
+  'FAILED',
+  'EXPIRED',
+] as const;
+export type OwnerRequestStatus = (typeof OWNER_REQUEST_STATUSES)[number];
+
+/** What the owner sees of the audit: only deterministic measurements, never a studio, a right or a lot */
+export interface IOwnerAuditSummary {
+  status: AuditStatus;
+  scores?: IAuditScores;
+  webVitals?: IWebVitals;
+  measurementErrors: IMeasurementError[];
+  completedAt?: string;
+  errorMessage?: string;
+}
+
+export interface IOwnerCheckView {
+  status: OwnerRequestStatus;
+  domain: string;
+  niche: NicheType;
+  city: string;
+  expiresAt: string;
+  audit: IOwnerAuditSummary;
+}
+
+/** The answer of the POST: the raw view token is returned once and only its hash is stored */
+export interface IOwnerCheckCreated extends IOwnerCheckView {
+  viewToken: string;
 }
 
 // 13. Lots (REV-232)

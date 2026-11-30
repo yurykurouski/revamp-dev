@@ -34,6 +34,7 @@ import {
 export * from './lead-status.js';
 export * from './lot-price.js';
 export * from './lot-status.js';
+export * from './owner-request.js';
 export * from './lot-purchase.js';
 export * from './lot-release.js';
 export * from './scans.js';
@@ -170,6 +171,13 @@ export const CreatePlatformAuditSchema = z.object({
   city: z.string().trim().min(1).max(100),
 });
 export type CreatePlatformAuditInput = z.infer<typeof CreatePlatformAuditSchema>;
+
+// REV-254: defined here, next to the schema it picks from, because owner-request.ts cannot import this file (a cycle)
+/** Body of `POST /public/checks`: the site, the niche and the city of the owner's business, and a Turnstile token */
+export const CreateOwnerCheckSchema = CreatePlatformAuditSchema.pick({ url: true, niche: true, city: true }).extend({
+  captchaToken: z.string().trim().min(1).max(2048),
+});
+export type CreateOwnerCheck = z.infer<typeof CreateOwnerCheckSchema>;
 
 /**
  * Schema for POST /api/v1/leads
