@@ -10,6 +10,7 @@ import { Interest } from './models/Interest.model.js';
 import { PlatformScan } from './models/PlatformScan.model.js';
 import { LotReservation } from './models/LotReservation.model.js';
 import { LedgerEntry } from './models/LedgerEntry.model.js';
+import { OwnerRequest } from './models/OwnerRequest.model.js';
 import { MvpProject } from './models/MvpProject.model.js';
 import { Membership } from './models/Membership.model.js';
 import { Organization } from './models/Organization.model.js';
@@ -33,10 +34,10 @@ function schemaPaths(schema: Schema, prefix = ''): string[] {
   return paths;
 }
 
-/** Every field path of the fifteen models, per MongoDB collection, without ids, the version key and timestamps */
+/** Every field path of the sixteen models, per MongoDB collection, without ids, the version key and timestamps */
 export function modelFieldPaths(): Record<string, string[]> {
   return Object.fromEntries(
-    [Lead, Audit, MvpProject, EmailCampaign, AnalyticsEvent, Organization, User, Membership, Invitation, Business, Lot, Interest, PlatformScan, LotReservation, LedgerEntry].map((model) => [model.collection.collectionName, schemaPaths(model.schema)]),
+    [Lead, Audit, MvpProject, EmailCampaign, AnalyticsEvent, Organization, User, Membership, Invitation, Business, Lot, Interest, PlatformScan, LotReservation, LedgerEntry, OwnerRequest].map((model) => [model.collection.collectionName, schemaPaths(model.schema)]),
   );
 }
 

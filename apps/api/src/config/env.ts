@@ -53,6 +53,17 @@ const EnvSchema = z.object({
   STRIPE_SECRET_KEY: optionalSecret,
   STRIPE_PUBLISHABLE_KEY: optionalSecret,
   STRIPE_WEBHOOK_SECRET: optionalSecret,
+  // REV-254: the public owner check. Cloudflare Turnstile's secret (unset = POST /public/checks answers 503
+  // CAPTCHA_NOT_CONFIGURED, the captcha is never skipped); requests per IP and per domain per window; how long an
+  // owner's request lives (days); proxies in front of the API whose X-Forwarded-For is trusted (0 = none)
+  TURNSTILE_SECRET_KEY: optionalSecret,
+  PUBLIC_CHECK_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(5),
+  PUBLIC_CHECK_RATE_WINDOW_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
+  PUBLIC_VIEW_RATE_LIMIT: z.coerce.number().int().min(1).max(10000).default(120),
+  PUBLIC_CHECK_DOMAIN_RATE_LIMIT: z.coerce.number().int().min(1).max(100).default(3),
+  PUBLIC_CHECK_DOMAIN_RATE_WINDOW_SECONDS: z.coerce.number().int().min(60).max(604800).default(86400),
+  OWNER_REQUEST_REPEAT_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   S3_ENDPOINT: z.string().default('http://localhost:9000'),
   S3_ACCESS_KEY: z.string().default('minioadmin'),
   S3_SECRET_KEY: z.string().default('minioadmin'),

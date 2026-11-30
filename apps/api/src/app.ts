@@ -9,6 +9,8 @@ import { createObservability, metricsHandler } from './middlewares/observability
 
 export const createApp = (): Express => {
   const app = express();
+  // REV-254: behind nginx every caller shares one socket IP; the public check's per-IP limit needs the client's (X-Forwarded-For)
+  if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS);
   const { registry, requestLogger } = createObservability();
   // index.ts adds the queue gauges to this registry (they need the real queues, which route tests mock)
   app.locals.metricsRegistry = registry;

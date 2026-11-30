@@ -811,6 +811,9 @@ const NO_TENANT_DATA = [
   'POST /invitations/:token/join',
   'POST /invitations/:token/accept',
   'GET /track/revamp-tracker.js',
+  // REV-254: the owner's check; platform-owned OwnerRequest and the shared audit, no tenant-owned record, no studio named
+  'POST /public/checks',
+  'GET /public/checks/:viewToken',
   'GET /mvp/providers',
   'GET /discovery/reverse-geocode',
   // REV-221: reads the caller's own organization, never a tenant-owned record

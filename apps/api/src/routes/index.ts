@@ -14,6 +14,7 @@ import adminRoutes from './admin.routes.js';
 import interestRoutes from './interest.routes.js';
 import reservationRoutes from './reservation.routes.js';
 import paymentWebhookRoutes from './payment-webhook.routes.js';
+import { createPublicRoutes } from './public.routes.js';
 import { createLotRoutes } from './lot.routes.js';
 import { requireAuth, requireAuthUnless, requireOwner, requirePlatformAdmin, requireWriter } from '../middlewares/requireAuth.js';
 
@@ -30,6 +31,9 @@ router.use('/auth', authRoutes);
 router.use('/invitations', invitationRoutes);
 // Public: called by email recipients and by the generated MVP pages, which carry a campaign token
 router.use('/track', trackRoutes);
+
+// Public (REV-254): a business owner's check of their own site, no account; guarded by a Turnstile captcha and per-IP and per-domain limits
+router.use('/public', createPublicRoutes());
 
 // REV-232: platform audits and lots; only users listed in PLATFORM_ADMIN_EMAILS (a studio owner who is not gets 403)
 router.use('/admin', requireAuth, requirePlatformAdmin, adminRoutes);

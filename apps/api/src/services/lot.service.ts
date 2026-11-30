@@ -15,7 +15,7 @@ import {
   type CreatePlatformAuditInput,
 } from '@revamp/validation';
 import type { LotStatus } from '@revamp/shared-types';
-import { LotError, createLot, createPlatformAudit, listMaskedLots, transitionLot, type MaskedLotRow } from '@revamp/db';
+import { LotError, createLot, createPlatformAudit, listMaskedLots, transitionLot, type MaskedLotRow, type ReuseCompletedAudits } from '@revamp/db';
 import { env, lotPriceDecayPercent, lotPriceSettings, scanSettings } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { Audit } from '../models/Audit.model.js';
@@ -35,7 +35,11 @@ export const PLATFORM_AUDIT_QUEUE_ERROR = 'Could not queue the audit';
  * or a platform audit already waiting is returned as it is and queues nothing. A new audit is queued with the same
  * timeout as a lead audit; when the queue fails the audit is marked FAILED and the answer is 503.
  */
-export async function requestPlatformAudit(dto: CreatePlatformAuditInput, timeoutMs: number = AUDIT_ENQUEUE_TIMEOUT_MS) {
+export async function requestPlatformAudit(
+  dto: CreatePlatformAuditInput,
+  timeoutMs: number = AUDIT_ENQUEUE_TIMEOUT_MS,
+  options: { reuseCompleted?: ReuseCompletedAudits } = {},
+) {
   let domain: string | undefined;
   try {
     domain = normalizeDomain(new URL(dto.url).hostname);
@@ -43,13 +47,16 @@ export async function requestPlatformAudit(dto: CreatePlatformAuditInput, timeou
     domain = undefined;
   }
   if (!domain) throw new AppError(400, 'VALIDATION_ERROR', 'The URL is not valid');
-  const { business, audit, queued } = await createPlatformAudit({
-    domain,
-    originalUrl: dto.url,
-    businessName: dto.businessName,
-    niche: dto.niche,
-    city: dto.city,
-  });
+  const { business, audit, queued } = await createPlatformAudit(
+    {
+      domain,
+      originalUrl: dto.url,
+      businessName: dto.businessName,
+      niche: dto.niche,
+      city: dto.city,
+    },
+    options,
+  );
   const auditId = String(audit._id);
   const businessId = String(business._id);
 

@@ -3,6 +3,7 @@ import type { ILotPriceSignal, LotBandCode, LotStatus, LotWithdrawReason, NicheT
 import { Audit, type IAuditDocument } from './models/Audit.model.js';
 import { Business, type IBusinessDocument } from './models/Business.model.js';
 import { Lot, type ILotDocument } from './models/Lot.model.js';
+import { OwnerRequest } from './models/OwnerRequest.model.js';
 import { upsertBusinessByDomain } from './add-lead-to-business.js';
 import { retryOnDuplicateKey } from './retry-duplicate-key.js';
 
@@ -23,6 +24,8 @@ export interface CreatePlatformAuditInput {
   now?: Date;
 }
 
+export type ReuseCompletedAudits = 'any' | 'owner-checks';
+
 export interface CreatePlatformAuditResult {
   business: IBusinessDocument;
   audit: IAuditDocument;
@@ -32,10 +35,12 @@ export interface CreatePlatformAuditResult {
 
 /**
  * Finds or creates the business and its platform audit in one transaction: a COMPLETED audit of the business
- * (any, the audit is shared) or a QUEUED/PROCESSING platform audit is returned as it is; otherwise a QUEUED audit
+ * (`reuseCompleted: 'any'`, the default: the audit is shared; with `'owner-checks'` (REV-254, the public owner check)
+ * only one that an earlier OwnerRequest of the business used, so a studio's lead audit or an admin or scan audit is
+ * never shown to an anonymous caller) or a QUEUED/PROCESSING platform audit is returned as it is; otherwise a QUEUED audit
  * without `leadId` is created. One still running after `PLATFORM_AUDIT_STALE_MS` is failed and replaced. A city is written only for a business that has none.
  */
-export async function createPlatformAudit(input: CreatePlatformAuditInput): Promise<CreatePlatformAuditResult> {
+export async function createPlatformAudit(input: CreatePlatformAuditInput, options: { reuseCompleted?: ReuseCompletedAudits } = {}): Promise<CreatePlatformAuditResult> {
   const domain = input.domain.toLowerCase();
   return retryOnDuplicateKey(async () => {
     let result: CreatePlatformAuditResult | undefined;
@@ -49,7 +54,12 @@ export async function createPlatformAudit(input: CreatePlatformAuditInput): Prom
         business.city = input.city;
       }
 
-      const completed = await Audit.findOne({ businessId: business._id, status: 'COMPLETED' }, null, { session }).sort({ createdAt: -1 });
+      const completedFilter: Record<string, unknown> = { businessId: business._id, status: 'COMPLETED' };
+      if (options.reuseCompleted === 'owner-checks') {
+        const used = await OwnerRequest.distinct('auditId', { businessId: business._id }, { session });
+        completedFilter['_id'] = { $in: used };
+      }
+      const completed = await Audit.findOne(completedFilter, null, { session }).sort({ createdAt: -1 });
       if (completed) {
         result = { business, audit: completed, queued: false };
         return;

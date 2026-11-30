@@ -17,6 +17,8 @@ services:
       S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
       REDIS_URL_FILE: /run/secrets/redis_url
       REDIS_PASSWORD_FILE: /run/secrets/redis_password
+      # REV-254: nginx is the one proxy in front of the API and sets X-Forwarded-For; the public check's per-IP limit needs the client's IP
+      TRUST_PROXY_HOPS: "1"
     expose:
       - "4000"
     networks:
