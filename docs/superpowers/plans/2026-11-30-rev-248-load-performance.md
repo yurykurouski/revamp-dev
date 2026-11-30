@@ -83,3 +83,19 @@ At 1.6 Mbit/s the 532 KB download alone takes about 2.7 s, so first paint on eve
 ## Harness for step 2
 
 Opus's scratch harness (the baseline above came from it) is handed to the implementer; the committed script is its cleaned-up version.
+
+## Amendment (2026-11-30, after Opus verification; approved by the user)
+
+**Finding.** React Router 7 wraps each navigation in `startTransition`, so on navigation React keeps the old page on screen until the lazy chunk arrives, and the Suspense fallback shows only on a direct load. Under the measurement throttling, a click on All leads gives no feedback for about 1.5 s (153 KB gzip, 3 files).
+
+**Fix: preload on rail intent.**
+
+1. **New module** `routes/lazyPages.ts`. It exports the import function of each lazy page (`loadAllLeadsPage = () => import('../pages/AllLeadsPage.js')`, and so on) and `preloadRailPage(page: RailPage)`. That function starts the import for the rail pages that are lazy (`leads`, `market`, `settings`, `team`, `admin`) and does nothing for `queue`. It swallows a rejected import (`.catch(() => {})`): a failed preload must not log or throw, because the real navigation will surface the error through the boundary.
+2. **`AppRoutes.tsx`** builds its `lazy(...)` pages from those import functions, so the preload and the route share the same module request.
+3. **`IconRail`**: each page item calls `preloadRailPage(page)` on `onMouseEnter`, `onFocus` and `onPointerDown`. Keep the handlers small and add no state.
+4. **Tests:**
+   - `preloadRailPage` calls the right loader;
+   - it does nothing for `queue`;
+   - it survives a rejected import;
+   - hovering or focusing a rail item triggers the preload (a spy on the module or a mocked import).
+5. **Measure again:** in `measure-load.mjs`, the queue to All leads navigation hovers the rail item, waits 300 ms (a realistic hover-to-click gap), then clicks. Report `navMs` both with and without the hover; keep the old no-hover case as its own scenario.
