@@ -79,6 +79,7 @@ Read this when you change the operator dashboard (React, MUI, Zustand, React Que
 
 ## Load performance (REV-248)
 
+* A new page loads lazily: add its import to `routes/lazyPages.ts` and build its route with `lazy()` from it; only the first screens (sign-in, the review queue) and `LeadRoute` (it shares `LeadReview` with the queue) stay in the entry chunk. A new rail page also gets an entry in `RAIL_PAGE_LOADERS`, so hovering or focusing its rail item preloads it (React Router navigates in a transition and keeps the old page until the chunk arrives). The Suspense fallback is `RouteFallback` (in `Layout` and `RoutedApp`); a chunk that fails to load lands in the REV-212 boundary with Reload.
 * Measure before changing the bundle: `npm run build --workspace=@revamp/dashboard`, then `npx vite preview --port 4173 --strictPort` (in `apps/dashboard`), then `npm run measure:load --workspace=@revamp/dashboard` (optional origin and run count). It prints median FCP, LCP, TBT, CLS and JS on the wire for sign-in, the queue and All leads under Lighthouse's mobile throttling, plus the queue to All leads navigation time. `npm run analyze` writes `dist/stats.html`, a treemap of the bundle.
 
 ## Errors and logging (REV-212)
