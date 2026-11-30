@@ -14,7 +14,8 @@ export const OwnerRequestStatusSchema = z.enum(OWNER_REQUEST_STATUSES);
 export const OWNER_REQUEST_TRANSITIONS: Readonly<Record<OwnerRequestStatus, readonly OwnerRequestStatus[]>> = {
   AUDITING: ['AUDITED', 'FAILED', 'EXPIRED'],
   AUDITED: ['CONFIRMATION_SENT', 'EXPIRED'],
-  CONFIRMATION_SENT: ['CONFIRMED', 'EXPIRED'],
+  // The self-edge is a resend (REV-255): a new token replaces the old one
+  CONFIRMATION_SENT: ['CONFIRMATION_SENT', 'CONFIRMED', 'EXPIRED'],
   CONFIRMED: ['CONSENTED', 'EXPIRED'],
   CONSENTED: ['WITHDRAWN'],
   WITHDRAWN: [],
@@ -42,3 +43,9 @@ export const OWNER_REQUEST_EXPIRABLE: readonly OwnerRequestStatus[] = ownerReque
 export const OwnerViewTokenParamsSchema = z.object({
   viewToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid token'),
 });
+
+/** The confirmation token of `POST /public/confirm`: 32 random bytes as base64url, 43 characters */
+export const ConfirmOwnerAddressSchema = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid token'),
+});
+export type ConfirmOwnerAddress = z.infer<typeof ConfirmOwnerAddressSchema>;

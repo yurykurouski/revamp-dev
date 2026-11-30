@@ -179,6 +179,27 @@ export const CreateOwnerCheckSchema = CreatePlatformAuditSchema.pick({ url: true
 });
 export type CreateOwnerCheck = z.infer<typeof CreateOwnerCheckSchema>;
 
+/** Body of `POST /public/checks/:viewToken/confirmations` (REV-255): the address to confirm */
+export const CreateOwnerConfirmationSchema = z.object({ email: z.string().trim().toLowerCase().email().max(254) });
+export type CreateOwnerConfirmation = z.infer<typeof CreateOwnerConfirmationSchema>;
+
+/**
+ * REV-255: whether an owner may confirm `email` for the business. Allowed: the address the audit found on the site, or an
+ * address at the business domain or one of its subdomains. The domain is compared label by label, so `evil-example.com`
+ * and `example.com.evil.net` do not match `example.com`.
+ */
+export function isOwnerAddressAllowed(email: string, businessDomain: string, siteEmail?: string): boolean {
+  const address = email.trim().toLowerCase();
+  const at = address.lastIndexOf('@');
+  if (at <= 0 || address.indexOf('@') !== at) return false;
+  const site = siteEmail?.trim().toLowerCase();
+  if (site && address === site) return true;
+  const domain = normalizeDomain(address.slice(at + 1));
+  const business = normalizeDomain(businessDomain);
+  if (!domain || !business) return false;
+  return domain === business || domain.endsWith(`.${business}`);
+}
+
 /**
  * Schema for POST /api/v1/leads
  */
