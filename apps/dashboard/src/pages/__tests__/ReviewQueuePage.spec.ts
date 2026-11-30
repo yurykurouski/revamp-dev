@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -40,6 +40,11 @@ vi.mock('../../components/leadReview/LeadReview.js', () => ({
       onClose && React.createElement('button', { 'data-testid': 'review-close', onClick: onClose }, 'close'),
     ),
 }));
+
+// The pages are lazy chunks (REV-248); load them once up front so a test's first render does not wait for the import
+beforeAll(async () => {
+  await Promise.all([import('../../pages/SettingsPage.js'), import('../../pages/AllLeadsPage.js')]);
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

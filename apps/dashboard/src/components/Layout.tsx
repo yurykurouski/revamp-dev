@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { Suspense, useRef, useState } from 'react';
 import { Box } from '@mui/material';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { IconRail } from './IconRail.js';
 import { TopBar, TOP_BAR_HEIGHT } from './TopBar.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
+import { RouteFallback } from './RouteFallback.js';
 import { AddLeadModal } from './AddLeadModal.js';
 import { DiscoveryDrawer } from './DiscoveryDrawer.js';
 import { DiscoveryFinishWatcher } from './DiscoveryFinishWatcher.js';
@@ -73,7 +74,9 @@ export const Layout: React.FC = () => {
         <TopBar discovery={discovery.indicator} discoveryNewCount={discovery.newCount} searchRef={searchRef} />
         <Box component="main" sx={{ flexGrow: 1, px: { xs: 2, md: 3.5 }, py: 3, overflowX: 'auto' }}>
           <ErrorBoundary variant="section" resetKey={pathname}>
-            <Outlet />
+            <Suspense fallback={<RouteFallback />}>
+              <Outlet />
+            </Suspense>
           </ErrorBoundary>
         </Box>
       </Box>

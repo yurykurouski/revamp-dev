@@ -121,6 +121,9 @@ export const be: Translation = {
     market: 'Маркет',
     admin: 'Адмін',
   },
+  routeFallback: {
+    loading: 'Загрузка старонкі',
+  },
   errorBoundary: {
     title: 'Нешта пайшло не так',
     body: 'У гэтай частцы панэлі адбылася непрадбачаная памылка. Звычайна дапамагае перазагрузка.',

@@ -121,6 +121,9 @@ export const pl: Translation = {
     market: 'Rynek',
     admin: 'Admin',
   },
+  routeFallback: {
+    loading: 'Wczytywanie strony',
+  },
   errorBoundary: {
     title: 'Coś poszło nie tak',
     body: 'W tej części panelu wystąpił nieoczekiwany błąd. Zwykle pomaga ponowne załadowanie.',
