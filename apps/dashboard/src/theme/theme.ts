@@ -159,6 +159,8 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
     {
       palette: {
         mode,
+        // Data Grid v9 reads its grid colors from the palette, not from --DataGrid-containerBackground.
+        DataGrid: { bg: tk.background.paper, headerBg: tk.surface.sunken, pinnedBg: tk.background.paper },
         ...(Object.fromEntries(TONES.map((name) => [name, tone(name)])) as Record<Tone, ReturnType<typeof tone>>),
         background: tk.background,
         surface: tk.surface,
@@ -415,7 +417,6 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
               border: hairline,
               borderRadius: RADIUS.lg,
               backgroundColor: tk.background.paper,
-              '--DataGrid-containerBackground': tk.surface.sunken,
               '--DataGrid-rowBorderColor': tk.border.subtle,
             },
             columnHeader: {

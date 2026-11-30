@@ -119,7 +119,12 @@ describe.each(MODES)('getTheme(%s) (REV-49)', (mode) => {
 
   it('styles the leads DataGrid from the tokens', () => {
     const grid = theme.components?.MuiDataGrid?.styleOverrides?.root as Record<string, unknown>;
-    expect(grid['--DataGrid-containerBackground']).toBe(tk.surface.sunken);
+    expect((theme.palette as unknown as { DataGrid: unknown }).DataGrid).toEqual({
+      bg: tk.background.paper,
+      headerBg: tk.surface.sunken,
+      pinnedBg: tk.background.paper,
+    });
+    expect(grid).not.toHaveProperty('--DataGrid-containerBackground');
     expect(grid['--DataGrid-rowBorderColor']).toBe(tk.border.subtle);
   });
 });
