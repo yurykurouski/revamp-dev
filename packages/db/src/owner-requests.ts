@@ -1,7 +1,8 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import type { Types } from 'mongoose';
+import mongoose, { type Types } from 'mongoose';
 import type { AuditStatus, NicheType, OwnerRequestStatus } from '@revamp/shared-types';
 import { OwnerRequest, type IOwnerRequestDocument } from './models/OwnerRequest.model.js';
+import { PlatformEmail, type IPlatformEmailDocument } from './models/PlatformEmail.model.js';
 
 /**
  * REV-254: the owner's request of the public check. `@revamp/db` does not depend on `@revamp/validation`, so callers
@@ -84,4 +85,100 @@ export async function syncOwnerRequestWithAudit(
     await OwnerRequest.updateOne({ _id: requestId, status: { $in: [...into[to]] } }, { $set: { status: to } }).exec();
   }
   return OwnerRequest.findById(requestId).exec();
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+export interface RecordOwnerConfirmationInput {
+  requestId: Types.ObjectId | string;
+  /** Already validated and lowercased by the caller */
+  email: string;
+  /** The text and html are built from the raw token, which exists only inside this call and the stored message */
+  message: { from: string; subject: string; text: (token: string, expiresAt: Date) => string; html: (token: string, expiresAt: Date) => string };
+  ttlHours: number;
+  /** `ownerRequestStatusesInto('CONFIRMATION_SENT')` */
+  into: readonly OwnerRequestStatus[];
+  now?: Date;
+}
+
+/**
+ * REV-255: records a confirmation for the request in one transaction: a new token (its hash replaces any previous one,
+ * so an old link stops working), the status CONFIRMATION_SENT and the simulated outbox message. Returns null when the
+ * request is not in a status of `into` or is past `expiresAt`; nothing is written then.
+ */
+export async function recordOwnerConfirmation(
+  input: RecordOwnerConfirmationInput,
+): Promise<{ request: IOwnerRequestDocument; email: IPlatformEmailDocument } | null> {
+  const now = input.now ?? new Date();
+  let result: { request: IOwnerRequestDocument; email: IPlatformEmailDocument } | null = null;
+  await mongoose.connection.transaction(async (session) => {
+    result = null;
+    const token = generateOwnerToken();
+    const confirmationExpiresAt = new Date(now.getTime() + input.ttlHours * HOUR_MS);
+    const request = await OwnerRequest.findOneAndUpdate(
+      { _id: input.requestId, status: { $in: [...input.into] }, expiresAt: { $gt: now } },
+      {
+        $set: {
+          status: 'CONFIRMATION_SENT',
+          confirmation: {
+            email: input.email,
+            tokenHash: hashOwnerToken(token),
+            expiresAt: confirmationExpiresAt,
+            sentAt: now,
+          },
+        },
+      },
+      { new: true, session },
+    ).exec();
+    if (!request) return;
+    const [email] = await PlatformEmail.create(
+      [
+        {
+          kind: 'OWNER_CONFIRMATION',
+          deliveryMode: 'SIMULATED',
+          from: input.message.from,
+          to: input.email,
+          subject: input.message.subject,
+          text: input.message.text(token, confirmationExpiresAt),
+          html: input.message.html(token, confirmationExpiresAt),
+          ownerRequestId: request._id,
+          createdAt: now,
+        },
+      ],
+      { session },
+    );
+    result = { request, email: email! };
+  });
+  return result;
+}
+
+/**
+ * REV-255: confirms the address behind a token. One atomic update: the token is the request's current one, not yet used
+ * and not expired, the request is not past `expiresAt` and is in a status of `into`. Null otherwise, whatever the reason.
+ */
+export async function confirmOwnerAddress(
+  token: string,
+  opts: { into: readonly OwnerRequestStatus[]; now?: Date },
+): Promise<IOwnerRequestDocument | null> {
+  const now = opts.now ?? new Date();
+  return OwnerRequest.findOneAndUpdate(
+    {
+      'confirmation.tokenHash': hashOwnerToken(token),
+      'confirmation.confirmedAt': { $exists: false },
+      'confirmation.expiresAt': { $gt: now },
+      expiresAt: { $gt: now },
+      status: { $in: [...opts.into] },
+    },
+    { $set: { status: 'CONFIRMED', 'confirmation.confirmedAt': now } },
+    { new: true },
+  ).exec();
+}
+
+/** The platform outbox, newest first */
+export async function listPlatformEmails(opts: { page: number; limit: number }): Promise<{ items: IPlatformEmailDocument[]; total: number }> {
+  const [items, total] = await Promise.all([
+    PlatformEmail.find({}).sort({ createdAt: -1, _id: -1 }).skip((opts.page - 1) * opts.limit).limit(opts.limit).exec(),
+    PlatformEmail.countDocuments({}).exec(),
+  ]);
+  return { items, total };
 }

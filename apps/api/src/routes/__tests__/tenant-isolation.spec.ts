@@ -814,6 +814,9 @@ const NO_TENANT_DATA = [
   // REV-254: the owner's check; platform-owned OwnerRequest and the shared audit, no tenant-owned record, no studio named
   'POST /public/checks',
   'GET /public/checks/:viewToken',
+  // REV-255: the owner's address confirmation; platform-owned OwnerRequest and PlatformEmail, no tenant-owned record
+  'POST /public/checks/:viewToken/confirmations',
+  'POST /public/confirm',
   'GET /mvp/providers',
   'GET /discovery/reverse-geocode',
   // REV-221: reads the caller's own organization, never a tenant-owned record
@@ -827,6 +830,8 @@ const NO_TENANT_DATA = [
   'GET /admin/platform-audits/:id',
   'POST /admin/lots',
   'GET /admin/lots',
+  // REV-255: the platform outbox, platform-owned
+  'GET /admin/platform-emails',
   'POST /admin/lots/:id/open',
   'POST /admin/lots/:id/withdraw',
   // REV-236: counts of distinct studios per niche and city, no studio named

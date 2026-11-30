@@ -63,6 +63,14 @@ const EnvSchema = z.object({
   PUBLIC_CHECK_DOMAIN_RATE_LIMIT: z.coerce.number().int().min(1).max(100).default(3),
   PUBLIC_CHECK_DOMAIN_RATE_WINDOW_SECONDS: z.coerce.number().int().min(60).max(604800).default(86400),
   OWNER_REQUEST_REPEAT_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  // REV-255: the owner's address confirmation. The dashboard origin the emailed link points to, the platform's sender
+  // (the message is only recorded in the simulated outbox), confirmations per request and per address per window, and
+  // how long a confirmation link lives (hours)
+  PUBLIC_APP_URL: z.string().url().default('http://localhost:5173'),
+  PLATFORM_EMAIL_FROM: z.string().min(3).max(320).default('Revamp <no-reply@revampdemo.com>'),
+  OWNER_CONFIRM_RATE_LIMIT: z.coerce.number().int().min(1).max(20).default(3),
+  OWNER_CONFIRM_RATE_WINDOW_SECONDS: z.coerce.number().int().min(3600).max(604800).default(86400),
+  OWNER_CONFIRMATION_HOURS: z.coerce.number().int().min(1).max(72).default(24),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   S3_ENDPOINT: z.string().default('http://localhost:9000'),
   S3_ACCESS_KEY: z.string().default('minioadmin'),

@@ -58,7 +58,16 @@ import {
   reserveLot,
 } from '../lot-purchase.js';
 import { OwnerRequest } from '../models/OwnerRequest.model.js';
-import { createOwnerRequest, findOwnerRequestByViewToken, hashOwnerToken, syncOwnerRequestWithAudit } from '../owner-requests.js';
+import {
+  confirmOwnerAddress,
+  createOwnerRequest,
+  findOwnerRequestByViewToken,
+  hashOwnerToken,
+  listPlatformEmails,
+  recordOwnerConfirmation,
+  syncOwnerRequestWithAudit,
+} from '../owner-requests.js';
+import { PlatformEmail } from '../models/PlatformEmail.model.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
 
@@ -3755,6 +3764,146 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(raw).toHaveProperty('createdAt');
         expect(raw).not.toHaveProperty('updatedAt');
       });
+    });
+  });
+  describe('owner address confirmation (REV-255)', () => {
+    const RECORD_INTO = ['AUDITED', 'CONFIRMATION_SENT'] as const;
+    const CONFIRM_INTO = ['CONFIRMATION_SENT'] as const;
+    const message = {
+      from: 'Revamp <no-reply@revampdemo.com>',
+      subject: 'Confirm your address for example.com',
+      text: (token: string) => `Open https://app.test/check/confirm#${token}`,
+      html: (token: string) => `<a href="https://app.test/check/confirm#${token}">Confirm</a>`,
+    };
+    const base = () => ({
+      businessId: new Types.ObjectId(),
+      auditId: new Types.ObjectId(),
+      domain: 'example.com',
+      niche: 'dental' as const,
+      city: 'Vilnius',
+      auditStatus: 'COMPLETED' as const,
+      requesterIp: '203.0.113.9',
+      ipHashKey: 'test-ip-hash-key',
+      ttlDays: 30,
+    });
+    const tokenOf = (text: string): string => /#([A-Za-z0-9_-]{43})/.exec(text)![1]!;
+    const record = (requestId: unknown, email = 'info@example.com', extra: { now?: Date; into?: readonly ('AUDITED' | 'CONFIRMATION_SENT' | 'AUDITING')[] } = {}) =>
+      recordOwnerConfirmation({ requestId: requestId as Types.ObjectId, email, message, ttlHours: 24, into: extra.into ?? RECORD_INTO, ...(extra.now ? { now: extra.now } : {}) });
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-owner-confirm-test' });
+      await OwnerRequest.init();
+      await PlatformEmail.init();
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+    beforeEach(async () => {
+      await OwnerRequest.deleteMany({});
+      await PlatformEmail.deleteMany({});
+    });
+
+    it('records the confirmation from AUDITED: status, a hashed token, and a simulated message holding the raw token', async () => {
+      const now = at('2026-11-30T10:00:00.000Z');
+      const { request } = await createOwnerRequest({ ...base(), now });
+      const result = await record(request._id, 'Info@Example.com', { now });
+      expect(result).not.toBeNull();
+      expect(result!.request.status).toBe('CONFIRMATION_SENT');
+      expect(result!.request.confirmation?.email).toBe('info@example.com');
+      expect(result!.request.confirmation?.expiresAt.toISOString()).toBe('2026-12-01T10:00:00.000Z');
+      expect(result!.email.deliveryMode).toBe('SIMULATED');
+      expect(result!.email.kind).toBe('OWNER_CONFIRMATION');
+      expect(result!.email.to).toBe('info@example.com');
+      expect(result!.email.ownerRequestId.toString()).toBe(request._id.toString());
+      const token = tokenOf(result!.email.text);
+      expect(result!.email.html).toContain(token);
+      expect(result!.request.confirmation?.tokenHash).toBe(hashOwnerToken(token));
+      const raw = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<string, unknown>;
+      expect(JSON.stringify(raw)).not.toContain(token);
+    });
+
+    it('replaces the token on a resend, so the old link stops working (stale link)', async () => {
+      const { request } = await createOwnerRequest(base());
+      const first = await record(request._id, 'a@example.com');
+      const second = await record(request._id, 'b@example.com');
+      expect(second!.request.status).toBe('CONFIRMATION_SENT');
+      expect(second!.request.confirmation?.email).toBe('b@example.com');
+      expect(await PlatformEmail.countDocuments({ ownerRequestId: request._id })).toBe(2);
+      expect(await confirmOwnerAddress(tokenOf(first!.email.text), { into: CONFIRM_INTO })).toBeNull();
+      expect((await OwnerRequest.findById(request._id))?.status).toBe('CONFIRMATION_SENT');
+      expect(await confirmOwnerAddress(tokenOf(second!.email.text), { into: CONFIRM_INTO })).not.toBeNull();
+    });
+
+    it('records nothing from AUDITING, CONFIRMED or an expired request, and writes no message', async () => {
+      const auditing = await createOwnerRequest({ ...base(), auditStatus: 'QUEUED' });
+      expect(await record(auditing.request._id)).toBeNull();
+      const confirmed = await createOwnerRequest(base());
+      await OwnerRequest.updateOne({ _id: confirmed.request._id }, { $set: { status: 'CONFIRMED' } });
+      expect(await record(confirmed.request._id)).toBeNull();
+      const old = await createOwnerRequest(base());
+      expect(await record(old.request._id, 'info@example.com', { now: new Date(old.request.expiresAt.getTime() + 1) })).toBeNull();
+      expect(await PlatformEmail.countDocuments({})).toBe(0);
+      expect((await OwnerRequest.findById(old.request._id))?.status).toBe('AUDITED');
+    });
+
+    it('confirms with the right token: CONFIRMED with confirmedAt', async () => {
+      const { request } = await createOwnerRequest(base());
+      const recorded = await record(request._id);
+      const now = new Date();
+      const confirmed = await confirmOwnerAddress(tokenOf(recorded!.email.text), { into: CONFIRM_INTO, now });
+      expect(confirmed?.status).toBe('CONFIRMED');
+      expect(confirmed?.confirmation?.confirmedAt?.getTime()).toBe(now.getTime());
+      expect((await OwnerRequest.findById(request._id))?.status).toBe('CONFIRMED');
+    });
+
+    it('answers null for an unknown token and for the same token twice', async () => {
+      const { request } = await createOwnerRequest(base());
+      const token = tokenOf((await record(request._id))!.email.text);
+      expect(await confirmOwnerAddress('x'.repeat(43), { into: CONFIRM_INTO })).toBeNull();
+      expect(await confirmOwnerAddress(token, { into: CONFIRM_INTO })).not.toBeNull();
+      expect(await confirmOwnerAddress(token, { into: CONFIRM_INTO })).toBeNull();
+    });
+
+    it('lets exactly one of two racing confirms win', async () => {
+      const { request } = await createOwnerRequest(base());
+      const token = tokenOf((await record(request._id))!.email.text);
+      const results = await Promise.all([confirmOwnerAddress(token, { into: CONFIRM_INTO }), confirmOwnerAddress(token, { into: CONFIRM_INTO })]);
+      expect(results.filter((r) => r !== null)).toHaveLength(1);
+    });
+
+    it('refuses a token past its own expiry and one past the request expiry', async () => {
+      const { request } = await createOwnerRequest(base());
+      const token = tokenOf((await record(request._id))!.email.text);
+      const stored = (await OwnerRequest.findById(request._id))!;
+      expect(await confirmOwnerAddress(token, { into: CONFIRM_INTO, now: new Date(stored.confirmation!.expiresAt.getTime() + 1) })).toBeNull();
+      // A token still inside its 24 hours, on a request that expires sooner
+      await OwnerRequest.updateOne({ _id: request._id }, { $set: { expiresAt: new Date(Date.now() + 1000) } });
+      expect(await confirmOwnerAddress(token, { into: CONFIRM_INTO, now: new Date(Date.now() + 5000) })).toBeNull();
+      expect((await OwnerRequest.findById(request._id))?.status).toBe('CONFIRMATION_SENT');
+    });
+
+    it('refuses a token whose request is no longer in a status that may confirm', async () => {
+      const { request } = await createOwnerRequest(base());
+      const token = tokenOf((await record(request._id))!.email.text);
+      await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'EXPIRED' } });
+      expect(await confirmOwnerAddress(token, { into: CONFIRM_INTO })).toBeNull();
+    });
+
+    it('lists the outbox newest first, paged', async () => {
+      const { request } = await createOwnerRequest(base());
+      for (let i = 0; i < 5; i++) await record(request._id, `u${i}@example.com`, { now: new Date(Date.now() + i) });
+      const page1 = await listPlatformEmails({ page: 1, limit: 2 });
+      const page3 = await listPlatformEmails({ page: 3, limit: 2 });
+      expect(page1.total).toBe(5);
+      expect(page1.items.map((m) => m.to)).toEqual(['u4@example.com', 'u3@example.com']);
+      expect(page3.items.map((m) => m.to)).toEqual(['u0@example.com']);
+    });
+
+    it('refuses a message over 20000 characters and an unknown kind', async () => {
+      const bad = { kind: 'OWNER_CONFIRMATION', deliveryMode: 'SIMULATED', from: 'a', to: 'b', subject: 's', text: 't', html: 'h', ownerRequestId: new Types.ObjectId() };
+      await expect(PlatformEmail.create({ ...bad, text: 'x'.repeat(20001) })).rejects.toThrow(/text/);
+      await expect(PlatformEmail.create({ ...bad, kind: 'OTHER' })).rejects.toThrow(/kind/);
+      await expect(PlatformEmail.create({ ...bad, deliveryMode: undefined })).rejects.toThrow(/deliveryMode/);
     });
   });
 });

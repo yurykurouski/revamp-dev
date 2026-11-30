@@ -179,6 +179,76 @@ export const CreateOwnerCheckSchema = CreatePlatformAuditSchema.pick({ url: true
 });
 export type CreateOwnerCheck = z.infer<typeof CreateOwnerCheckSchema>;
 
+/** A registrable-looking public name: dotted labels and a letter (or punycode) top level; not an IP, not a bare label */
+const PUBLIC_DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
+/** Top levels that never name a public site */
+const PRIVATE_TLDS = new Set(['local', 'localhost', 'internal', 'localdomain', 'lan', 'intranet']);
+
+/** True for a lowercase ASCII (punycode) public site name: dotted labels, a letter or punycode top level, not private */
+export function isPublicDomainName(domain: string): boolean {
+  return PUBLIC_DOMAIN.test(domain) && !PRIVATE_TLDS.has(domain.slice(domain.lastIndexOf('.') + 1));
+}
+
+/** Providers where everyone has an address: owning one says nothing about a business, so a business on one confirms only the exact address its site shows (REV-255) */
+export const FREE_MAIL_DOMAINS: readonly string[] = [
+  'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'mail.ru', 'yandex.ru', 'yandex.by',
+  'ya.ru', 'gmx.com', 'gmx.de', 'wp.pl', 'o2.pl', 'onet.pl', 'interia.pl', 'proton.me', 'protonmail.com', 'mail.com', 'aol.com', 'inbox.lv', 'tut.by',
+];
+
+// RFC 5322 atext, dot-separated
+const LOCAL_PART = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/;
+
+/**
+ * REV-255: the owner's address in its stored form, or undefined when it is not a plain address: trimmed, lowercased, one
+ * `@`, a dot-atom local part (at most 64 characters, no quotes) and a public-style dotted domain converted to ASCII
+ * (punycode, so `info@пример.рф` is `info@xn--e1afmkfd.xn--p1ai`), at most 254 characters. No `node:url`: this package is
+ * bundled into the dashboard, so the WHATWG `URL` does the conversion.
+ */
+export function normalizeOwnerAddress(input: string): string | undefined {
+  const value = input.trim().toLowerCase();
+  const at = value.indexOf('@');
+  if (at <= 0 || at !== value.lastIndexOf('@') || value.length > 254 * 4) return undefined;
+  const local = value.slice(0, at);
+  const rawDomain = value.slice(at + 1);
+  if (local.length > 64 || !LOCAL_PART.test(local) || !rawDomain || /[\s/?#:\\[\]%@]/.test(rawDomain)) return undefined;
+  let domain: string;
+  try {
+    domain = new URL(`http://${rawDomain}`).hostname;
+  } catch {
+    return undefined;
+  }
+  if (!isPublicDomainName(domain)) return undefined;
+  const address = `${local}@${domain}`;
+  return address.length <= 254 ? address : undefined;
+}
+
+/** Body of `POST /public/checks/:viewToken/confirmations` (REV-255): the address to confirm, in its stored (ASCII) form */
+export const CreateOwnerConfirmationSchema = z.object({
+  email: z.string().transform((value, ctx) => {
+    const address = normalizeOwnerAddress(value);
+    if (!address) ctx.addIssue({ code: 'custom', message: 'Invalid email address' });
+    return address ?? z.NEVER;
+  }),
+});
+export type CreateOwnerConfirmation = z.infer<typeof CreateOwnerConfirmationSchema>;
+
+/**
+ * REV-255: whether an owner may confirm `email` for the business. Allowed: the address the audit found on the site, or an
+ * address at the business domain or one of its subdomains (not for a free-mail business domain, `FREE_MAIL_DOMAINS`). The
+ * domain is compared label by label in its ASCII form, so `evil-example.com` and `example.com.evil.net` do not match
+ * `example.com`.
+ */
+export function isOwnerAddressAllowed(email: string, businessDomain: string, siteEmail?: string): boolean {
+  const address = normalizeOwnerAddress(email);
+  if (!address) return false;
+  const site = siteEmail ? normalizeOwnerAddress(siteEmail) : undefined;
+  if (site && address === site) return true;
+  const business = normalizeDomain(businessDomain);
+  if (!business || FREE_MAIL_DOMAINS.includes(business)) return false;
+  const domain = address.slice(address.indexOf('@') + 1);
+  return domain === business || domain.endsWith(`.${business}`);
+}
+
 /**
  * Schema for POST /api/v1/leads
  */

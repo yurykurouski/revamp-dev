@@ -1315,6 +1315,11 @@ export const API_ERROR_CODES = [
   'CAPTCHA_UNAVAILABLE',
   'CHECKS_UNAVAILABLE',
   'OWNER_REQUEST_NOT_FOUND',
+  // Owner address confirmation (REV-255): an address that does not belong to the business, a request in a state that
+  // takes no confirmation, and one answer for an unknown, expired, used or wrong-state confirmation token
+  'OWNER_ADDRESS_NOT_ALLOWED',
+  'OWNER_REQUEST_WRONG_STATE',
+  'OWNER_CONFIRMATION_INVALID',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -1635,6 +1640,32 @@ export interface IOwnerCheckView {
   city: string;
   expiresAt: string;
   audit: IOwnerAuditSummary;
+  /** The addresses the owner may pick (REV-255), present from AUDITED on: the one found on the site, and the business domain */
+  contactOptions?: { siteEmail?: string; domain: string };
+  /** The address a confirmation was recorded for (REV-255); never the token */
+  confirmation?: { email: string; expiresAt: string; confirmedAt?: string };
+}
+
+/** The answer of `POST /public/checks/:viewToken/confirmations`: the message was recorded in the simulated outbox, not delivered */
+export interface IOwnerConfirmationRecorded {
+  status: 'CONFIRMATION_SENT';
+  confirmation: { email: string; expiresAt: string };
+}
+
+/** Mail the platform itself sends (REV-255); delivery is simulated, so it is recorded in the platform outbox */
+export const PLATFORM_EMAIL_KINDS = ['OWNER_CONFIRMATION'] as const;
+export type PlatformEmailKind = (typeof PLATFORM_EMAIL_KINDS)[number];
+
+/** A message of the platform outbox, for the admin page */
+export interface IPlatformEmailView {
+  id: string;
+  kind: PlatformEmailKind;
+  deliveryMode: EmailDeliveryMode;
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  createdAt: string;
 }
 
 /** The answer of the POST: the raw view token is returned once and only its hash is stored */

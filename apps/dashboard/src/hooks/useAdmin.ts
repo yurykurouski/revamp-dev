@@ -6,6 +6,7 @@ import { LOTS_QUERY_KEY } from './useMarket.js';
 export const ADMIN_DEMAND_QUERY_KEY = ['admin', 'demand'] as const;
 export const ADMIN_SCANS_QUERY_KEY = ['admin', 'scans'] as const;
 export const ADMIN_LOTS_QUERY_KEY = ['admin', 'lots'] as const;
+export const ADMIN_OUTBOX_QUERY_KEY = ['admin', 'platform-emails'] as const;
 
 /** The scans list refreshes this often while one is queued or running (REV-238) */
 export const SCAN_POLL_MS = 10_000;
@@ -27,6 +28,10 @@ export const useDemand = (query: { niche?: NicheType; minStudios?: number }) =>
 
 export const useAdminLots = (query: { status?: LotStatus; page: number; limit: number }) =>
   useQuery({ queryKey: [...ADMIN_LOTS_QUERY_KEY, query], queryFn: () => adminApi.lots(query) });
+
+/** The simulated platform outbox (REV-255) */
+export const usePlatformEmails = (query: { page: number; limit: number }) =>
+  useQuery({ queryKey: [...ADMIN_OUTBOX_QUERY_KEY, query], queryFn: () => adminApi.platformEmails(query) });
 
 export function useStartScan() {
   const queryClient = useQueryClient();

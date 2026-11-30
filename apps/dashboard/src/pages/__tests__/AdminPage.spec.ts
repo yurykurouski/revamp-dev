@@ -59,6 +59,7 @@ describe('AdminPage (REV-238)', () => {
     ]);
     vi.spyOn(adminApi, 'scans').mockResolvedValue(paged([scan(1), scan(2, { trigger: 'demand', status: 'FAILED', error: 'Discovery quota exceeded' })]));
     vi.spyOn(adminApi, 'lots').mockResolvedValue(paged([lot(1), lot(2, { status: 'OPEN', releaseAt: '2026-12-01T09:00:00.000Z' }), lot(3, { status: 'SOLD' }), lot(4, { status: 'WITHDRAWN' })]));
+    vi.spyOn(adminApi, 'platformEmails').mockResolvedValue({ items: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 1 } });
   });
   afterEach(() => {
     app?.unmount();
@@ -77,14 +78,15 @@ describe('AdminPage (REV-238)', () => {
   const rows = (testId: string) => [...app!.container.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)];
   const alertText = () => app!.container.querySelector('[role="alert"]')?.textContent ?? '';
 
-  it('has the four tabs and opens on the demand', async () => {
+  it('has the five tabs and opens on the demand', async () => {
     const { container } = await mount();
     expect(container.querySelector('h1')!.textContent).toBe(en.admin.title);
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
-    expect(tabs).toEqual([en.admin.tabs.demand, en.admin.tabs.scans, en.admin.tabs.lots, en.admin.tabs.simulation]);
+    expect(tabs).toEqual([en.admin.tabs.demand, en.admin.tabs.scans, en.admin.tabs.outbox, en.admin.tabs.lots, en.admin.tabs.simulation]);
     expect(rows('demand-row')).toHaveLength(2);
     expect(adminApi.scans).not.toHaveBeenCalled();
     expect(adminApi.lots).not.toHaveBeenCalled();
+    expect(adminApi.platformEmails).not.toHaveBeenCalled();
   });
 
   describe('demand', () => {
