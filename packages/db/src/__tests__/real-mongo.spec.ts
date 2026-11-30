@@ -56,6 +56,8 @@ import {
   markRefunded,
   reserveLot,
 } from '../lot-purchase.js';
+import { OwnerRequest } from '../models/OwnerRequest.model.js';
+import { createOwnerRequest, findOwnerRequestByViewToken, hashOwnerToken, syncOwnerRequestWithAudit } from '../owner-requests.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
 
@@ -2998,6 +3000,107 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     it('refuses a niche outside the enum', async () => {
       await expect(make({ niche: 'plumber' })).rejects.toThrow(/niche/);
+    });
+  });
+  describe('owner requests (REV-254)', () => {
+    const EXPIRABLE = ['AUDITING', 'AUDITED', 'CONFIRMATION_SENT', 'CONFIRMED'] as const;
+    const INTO = { AUDITED: ['AUDITING'], FAILED: ['AUDITING'] } as const;
+    const base = () => ({
+      businessId: new Types.ObjectId(),
+      auditId: new Types.ObjectId(),
+      domain: 'example.com',
+      niche: 'dental' as const,
+      city: 'Vilnius',
+      auditStatus: 'QUEUED' as const,
+      requesterIp: '203.0.113.9',
+      ttlDays: 30,
+    });
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-owner-requests-test' });
+      await OwnerRequest.init();
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+    beforeEach(async () => {
+      await OwnerRequest.deleteMany({});
+    });
+
+    it('returns a 43 character token and stores only its hash', async () => {
+      const { request, viewToken } = await createOwnerRequest(base());
+      expect(viewToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(await OwnerRequest.findOne({ viewTokenHash: hashOwnerToken(viewToken) })).not.toBeNull();
+      const raw = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<string, unknown>;
+      expect(Object.values(raw).map(String)).not.toContain(viewToken);
+      expect(raw['requesterIpHash']).toMatch(/^[a-f0-9]{64}$/);
+      expect(JSON.stringify(raw)).not.toContain('203.0.113.9');
+    });
+
+    it('starts AUDITED, AUDITING or FAILED by the status of the audit, and expires in exactly ttlDays', async () => {
+      const now = at('2026-11-30T10:00:00.000Z');
+      const completed = await createOwnerRequest({ ...base(), auditStatus: 'COMPLETED', now });
+      const queued = await createOwnerRequest({ ...base(), auditStatus: 'QUEUED', now });
+      const failed = await createOwnerRequest({ ...base(), auditStatus: 'FAILED', now });
+      expect([completed.request.status, queued.request.status, failed.request.status]).toEqual(['AUDITED', 'AUDITING', 'FAILED']);
+      expect(queued.request.expiresAt.toISOString()).toBe('2026-12-30T10:00:00.000Z');
+    });
+
+    it('allows two requests for one business with different hashes', async () => {
+      const input = base();
+      const a = await createOwnerRequest(input);
+      const b = await createOwnerRequest(input);
+      expect(a.request.viewTokenHash).not.toBe(b.request.viewTokenHash);
+      expect(await OwnerRequest.countDocuments({ businessId: input.businessId })).toBe(2);
+    });
+
+    it('refuses a duplicate view token hash', async () => {
+      const { request } = await createOwnerRequest(base());
+      const copy = { ...base(), viewTokenHash: request.viewTokenHash, requesterIpHash: request.requesterIpHash, expiresAt: request.expiresAt };
+      await expect(OwnerRequest.create(copy)).rejects.toMatchObject({ code: 11000 });
+    });
+
+    describe('findOwnerRequestByViewToken', () => {
+      it('answers null for an unknown token and the request for a valid one', async () => {
+        const { request, viewToken } = await createOwnerRequest(base());
+        expect(await findOwnerRequestByViewToken('x'.repeat(43), { expirable: EXPIRABLE })).toBeNull();
+        expect(String((await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE }))?._id)).toBe(String(request._id));
+      });
+
+      it('answers null past expiresAt and stores EXPIRED', async () => {
+        const { request, viewToken } = await createOwnerRequest(base());
+        const now = new Date(request.expiresAt.getTime() + 1);
+        expect(await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE, now })).toBeNull();
+        expect((await OwnerRequest.findById(request._id))?.status).toBe('EXPIRED');
+        expect(await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE })).toBeNull();
+      });
+
+      it('still returns a request that is not expirable past its date (CONSENTED)', async () => {
+        const { request, viewToken } = await createOwnerRequest(base());
+        await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'CONSENTED' } });
+        const now = new Date(request.expiresAt.getTime() + 1);
+        expect((await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE, now }))?.status).toBe('CONSENTED');
+      });
+    });
+
+    describe('syncOwnerRequestWithAudit', () => {
+      it('moves AUDITING to AUDITED with a COMPLETED audit and to FAILED with a FAILED one', async () => {
+        const a = await createOwnerRequest(base());
+        const b = await createOwnerRequest(base());
+        expect((await syncOwnerRequestWithAudit(a.request._id, 'COMPLETED', INTO))?.status).toBe('AUDITED');
+        expect((await syncOwnerRequestWithAudit(b.request._id, 'FAILED', INTO))?.status).toBe('FAILED');
+      });
+
+      it('leaves an AUDITING request while its audit still runs', async () => {
+        const { request } = await createOwnerRequest(base());
+        expect((await syncOwnerRequestWithAudit(request._id, 'PROCESSING', INTO))?.status).toBe('AUDITING');
+      });
+
+      it('never moves an EXPIRED request', async () => {
+        const { request } = await createOwnerRequest(base());
+        await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'EXPIRED' } });
+        expect((await syncOwnerRequestWithAudit(request._id, 'COMPLETED', INTO))?.status).toBe('EXPIRED');
+      });
     });
   });
   describe('lot purchase (REV-234)', () => {

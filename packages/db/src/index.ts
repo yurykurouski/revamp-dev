@@ -15,6 +15,7 @@ export * from './models/Interest.model.js';
 export * from './models/PlatformScan.model.js';
 export * from './models/LotReservation.model.js';
 export * from './models/LedgerEntry.model.js';
+export * from './models/OwnerRequest.model.js';
 
 export * from './password.js';
 export * from './address-hash.js';
@@ -32,6 +33,7 @@ export * from './lots.js';
 export * from './scans.js';
 export * from './ledger.js';
 export * from './lot-purchase.js';
+export * from './owner-requests.js';
 export * from './audit-for-lead.js';
 export * from './create-organization-with-owner.js';
 export * from './organization-members.js';
