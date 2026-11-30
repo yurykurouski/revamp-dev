@@ -1,11 +1,13 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
-import { CreateOwnerCheckSchema, OwnerViewTokenParamsSchema, type CreateOwnerCheck } from '@revamp/validation';
+import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
+import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, CreateOwnerConfirmationSchema, OwnerViewTokenParamsSchema, type CreateOwnerCheck } from '@revamp/validation';
+import { hashOwnerToken } from '@revamp/db';
 import { env } from '../config/env.js';
 import { createKeyedRateLimiter, redisRateLimitStore, type RateLimitStore } from '../middlewares/rateLimit.js';
 import { validateBody, validateParams } from '../middlewares/validate.js';
 import { redisConnection } from '../queues/connection.js';
 import { verifyTurnstile } from '../services/captcha.js';
 import { rateLimitIpKey } from '../services/ip-address.js';
+import { addressRateKey, confirmOwnerAddressByToken, requestOwnerConfirmation } from '../services/owner-confirmation.service.js';
 import { createOwnerCheck, domainOfUrl, getOwnerCheck, type HostLookup } from '../services/owner-check.service.js';
 
 export interface PublicRoutesDeps {
@@ -17,6 +19,8 @@ export interface PublicRoutesDeps {
   domainLimit?: number;
   domainWindowSeconds?: number;
   viewLimit?: number;
+  confirmLimit?: number;
+  confirmWindowSeconds?: number;
   /** DNS lookup of the site's name; the system resolver at runtime */
   lookup?: HostLookup;
   now?: () => number;
@@ -63,6 +67,21 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
     now: deps.now,
   });
 
+  // REV-255: per request (keyed by the hash of its view token, which is one-to-one with the request, so the raw token
+  // never reaches Redis) and per address (an HMAC, never the address)
+  const confirmLimiter = (name: string, key: (req: Request) => string): RequestHandler =>
+    createKeyedRateLimiter({
+      name,
+      limit: deps.confirmLimit ?? env.OWNER_CONFIRM_RATE_LIMIT,
+      windowSeconds: deps.confirmWindowSeconds ?? env.OWNER_CONFIRM_RATE_WINDOW_SECONDS,
+      store,
+      key,
+      unavailable: UNAVAILABLE,
+      now: deps.now,
+    });
+  const requestConfirmLimiter = confirmLimiter('owner-confirm-req', (req) => `req:${hashOwnerToken(String(req.params['viewToken']))}`);
+  const addressConfirmLimiter = confirmLimiter('owner-confirm-addr', (req) => addressRateKey((req.body as { email: string }).email));
+
   router.post(
     '/checks',
     validateBody(CreateOwnerCheckSchema),
@@ -81,6 +100,28 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
 
   router.get('/checks/:viewToken', validateParams(OwnerViewTokenParamsSchema), viewLimiter, (req: Request, res: Response, next: NextFunction): void => {
     getOwnerCheck(String(req.params['viewToken'])).then(
+      (data) => void res.status(200).json({ success: true, data }),
+      next,
+    );
+  });
+
+  router.post(
+    '/checks/:viewToken/confirmations',
+    validateParams(OwnerViewTokenParamsSchema),
+    validateBody(CreateOwnerConfirmationSchema),
+    ipLimiter,
+    requestConfirmLimiter,
+    addressConfirmLimiter,
+    (req: Request, res: Response, next: NextFunction): void => {
+      requestOwnerConfirmation(String(req.params['viewToken']), req.body as { email: string }).then(
+        (data) => void res.status(201).json({ success: true, data }),
+        next,
+      );
+    },
+  );
+
+  router.post('/confirm', validateBody(ConfirmOwnerAddressSchema), viewLimiter, (req: Request, res: Response, next: NextFunction): void => {
+    confirmOwnerAddressByToken((req.body as { token: string }).token).then(
       (data) => void res.status(200).json({ success: true, data }),
       next,
     );

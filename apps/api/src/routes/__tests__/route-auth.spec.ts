@@ -52,6 +52,9 @@ const PUBLIC_ROUTES = [
   // A business owner's check of their own site (REV-254): a Turnstile token and the private view token are the credentials
   'POST /public/checks',
   'GET /public/checks/:viewToken',
+  // REV-255: the view token and the single-use confirmation token are the credentials
+  'POST /public/checks/:viewToken/confirmations',
+  'POST /public/confirm',
   // Stripe, signed: the signature on the raw body is the credential (REV-234)
   'POST /payments/webhook',
 ];

@@ -1,5 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { AdminLotsQuerySchema, AdminScansQuerySchema, CreateLotSchema, CreateScanSchema, CreatePlatformAuditSchema, InterestDemandQuerySchema, OpenLotSchema, SimulationRequestSchema, type InterestDemandQuery, type SimulationRequest } from '@revamp/validation';
+import { AdminLotsQuerySchema, AdminPlatformEmailsQuerySchema, AdminScansQuerySchema, CreateLotSchema, CreateScanSchema, CreatePlatformAuditSchema, InterestDemandQuerySchema, OpenLotSchema, SimulationRequestSchema, type InterestDemandQuery, type SimulationRequest } from '@revamp/validation';
 import { validateBody, validateQuery } from '../middlewares/validate.js';
 import { listInterestDemand } from '../data/interest-demand.js';
 import {
@@ -10,6 +10,7 @@ import {
   requestPlatformAudit,
   withdrawLot,
 } from '../services/lot.service.js';
+import { listOutbox } from '../services/owner-confirmation.service.js';
 import { listScans, requestAdminScan } from '../services/scan.service.js';
 import { lotPriceSettings } from '../config/env.js';
 import { runSimulation } from '../simulation/index.js';
@@ -86,6 +87,16 @@ router.get(
   validateQuery(AdminScansQuerySchema),
   handler(async (req, res) => {
     const { data, pagination } = await listScans(req.query as never);
+    res.status(200).json({ success: true, data, pagination });
+  }),
+);
+
+// REV-255: the simulated platform outbox (the owner's confirmation emails), newest first
+router.get(
+  '/platform-emails',
+  validateQuery(AdminPlatformEmailsQuerySchema),
+  handler(async (req, res) => {
+    const { data, pagination } = await listOutbox(req.query as never);
     res.status(200).json({ success: true, data, pagination });
   }),
 );

@@ -5,7 +5,8 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Audit, Business, OwnerRequest, hashOwnerToken } from '@revamp/db';
+import { Audit, Business, OwnerRequest, PlatformEmail, hashOwnerToken } from '@revamp/db';
+import { env } from '../../config/env.js';
 import { errorHandler, AppError } from '../../middlewares/errorHandler.js';
 import type { RateLimitStore } from '../../middlewares/rateLimit.js';
 import { requestPlatformAudit } from '../../services/lot.service.js';
@@ -63,7 +64,7 @@ afterAll(async () => {
 beforeEach(async () => {
   vi.mocked(requestPlatformAudit).mockReset();
   await mongoose.connection.dropDatabase();
-  await Promise.all([OwnerRequest.init(), Business.init(), Audit.init()]);
+  await Promise.all([OwnerRequest.init(), Business.init(), Audit.init(), PlatformEmail.init()]);
 });
 
 describe('POST /public/checks (REV-254)', () => {
@@ -350,5 +351,221 @@ describe('GET /public/checks/:viewToken (REV-254)', () => {
     await OwnerRequest.updateOne({ _id: id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     expect((await request(server).get(`/public/checks/${token}`)).status).toBe(404);
     expect((await OwnerRequest.findById(id))!.status).toBe('EXPIRED');
+  });
+});
+
+describe('owner address confirmation (REV-255)', () => {
+  const tokenIn = (text: string): string => /#([A-Za-z0-9_-]{43})/.exec(text)![1]!;
+  /** A request AUDITED on example-clinic.test, whose audit found `clinic@gmail.com` on the site */
+  const audited = async (over: Record<string, unknown> = {}, deps: PublicRoutesDeps = {}) => {
+    await platformAudit({ status: 'COMPLETED', scores: { total: 70 }, extractedContacts: { email: 'clinic@gmail.com', socialLinks: [] }, ...over });
+    const server = await serve({ ipLimit: 1000, domainLimit: 1000, ...deps });
+    const created = await request(server).post('/public/checks').send(body());
+    const viewToken = created.body.data.viewToken as string;
+    return { server, viewToken, id: String((await OwnerRequest.findOne({ viewTokenHash: hashOwnerToken(viewToken) }))!._id) };
+  };
+  const send = (server: Server, viewToken: string, email: string) => request(server).post(`/public/checks/${viewToken}/confirmations`).send({ email });
+
+  it('answers 201 for an address at the business domain and records a simulated message with the link', async () => {
+    const { server, viewToken } = await audited();
+    const res = await send(server, viewToken, 'Info@Sub.Example-Clinic.test');
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({ status: 'CONFIRMATION_SENT', confirmation: { email: 'info@sub.example-clinic.test' } });
+    expect(Date.parse(res.body.data.confirmation.expiresAt)).toBeGreaterThan(Date.now());
+    expect(JSON.stringify(res.body)).not.toMatch(/delivered|inbox/i);
+    const mail = (await PlatformEmail.findOne())!;
+    expect(mail).toMatchObject({ deliveryMode: 'SIMULATED', kind: 'OWNER_CONFIRMATION', to: 'info@sub.example-clinic.test', from: env.PLATFORM_EMAIL_FROM });
+    const token = tokenIn(mail.text);
+    expect(mail.text).toContain(`${env.PUBLIC_APP_URL}/check/confirm#${token}`);
+    expect(mail.html).toContain(`${env.PUBLIC_APP_URL}/check/confirm#${token}`);
+    expect(JSON.stringify(res.body)).not.toContain(token);
+  });
+
+  it('answers 201 for the address the audit found on the site, even at another domain', async () => {
+    const { server, viewToken } = await audited();
+    expect((await send(server, viewToken, 'clinic@gmail.com')).status).toBe(201);
+  });
+
+  it('answers 400 OWNER_ADDRESS_NOT_ALLOWED for look-alikes and other addresses, and records nothing', async () => {
+    const { server, viewToken } = await audited();
+    for (const email of ['x@evil-example-clinic.test', 'x@example-clinic.test.evil.net', 'other@gmail.com']) {
+      const res = await send(server, viewToken, email);
+      expect([res.status, res.body.error.code], email).toEqual([400, 'OWNER_ADDRESS_NOT_ALLOWED']);
+    }
+    expect(await PlatformEmail.countDocuments()).toBe(0);
+    expect((await request(server).get(`/public/checks/${viewToken}`)).body.data.status).toBe('AUDITED');
+  });
+
+  it('answers 400 VALIDATION_ERROR for a malformed address and counts nothing against the limiters', async () => {
+    const inner = memoryStore();
+    const store = { hit: vi.fn(inner.hit) };
+    const { server, viewToken } = await audited({}, { store });
+    store.hit.mockClear();
+    const res = await send(server, viewToken, 'not-an-address');
+    expect([res.status, res.body.error.code]).toEqual([400, 'VALIDATION_ERROR']);
+    expect(store.hit).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 OWNER_REQUEST_NOT_FOUND for an unknown token and 400 for a malformed one', async () => {
+    const server = await serve();
+    const unknown = await send(server, 'a'.repeat(43), 'info@example.com');
+    expect([unknown.status, unknown.body.error.code]).toEqual([404, 'OWNER_REQUEST_NOT_FOUND']);
+    expect((await send(server, 'short', 'info@example.com')).status).toBe(400);
+  });
+
+  it('answers 409 OWNER_REQUEST_WRONG_STATE with the status for a FAILED request', async () => {
+    const { server, viewToken } = await audited({ status: 'FAILED', errorMessage: 'x', scores: undefined });
+    const res = await send(server, viewToken, 'info@example-clinic.test');
+    expect([res.status, res.body.error.code]).toEqual([409, 'OWNER_REQUEST_WRONG_STATE']);
+    expect(res.body.error.details).toEqual({ status: 'FAILED' });
+  });
+
+  it('answers 409 for a CONFIRMED request', async () => {
+    const { server, viewToken, id } = await audited();
+    await OwnerRequest.updateOne({ _id: id }, { $set: { status: 'CONFIRMED' } });
+    const res = await send(server, viewToken, 'info@example-clinic.test');
+    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'OWNER_REQUEST_WRONG_STATE', { status: 'CONFIRMED' }]);
+  });
+
+  it('accepts a request still AUDITING whose audit has just completed', async () => {
+    await platformAudit();
+    const server = await serve({ ipLimit: 1000, domainLimit: 1000 });
+    const created = await request(server).post('/public/checks').send(body());
+    expect(created.body.data.status).toBe('AUDITING');
+    const stored = (await OwnerRequest.findOne())!;
+    await Audit.updateOne({ _id: stored.auditId }, { $set: { status: 'COMPLETED', scores: { total: 80 } } });
+    const res = await send(server, created.body.data.viewToken, 'info@example-clinic.test');
+    expect(res.status).toBe(201);
+    expect((await OwnerRequest.findById(stored._id))!.status).toBe('CONFIRMATION_SENT');
+  });
+
+  it('answers 409 for a request whose audit is still running', async () => {
+    await platformAudit();
+    const server = await serve({ ipLimit: 1000, domainLimit: 1000 });
+    const created = await request(server).post('/public/checks').send(body());
+    const res = await send(server, created.body.data.viewToken, 'info@example-clinic.test');
+    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'OWNER_REQUEST_WRONG_STATE', { status: 'AUDITING' }]);
+  });
+
+  it('limits confirmations per request: the 4th answers 429 with Retry-After', async () => {
+    const { server, viewToken } = await audited();
+    for (let i = 0; i < 3; i++) expect((await send(server, viewToken, `u${i}@example-clinic.test`)).status).toBe(201);
+    const res = await send(server, viewToken, 'u9@example-clinic.test');
+    expect([res.status, res.body.error.code]).toEqual([429, 'RATE_LIMITED']);
+    expect(Number(res.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    expect(await PlatformEmail.countDocuments()).toBe(3);
+  });
+
+  it('limits confirmations per address across requests, in any letter case: the 4th answers 429', async () => {
+    const store = memoryStore();
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      await platformAudit({ status: 'COMPLETED', scores: { total: 70 } });
+      const server = await serve({ store, ipLimit: 1000, domainLimit: 1000, viewLimit: 1000 });
+      const created = await request(server).post('/public/checks').send(body());
+      statuses.push((await send(server, created.body.data.viewToken, i % 2 ? 'SHARED@example-clinic.test' : 'shared@example-clinic.test')).status);
+    }
+    expect(statuses).toEqual([201, 201, 201, 429]);
+  });
+
+  it('limits confirmations per IP with the same budget as the check', async () => {
+    const { server, viewToken } = await audited({}, { ipLimit: 3 });
+    // the POST /checks of `audited` used one of the three
+    expect((await send(server, viewToken, 'a@example-clinic.test')).status).toBe(201);
+    expect((await send(server, viewToken, 'b@example-clinic.test')).status).toBe(201);
+    expect((await send(server, viewToken, 'c@example-clinic.test')).status).toBe(429);
+  });
+
+  it('answers 503 CHECKS_UNAVAILABLE when the limiter store is down', async () => {
+    const { server, viewToken } = await audited();
+    const down = await serve({ store: { hit: async () => { throw new Error('down'); } } });
+    const res = await send(down, viewToken, 'info@example-clinic.test');
+    expect([res.status, res.body.error.code]).toEqual([503, 'CHECKS_UNAVAILABLE']);
+    void server;
+  });
+
+  it('a resend to another address stops the first link and the request stays CONFIRMATION_SENT', async () => {
+    const { server, viewToken } = await audited();
+    await send(server, viewToken, 'a@example-clinic.test');
+    await send(server, viewToken, 'b@example-clinic.test');
+    const [first, second] = await PlatformEmail.find({}).sort({ createdAt: 1 });
+    const stale = await request(server).post('/public/confirm').send({ token: tokenIn(first!.text) });
+    expect([stale.status, stale.body.error.code]).toEqual([400, 'OWNER_CONFIRMATION_INVALID']);
+    expect((await request(server).get(`/public/checks/${viewToken}`)).body.data.status).toBe('CONFIRMATION_SENT');
+    expect((await request(server).post('/public/confirm').send({ token: tokenIn(second!.text) })).status).toBe(200);
+  });
+
+  describe('POST /public/confirm', () => {
+    it('answers 200 CONFIRMED with the token of the outbox link, then 400 OWNER_CONFIRMATION_INVALID for the same token', async () => {
+      const { server, viewToken, id } = await audited();
+      await send(server, viewToken, 'info@example-clinic.test');
+      const token = tokenIn((await PlatformEmail.findOne())!.text);
+      const ok = await request(server).post('/public/confirm').send({ token });
+      expect([ok.status, ok.body.data]).toEqual([200, { status: 'CONFIRMED' }]);
+      expect((await OwnerRequest.findById(id))!.status).toBe('CONFIRMED');
+      const again = await request(server).post('/public/confirm').send({ token });
+      expect([again.status, again.body.error.code]).toEqual([400, 'OWNER_CONFIRMATION_INVALID']);
+    });
+
+    it('answers 400 OWNER_CONFIRMATION_INVALID for an unknown, expired or wrong-state token alike', async () => {
+      const { server, viewToken, id } = await audited();
+      await send(server, viewToken, 'info@example-clinic.test');
+      const token = tokenIn((await PlatformEmail.findOne())!.text);
+      const unknown = await request(server).post('/public/confirm').send({ token: 'a'.repeat(43) });
+      expect([unknown.status, unknown.body.error.code]).toEqual([400, 'OWNER_CONFIRMATION_INVALID']);
+      await OwnerRequest.updateOne({ _id: id }, { $set: { 'confirmation.expiresAt': new Date(Date.now() - 1000) } });
+      const expired = await request(server).post('/public/confirm').send({ token });
+      expect([expired.status, expired.body.error.code]).toEqual([400, 'OWNER_CONFIRMATION_INVALID']);
+      expect(expired.body.error.message).toBe(unknown.body.error.message);
+      await OwnerRequest.updateOne({ _id: id }, { $set: { 'confirmation.expiresAt': new Date(Date.now() + 60_000), status: 'EXPIRED' } });
+      expect((await request(server).post('/public/confirm').send({ token })).body.error.code).toBe('OWNER_CONFIRMATION_INVALID');
+    });
+
+    it('answers 400 VALIDATION_ERROR for a malformed token and counts nothing against the view limiter', async () => {
+      const store = { hit: vi.fn() };
+      const res = await request(await serve({ store })).post('/public/confirm').send({ token: 'short' });
+      expect([res.status, res.body.error.code]).toEqual([400, 'VALIDATION_ERROR']);
+      expect(store.hit).not.toHaveBeenCalled();
+    });
+
+    it('is limited per IP with the view budget: 429 with Retry-After', async () => {
+      const server = await serve({ viewLimit: 2 });
+      const post = () => request(server).post('/public/confirm').send({ token: 'a'.repeat(43) });
+      expect((await post()).status).toBe(400);
+      expect((await post()).status).toBe(400);
+      const res = await post();
+      expect([res.status, res.body.error.code]).toEqual([429, 'RATE_LIMITED']);
+    });
+  });
+
+  describe('the view', () => {
+    it('shows contactOptions on an AUDITED request and no confirmation yet', async () => {
+      const { server, viewToken } = await audited();
+      const res = await request(server).get(`/public/checks/${viewToken}`);
+      expect(res.body.data.contactOptions).toEqual({ siteEmail: 'clinic@gmail.com', domain: 'example-clinic.test' });
+      expect(res.body.data.confirmation).toBeUndefined();
+    });
+
+    it('shows no contactOptions while the audit runs', async () => {
+      await platformAudit();
+      const server = await serve({ ipLimit: 1000, domainLimit: 1000 });
+      const created = await request(server).post('/public/checks').send(body());
+      expect(created.body.data.contactOptions).toBeUndefined();
+    });
+
+    it('shows the confirmation after the send and after confirming, and never a token', async () => {
+      const { server, viewToken } = await audited();
+      await send(server, viewToken, 'info@example-clinic.test');
+      const sent = await request(server).get(`/public/checks/${viewToken}`);
+      expect(sent.body.data.confirmation).toMatchObject({ email: 'info@example-clinic.test' });
+      expect(sent.body.data.confirmation.confirmedAt).toBeUndefined();
+      const token = tokenIn((await PlatformEmail.findOne())!.text);
+      await request(server).post('/public/confirm').send({ token });
+      const done = await request(server).get(`/public/checks/${viewToken}`);
+      expect(done.body.data.status).toBe('CONFIRMED');
+      expect(done.body.data.confirmation.confirmedAt).toEqual(expect.any(String));
+      expect(JSON.stringify(done.body)).not.toContain(token);
+      expect(JSON.stringify(done.body)).not.toMatch(/tokenHash/);
+    });
   });
 });

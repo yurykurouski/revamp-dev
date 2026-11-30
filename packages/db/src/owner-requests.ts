@@ -94,7 +94,7 @@ export interface RecordOwnerConfirmationInput {
   /** Already validated and lowercased by the caller */
   email: string;
   /** The text and html are built from the raw token, which exists only inside this call and the stored message */
-  message: { from: string; subject: string; text: (token: string) => string; html: (token: string) => string };
+  message: { from: string; subject: string; text: (token: string, expiresAt: Date) => string; html: (token: string, expiresAt: Date) => string };
   ttlHours: number;
   /** `ownerRequestStatusesInto('CONFIRMATION_SENT')` */
   into: readonly OwnerRequestStatus[];
@@ -114,6 +114,7 @@ export async function recordOwnerConfirmation(
   await mongoose.connection.transaction(async (session) => {
     result = null;
     const token = generateOwnerToken();
+    const confirmationExpiresAt = new Date(now.getTime() + input.ttlHours * HOUR_MS);
     const request = await OwnerRequest.findOneAndUpdate(
       { _id: input.requestId, status: { $in: [...input.into] }, expiresAt: { $gt: now } },
       {
@@ -122,7 +123,7 @@ export async function recordOwnerConfirmation(
           confirmation: {
             email: input.email,
             tokenHash: hashOwnerToken(token),
-            expiresAt: new Date(now.getTime() + input.ttlHours * HOUR_MS),
+            expiresAt: confirmationExpiresAt,
             sentAt: now,
           },
         },
@@ -138,8 +139,8 @@ export async function recordOwnerConfirmation(
           from: input.message.from,
           to: input.email,
           subject: input.message.subject,
-          text: input.message.text(token),
-          html: input.message.html(token),
+          text: input.message.text(token, confirmationExpiresAt),
+          html: input.message.html(token, confirmationExpiresAt),
           ownerRequestId: request._id,
           createdAt: now,
         },

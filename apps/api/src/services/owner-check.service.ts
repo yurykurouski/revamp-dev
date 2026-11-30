@@ -26,7 +26,7 @@ export type HostLookup = (host: string) => Promise<Array<{ address: string; fami
 const resolveHost: HostLookup = (host) => dnsLookup(host, { all: true });
 
 /** The secret the requester IP is hashed under, derived from JWT_SECRET so it needs no setting of its own */
-const ipHashKey = (): string => createHmac('sha256', env.JWT_SECRET).update('owner-ip-hash').digest('hex');
+export const ipHashKey = (): string => createHmac('sha256', env.JWT_SECRET).update('owner-ip-hash').digest('hex');
 
 /** A registrable-looking public name: dotted labels and a letter (or punycode) top level; not an IP, not a bare label */
 const PUBLIC_DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
@@ -49,8 +49,10 @@ export function domainOfUrl(url: string): string | undefined {
   return PRIVATE_TLDS.has(domain.slice(domain.lastIndexOf('.') + 1)) ? undefined : domain;
 }
 
-async function auditSummary(request: IOwnerRequestDocument): Promise<IOwnerAuditSummary> {
-  const audit = await Audit.findById(request.auditId).lean().exec();
+type AuditRecord = Awaited<ReturnType<typeof findAudit>>;
+const findAudit = (request: IOwnerRequestDocument) => Audit.findById(request.auditId).lean().exec();
+
+function auditSummary(audit: AuditRecord): IOwnerAuditSummary {
   if (!audit) return { status: 'FAILED', measurementErrors: [], errorMessage: OWNER_AUDIT_FAILED_MESSAGE };
   const done = audit.status === 'COMPLETED';
   return {
@@ -64,14 +66,30 @@ async function auditSummary(request: IOwnerRequestDocument): Promise<IOwnerAudit
   };
 }
 
-async function viewOf(request: IOwnerRequestDocument, status: OwnerRequestStatus = request.status): Promise<IOwnerCheckView> {
+/** The statuses with a finished audit, in which the owner may pick an address (REV-255) */
+const WITH_CONTACT_OPTIONS: readonly OwnerRequestStatus[] = ['AUDITED', 'CONFIRMATION_SENT', 'CONFIRMED', 'CONSENTED', 'WITHDRAWN'];
+
+async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> {
+  const audit = await findAudit(request);
+  const siteEmail = audit?.extractedContacts?.email;
+  const confirmation = request.confirmation;
   return {
-    status,
+    status: request.status,
     domain: request.domain,
     niche: request.niche,
     city: request.city,
     expiresAt: request.expiresAt.toISOString(),
-    audit: await auditSummary(request),
+    audit: auditSummary(audit),
+    ...(WITH_CONTACT_OPTIONS.includes(request.status) ? { contactOptions: { ...(siteEmail ? { siteEmail } : {}), domain: request.domain } } : {}),
+    ...(confirmation
+      ? {
+          confirmation: {
+            email: confirmation.email,
+            expiresAt: confirmation.expiresAt.toISOString(),
+            ...(confirmation.confirmedAt ? { confirmedAt: confirmation.confirmedAt.toISOString() } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -130,8 +148,11 @@ export async function createOwnerCheck(dto: CreateOwnerCheck, requesterIp: strin
   return { ...(await viewOf(request)), viewToken };
 }
 
-/** The request behind a view token and its audit; an unknown or expired token is a 404 (one answer for both) */
-export async function getOwnerCheck(viewToken: string): Promise<IOwnerCheckView> {
+/**
+ * The request behind a view token, moved along with its audit when it was AUDITING; an unknown or expired token is a 404
+ * (one answer for both)
+ */
+export async function loadOwnerRequest(viewToken: string): Promise<IOwnerRequestDocument> {
   let request = await findOwnerRequestByViewToken(viewToken, { expirable: OWNER_REQUEST_EXPIRABLE });
   if (!request) throw new AppError(404, 'OWNER_REQUEST_NOT_FOUND', 'Check not found');
   if (request.status === 'AUDITING') {
@@ -144,5 +165,10 @@ export async function getOwnerCheck(viewToken: string): Promise<IOwnerCheckView>
       if (synced) request = synced;
     }
   }
-  return viewOf(request);
+  return request;
+}
+
+/** The request behind a view token and its audit; an unknown or expired token is a 404 (one answer for both) */
+export async function getOwnerCheck(viewToken: string): Promise<IOwnerCheckView> {
+  return viewOf(await loadOwnerRequest(viewToken));
 }

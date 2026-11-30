@@ -3,7 +3,7 @@ import mongoose, { Types } from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Business, Lot, createOrganizationWithOwner } from '@revamp/db';
+import { Business, Lot, PlatformEmail, createOrganizationWithOwner } from '@revamp/db';
 import { priceFromAudit } from '@revamp/validation';
 
 // REV-232 review focus 5: the list is read from the environment once, so it is set before the app loads. Case and
@@ -70,7 +70,7 @@ afterAll(async () => {
 beforeEach(async () => {
   vi.clearAllMocks();
   await mongoose.connection.dropDatabase();
-  await Promise.all([Audit.init(), Business.init(), Lot.init(), Lead.init()]);
+  await Promise.all([Audit.init(), Business.init(), Lot.init(), Lead.init(), PlatformEmail.init()]);
   admin = await account('admin@platform.test', 'Platform');
   owner = await account(`owner-${++n}@studio.test`, 'Studio');
   vi.mocked(addPlatformAuditJob).mockResolvedValue({ id: 'platform-job' } as never);
@@ -391,5 +391,38 @@ describe('GET /admin/lots current price (REV-242)', () => {
     const res = await as(admin).get('/admin/lots');
     expect(res.body.data).toHaveLength(3);
     for (const row of res.body.data) expect(row).not.toHaveProperty('currentPriceCents');
+  });
+});
+
+describe('GET /admin/platform-emails (REV-255)', () => {
+  const mail = (to: string, createdAt: string) =>
+    PlatformEmail.create({ kind: 'OWNER_CONFIRMATION', deliveryMode: 'SIMULATED', from: 'Revamp <no-reply@revampdemo.com>', to, subject: 's', text: 't https://a.test/x#y', html: '<p>h</p>', ownerRequestId: new Types.ObjectId(), createdAt: new Date(createdAt) });
+
+  it('lists the outbox newest first for a platform admin, with the simulated mode', async () => {
+    await mail('old@example.com', '2026-11-01T00:00:00Z');
+    await mail('new@example.com', '2026-11-02T00:00:00Z');
+    const res = await as(admin).get('/admin/platform-emails');
+    expect(res.status).toBe(200);
+    expect(res.body.data.map((m: { to: string }) => m.to)).toEqual(['new@example.com', 'old@example.com']);
+    expect(res.body.data[0]).toMatchObject({ kind: 'OWNER_CONFIRMATION', deliveryMode: 'SIMULATED', subject: 's', text: 't https://a.test/x#y', html: '<p>h</p>', createdAt: '2026-11-02T00:00:00.000Z' });
+    expect(res.body.data[0].id).toEqual(expect.any(String));
+    expect(res.body.pagination).toEqual({ page: 1, limit: 20, total: 2, totalPages: 1 });
+  });
+
+  it('pages the list', async () => {
+    for (let i = 0; i < 3; i++) await mail(`u${i}@example.com`, `2026-11-0${i + 1}T00:00:00Z`);
+    const res = await as(admin).get('/admin/platform-emails?page=2&limit=2');
+    expect(res.body.data.map((m: { to: string }) => m.to)).toEqual(['u0@example.com']);
+    expect(res.body.pagination).toMatchObject({ page: 2, limit: 2, total: 3, totalPages: 2 });
+  });
+
+  it('answers 400 for a bad page or limit', async () => {
+    expect((await as(admin).get('/admin/platform-emails?limit=101')).status).toBe(400);
+    expect((await as(admin).get('/admin/platform-emails?page=0')).status).toBe(400);
+  });
+
+  it('answers 403 to a studio owner and 401 signed out', async () => {
+    expect((await as(owner).get('/admin/platform-emails')).status).toBe(403);
+    expect((await request(server).get(`${PREFIX}/admin/platform-emails`)).status).toBe(401);
   });
 });

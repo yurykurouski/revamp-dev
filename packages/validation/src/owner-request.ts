@@ -49,3 +49,9 @@ export const ConfirmOwnerAddressSchema = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid token'),
 });
 export type ConfirmOwnerAddress = z.infer<typeof ConfirmOwnerAddressSchema>;
+
+/** Query of `GET /admin/platform-emails` (REV-255) */
+export const AdminPlatformEmailsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
