@@ -1115,6 +1115,7 @@ export const lt: Translation = {
       simulated: 'Imitacija – nepristatyta',
       from: 'Nuo',
       copyLink: 'Kopijuoti nuorodą',
+      copyFailed: 'Nepavyko nukopijuoti nuorodos: {{error}}',
       close: 'Uždaryti',
       kinds: { OWNER_CONFIRMATION: 'Savininko adreso patvirtinimas' },
     },

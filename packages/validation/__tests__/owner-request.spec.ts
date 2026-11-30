@@ -7,7 +7,7 @@ import {
   canOwnerRequestTransition,
   ownerRequestStatusesInto,
 } from '../src/owner-request';
-import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, CreateOwnerConfirmationSchema, isOwnerAddressAllowed } from '../src/index';
+import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, CreateOwnerConfirmationSchema, FREE_MAIL_DOMAINS, isOwnerAddressAllowed } from '../src/index';
 
 describe('owner request status table', () => {
   it('has an entry for every status, and the terminal ones have no moves (a FAILED one may only expire)', () => {
@@ -107,7 +107,41 @@ describe('isOwnerAddressAllowed', () => {
   });
 });
 
+describe('isOwnerAddressAllowed: IDN and free-mail domains (REV-255 review)', () => {
+  it('compares in the punycode form, for the address and the business domain', () => {
+    expect(isOwnerAddressAllowed('info@xn--e1afmkfd.xn--p1ai', 'xn--e1afmkfd.xn--p1ai')).toBe(true);
+    expect(isOwnerAddressAllowed('info@пример.рф', 'xn--e1afmkfd.xn--p1ai')).toBe(true);
+    expect(isOwnerAddressAllowed('info@xn--e1afmkfd.xn--p1ai', 'пример.рф')).toBe(true);
+    expect(isOwnerAddressAllowed('info@sub.пример.рф', 'xn--e1afmkfd.xn--p1ai')).toBe(true);
+    expect(isOwnerAddressAllowed('info@evil-пример.рф', 'xn--e1afmkfd.xn--p1ai')).toBe(false);
+  });
+
+  it('lists the free-mail providers', () => {
+    for (const d of ['gmail.com', 'mail.ru', 'tut.by', 'wp.pl', 'protonmail.com', 'inbox.lv']) expect(FREE_MAIL_DOMAINS).toContain(d);
+  });
+
+  it('for a free-mail business domain allows only the exact site email', () => {
+    expect(isOwnerAddressAllowed('anyone@gmail.com', 'gmail.com')).toBe(false);
+    expect(isOwnerAddressAllowed('x@mail.gmail.com', 'gmail.com')).toBe(false);
+    expect(isOwnerAddressAllowed('anyone@gmail.com', 'gmail.com', 'shop@gmail.com')).toBe(false);
+    expect(isOwnerAddressAllowed('Shop@Gmail.com', 'gmail.com', 'shop@gmail.com')).toBe(true);
+    expect(isOwnerAddressAllowed('x@yandex.ru', 'www.yandex.ru')).toBe(false);
+  });
+});
+
 describe('CreateOwnerConfirmationSchema', () => {
+  it('accepts IDN addresses and outputs the punycode form', () => {
+    expect(CreateOwnerConfirmationSchema.parse({ email: 'info@xn--e1afmkfd.xn--p1ai' })).toEqual({ email: 'info@xn--e1afmkfd.xn--p1ai' });
+    expect(CreateOwnerConfirmationSchema.parse({ email: ' Info@Пример.РФ ' })).toEqual({ email: 'info@xn--e1afmkfd.xn--p1ai' });
+  });
+
+  it('rejects quoted local parts, double @, a bare domain, an IP, a trailing dot and bad dots', () => {
+    for (const email of ['"a b"@example.com', 'a@@b.com', 'a@b', 'a@1.2.3.4', 'a@b.com.', '.a@b.com', 'a.@b.com', 'a..b@b.com', `${'a'.repeat(65)}@b.com`, 'a@b.localhost', 'a@[1.2.3.4]', 'a b@b.com', 'a@b.com/x']) {
+      expect(CreateOwnerConfirmationSchema.safeParse({ email }).success, email).toBe(false);
+    }
+    expect(CreateOwnerConfirmationSchema.safeParse({ email: `${'a'.repeat(64)}@b.com` }).success).toBe(true);
+  });
+
   it('trims and lowercases a valid address', () => {
     expect(CreateOwnerConfirmationSchema.parse({ email: '  Info@Example.COM ' })).toEqual({ email: 'info@example.com' });
   });

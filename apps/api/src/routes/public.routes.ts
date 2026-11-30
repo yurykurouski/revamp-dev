@@ -26,6 +26,10 @@ export interface PublicRoutesDeps {
   now?: () => number;
 }
 
+/** Runs an Express middleware as a promise: it resolves on `next()` and rejects on `next(error)` */
+const runMiddleware = (middleware: RequestHandler, req: Request, res: Response): Promise<void> =>
+  new Promise((resolve, reject) => middleware(req, res, (error?: unknown) => (error ? reject(error) : resolve())));
+
 const UNAVAILABLE = { code: 'CHECKS_UNAVAILABLE', message: 'Checks are temporarily unavailable' } as const;
 
 /**
@@ -110,10 +114,14 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
     validateParams(OwnerViewTokenParamsSchema),
     validateBody(CreateOwnerConfirmationSchema),
     ipLimiter,
-    requestConfirmLimiter,
-    addressConfirmLimiter,
     (req: Request, res: Response, next: NextFunction): void => {
-      requestOwnerConfirmation(String(req.params['viewToken']), req.body as { email: string }).then(
+      // The per-request and per-address limits count only attempts that passed the state and address rules, so refused
+      // ones cannot burn a victim's budget
+      const limits = async (): Promise<void> => {
+        await runMiddleware(requestConfirmLimiter, req, res);
+        await runMiddleware(addressConfirmLimiter, req, res);
+      };
+      requestOwnerConfirmation(String(req.params['viewToken']), req.body as { email: string }, limits).then(
         (data) => void res.status(201).json({ success: true, data }),
         next,
       );

@@ -169,7 +169,7 @@ describe('adminApi (REV-238)', () => {
   });
 
   it('lists the platform outbox with page and limit and refuses a message without an id (REV-255)', async () => {
-    const mail = { id: ID, kind: 'OWNER_CONFIRMATION', deliveryMode: 'SIMULATED', to: 'a@example.com', subject: 's', text: 't', html: 'h', from: 'f', createdAt: '2026-11-30T10:00:00.000Z' };
+    const mail = { id: ID, kind: 'OWNER_CONFIRMATION', deliveryMode: 'SIMULATED', to: 'a@example.com', subject: 's', text: 't', from: 'f', createdAt: '2026-11-30T10:00:00.000Z' };
     const fetchMock = stub({ success: true, data: [mail], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } });
     const result = await adminApi.platformEmails({ page: 1, limit: 20 });
     expect(result.items).toEqual([mail]);

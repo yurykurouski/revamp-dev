@@ -1116,6 +1116,7 @@ export const en = {
       simulated: 'Simulated – not delivered',
       from: 'From',
       copyLink: 'Copy link',
+      copyFailed: 'Could not copy the link: {{error}}',
       close: 'Close',
       kinds: { OWNER_CONFIRMATION: 'Owner address confirmation' },
     },

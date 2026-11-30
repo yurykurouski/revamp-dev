@@ -476,12 +476,48 @@ describe('owner address confirmation (REV-255)', () => {
     expect((await send(server, viewToken, 'c@example-clinic.test')).status).toBe(429);
   });
 
-  it('answers 503 CHECKS_UNAVAILABLE when the limiter store is down', async () => {
-    const { server, viewToken } = await audited();
-    const down = await serve({ store: { hit: async () => { throw new Error('down'); } } });
-    const res = await send(down, viewToken, 'info@example-clinic.test');
+  it.each(['owner-confirm-req', 'owner-confirm-addr'])('fails closed with 503 CHECKS_UNAVAILABLE when the store fails only for %s', async (name) => {
+    const inner = memoryStore();
+    const store: RateLimitStore = { hit: async (key, w) => (key.includes(`:${name}:`) ? Promise.reject(new Error('down')) : inner.hit(key, w)) };
+    const { server, viewToken } = await audited({}, { store });
+    const res = await send(server, viewToken, 'info@example-clinic.test');
     expect([res.status, res.body.error.code]).toEqual([503, 'CHECKS_UNAVAILABLE']);
-    void server;
+    expect(await PlatformEmail.countDocuments()).toBe(0);
+  });
+
+  it('does not let refused attempts burn the budget of an address or a check (no lockout)', async () => {
+    const { server, viewToken } = await audited();
+    for (let i = 0; i < 5; i++) expect((await send(server, viewToken, 'victim@evil.test')).status).toBe(400);
+    expect((await send(server, viewToken, 'victim@example-clinic.test')).status).toBe(201);
+    // a request in a wrong state does not count either
+    const failed = await audited({ status: 'FAILED', errorMessage: 'x', scores: undefined });
+    for (let i = 0; i < 5; i++) expect((await send(failed.server, failed.viewToken, 'victim2@example-clinic.test')).status).toBe(409);
+    expect((await send(server, viewToken, 'victim2@example-clinic.test')).status).toBe(201);
+  });
+
+  it.each(['CONSENTED', 'WITHDRAWN'])('answers 409 OWNER_REQUEST_WRONG_STATE for a %s request', async (status) => {
+    const { server, viewToken, id } = await audited();
+    await OwnerRequest.updateOne({ _id: id }, { $set: { status } });
+    const res = await send(server, viewToken, 'info@example-clinic.test');
+    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'OWNER_REQUEST_WRONG_STATE', { status }]);
+  });
+
+  it('accepts an IDN address in its unicode or punycode form and records the ASCII one', async () => {
+    await platformAudit({ status: 'COMPLETED', scores: { total: 70 } });
+    const server = await serve({ ipLimit: 1000, domainLimit: 1000 });
+    const created = await request(server).post('/public/checks').send(body({ url: 'https://xn--e1afmkfd.xn--p1ai' }));
+    expect(created.status).toBe(201);
+    const res = await send(server, created.body.data.viewToken, 'Info@пример.рф');
+    expect([res.status, res.body.data?.confirmation?.email]).toEqual([201, 'info@xn--e1afmkfd.xn--p1ai']);
+  });
+
+  it('refuses any domain address for a free-mail business domain', async () => {
+    await platformAudit({ status: 'COMPLETED', extractedContacts: { email: 'shop@gmail.com', socialLinks: [] } });
+    const server = await serve({ ipLimit: 1000, domainLimit: 1000 });
+    const created = await request(server).post('/public/checks').send(body({ url: 'https://gmail.com' }));
+    const other = await send(server, created.body.data.viewToken, 'anyone@gmail.com');
+    expect([other.status, other.body.error.code]).toEqual([400, 'OWNER_ADDRESS_NOT_ALLOWED']);
+    expect((await send(server, created.body.data.viewToken, 'shop@gmail.com')).status).toBe(201);
   });
 
   it('a resend to another address stops the first link and the request stays CONFIRMATION_SENT', async () => {

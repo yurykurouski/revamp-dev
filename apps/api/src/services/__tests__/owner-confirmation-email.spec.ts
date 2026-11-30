@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { renderOwnerConfirmationEmail } from '../owner-confirmation-email.js';
+import { ownerConfirmationSubject, renderOwnerConfirmationEmail } from '../owner-confirmation-email.js';
 
 describe('renderOwnerConfirmationEmail (REV-255)', () => {
   const input = { link: 'https://app.test/check/confirm#tok', domain: 'example.com', expiresAt: new Date('2026-12-01T10:00:00.000Z') };
 
   it('has the exact subject', () => {
     expect(renderOwnerConfirmationEmail(input).subject).toBe('Confirm your address for example.com');
+  });
+
+  it('exposes the subject on its own, the one the render uses', () => {
+    expect(ownerConfirmationSubject('example.com')).toBe('Confirm your address for example.com');
+    expect(renderOwnerConfirmationEmail(input).subject).toBe(ownerConfirmationSubject(input.domain));
   });
 
   it('names the platform, the domain, the link and the expiry in the text, and says nothing is shared yet', () => {

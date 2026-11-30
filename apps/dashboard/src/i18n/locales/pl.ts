@@ -1115,6 +1115,7 @@ export const pl: Translation = {
       simulated: 'Symulacja – niedostarczone',
       from: 'Od',
       copyLink: 'Kopiuj link',
+      copyFailed: 'Nie udało się skopiować linku: {{error}}',
       close: 'Zamknij',
       kinds: { OWNER_CONFIRMATION: 'Potwierdzenie adresu właściciela' },
     },

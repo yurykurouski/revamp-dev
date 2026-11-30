@@ -4,6 +4,7 @@ import { syncOwnerRequestWithAudit, createOwnerRequest, findOwnerRequestByViewTo
 import type { IOwnerAuditSummary, IOwnerCheckCreated, IOwnerCheckView, OwnerRequestStatus } from '@revamp/shared-types';
 import {
   OWNER_REQUEST_EXPIRABLE,
+  isPublicDomainName,
   normalizeDomain,
   ownerRequestStatusesInto,
   type CreateOwnerCheck,
@@ -28,11 +29,6 @@ const resolveHost: HostLookup = (host) => dnsLookup(host, { all: true });
 /** The secret the requester IP is hashed under, derived from JWT_SECRET so it needs no setting of its own */
 export const ipHashKey = (): string => createHmac('sha256', env.JWT_SECRET).update('owner-ip-hash').digest('hex');
 
-/** A registrable-looking public name: dotted labels and a letter (or punycode) top level; not an IP, not a bare label */
-const PUBLIC_DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
-/** Top levels that never name a public site */
-const PRIVATE_TLDS = new Set(['local', 'localhost', 'internal', 'localdomain', 'lan', 'intranet']);
-
 /**
  * The domain of a URL as the platform keys businesses (`normalizeDomain`), or undefined when it is not a public site
  * name: `localhost`, an IP address, a bare label (`http://a`) and private top levels. The check makes the crawler fetch
@@ -45,8 +41,7 @@ export function domainOfUrl(url: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (!domain || !PUBLIC_DOMAIN.test(domain)) return undefined;
-  return PRIVATE_TLDS.has(domain.slice(domain.lastIndexOf('.') + 1)) ? undefined : domain;
+  return domain && isPublicDomainName(domain) ? domain : undefined;
 }
 
 type AuditRecord = Awaited<ReturnType<typeof findAudit>>;

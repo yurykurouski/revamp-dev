@@ -22,7 +22,19 @@ export const PlatformOutboxTab: React.FC = () => {
   const [page, setPage] = useState(1);
   const emails = usePlatformEmails({ page, limit: PAGE_SIZE });
   const [open, setOpen] = useState<Serialized<IPlatformEmailView> | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const link = open ? firstLink(open.text) : undefined;
+  const close = () => {
+    setOpen(null);
+    setCopyError(null);
+  };
+  const copy = (text: string) => {
+    setCopyError(null);
+    // `navigator.clipboard` is missing on an insecure page; either way the notice says so instead of a silent nothing
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(text))
+      .catch((error: unknown) => setCopyError(t('admin.outbox.copyFailed', { error: error instanceof Error ? error.message : String(error) })));
+  };
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -47,7 +59,10 @@ export const PlatformOutboxTab: React.FC = () => {
             </TableHead>
             <TableBody>
               {emails.data.items.map((mail) => (
-                <TableRow key={mail.id} hover data-testid="outbox-row" onClick={() => setOpen(mail)} sx={{ cursor: 'pointer' }}>
+                <TableRow key={mail.id} hover data-testid="outbox-row" onClick={() => {
+                    setCopyError(null);
+                    setOpen(mail);
+                  }} sx={{ cursor: 'pointer' }}>
                   <TableCell>{formatDateTime(mail.createdAt, language)}</TableCell>
                   <TableCell>{mail.to}</TableCell>
                   <TableCell>{mail.subject}</TableCell>
@@ -70,7 +85,7 @@ export const PlatformOutboxTab: React.FC = () => {
           getItemAriaLabel={(type, n) => (type === 'page' ? t('market.pageNumber', { page: n }) : type === 'previous' ? t('market.previousPage') : type === 'next' ? t('market.nextPage') : '')}
         />
       )}
-      <Dialog open={open !== null} onClose={() => setOpen(null)} fullWidth maxWidth="md" aria-labelledby="outbox-dialog-title">
+      <Dialog open={open !== null} onClose={close} fullWidth maxWidth="md" aria-labelledby="outbox-dialog-title">
         {open && (
           <>
             <DialogTitle id="outbox-dialog-title">{open.subject}</DialogTitle>
@@ -82,15 +97,20 @@ export const PlatformOutboxTab: React.FC = () => {
               <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1.5 }}>
                 {t('admin.outbox.to')}: {open.to}
               </Typography>
+              {copyError && (
+                <Alert severity="error" sx={{ mb: 1.5 }}>
+                  {copyError}
+                </Alert>
+              )}
               <Box component="pre" sx={{ m: 0, p: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'monospace', fontSize: '0.8125rem', bgcolor: 'action.hover', borderRadius: 1 }}>
                 {open.text}
               </Box>
             </DialogContent>
             <DialogActions>
               {link && (
-                <Button onClick={() => void navigator.clipboard.writeText(link)}>{t('admin.outbox.copyLink')}</Button>
+                <Button onClick={() => copy(link)}>{t('admin.outbox.copyLink')}</Button>
               )}
-              <Button onClick={() => setOpen(null)}>{t('admin.outbox.close')}</Button>
+              <Button onClick={close}>{t('admin.outbox.close')}</Button>
             </DialogActions>
           </>
         )}

@@ -20,7 +20,6 @@ const mail = (extra: Partial<IPlatformEmailView> = {}): IPlatformEmailView => ({
   to: 'info@example.com',
   subject: 'Confirm your address for example.com',
   text: 'Open this link\n\nhttps://app.test/check/confirm#tok123\n\nThanks',
-  html: '<p><b id="injected">HTML BODY</b></p>',
   createdAt: '2026-11-30T10:00:00.000Z',
   ...extra,
 });
@@ -64,15 +63,14 @@ describe('PlatformOutboxTab (REV-255)', () => {
     expect([...document.body.querySelectorAll('[role="alert"]')].map((a) => a.textContent).join('|')).toContain('boom');
   });
 
-  it('opens the text body in a pre on a click and renders none of the html', async () => {
-    vi.spyOn(adminApi, 'platformEmails').mockResolvedValue(page([mail()]));
+  it('opens the text body in a pre on a click and renders markup in it as text', async () => {
+    vi.spyOn(adminApi, 'platformEmails').mockResolvedValue(page([mail({ text: 'a <b id="injected">HTML BODY</b> https://app.test/x#t' })]));
     await mount();
     await act(async () => rows()[0]!.click());
     await flushAll();
     const pre = document.body.querySelector('pre')!;
-    expect(pre.textContent).toContain('https://app.test/check/confirm#tok123');
+    expect(pre.textContent).toContain('<b id="injected">HTML BODY</b>');
     expect(document.body.querySelector('#injected')).toBeNull();
-    expect(document.body.textContent).not.toContain('HTML BODY');
     expect(document.body.querySelector('[role="dialog"] iframe')).toBeNull();
   });
 
@@ -85,6 +83,33 @@ describe('PlatformOutboxTab (REV-255)', () => {
     await flushAll();
     await act(async () => buttonByText(document.body, en.admin.outbox.copyLink)!.click());
     expect(writeText).toHaveBeenCalledWith('https://app.test/check/confirm#tok123');
+  });
+
+  it('shows an error notice and no unhandled rejection when the clipboard refuses', async () => {
+    vi.spyOn(adminApi, 'platformEmails').mockResolvedValue(page([mail()]));
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    vi.stubGlobal('navigator', { ...globalThis.navigator, clipboard: { writeText } });
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    await mount();
+    await act(async () => rows()[0]!.click());
+    await flushAll();
+    await act(async () => buttonByText(document.body, en.admin.outbox.copyLink)!.click());
+    await flushAll();
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[role="dialog"]')!.textContent).toContain('Could not copy the link: denied');
+  });
+
+  it('shows no clipboard error when the copy works', async () => {
+    vi.spyOn(adminApi, 'platformEmails').mockResolvedValue(page([mail()]));
+    vi.stubGlobal('navigator', { ...globalThis.navigator, clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    await mount();
+    await act(async () => rows()[0]!.click());
+    await flushAll();
+    await act(async () => buttonByText(document.body, en.admin.outbox.copyLink)!.click());
+    await flushAll();
+    expect(document.body.textContent).not.toContain('Could not copy the link: denied');
   });
 
   it('offers no copy button when the text has no link', async () => {

@@ -404,8 +404,10 @@ describe('GET /admin/platform-emails (REV-255)', () => {
     const res = await as(admin).get('/admin/platform-emails');
     expect(res.status).toBe(200);
     expect(res.body.data.map((m: { to: string }) => m.to)).toEqual(['new@example.com', 'old@example.com']);
-    expect(res.body.data[0]).toMatchObject({ kind: 'OWNER_CONFIRMATION', deliveryMode: 'SIMULATED', subject: 's', text: 't https://a.test/x#y', html: '<p>h</p>', createdAt: '2026-11-02T00:00:00.000Z' });
+    expect(res.body.data[0]).toMatchObject({ kind: 'OWNER_CONFIRMATION', deliveryMode: 'SIMULATED', subject: 's', text: 't https://a.test/x#y', createdAt: '2026-11-02T00:00:00.000Z' });
     expect(res.body.data[0].id).toEqual(expect.any(String));
+    expect(res.body.data[0]).not.toHaveProperty('html');
+    expect(JSON.stringify(res.body)).not.toContain('<p>h</p>');
     expect(res.body.pagination).toEqual({ page: 1, limit: 20, total: 2, totalPages: 1 });
   });
 

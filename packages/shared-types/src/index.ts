@@ -1665,7 +1665,6 @@ export interface IPlatformEmailView {
   to: string;
   subject: string;
   text: string;
-  html: string;
   createdAt: string;
 }
 

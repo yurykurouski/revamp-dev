@@ -6,7 +6,7 @@ import { env } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { Audit } from '../models/Audit.model.js';
 import type { IPlatformEmailDocument } from '../models/PlatformEmail.model.js';
-import { renderOwnerConfirmationEmail } from './owner-confirmation-email.js';
+import { ownerConfirmationSubject, renderOwnerConfirmationEmail } from './owner-confirmation-email.js';
 import { ipHashKey, loadOwnerRequest } from './owner-check.service.js';
 
 // REV-255: the owner picks an address of the business, the platform records a confirmation email with a single-use link
@@ -18,7 +18,12 @@ export const addressRateKey = (email: string): string => `addr:${createHmac('sha
 const confirmLink = (token: string): string => `${env.PUBLIC_APP_URL.replace(/\/+$/, '')}/check/confirm#${token}`;
 
 /** Records the confirmation message for an address that belongs to the business; see the file header */
-export async function requestOwnerConfirmation(viewToken: string, dto: { email: string }): Promise<IOwnerConfirmationRecorded> {
+export async function requestOwnerConfirmation(
+  viewToken: string,
+  dto: { email: string },
+  /** Runs after the state and the address rule passed and before anything is written: the per-request and per-address limits, so refused attempts never burn another's budget */
+  beforeRecord?: () => Promise<void>,
+): Promise<IOwnerConfirmationRecorded> {
   const into = ownerRequestStatusesInto('CONFIRMATION_SENT');
   const request = await loadOwnerRequest(viewToken);
   if (!into.includes(request.status)) throw new AppError(409, 'OWNER_REQUEST_WRONG_STATE', 'This check cannot take a confirmation now', { status: request.status });
@@ -26,12 +31,13 @@ export async function requestOwnerConfirmation(viewToken: string, dto: { email: 
   if (!isOwnerAddressAllowed(dto.email, request.domain, audit?.extractedContacts?.email)) {
     throw new AppError(400, 'OWNER_ADDRESS_NOT_ALLOWED', 'This address does not belong to the business');
   }
+  await beforeRecord?.();
   const recorded = await recordOwnerConfirmation({
     requestId: request._id,
     email: dto.email,
     message: {
       from: env.PLATFORM_EMAIL_FROM,
-      subject: renderOwnerConfirmationEmail({ link: '', domain: request.domain, expiresAt: new Date() }).subject,
+      subject: ownerConfirmationSubject(request.domain),
       text: (token, expiresAt) => renderOwnerConfirmationEmail({ link: confirmLink(token), domain: request.domain, expiresAt }).text,
       html: (token, expiresAt) => renderOwnerConfirmationEmail({ link: confirmLink(token), domain: request.domain, expiresAt }).html,
     },
@@ -67,7 +73,6 @@ const emailView = (mail: IPlatformEmailDocument): IPlatformEmailView => ({
   to: mail.to,
   subject: mail.subject,
   text: mail.text,
-  html: mail.html,
   createdAt: mail.createdAt.toISOString(),
 });
 

@@ -1115,6 +1115,7 @@ export const ru: Translation = {
       simulated: 'Имитация – не доставлено',
       from: 'От',
       copyLink: 'Копировать ссылку',
+      copyFailed: 'Не удалось скопировать ссылку: {{error}}',
       close: 'Закрыть',
       kinds: { OWNER_CONFIRMATION: 'Подтверждение адреса владельца' },
     },
