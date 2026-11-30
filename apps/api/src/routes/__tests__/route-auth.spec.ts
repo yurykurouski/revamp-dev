@@ -49,6 +49,9 @@ const PUBLIC_ROUTES = [
   'GET /track/revamp-tracker.js',
   // Loaded in an iframe, which cannot send a header
   'GET /mvp/preview/:slug',
+  // A business owner's check of their own site (REV-254): a Turnstile token and the private view token are the credentials
+  'POST /public/checks',
+  'GET /public/checks/:viewToken',
   // Stripe, signed: the signature on the raw body is the credential (REV-234)
   'POST /payments/webhook',
 ];

@@ -1,5 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { Redis } from 'ioredis';
+import type { ApiErrorCode } from '@revamp/shared-types';
 import { AppError } from './errorHandler.js';
 
 // REV-233: a fixed-window request limit per studio. The store is Redis at runtime; tests inject their own.
@@ -19,8 +20,6 @@ export interface TenantRateLimiterOptions {
   timeoutMs?: number;
 }
 
-const UNAVAILABLE = 'Listings are temporarily unavailable';
-
 const withDeadline = <T>(promise: Promise<T>, timeoutMs: number): Promise<T> =>
   new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('rate limit store timed out')), timeoutMs);
@@ -36,25 +35,39 @@ const withDeadline = <T>(promise: Promise<T>, timeoutMs: number): Promise<T> =>
     );
   });
 
+export interface KeyedRateLimiterOptions {
+  name: string;
+  limit: number;
+  windowSeconds: number;
+  store: RateLimitStore;
+  /** What the budget is counted per (a studio, an IP, a domain); undefined lets the request pass without counting it */
+  key: (req: Request) => string | undefined;
+  /** What the request is refused with when the store errors or does not answer in time */
+  unavailable: { code: ApiErrorCode; message: string };
+  now?: () => number;
+  /** How long to wait for the store before refusing the request (default 500 ms) */
+  timeoutMs?: number;
+}
+
 /**
- * Express middleware: `limit` requests per studio (`req.auth.organizationId`) per `windowSeconds`. Over the limit it
- * answers `429 RATE_LIMITED` with `Retry-After`. It fails closed: when the store errors or does not answer in time
- * the request is refused with `503 LISTINGS_UNAVAILABLE`, because the limit is the anti-scraping control.
+ * Express middleware: `limit` requests per key per `windowSeconds` (a fixed window). Over the limit it answers
+ * `429 RATE_LIMITED` with `Retry-After`. It fails closed: when the store errors or does not answer in time the request
+ * is refused with the 503 `unavailable` names, because the limit is the anti-abuse control.
  */
-export function createTenantRateLimiter(options: TenantRateLimiterOptions): RequestHandler {
-  const { name, limit, windowSeconds, store } = options;
+export function createKeyedRateLimiter(options: KeyedRateLimiterOptions): RequestHandler {
+  const { name, limit, windowSeconds, store, unavailable } = options;
   const now = options.now ?? Date.now;
   const timeoutMs = options.timeoutMs ?? 500;
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    const organizationId = req.auth?.organizationId;
-    if (!organizationId) {
-      next(new AppError(401, 'UNAUTHENTICATED', 'Sign in to use the API'));
+    const subject = options.key(req);
+    if (subject === undefined) {
+      next();
       return;
     }
     const nowSec = Math.floor(now() / 1000);
     const windowIndex = Math.floor(nowSec / windowSeconds);
-    const key = `rl:${name}:${organizationId}:${windowIndex}`;
+    const key = `rl:${name}:${subject}:${windowIndex}`;
     withDeadline(store.hit(key, windowSeconds), timeoutMs).then(
       (count) => {
         res.setHeader('RateLimit-Limit', limit);
@@ -67,8 +80,24 @@ export function createTenantRateLimiter(options: TenantRateLimiterOptions): Requ
         }
         next();
       },
-      () => next(new AppError(503, 'LISTINGS_UNAVAILABLE', UNAVAILABLE)),
+      () => next(new AppError(503, unavailable.code, unavailable.message)),
     );
+  };
+}
+
+/** `limit` requests per studio (`req.auth.organizationId`) per `windowSeconds` (REV-233); a request without a session is 401 */
+export function createTenantRateLimiter(options: TenantRateLimiterOptions): RequestHandler {
+  const limiter = createKeyedRateLimiter({
+    ...options,
+    key: (req) => req.auth?.organizationId,
+    unavailable: { code: 'LISTINGS_UNAVAILABLE', message: 'Listings are temporarily unavailable' },
+  });
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (!req.auth?.organizationId) {
+      next(new AppError(401, 'UNAUTHENTICATED', 'Sign in to use the API'));
+      return;
+    }
+    limiter(req, res, next);
   };
 }
 

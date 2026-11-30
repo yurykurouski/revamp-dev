@@ -12,3 +12,4 @@ export * from './Lot.model.js';
 export * from './Interest.model.js';
 export * from './Business.model.js';
 export * from './PlatformScan.model.js';
+export * from './OwnerRequest.model.js';
