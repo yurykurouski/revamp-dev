@@ -66,10 +66,14 @@ describe('Error Handler Middleware (REV-63: one error format)', () => {
       error: {
         code: 'VALIDATION_ERROR',
         message: 'email: Invalid email',
-        details: { issues: zodError.errors },
+        details: { issues: zodError.issues },
       },
     });
     expect(body.error.details.issues).toHaveLength(2);
+    for (const issue of body.error.details.issues) {
+      expect(issue).toEqual(expect.objectContaining({ path: expect.any(Array), message: expect.any(String), code: expect.any(String) }));
+    }
+    expect(body.error.details.issues.map((i: { path: unknown[] }) => i.path)).toEqual([['email'], ['age']]);
   });
 
   it('should leave the path out of the message for a root-level Zod issue', () => {
