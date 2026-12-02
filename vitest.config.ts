@@ -23,6 +23,8 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'unit',
+          // REV-262: happy-dom 21 no longer loads iframe pages unless asked; the about:blank#... previews of the dashboard specs need it
+          environmentOptions: { happyDOM: { settings: { enableIframePageLoading: true } } },
           include: ['**/*.spec.ts', '**/*.test.ts'],
           // Nested git worktrees (.claude/worktrees) hold whole copies of the repo: their tests are not this tree's tests
           exclude: ['**/node_modules/**', '**/dist/**', '.claude/**', ...BROWSER_SPECS],

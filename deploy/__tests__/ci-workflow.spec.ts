@@ -65,11 +65,12 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(wf.jobs.gates?.name).toBe('Gates');
   });
 
-  it('runs the local gates in order: build:packages, typecheck, lint, test, build', () => {
+  it('runs the audit gate (REV-262) right after install, then the local gates in order: build:packages, typecheck, lint, test, build', () => {
     const { wf } = readWorkflow();
     const commands = runs(wf.jobs.gates).filter((r) => r.startsWith('npm '));
     expect(commands).toEqual([
       'npm ci',
+      'npm audit --audit-level=high',
       'npm run build:packages',
       'npm run typecheck',
       'npm run lint',

@@ -46,7 +46,7 @@ export interface LotPriceSettings {
 
 const WeightSchema = z.number().finite().min(0).max(1000);
 
-export const LotPriceSettingsSchema: z.ZodType<LotPriceSettings, z.ZodTypeDef, unknown> = z
+export const LotPriceSettingsSchema: z.ZodType<LotPriceSettings, unknown> = z
   .object({
     floorCents: z.number().int().min(0),
     capCents: z.number().int().min(0),

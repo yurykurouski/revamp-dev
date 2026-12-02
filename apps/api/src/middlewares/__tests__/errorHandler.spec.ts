@@ -65,7 +65,7 @@ describe('Error Handler Middleware (REV-63: one error format)', () => {
       success: false,
       error: {
         code: 'VALIDATION_ERROR',
-        message: 'email: Invalid email',
+        message: 'email: Invalid email address',
         details: { issues: zodError.issues },
       },
     });
@@ -79,7 +79,7 @@ describe('Error Handler Middleware (REV-63: one error format)', () => {
   it('should leave the path out of the message for a root-level Zod issue', () => {
     const zodError = z.string().safeParse(1).error!;
     const body = vi.mocked(handle(zodError).json).mock.calls[0]![0];
-    expect(body.error.message).toBe('Expected string, received number');
+    expect(body.error.message).toBe('Invalid input: expected string, received number');
   });
 
   it('should send a Mongoose CastError as 400 INVALID_ID', () => {

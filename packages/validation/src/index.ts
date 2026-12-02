@@ -824,7 +824,7 @@ export const MvpTrackEventSchema = z
     ]),
     dwellTimeSeconds: z.number().nonnegative().optional(),
     scrollDepthPercent: z.number().min(0).max(100).optional(),
-    metadata: z.record(z.unknown()).optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
   })
   .refine(
     (data) => Boolean(data.token || data.trackingToken || data.mvpProjectId || data.leadId),
