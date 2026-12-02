@@ -1,6 +1,7 @@
 import { Worker, Job, UnrecoverableError } from 'bullmq';
 import { IDeployJobData, ILead, IAudit, IMvpPageVersion, MVP_MAX_VERSIONS } from '@revamp/shared-types';
 import { retryOnDuplicateKey } from '@revamp/db';
+import { env } from '../config/env.js';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { Lead } from '../models/Lead.model.js';
@@ -174,7 +175,7 @@ export const createDeployWorker = (): Worker => {
     },
     {
       connection: redisConnection,
-      concurrency: 5,
+      concurrency: env.DEPLOY_CONCURRENCY,
     },
   );
 

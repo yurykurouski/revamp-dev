@@ -21,6 +21,18 @@ describe('StorageService', () => {
     expect(url).toContain('test-bucket/screenshots/123/desktop.webp');
   });
 
+  it('uses S3_PUBLIC_URL for the public URL when it is set, without a double slash (REV-211)', () => {
+    const original = env.S3_PUBLIC_URL;
+    try {
+      (env as { S3_PUBLIC_URL?: string }).S3_PUBLIC_URL = 'https://files.example.test/storage/';
+      expect(service.getPublicUrl('revamp-demos', 'a/b.html')).toBe('https://files.example.test/storage/revamp-demos/a/b.html');
+      (env as { S3_PUBLIC_URL?: string }).S3_PUBLIC_URL = undefined;
+      expect(service.getPublicUrl('revamp-demos', 'a/b.html')).toBe(`${env.S3_ENDPOINT.replace(/\/+$/, '')}/revamp-demos/a/b.html`);
+    } finally {
+      (env as { S3_PUBLIC_URL?: string }).S3_PUBLIC_URL = original;
+    }
+  });
+
   it('should upload a buffer and return the public URL', async () => {
     const buffer = Buffer.from('fake-image-bytes');
     const resultUrl = await service.uploadBuffer({

@@ -120,7 +120,7 @@ export const createAiWorker = (): Worker => {
     },
     {
       connection: redisConnection,
-      concurrency: 5,
+      concurrency: env.AI_CONCURRENCY,
     },
   );
 

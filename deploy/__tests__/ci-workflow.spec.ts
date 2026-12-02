@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { parse } from 'yaml';
 
@@ -8,6 +9,7 @@ const rootDir = path.resolve(__dirname, '../..');
 const workflowPath = path.join(rootDir, '.github/workflows/ci.yml');
 
 interface Step {
+  id?: string;
   name?: string;
   uses?: string;
   run?: string;
@@ -21,6 +23,7 @@ interface Job {
   needs?: string | string[];
   if?: string;
   steps: Step[];
+  permissions?: Record<string, string>;
   environment?: string | { name: string };
   concurrency?: unknown;
 }
@@ -129,28 +132,91 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     for (const name of referenced) expect(scripts, `npm run ${name}`).toHaveProperty(name);
   });
 
-  it('deploys only after the gates pass, only from main, never on a pull request', () => {
+  it('pushes images and deploys only after the gates pass, only from main, never on a pull request', () => {
     const { wf } = readWorkflow();
-    const deploy = wf.jobs.deploy;
+    const { images, deploy } = wf.jobs;
+    expect(images).toBeDefined();
+    expect(images.needs).toBe('gates');
     expect(deploy).toBeDefined();
-    expect(deploy.needs).toBe('gates');
-    expect(deploy.if).toContain("github.ref == 'refs/heads/main'");
-    expect(deploy.if).toContain("github.event_name == 'push'");
-    expect(deploy.if).toContain("github.event_name == 'workflow_dispatch'");
-    expect(deploy.if).not.toContain('pull_request');
+    // The deploy needs the images, which need the gates: so it needs the gates too
+    expect(deploy.needs).toBe('images');
+    for (const job of [images, deploy]) {
+      expect(job.if).toContain("github.ref == 'refs/heads/main'");
+      expect(job.if).toContain("github.event_name == 'push'");
+      expect(job.if).toContain("github.event_name == 'workflow_dispatch'");
+      expect(job.if).not.toContain('pull_request');
+    }
     expect(deploy.environment).toBe('production');
     expect(deploy.concurrency).toBeDefined();
   });
 
-  it('builds the production Docker images and deploys with deploy/deploy.sh', () => {
+  it('grants packages: write to the images job only (REV-211)', () => {
+    const { wf, raw } = readWorkflow();
+    expect(wf.permissions).toEqual({ contents: 'read' });
+    expect(wf.jobs.images.permissions).toEqual({ contents: 'read', packages: 'write' });
+    // The deploy job only reads packages (the token it hands to the server for the pull); the gates job has no extras
+    expect(wf.jobs.deploy.permissions).toEqual({ contents: 'read', packages: 'read' });
+    expect(wf.jobs.gates.permissions).toBeUndefined();
+    expect(raw.split('\n').filter((line) => !line.trim().startsWith('#') && line.includes('packages: write'))).toHaveLength(1);
+    expect(raw).not.toMatch(/permissions:\s*write-all/);
+  });
+
+  it('builds the production images once, tags them with the commit and pushes them to GHCR with the job token (REV-211)', () => {
+    const { wf } = readWorkflow();
+    const steps = wf.jobs.images.steps;
+    const login = steps.find((s) => s.run?.includes('docker login ghcr.io'));
+    expect(login?.run).toContain('--password-stdin');
+    expect(login?.env?.['REGISTRY_TOKEN']).toBe('${{ github.token }}');
+    const commands = runs(wf.jobs.images).join('\n');
+    expect(commands).toContain('IMAGE_TAG="${GITHUB_SHA::12}"');
+    expect(commands).toContain('docker compose -f docker-compose.prod.yml build --pull api workers dashboard');
+    expect(commands).toContain('docker compose -f docker-compose.prod.yml push api workers dashboard');
+    expect(commands.indexOf('build')).toBeLessThan(commands.indexOf('push'));
+    // The token never reaches a command line
+    expect(commands).not.toMatch(/docker login[^\n]*(-p |--password )/);
+  });
+
+  it('deploys with deploy/deploy.sh, which pulls and never builds, and hands the pull a token over stdin only (REV-211)', () => {
     const { wf } = readWorkflow();
     const commands = runs(wf.jobs.deploy).join('\n');
-    expect(commands).toContain('docker compose -f docker-compose.prod.yml build');
-    expect(commands).toContain('./deploy/deploy.sh --skip-pull');
+    expect(commands).not.toContain('docker compose');
+    expect(commands).toContain('./deploy/deploy.sh --skip-pull --registry-login-stdin');
     // The server is moved to exactly the commit whose gates passed.
     expect(commands).toContain('git merge --ff-only');
     expect(commands).toContain('GITHUB_SHA');
+    expect(commands).toMatch(/printf '%s\\n' "\$REGISTRY_TOKEN" \| ssh /);
+    const deployStep = wf.jobs.deploy.steps.find((s) => s.run?.includes('deploy.sh'));
+    expect(deployStep?.env?.['REGISTRY_TOKEN']).toBe('${{ github.token }}');
+    // The token is in no ssh argument: the remote command line holds only the flag
+    const remote = /"(set -e; cd [^"]*)"/.exec(deployStep!.run!)?.[1] ?? '';
+    expect(remote).not.toContain('REGISTRY_TOKEN');
     expect(fs.existsSync(path.join(rootDir, 'deploy/deploy.sh'))).toBe(true);
+  });
+
+  it('sends the command the server-side deploy key gate allows (REV-211)', () => {
+    const { wf } = readWorkflow();
+    const deployStep = wf.jobs.deploy.steps.find((s) => s.run?.includes('deploy.sh'))!;
+    const remote = /"(set -e; cd [^"]*)"/.exec(deployStep.run!)![1]!
+      .replace('$remote_path', '/opt/revamp')
+      .replace('$GITHUB_SHA', 'f'.repeat(40));
+    const result = spawnSync('bash', [path.join(rootDir, 'deploy/ssh-gate.sh'), '--check'], {
+      encoding: 'utf-8',
+      env: { PATH: process.env.PATH ?? '', SSH_ORIGINAL_COMMAND: remote },
+    });
+    expect(result.status, `${remote}: ${result.stderr}`).toBe(0);
+  });
+
+  it('keeps skipping the SSH steps with a warning while deploy settings are missing', () => {
+    const { wf } = readWorkflow();
+    const steps = wf.jobs.deploy.steps;
+    const settings = steps.find((s) => s.id === 'settings')!;
+    expect(settings.run).toContain('::warning::Deploy skipped');
+    expect(settings.run).toContain('configured=false');
+    for (const name of ['Set up SSH', 'Deploy with deploy/deploy.sh']) {
+      expect(steps.find((s) => s.name === name)?.if).toBe("steps.settings.outputs.configured == 'true'");
+    }
+    // The images are pushed either way: the images job does not look at the deploy settings
+    expect(JSON.stringify(wf.jobs.images)).not.toContain('DEPLOY_HOST');
   });
 
   it('checks the host key instead of trusting any server', () => {

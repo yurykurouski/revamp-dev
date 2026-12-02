@@ -1,68 +1,248 @@
+# Production stack on one small server (REV-211): MongoDB, Redis and MinIO next to the apps, in containers.
+# Run it through deploy/deploy.sh (it prepares the secret files and the env file this file reads), never a bare
+# `docker compose up`.
+#
+# Networks:
+#   data            internal: true. No route out and nothing published: MongoDB, Redis and MinIO live only here.
+#   revamp-prod-net the edge and the way out: nginx (the only published ports, 80 and 443), the dashboard, and the
+#                   API and workers, which need the internet (audits, geocoding, the model provider).
+# Memory (3.2 GB of a 3.8 GB server, plus 2 GB swap from deploy/server-setup.sh): mongo 768m, redis 128m, minio 256m,
+# api 384m, workers 1536m, dashboard 64m, nginx 64m, certbot 64m.
+name: revamp-prod
+
+x-logging: &logging
+  driver: "json-file"
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-app-secrets: &app-secrets
+  JWT_SECRET_FILE: /run/secrets/jwt_secret
+  MONGODB_URI_FILE: /run/secrets/mongodb_uri
+  S3_ACCESS_KEY_FILE: /run/secrets/s3_access_key
+  S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
+  REDIS_URL_FILE: /run/secrets/redis_url
+  REDIS_PASSWORD_FILE: /run/secrets/redis_password
+
 services:
+  mongo:
+    image: mongo:7.0
+    container_name: revamp-prod-mongo
+    restart: always
+    # Same start-up as docker-compose.full.yml: access control, single-node replica set rs0, keyFile in a named volume.
+    # mongo-init creates the users and initiates rs0. The cache is capped so the server's memory is not taken by it.
+    command:
+      - bash
+      - -c
+      - |
+        if [ ! -s /data/configdb/keyfile ]; then head -c 756 /dev/urandom | base64 > /data/configdb/keyfile; fi
+        chmod 400 /data/configdb/keyfile && chown 999:999 /data/configdb/keyfile
+        exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /data/configdb/keyfile --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    # backup.sh dumps as revamp_app (readWrite on the database), so only that password is mounted
+    secrets: [mongo_app_password]
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 20s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+    logging: *logging
+
+  # One-shot: runs scripts/mongo/ensure-ready.js in the network namespace of `mongo`, so the "localhost exception" of a
+  # fresh MongoDB applies. Idempotent. The replica set member is `localhost:27017`, so the apps connect with
+  # `directConnection=true` to `mongo:27017` (MONGODB_URI in .env.production.example), exactly as in the full stack.
+  mongo-init:
+    image: mongo:7.0
+    container_name: revamp-prod-mongo-init
+    network_mode: "service:mongo"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+    secrets: [mongo_root_password, mongo_app_password, mongo_read_password, mongo_admin_password]
+    volumes:
+      - ./scripts/mongo:/revamp-scripts:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        export MONGO_ROOT_PASSWORD="$$(cat /run/secrets/mongo_root_password)"
+        export MONGO_APP_PASSWORD="$$(cat /run/secrets/mongo_app_password)"
+        export MONGO_READ_PASSWORD="$$(cat /run/secrets/mongo_read_password)"
+        export MONGO_ADMIN_PASSWORD="$$(cat /run/secrets/mongo_admin_password)"
+        exec mongosh --quiet --norc /revamp-scripts/ensure-ready.js
+
+  redis:
+    image: redis:7.0-alpine
+    container_name: revamp-prod-redis
+    restart: always
+    # The password comes from a secret file and goes through a config file, never through the command line
+    secrets: [redis_password]
+    command:
+      - /bin/sh
+      - -c
+      - |
+        umask 077
+        printf 'requirepass %s\n' "$$(cat /run/secrets/redis_password)" > /tmp/redis.conf
+        exec redis-server /tmp/redis.conf --appendonly yes --maxmemory 96mb --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    logging: *logging
+
+  minio-volume:
+    # REV-244: one-shot root service that hands the volume to uid 65532, the user of the Chainguard image
+    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    container_name: revamp-prod-minio-volume
+    restart: "no"
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["/bin/sh", "-c", "chown -R 65532:65532 /data"]
+    volumes:
+      - minio_data:/data
+
+  minio:
+    # REV-244: pinned by digest (release RELEASE.2026-11-23T00-10-37Z), like docker-compose.yml
+    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    container_name: revamp-prod-minio
+    restart: always
+    depends_on:
+      minio-volume:
+        condition: service_completed_successfully
+    secrets: [s3_access_key, s3_secret_key]
+    environment:
+      MINIO_BROWSER: "off"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        export MINIO_ROOT_USER="$$(cat /run/secrets/s3_access_key)"
+        export MINIO_ROOT_PASSWORD="$$(cat /run/secrets/s3_secret_key)"
+        exec minio server /data
+    volumes:
+      - minio_data:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    logging: *logging
+
+  # One-shot: creates the buckets and lets anyone download an object, and nothing else: no listing, no write. nginx
+  # serves the buckets read-only on the files host name (deploy/nginx/templates), and is the only way in.
+  minio-init:
+    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    container_name: revamp-prod-minio-init
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    secrets: [s3_access_key, s3_secret_key]
+    networks: [data]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mc alias set myminio http://minio:9000 "$$(cat /run/secrets/s3_access_key)" "$$(cat /run/secrets/s3_secret_key)"
+        for bucket in revamp-assets revamp-demos; do
+          mc mb --ignore-existing "myminio/$$bucket"
+          printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::%s/*"]}]}' "$$bucket" > /tmp/policy.json
+          mc anonymous set-json /tmp/policy.json "myminio/$$bucket"
+        done
+
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    # REV-217: images carry a version (the commit deploy.sh builds from), never `latest`
-    image: revamp-api:${IMAGE_TAG:-local}
+      labels:
+        # Links the GHCR package to the repository (it inherits the repository's access)
+        org.opencontainers.image.source: https://github.com/yurykurouski/Revamp-dev
+    # REV-217: images carry a version (the commit), never `latest`. REV-211: CI builds and pushes them to GHCR,
+    # deploy.sh pulls them (`up --no-build`); `docker compose build` still builds them locally.
+    image: ${IMAGE_REGISTRY:-ghcr.io/yurykurouski}/revamp-api:${IMAGE_TAG:-local}
     container_name: revamp-prod-api
     restart: always
     env_file:
       - ${ENV_FILE:-.env.production}
-    secrets: [jwt_secret, mongodb_uri, s3_secret_key, redis_url, redis_password]
+    secrets: [jwt_secret, mongodb_uri, s3_access_key, s3_secret_key, redis_url, redis_password]
     environment:
-      # REV-220: these reach the app as Docker secret files (deploy.sh writes them from .env.production)
-      JWT_SECRET_FILE: /run/secrets/jwt_secret
-      MONGODB_URI_FILE: /run/secrets/mongodb_uri
-      S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
-      REDIS_URL_FILE: /run/secrets/redis_url
-      REDIS_PASSWORD_FILE: /run/secrets/redis_password
-      # REV-254: nginx is the one proxy in front of the API and sets X-Forwarded-For; the public check's per-IP limit needs the client's IP
+      # REV-220: the secrets reach the app as Docker secret files (deploy.sh writes them from .env.production)
+      <<: *app-secrets
+      # REV-254: nginx is the one proxy in front of the API and sets X-Forwarded-For; the per-IP limits need the client's IP
       TRUST_PROXY_HOPS: "1"
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
     expose:
       - "4000"
     networks:
       - revamp-prod-net
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "20m"
-        max-file: "5"
+      - data
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 15s
       timeout: 10s
       retries: 3
-      start_period: 20s
+      start_period: 40s
 
   workers:
     build:
       context: .
       dockerfile: apps/workers/Dockerfile
-    image: revamp-workers:${IMAGE_TAG:-local}
+      labels:
+        # Links the GHCR package to the repository (it inherits the repository's access)
+        org.opencontainers.image.source: https://github.com/yurykurouski/Revamp-dev
+    image: ${IMAGE_REGISTRY:-ghcr.io/yurykurouski}/revamp-workers:${IMAGE_TAG:-local}
     container_name: revamp-prod-workers
     restart: always
     env_file:
       - ${ENV_FILE:-.env.production}
-    secrets: [jwt_secret, mongodb_uri, s3_secret_key, redis_url, redis_password]
+    secrets: [jwt_secret, mongodb_uri, s3_access_key, s3_secret_key, redis_url, redis_password]
     environment:
-      # REV-220: these reach the app as Docker secret files (deploy.sh writes them from .env.production)
-      JWT_SECRET_FILE: /run/secrets/jwt_secret
-      MONGODB_URI_FILE: /run/secrets/mongodb_uri
-      S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
-      REDIS_URL_FILE: /run/secrets/redis_url
-      REDIS_PASSWORD_FILE: /run/secrets/redis_password
+      <<: *app-secrets
+    # Needs the internet (it audits other people's sites) and the data network (the queue, the database, the buckets)
     networks:
       - revamp-prod-net
+      - data
     deploy:
       resources:
         limits:
-          memory: 2048M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "20m"
-        max-file: "5"
+          memory: 1536M
+    logging: *logging
     depends_on:
       api:
         condition: service_healthy
@@ -71,15 +251,22 @@ services:
     build:
       context: .
       dockerfile: apps/dashboard/Dockerfile
+      labels:
+        # Links the GHCR package to the repository (it inherits the repository's access)
+        org.opencontainers.image.source: https://github.com/yurykurouski/Revamp-dev
       args:
         VITE_API_URL: /api/v1
-    image: revamp-dashboard:${IMAGE_TAG:-local}
+    image: ${IMAGE_REGISTRY:-ghcr.io/yurykurouski}/revamp-dashboard:${IMAGE_TAG:-local}
     container_name: revamp-prod-dashboard
     restart: always
     expose:
       - "8080"
     networks:
       - revamp-prod-net
+    deploy:
+      resources:
+        limits:
+          memory: 64M
     logging:
       driver: "json-file"
       options:
@@ -93,30 +280,49 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    environment:
+      # The server names are rendered into the config by the image's template step (deploy/nginx/templates). deploy.sh
+      # exports them from .env.production and refuses to deploy without them.
+      DASHBOARD_HOST: ${DASHBOARD_HOST:-}
+      FILES_HOST: ${FILES_HOST:-}
+      NGINX_ENVSUBST_FILTER: "^(DASHBOARD_HOST|FILES_HOST)$$"
     volumes:
       - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./deploy/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./deploy/nginx/templates:/etc/nginx/templates:ro
+      - ./deploy/nginx/snippets:/etc/nginx/snippets:ro
       - certs:/etc/letsencrypt:ro
       - certbot-challenge:/var/www/certbot:ro
+    # The buckets are reached through nginx only (the files host name), so nginx joins the data network
     networks:
       - revamp-prod-net
+      - data
     depends_on:
       - api
       - dashboard
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "20m"
-        max-file: "5"
+      - minio
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    logging: *logging
 
   certbot:
     image: certbot/certbot:v5.10.0
     container_name: revamp-prod-certbot
-    restart: "no"
+    restart: always
     volumes:
       - certs:/etc/letsencrypt
       - certbot-challenge:/var/www/certbot
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+    networks:
+      - revamp-prod-net
+    # deploy/init-cert.sh got the certificate with the standalone method, before nginx existed; from then on nginx holds
+    # port 80, so a renewal uses the webroot nginx serves. server-setup.sh reloads nginx daily to pick the new files up.
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --authenticator webroot --webroot-path /var/www/certbot; sleep 12h & wait $${!}; done;'"
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    logging: *logging
 
 # REV-220: Docker secrets. deploy/prepare-secrets.sh writes the files into $SECRETS_DIR (default ./.secrets) from
 # .env.production and passes compose an env file without those lines (ENV_FILE), so no secret sits in the
@@ -126,20 +332,43 @@ secrets:
     file: ${SECRETS_DIR:-./.secrets}/jwt_secret
   mongodb_uri:
     file: ${SECRETS_DIR:-./.secrets}/mongodb_uri
+  s3_access_key:
+    file: ${SECRETS_DIR:-./.secrets}/s3_access_key
   s3_secret_key:
     file: ${SECRETS_DIR:-./.secrets}/s3_secret_key
   redis_url:
     file: ${SECRETS_DIR:-./.secrets}/redis_url
   redis_password:
     file: ${SECRETS_DIR:-./.secrets}/redis_password
+  mongo_root_password:
+    file: ${SECRETS_DIR:-./.secrets}/mongo_root_password
+  mongo_app_password:
+    file: ${SECRETS_DIR:-./.secrets}/mongo_app_password
+  mongo_read_password:
+    file: ${SECRETS_DIR:-./.secrets}/mongo_read_password
+  mongo_admin_password:
+    file: ${SECRETS_DIR:-./.secrets}/mongo_admin_password
 
 networks:
   revamp-prod-net:
     name: revamp-prod-net
     driver: bridge
+  # No route to the internet and no published port: only the containers that list it reach each other
+  data:
+    name: revamp-prod-data
+    driver: bridge
+    internal: true
 
 volumes:
   certs:
     name: revamp-letsencrypt-certs
   certbot-challenge:
     name: revamp-certbot-challenge
+  mongo_data:
+    name: revamp-prod-mongo-data
+  mongo_config:
+    name: revamp-prod-mongo-config
+  redis_data:
+    name: revamp-prod-redis-data
+  minio_data:
+    name: revamp-prod-minio-data
