@@ -959,6 +959,34 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       }
     });
 
+    it.each([
+      ['certbot 5 output (Identifiers:)', '  Certificate Name: revamp\n    Identifiers: app.example.com files.example.com\n    Expiry Date: 2027-01-01'],
+      ['the old Domains: output', '  Certificate Name: revamp\n    Domains: app.example.com files.example.com'],
+      ['an expired certificate (expiry is not checked here)', '  Certificate Name: revamp\n    Domains: app.example.com files.example.com\n    Expiry Date: 2020-01-01 (INVALID: EXPIRED)'],
+    ])('is a no-op for %s', (_label, existing) => {
+      const { dir, result, calls } = run({ ...hosts }, existing);
+      try {
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain('nothing to do');
+        expect(calls.some((c) => c.includes('certonly'))).toBe(false);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it.each([
+      ['only the files host is listed', '    Identifiers: files.example.com'],
+      ['a name differs by one character where a dot is', '    Identifiers: appXexample.com filesXexample.com'],
+      ['the names are only parts of longer ones', '    Domains: www.app.example.com files.example.com.evil.net'],
+    ])('asks again when %s', (_label, existing) => {
+      const { dir, calls } = run({ ...hosts, CERTBOT_EMAIL: 'me@example.com' }, existing);
+      try {
+        expect(calls.some((c) => c.includes('certonly'))).toBe(true);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     it('asks again when the certificate misses one of the names', () => {
       const { dir, calls } = run({ ...hosts, CERTBOT_EMAIL: 'me@example.com' }, '    Domains: app.example.com');
       try {
