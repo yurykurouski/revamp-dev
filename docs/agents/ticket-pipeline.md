@@ -29,6 +29,7 @@ Every bug fix and every new feature MUST have its own Linear ticket and MUST go 
    * Move the ticket to **In Progress** when work starts.
 2. **Code.** Create a branch from an up-to-date `main` following §4.1 (`ymorpheus/rev-<number>-<short-description>`). Plan before coding, on Opus: the plan goes to `docs/superpowers/plans/<date>-rev-<n>-<slug>.md` on the branch and is approved (by the user, or in `/next-task` by the Opus main session that wrote it) before any code. The code is then written on Sonnet by the `implementer` agent from that plan (root `AGENTS.md` §4). Commit with the ticket key (`fix(REV-<n>): ...` / `feat(REV-<n>): ...`). Keep each branch scoped to its ticket; changes unrelated to the ticket go in their own ticket.
 3. **Testing.** Add or update Vitest tests per root `AGENTS.md` §3.2.5, then run every gate locally before pushing. GitHub Actions (`.github/workflows/ci.yml`, REV-177) runs the same gates on every PR as the required `Gates` check, but it is a backstop, not a substitute for the local run:
+   * `npm audit --audit-level=high` (REV-262: 0 high or critical advisories, dev dependencies included; fix by upgrading, never an override or an allowlist)
    * `npm run build:packages` (the apps typecheck against the packages' compiled `dist`)
    * `npm run typecheck`
    * `npm run lint` (0 errors, no new warnings)
@@ -62,6 +63,7 @@ Report the ticket and PR links to the user at each hand-off point.
 * [ ] Verified against the architecture in `../Revamp-docs/blueprint.md` and requirements in `../Revamp-docs/spec.md`.
 * [ ] TypeScript compilation passes without errors: `npm run build` or `npm run typecheck`.
 * [ ] Linter passes with no warnings: `npm run lint`.
+* [ ] Dependencies are clean: `npm audit --audit-level=high` reports nothing (REV-262).
 * [ ] **Automated tests pass with full coverage:** `npm test` runs cleanly with 0 failures and covers all added/modified functionality.
 * [ ] **Verified in Chrome:** the change was checked in the running app in Chrome (e.g. via Claude in Chrome) before committing — the affected flow works end to end and the browser console shows no new errors.
 * [ ] All public API endpoints validate request payloads via Zod schemas from `packages/validation`.

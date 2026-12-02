@@ -200,7 +200,7 @@ export class DesignCritiqueService {
             `[DesignCritiqueService] Validation failed on attempt ${attempt + 1}:`,
             validation.error.format(),
           );
-          lastError = new Error(`Validation error: ${JSON.stringify(validation.error.errors)}`);
+          lastError = new Error(`Validation error: ${JSON.stringify(validation.error.issues)}`);
         }
       } catch (err: unknown) {
         lastError = err instanceof Error ? err : new Error(String(err));

@@ -37,11 +37,11 @@ export const errorHandler = (
   _next: NextFunction,
 ): void => {
   if (err instanceof ZodError) {
-    const [first] = err.errors;
+    const [first] = err.issues;
     const message = first
       ? `${first.path.length ? `${first.path.join('.')}: ` : ''}${first.message}`
       : 'Validation Error';
-    sendError(res, 400, 'VALIDATION_ERROR', message, { issues: err.errors });
+    sendError(res, 400, 'VALIDATION_ERROR', message, { issues: err.issues });
     return;
   }
 

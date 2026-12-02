@@ -32,9 +32,9 @@
     "helmet": "^8.0.0",
     "ioredis": "^5.4.2",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.9.0",
+    "mongoose": "^8.24.11",
     "stripe": "^23.2.0",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
