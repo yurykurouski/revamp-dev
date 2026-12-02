@@ -44,6 +44,12 @@ export interface KeyedRateLimiterOptions {
   key: (req: Request) => string | undefined;
   /** What the request is refused with when the store errors or does not answer in time */
   unavailable: { code: ApiErrorCode; message: string };
+  /**
+   * REV-211: let the request through when the store errors or does not answer (default: refuse it). Only for a limit
+   * whose absence must not lock people out; the failure is reported to `onStoreError`.
+   */
+  failOpen?: boolean;
+  onStoreError?: (name: string, error: unknown) => void;
   now?: () => number;
   /** How long to wait for the store before refusing the request (default 500 ms) */
   timeoutMs?: number;
@@ -52,7 +58,7 @@ export interface KeyedRateLimiterOptions {
 /**
  * Express middleware: `limit` requests per key per `windowSeconds` (a fixed window). Over the limit it answers
  * `429 RATE_LIMITED` with `Retry-After`. It fails closed: when the store errors or does not answer in time the request
- * is refused with the 503 `unavailable` names, because the limit is the anti-abuse control.
+ * is refused with the 503 `unavailable` names, because the limit is the anti-abuse control, unless `failOpen` is set.
  */
 export function createKeyedRateLimiter(options: KeyedRateLimiterOptions): RequestHandler {
   const { name, limit, windowSeconds, store, unavailable } = options;
@@ -80,7 +86,14 @@ export function createKeyedRateLimiter(options: KeyedRateLimiterOptions): Reques
         }
         next();
       },
-      () => next(new AppError(503, unavailable.code, unavailable.message)),
+      (error: unknown) => {
+        if (options.failOpen) {
+          options.onStoreError?.(name, error);
+          next();
+          return;
+        }
+        next(new AppError(503, unavailable.code, unavailable.message));
+      },
     );
   };
 }

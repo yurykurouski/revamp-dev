@@ -5,6 +5,7 @@ interface CorsEnv {
   CORS_ORIGIN: string;
   API_PREFIX: string;
   S3_ENDPOINT: string;
+  S3_PUBLIC_URL?: string | undefined;
   PREVIEW_DOMAIN: string;
 }
 
@@ -17,12 +18,17 @@ const originOf = (url: string): string | null => {
 };
 
 /**
- * Origins that serve generated MVPs: the S3/MinIO endpoint locally, PREVIEW_DOMAIN in production.
+ * Origins that serve generated MVPs: the S3/MinIO endpoint locally, PREVIEW_DOMAIN in production, and the public
+ * storage address when one is set (REV-211: the files host name, a different origin from the dashboard's).
  */
 export const getPreviewOrigins = (env: CorsEnv): string[] =>
-  [originOf(env.S3_ENDPOINT), originOf(`https://${env.PREVIEW_DOMAIN}`)].filter(
-    (origin): origin is string => Boolean(origin),
-  );
+  [
+    ...new Set(
+      [originOf(env.S3_ENDPOINT), ...(env.S3_PUBLIC_URL ? [originOf(env.S3_PUBLIC_URL)] : []), originOf(`https://${env.PREVIEW_DOMAIN}`)].filter(
+        (origin): origin is string => Boolean(origin),
+      ),
+    ),
+  ];
 
 /**
  * The dashboard origin may call the whole API. MVP pages may also call the public telemetry

@@ -165,8 +165,9 @@ export class StorageService {
    * Constructs the accessible public URL for the object
    */
   getPublicUrl(bucket: string, key: string): string {
-    const endpoint = env.S3_ENDPOINT.replace(/\/+$/, '');
-    return `${endpoint}/${bucket}/${key}`;
+    // REV-211: the public address when one is set (production: the files host name), else the S3 endpoint
+    const base = (env.S3_PUBLIC_URL ?? env.S3_ENDPOINT).replace(/\/+$/, '');
+    return `${base}/${bucket}/${key}`;
   }
 }
 

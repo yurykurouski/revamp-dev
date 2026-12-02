@@ -5,8 +5,10 @@
 # Usage: deploy/prepare-secrets.sh <env-file> <secrets-dir> <runtime-env-file>
 #
 # - writes one file per secret into <secrets-dir> (mode 444 in a 700 directory): jwt_secret, mongodb_uri,
-#   s3_secret_key, redis_url, redis_password. docker-compose.prod.yml mounts them under /run/secrets and the apps
-#   read them through the JWT_SECRET_FILE, MONGODB_URI_FILE ... variables.
+#   s3_access_key, s3_secret_key, redis_url, redis_password and, REV-211, the passwords of the data services
+#   mongo_root_password, mongo_app_password, mongo_read_password, mongo_admin_password.
+#   docker-compose.prod.yml mounts them under /run/secrets; the apps read theirs through the JWT_SECRET_FILE,
+#   MONGODB_URI_FILE ... variables, and MongoDB, Redis and MinIO read theirs in their start-up commands.
 # - writes <runtime-env-file>: the env file without those lines, so the secrets are not in the container environment
 #   (`docker inspect` shows no value). deploy.sh passes it to compose as ENV_FILE.
 # An unset secret gets an empty file: the app treats an empty value as "not set", exactly as before.
@@ -20,7 +22,10 @@ fi
 ENV_FILE="$1"
 SECRETS_DIR="$2"
 RUNTIME_ENV_FILE="$3"
-SECRET_KEYS=(JWT_SECRET MONGODB_URI S3_SECRET_KEY REDIS_URL REDIS_PASSWORD)
+SECRET_KEYS=(
+    JWT_SECRET MONGODB_URI S3_ACCESS_KEY S3_SECRET_KEY REDIS_URL REDIS_PASSWORD
+    MONGO_ROOT_PASSWORD MONGO_APP_PASSWORD MONGO_READ_PASSWORD MONGO_ADMIN_PASSWORD
+)
 
 if [ ! -f "${ENV_FILE}" ]; then
     echo "env file not found: ${ENV_FILE}" >&2

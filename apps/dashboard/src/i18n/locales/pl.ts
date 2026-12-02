@@ -27,6 +27,9 @@ export const pl: Translation = {
     errors: {
       INVALID_CREDENTIALS: 'Nieprawidłowy e-mail lub hasło.',
       EMAIL_TAKEN: 'Konto z tym adresem e-mail już istnieje.',
+      REGISTRATION_CLOSED: 'Rejestracja tylko na zaproszenie. Poproś właściciela studia o link z zaproszeniem.',
+      RATE_LIMITED: 'Zbyt wiele prób. Spróbuj ponownie za kilka minut.',
+      AUTH_UNAVAILABLE: 'Logowanie jest chwilowo niedostępne. Spróbuj za chwilę.',
       email: 'Podaj poprawny adres e-mail.',
       passwordShort: 'Hasło musi mieć od 10 do 128 znaków.',
       organizationName: 'Podaj nazwę studia.',

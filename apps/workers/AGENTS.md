@@ -23,7 +23,8 @@ Read this when you change the workers: audit, site assessment, content and brand
 ## Jobs and lead status
 
 * An audit job that BullMQ fails as stalled (its worker kept dying) never reaches the processor's `catch`, so the audit worker's `failed` handler closes it through `handleAuditJobFailed` (`apps/workers/src/workers/audit-failure.ts`, REV-145): the audit becomes `FAILED` and the lead `AUDIT_FAILED` with a readable `auditError`, so the operator can retry. Any other worker that moves a lead into a working status needs the same handling for stalled jobs.
-* The deploy worker publishes only over a `GENERATING` lead, because the `SCHEDULED → NEEDS_APPROVAL` edge widens `leadStatusesInto('NEEDS_APPROVAL')` (approval transaction: [apps/api/AGENTS.md](../api/AGENTS.md)).
+* Production settings (REV-211): `S3_PUBLIC_URL` (optional, blank = unset) is used by `StorageService.getPublicUrl` and nowhere else, so every stored object link (screenshots, pages, banners) and the page checks that fetch them go through the public files host (`https://<FILES_HOST>/storage/<bucket>/<key>`, served read-only by nginx); the SDK client keeps using `S3_ENDPOINT`. The workers need the internet and the internal data network at once. `AUDIT_CONCURRENCY`, `AI_CONCURRENCY` and `DEPLOY_CONCURRENCY` (1 to 20, defaults 2, 5, 5) set the jobs one worker runs at once; the small production server sets 1. A missing model key is not an error at start: the AI steps fail visibly, never with stand-in values.
+, because the `SCHEDULED → NEEDS_APPROVAL` edge widens `leadStatusesInto('NEEDS_APPROVAL')` (approval transaction: [apps/api/AGENTS.md](../api/AGENTS.md)).
 
 ## Simulated email delivery (REV-221)
 

@@ -27,6 +27,9 @@ export const lt: Translation = {
     errors: {
       INVALID_CREDENTIALS: 'Neteisingas el. paštas arba slaptažodis.',
       EMAIL_TAKEN: 'Paskyra su šiuo el. paštu jau egzistuoja.',
+      REGISTRATION_CLOSED: 'Registracija tik su kvietimu. Paprašykite studijos savininko kvietimo nuorodos.',
+      RATE_LIMITED: 'Per daug bandymų. Bandykite po kelių minučių.',
+      AUTH_UNAVAILABLE: 'Prisijungimas laikinai nepasiekiamas. Bandykite netrukus.',
       email: 'Įveskite teisingą el. pašto adresą.',
       passwordShort: 'Slaptažodį turi sudaryti 10–128 simboliai.',
       organizationName: 'Įveskite studijos pavadinimą.',

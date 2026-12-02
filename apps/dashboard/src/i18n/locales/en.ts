@@ -28,6 +28,9 @@ export const en = {
     errors: {
       INVALID_CREDENTIALS: 'Email or password is incorrect.',
       EMAIL_TAKEN: 'An account with this email already exists.',
+      REGISTRATION_CLOSED: 'Sign-up is by invitation only. Ask the studio owner for an invitation link.',
+      RATE_LIMITED: 'Too many attempts. Try again in a few minutes.',
+      AUTH_UNAVAILABLE: 'Sign-in is temporarily unavailable. Try again shortly.',
       email: 'Enter a valid email address.',
       passwordShort: 'The password needs 10 to 128 characters.',
       organizationName: 'Enter the studio name.',

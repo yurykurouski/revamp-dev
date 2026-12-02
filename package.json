@@ -40,6 +40,7 @@
     "docs:check-dictionary": "tsx scripts/check-data-dictionary.ts",
     "docs:index": "tsx scripts/docs-index.ts",
     "docs:check-index": "tsx scripts/docs-index.ts --check",
+    "create-owner": "npm run create-owner --workspace=@revamp/api --",
     "verify:env": "tsx scripts/verify-production-env.ts"
   },
   "devDependencies": {

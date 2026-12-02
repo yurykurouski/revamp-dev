@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import healthRoutes from './health.routes.js';
-import authRoutes from './auth.routes.js';
+import { createAuthRoutes } from './auth.routes.js';
 import invitationRoutes from './invitation.routes.js';
 import organizationRoutes from './organization.routes.js';
 import senderRoutes from './sender.routes.js';
@@ -26,7 +26,7 @@ const router = Router();
 
 // Public: liveness check, register and login (`/auth/me` guards itself)
 router.use('/', healthRoutes);
-router.use('/auth', authRoutes);
+router.use('/auth', createAuthRoutes());
 // Public: the join page reads an invitation by its token; accepting one guards itself (`/invitations/:token/accept`)
 router.use('/invitations', invitationRoutes);
 // Public: called by email recipients and by the generated MVP pages, which carry a campaign token

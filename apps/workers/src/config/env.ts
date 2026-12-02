@@ -33,6 +33,17 @@ export const EnvSchema = z.object({
   S3_BUCKET_ASSETS: z.string().default('revamp-assets'),
   S3_BUCKET_DEMOS: z.string().default('revamp-demos'),
   S3_FORCE_PATH_STYLE: z.coerce.boolean().default(true),
+  // REV-211: the address browsers (and the workers' own page checks) reach the buckets at, when it differs from S3_ENDPOINT
+  // (inside a container the endpoint is `http://minio:9000`). It prefixes the stored object URLs: `<S3_PUBLIC_URL>/<bucket>/<key>`.
+  // Unset or blank = S3_ENDPOINT
+  S3_PUBLIC_URL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().url().optional(),
+  ),
+  // REV-211: jobs one worker runs at once; a small server sets them to 1 (the defaults are the long-standing values)
+  AUDIT_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
+  AI_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(5),
+  DEPLOY_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(5),
   ANTHROPIC_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),

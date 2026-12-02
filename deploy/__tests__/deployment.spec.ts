@@ -8,6 +8,7 @@ import {
   checkApiKeys,
   checkJwtSecret,
   checkMongoDB,
+  checkProductionSettings,
   checkRedis,
   checkS3Storage,
 } from '../../scripts/verify-production-env.js';
@@ -83,7 +84,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
     it('the dashboard listens on the unprivileged port its image exposes and nginx proxies to it (REV-217)', () => {
       expect(fs.readFileSync(path.join(rootDir, 'apps/dashboard/nginx.conf'), 'utf-8')).toContain('listen 8080;');
-      expect(fs.readFileSync(path.join(rootDir, 'deploy/nginx/conf.d/revamp.conf'), 'utf-8')).toContain(
+      expect(fs.readFileSync(path.join(rootDir, 'deploy/nginx/templates/revamp.conf.template'), 'utf-8')).toContain(
         'server dashboard:8080;',
       );
     });
@@ -114,8 +115,8 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(content).toContain('include /etc/nginx/conf.d/*.conf;');
     });
 
-    it('deploy/nginx/conf.d/revamp.conf should configure SSL, HSTS, zero-cache telemetry, and API proxy', () => {
-      const filePath = path.join(rootDir, 'deploy/nginx/conf.d/revamp.conf');
+    it('deploy/nginx/templates/revamp.conf.template should configure SSL, HSTS, zero-cache telemetry, and API proxy', () => {
+      const filePath = path.join(rootDir, 'deploy/nginx/templates/revamp.conf.template');
       expect(fs.existsSync(filePath)).toBe(true);
 
       const content = fs.readFileSync(filePath, 'utf-8');
@@ -126,8 +127,8 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       // HTTPS & SSL
       expect(content).toContain('listen 443 ssl;');
       expect(content).toContain('http2 on;');
-      expect(content).toContain('ssl_protocols TLSv1.2 TLSv1.3;');
       expect(content).toContain('Strict-Transport-Security "max-age=31536000; includeSubDomains"');
+      expect(fs.readFileSync(path.join(rootDir, 'deploy/nginx/snippets/tls.conf'), 'utf-8')).toContain('ssl_protocols TLSv1.2 TLSv1.3;');
 
       // Rate limiting & Proxy
       expect(content).toContain('limit_req zone=api_limit burst=30 nodelay;');
@@ -198,12 +199,12 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       for (const image of images) expect(image, image).toMatch(/[:@]/);
     });
 
-    it('versions the images it builds with the commit deploy.sh deploys', () => {
+    it('versions the images CI pushes to GHCR with the commit deploy.sh deploys (REV-211)', () => {
       const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.prod.yml'), 'utf-8');
       for (const name of ['api', 'workers', 'dashboard']) {
-        expect(compose).toContain(`image: revamp-${name}:` + '${IMAGE_TAG:-local}');
+        expect(compose).toContain('image: ${IMAGE_REGISTRY:-ghcr.io/yurykurouski}/' + `revamp-${name}:` + '${IMAGE_TAG:-local}');
       }
-      expect(fs.readFileSync(path.join(rootDir, 'deploy/deploy.sh'), 'utf-8')).toContain('export IMAGE_TAG=');
+      expect(fs.readFileSync(path.join(rootDir, 'deploy/deploy.sh'), 'utf-8')).toContain('export IMAGE_TAG');
     });
   });
 
@@ -388,11 +389,14 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
     it('gives the production API and workers the same secrets as files and keeps the file mounts out of the environment', () => {
       const compose = read('docker-compose.prod.yml');
-      for (const name of ['jwt_secret', 'mongodb_uri', 's3_secret_key', 'redis_url', 'redis_password']) {
+      for (const name of ['jwt_secret', 'mongodb_uri', 's3_access_key', 's3_secret_key', 'redis_url', 'redis_password']) {
         expect(compose).toContain(`file: ` + '${SECRETS_DIR:-./.secrets}/' + name);
         expect(compose).toContain(`${name.toUpperCase()}_FILE: /run/secrets/${name}`);
       }
-      expect(compose.match(/secrets: \[jwt_secret, mongodb_uri, s3_secret_key, redis_url, redis_password\]/g)).toHaveLength(2);
+      for (const name of ['mongo_root_password', 'mongo_app_password', 'mongo_read_password', 'mongo_admin_password']) {
+        expect(compose).toContain(`file: ` + '${SECRETS_DIR:-./.secrets}/' + name);
+      }
+      expect(compose.match(/secrets: \[jwt_secret, mongodb_uri, s3_access_key, s3_secret_key, redis_url, redis_password\]/g)).toHaveLength(2);
     });
 
     it('prepares the secrets in deploy.sh before it builds or replaces anything, and hands compose the env file without them', () => {
@@ -400,8 +404,8 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       const prepare = script.indexOf('prepare-secrets.sh');
       expect(prepare).toBeGreaterThan(-1);
       expect(prepare).toBeGreaterThan(script.indexOf('JWT_SECRET'));
-      expect(prepare).toBeLessThan(script.indexOf('docker compose -f docker-compose.prod.yml build'));
-      expect(prepare).toBeLessThan(script.indexOf('up -d'));
+      expect(prepare).toBeLessThan(script.indexOf('"${COMPOSE[@]}" pull'));
+      expect(prepare).toBeLessThan(script.indexOf('"${COMPOSE[@]}" up -d'));
       expect(script).toContain('export ENV_FILE="${PROJECT_ROOT}/.env.production.runtime"');
       expect(read('.gitignore')).toContain('.secrets/');
       expect(read('.gitignore')).toContain('.env.production.runtime');
@@ -419,17 +423,23 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
       it('writes one file per secret (last assignment wins, quotes removed) and an env file without them', () => {
         const { dir, result, secret, runtime } = run(
-          ['PORT=4000', 'JWT_SECRET="first"', 'export MONGODB_URI=mongodb+srv://u:p%40@x/db?a=b', 'S3_SECRET_KEY=s3', 'REDIS_URL=', 'CORS_ORIGIN=https://a', "JWT_SECRET='final secret'", ''].join('\n'),
+          ['PORT=4000', 'JWT_SECRET="first"', 'export MONGODB_URI=mongodb+srv://u:p%40@x/db?a=b', 'S3_SECRET_KEY=s3', 'S3_ACCESS_KEY_ID=keep', 'S3_ACCESS_KEY=ak', 'MONGO_ROOT_PASSWORD=r', 'MONGO_APP_PASSWORD=a', 'MONGO_READ_PASSWORD=d', 'MONGO_ADMIN_PASSWORD=m', 'REDIS_URL=', 'CORS_ORIGIN=https://a', "JWT_SECRET='final secret'", ''].join('\n'),
         );
         try {
           expect(result.status, result.stderr).toBe(0);
           expect(secret('jwt_secret')).toBe('final secret\n');
           expect(secret('mongodb_uri')).toBe('mongodb+srv://u:p%40@x/db?a=b\n');
           expect(secret('s3_secret_key')).toBe('s3\n');
+          expect(secret('s3_access_key')).toBe('ak\n');
+          expect(secret('mongo_root_password')).toBe('r\n');
+          expect(secret('mongo_app_password')).toBe('a\n');
+          expect(secret('mongo_read_password')).toBe('d\n');
+          expect(secret('mongo_admin_password')).toBe('m\n');
           // An unset secret is an empty file, which the apps read as "not set"
           expect(secret('redis_url')).toBe('\n');
           expect(secret('redis_password')).toBe('\n');
-          expect(runtime).toBe('PORT=4000\nCORS_ORIGIN=https://a\n');
+          // A secret's name inside a longer variable name (S3_ACCESS_KEY_ID) is not a secret line
+          expect(runtime).toBe('PORT=4000\nS3_ACCESS_KEY_ID=keep\nCORS_ORIGIN=https://a\n');
           expect(fs.statSync(path.join(dir, 'secrets')).mode & 0o777).toBe(0o700);
         } finally {
           fs.rmSync(dir, { recursive: true, force: true });
@@ -445,44 +455,191 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
   });
 
   describe('Production Orchestration (docker-compose.prod.yml)', () => {
+    const read = (file: string): string => fs.readFileSync(path.join(rootDir, file), 'utf-8');
+    const compose = parseYaml(read('docker-compose.prod.yml')) as {
+      services: Record<string, Record<string, any>>;
+      networks: Record<string, Record<string, unknown>>;
+      volumes: Record<string, { name: string }>;
+      secrets: Record<string, { file: string }>;
+    };
+    const memoryMb = (name: string): number => {
+      const raw = String(compose.services[name]?.deploy?.resources?.limits?.memory ?? '');
+      const match = /^(\d+)([MG])$/i.exec(raw);
+      expect(match, `${name} has a memory limit`).not.toBeNull();
+      return Number(match![1]) * (match![2]!.toUpperCase() === 'G' ? 1024 : 1);
+    };
+
     it('should define all required services, networks, resource limits, and log rotations', () => {
-      const filePath = path.join(rootDir, 'docker-compose.prod.yml');
-      expect(fs.existsSync(filePath)).toBe(true);
-
-      const content = fs.readFileSync(filePath, 'utf-8');
-      expect(content).toContain('container_name: revamp-prod-api');
-      expect(content).toContain('container_name: revamp-prod-workers');
-      expect(content).toContain('container_name: revamp-prod-dashboard');
-      expect(content).toContain('container_name: revamp-prod-nginx');
-      expect(content).toContain('container_name: revamp-prod-certbot');
-
-      // Workers 2GB RAM limit
-      expect(content).toContain('memory: 2048M');
-
-      // Network
+      const content = read('docker-compose.prod.yml');
+      for (const name of ['api', 'workers', 'dashboard', 'nginx', 'certbot', 'mongo', 'redis', 'minio']) {
+        expect(content).toContain(`container_name: revamp-prod-${name}`);
+      }
+      expect(Object.keys(compose.services).sort()).toEqual(
+        ['api', 'certbot', 'dashboard', 'minio', 'minio-init', 'minio-volume', 'mongo', 'mongo-init', 'nginx', 'redis', 'workers'],
+      );
       expect(content).toContain('revamp-prod-net:');
-
-      // Log rotation
       expect(content).toContain('driver: "json-file"');
       expect(content).toContain('max-size: "20m"');
       expect(content).toContain('max-file: "5"');
-
-      // Healthcheck dependency
       expect(content).toContain('condition: service_healthy');
+    });
+
+    it('limits the memory of every long-running service to what a 3.8 GB server with 2 GB swap can hold (REV-211)', () => {
+      expect(memoryMb('mongo')).toBe(768);
+      expect(memoryMb('redis')).toBe(128);
+      expect(memoryMb('minio')).toBe(256);
+      expect(memoryMb('api')).toBe(384);
+      expect(memoryMb('workers')).toBe(1536);
+      for (const name of ['dashboard', 'nginx', 'certbot']) expect(memoryMb(name)).toBe(64);
+      const total = ['mongo', 'redis', 'minio', 'api', 'workers', 'dashboard', 'nginx', 'certbot'].reduce((sum, name) => sum + memoryMb(name), 0);
+      expect(total).toBeLessThanOrEqual(3280);
+      expect(String(compose.services.mongo.command)).toContain('--wiredTigerCacheSizeGB 0.25');
+    });
+
+    it('keeps MongoDB, Redis and MinIO on an internal network and publishes nothing but 80 and 443 of nginx', () => {
+      expect(compose.networks.data).toMatchObject({ internal: true });
+      for (const name of ['mongo', 'redis', 'minio', 'minio-init']) {
+        expect(compose.services[name]?.networks, name).toEqual(['data']);
+      }
+      for (const [name, service] of Object.entries(compose.services)) {
+        if (name === 'nginx') expect(service.ports).toEqual(['80:80', '443:443']);
+        else expect(service.ports, `${name} publishes no port`).toBeUndefined();
+      }
+      // Workers need the internet (audits) and the data network; the API the same (geocoding, payments)
+      for (const name of ['workers', 'api']) {
+        expect(compose.services[name]?.networks).toEqual(expect.arrayContaining(['revamp-prod-net', 'data']));
+      }
+      expect(compose.networks['revamp-prod-net']).not.toHaveProperty('internal');
+      // One-shot containers that never need a network
+      expect(compose.services['minio-volume']?.network_mode).toBe('none');
+      expect(compose.services['mongo-init']?.network_mode).toBe('service:mongo');
+    });
+
+    it('starts mongo-init in the network of mongo and the apps with directConnection, as the full stack does', () => {
+      // The full stack's URI (scripts/lib/dev-stack.mjs) and the production template connect the same way
+      expect(read('scripts/lib/dev-stack.mjs')).toContain('@mongo:27017/revamp?authSource=admin&replicaSet=rs0&directConnection=true');
+      expect(read('.env.production.example')).toMatch(/^MONGODB_URI=mongodb:\/\/revamp_app:<MONGO_APP_PASSWORD>@mongo:27017\/revamp\?authSource=admin&replicaSet=rs0&directConnection=true$/m);
+      expect(read('scripts/mongo/ensure-ready.js')).toContain("host: 'localhost:27017'");
+      expect(compose.services.api?.depends_on).toMatchObject({
+        'mongo-init': { condition: 'service_completed_successfully' },
+        redis: { condition: 'service_healthy' },
+        'minio-init': { condition: 'service_completed_successfully' },
+      });
+    });
+
+    it('puts no password in the environment of the apps and the data services', () => {
+      const content = read('docker-compose.prod.yml');
+      expect(content).not.toMatch(/MONGO_(ROOT|APP|READ|ADMIN)_PASSWORD:\s*\S/);
+      expect(content).not.toContain('MINIO_ROOT_PASSWORD:');
+      expect(content).not.toContain('--requirepass');
+      for (const name of ['api', 'workers']) {
+        const environment = Object.keys(compose.services[name]?.environment ?? {});
+        expect(environment.filter((key) => /PASSWORD|SECRET|_URI|_URL/.test(key) && !key.endsWith('_FILE'))).toEqual([]);
+      }
+      // Redis and MinIO read theirs from the secret files
+      expect(String(compose.services.redis?.command)).toContain('/run/secrets/redis_password');
+      expect(String(compose.services.minio?.entrypoint)).toContain('/run/secrets/s3_secret_key');
+      expect(compose.services.redis?.secrets).toEqual(['redis_password']);
+      // The test is on the generated container list, not on the example values
+      expect(content).not.toMatch(/redis_password\)?"?\s*>\s*\/data/);
+    });
+
+    it('lets the data services be reached through nginx only, and lets nobody list or write a bucket in MinIO', () => {
+      const init = String(compose.services['minio-init']?.entrypoint);
+      expect(init).toContain('"Action":["s3:GetObject"]');
+      expect(init).not.toContain('s3:ListBucket');
+      expect(init).toContain('mc anonymous set-json');
+      expect(init).not.toContain('anonymous set download');
+      expect(compose.services.nginx?.networks).toContain('data');
+    });
+
+    it('pins the images and names the volumes so a backup finds them', () => {
+      expect(compose.volumes.minio_data?.name).toBe('revamp-prod-minio-data');
+      expect(compose.volumes.mongo_data?.name).toBe('revamp-prod-mongo-data');
+      expect(read('deploy/backup.sh')).toContain('revamp-prod-minio-data');
+      expect(compose.services.mongo?.image).toBe('mongo:7.0');
+      expect(compose.services.certbot?.image).toBe(`certbot/certbot:v5.10.0`);
+      expect(read('deploy/init-cert.sh')).toContain('certbot/certbot:v5.10.0');
+    });
+
+    it('renders the nginx server names from the environment and mounts the template, not a fixed config', () => {
+      expect(compose.services.nginx?.environment).toMatchObject({ DASHBOARD_HOST: '${DASHBOARD_HOST:-}', FILES_HOST: '${FILES_HOST:-}' });
+      expect(compose.services.nginx?.volumes).toEqual(expect.arrayContaining(['./deploy/nginx/templates:/etc/nginx/templates:ro']));
+      expect(fs.existsSync(path.join(rootDir, 'deploy/nginx/conf.d'))).toBe(false);
+    });
+  });
+
+  describe('Edge: deploy/nginx/templates/revamp.conf.template (REV-211)', () => {
+    const template = fs.readFileSync(path.join(rootDir, 'deploy/nginx/templates/revamp.conf.template'), 'utf-8');
+    /** The text of the server block that names `host` */
+    const serverFor = (host: string): string => {
+      const blocks = template.split(/\n(?=server \{)/).filter((block) => block.startsWith('server {'));
+      const block = blocks.find((b) => b.includes(`server_name ${host};`) && b.includes('listen 443'));
+      expect(block, `server for ${host}`).toBeDefined();
+      return block!;
+    };
+
+    it('refuses unknown host names on both ports, and shows no certificate to them', () => {
+      expect(template).toMatch(/listen 80 default_server;[\s\S]*?server_name _;\s*return 444;/);
+      expect(template).toMatch(/listen 443 ssl default_server;[\s\S]*?ssl_reject_handshake on;/);
+    });
+
+    it('serves only the two named hosts, with the names taken from the environment', () => {
+      expect(template).toContain('server_name ${DASHBOARD_HOST} ${FILES_HOST};');
+      expect(template).toContain('server_name ${DASHBOARD_HOST};');
+      expect(template).toContain('server_name ${FILES_HOST};');
+      expect(template).not.toMatch(/server_name (?!_;|\$\{)\S+;/);
+      expect(template).toContain('return 301 https://$host$request_uri;');
+      expect(template).toContain('.well-known/acme-challenge/');
+    });
+
+    it('never serves storage on the dashboard host name, and no metrics', () => {
+      const dashboard = serverFor('${DASHBOARD_HOST}');
+      expect(dashboard).toMatch(/location \^~ \/storage\/ \{\s*return 404;/);
+      expect(dashboard).toMatch(/location = \/metrics \{\s*return 404;/);
+      expect(dashboard).not.toContain('storage_backend');
+      expect(dashboard).not.toContain('minio');
+    });
+
+    it('serves storage read-only on the files host: two buckets, objects only, no listing, no query, no write', () => {
+      const files = serverFor('${FILES_HOST}');
+      expect(files).toContain('location ~ ^/storage/(revamp-assets|revamp-demos)/.+[^/]$');
+      expect(files).toMatch(/limit_except GET HEAD \{\s*deny all;/);
+      expect(files).toMatch(/if \(\$args != ""\) \{\s*return 404;/);
+      expect(files).toMatch(/location \/ \{\s*return 404;/);
+      expect(files).toContain('proxy_set_header Authorization "";');
+      // The pages are framed by the dashboard from another origin: only it may frame them
+      expect(files).toContain('frame-ancestors https://${DASHBOARD_HOST}');
+      expect(files).not.toContain('X-Frame-Options');
+      expect(files).not.toContain('api_backend');
+      expect(files).not.toContain('dashboard_backend');
+    });
+
+    it('waits up to 450 s for prototype edits, 60 s for the rest of the API, and tightens sign-in', () => {
+      expect(template).toMatch(/location \/api\/v1\/mvp\/ \{[\s\S]*?proxy_read_timeout 450s;/);
+      expect(template).toMatch(/location \/api\/v1\/ \{[\s\S]*?proxy_read_timeout 60s;/);
+      expect(template).toMatch(/location \/api\/v1\/auth\/ \{\s*limit_req zone=auth_limit/);
+      expect(fs.readFileSync(path.join(rootDir, 'deploy/nginx/nginx.conf'), 'utf-8')).toContain('zone=auth_limit:10m rate=5r/s');
+    });
+
+    it('includes only snippets that exist', () => {
+      for (const [, name] of template.matchAll(/include \/etc\/nginx\/snippets\/([\w.-]+);/g)) {
+        expect(fs.existsSync(path.join(rootDir, 'deploy/nginx/snippets', name!)), name).toBe(true);
+      }
     });
   });
 
   describe('Deployment Automation Script (deploy/deploy.sh)', () => {
-
-    it('refuses to deploy without a JWT_SECRET of 32+ characters, before it builds or replaces containers (REV-206)', () => {
+    it('refuses to deploy without a JWT_SECRET of 32+ characters, before it pulls or replaces containers (REV-206)', () => {
       const script = fs.readFileSync(path.join(rootDir, 'deploy/deploy.sh'), 'utf-8');
-      const check = script.indexOf('JWT_SECRET');
+      const check = script.indexOf('JWT_SECRET_VALUE=');
       expect(check, 'deploy.sh checks JWT_SECRET').toBeGreaterThan(-1);
-      expect(check).toBeLessThan(script.indexOf('docker compose -f docker-compose.prod.yml build'));
-      expect(check).toBeLessThan(script.indexOf('up -d'));
+      expect(check).toBeLessThan(script.indexOf('"${COMPOSE[@]}" pull'));
+      expect(check).toBeLessThan(script.indexOf('"${COMPOSE[@]}" up -d'));
       expect(script).toMatch(/JWT_SECRET[\s\S]{0,400}exit 1/);
     });
-    it('should have bash strict mode and executable preflight and healthcheck loop', () => {
+
+    it('should have bash strict mode, pull instead of build, a rollback and a healthcheck loop', () => {
       const filePath = path.join(rootDir, 'deploy/deploy.sh');
       expect(fs.existsSync(filePath)).toBe(true);
 
@@ -490,37 +647,568 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(content).toContain('#!/usr/bin/env bash');
       expect(content).toContain('set -euo pipefail');
       expect(content).toContain('.env.production');
-      expect(content).toContain('docker compose -f docker-compose.prod.yml build');
-      expect(content).toContain('docker compose -f docker-compose.prod.yml up -d --remove-orphans');
+      expect(content).toContain('COMPOSE=(docker compose -f docker-compose.prod.yml)');
+      expect(content).toContain('up -d --no-build --remove-orphans');
+      expect(content).not.toMatch(/compose[^\n]* build/);
       expect(content).toContain('http://localhost:4000/api/v1/health');
       expect(content).toContain('docker image prune -f');
+      expect(content).toContain('Rolling back to');
+    });
+
+    it('never puts the registry token on a command line: stdin only, in a throwaway Docker config', () => {
+      const content = fs.readFileSync(path.join(rootDir, 'deploy/deploy.sh'), 'utf-8');
+      expect(content).toContain('--password-stdin');
+      expect(content).toContain('IFS= read -r REGISTRY_TOKEN');
+      expect(content).toMatch(/DOCKER_CONFIG_DIR="\$\(mktemp -d\)"/);
+      expect(content).toContain('rm -rf "${DOCKER_CONFIG_DIR}"');
+      expect(content).not.toMatch(/docker login[^\n]*(-p |--password )/);
+    });
+
+    describe('run against a fake docker', () => {
+      interface Setup {
+        dir: string;
+        envText?: string;
+        /** Commands (as logged, e.g. `exec`) that fail while this release tag is in use: probe, pull, up */
+        failOn?: string[];
+        tag?: string;
+        current?: string;
+        stdin?: string;
+        args?: string[];
+      }
+
+      const GOOD_ENV = [
+        'JWT_SECRET=' + 'j'.repeat(40),
+        'DASHBOARD_HOST=app.example.com',
+        'FILES_HOST=files.example.com',
+        'MONGODB_URI=mongodb://revamp_app:appPw1@mongo:27017/revamp?authSource=admin&replicaSet=rs0&directConnection=true',
+        'REDIS_URL=redis://:redisPw1@redis:6379',
+        'REDIS_PASSWORD=redisPw1',
+        'S3_ACCESS_KEY=ak',
+        'S3_SECRET_KEY=sk',
+        'MONGO_ROOT_PASSWORD=rootPw1',
+        'MONGO_APP_PASSWORD=appPw1',
+        'MONGO_READ_PASSWORD=readPw1',
+        'MONGO_ADMIN_PASSWORD=adminPw1',
+        'REGISTRATION_MODE=invite',
+        '',
+      ].join('\n');
+
+      /** A project directory with copies of the scripts, a fake `docker` that logs every call, and no git */
+      const project = (setup: Omit<Setup, 'dir'> = {}) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rev211-'));
+        fs.mkdirSync(path.join(dir, 'deploy'));
+        fs.mkdirSync(path.join(dir, 'bin'));
+        for (const file of ['deploy.sh', 'prepare-secrets.sh']) {
+          fs.copyFileSync(path.join(rootDir, 'deploy', file), path.join(dir, 'deploy', file));
+        }
+        // init-cert.sh is covered on its own; here it only has to be called
+        fs.writeFileSync(path.join(dir, 'deploy/init-cert.sh'), '#!/usr/bin/env bash\necho "init-cert $DASHBOARD_HOST $FILES_HOST" >> "$FAKE_LOG"\n', { mode: 0o755 });
+        fs.writeFileSync(path.join(dir, 'docker-compose.prod.yml'), 'services: {}\n');
+        fs.writeFileSync(path.join(dir, '.env.production'), setup.envText ?? GOOD_ENV);
+        if (setup.current !== undefined) {
+          fs.mkdirSync(path.join(dir, '.release'));
+          fs.writeFileSync(path.join(dir, '.release/current'), `${setup.current}\n`);
+        }
+        const log = path.join(dir, 'docker.log');
+        fs.writeFileSync(log, '');
+        // Logs "<IMAGE_TAG> <DOCKER_CONFIG set?> <args>"; FAIL_ON lists "<tag>:<command>" pairs that exit 1
+        fs.writeFileSync(
+          path.join(dir, 'bin/docker'),
+          [
+            '#!/usr/bin/env bash',
+            'cmd="$1"; [ "$cmd" = compose ] && cmd="compose-$4"; [ "$1" = compose ] && [ "$2" = version ] && cmd=compose-version',
+            'if [ "$1" = compose ]; then for a in "$@"; do case "$a" in pull|up|restart|logs) cmd="compose-$a";; esac; done; fi',
+            'stdin=""; if [ "$1" = login ]; then stdin="$(cat)"; fi',
+            'echo "${IMAGE_TAG:-unset}|${DOCKER_CONFIG:+config}|$*|stdin=$stdin" >> "$FAKE_LOG"',
+            'case " $FAIL_ON " in *" ${IMAGE_TAG:-unset}:$cmd "*) exit 1;; esac',
+            'if [ "$1" = image ] && [ "$2" = ls ]; then printf "%s\\n" "$FAKE_IMAGES" | grep "$5" || true; fi',
+            'exit 0',
+            '',
+          ].join('\n'),
+          { mode: 0o755 },
+        );
+        return { dir, log };
+      };
+
+      const run = (setup: Omit<Setup, 'dir'> & { images?: string } = {}) => {
+        const { dir, log } = project(setup);
+        const result = spawnSync('bash', [path.join(dir, 'deploy/deploy.sh'), '--skip-pull', ...(setup.args ?? [])], {
+          encoding: 'utf-8',
+          input: setup.stdin ?? '',
+          env: {
+            PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`,
+            HOME: dir,
+            IMAGE_TAG: setup.tag ?? 'newtag',
+            HEALTH_RETRIES: '2',
+            HEALTH_RETRY_DELAY: '0',
+            FAKE_LOG: log,
+            FAIL_ON: (setup.failOn ?? []).join(' '),
+            FAKE_IMAGES: setup.images ?? '',
+          },
+        });
+        const calls = fs.readFileSync(log, 'utf-8').split('\n').filter(Boolean);
+        const release = (name: string): string | undefined => {
+          const file = path.join(dir, '.release', name);
+          return fs.existsSync(file) ? fs.readFileSync(file, 'utf-8').trim() : undefined;
+        };
+        return { dir, result, calls, release };
+      };
+
+      it('pulls, starts the new release and records it as current with the old one as previous', () => {
+        const { dir, result, calls, release } = run({ current: 'oldtag' });
+        try {
+          expect(result.status, result.stderr + result.stdout).toBe(0);
+          expect(calls.some((c) => c.startsWith('newtag||compose -f docker-compose.prod.yml pull'))).toBe(true);
+          expect(calls.some((c) => c.includes('up -d --no-build --remove-orphans'))).toBe(true);
+          expect(calls.some((c) => c.includes('restart nginx'))).toBe(true);
+          expect(calls.some((c) => c.includes(' build'))).toBe(false);
+          expect(calls.some((c) => c.startsWith('init-cert app.example.com files.example.com'))).toBe(true);
+          expect(release('current')).toBe('newtag');
+          expect(release('previous')).toBe('oldtag');
+          // The secrets were prepared before anything was pulled
+          expect(fs.readFileSync(path.join(dir, '.secrets/mongo_app_password'), 'utf-8')).toBe('appPw1\n');
+          expect(fs.readFileSync(path.join(dir, '.env.production.runtime'), 'utf-8')).not.toContain('appPw1');
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('rolls back to the previous release when the new one never gets healthy, and keeps the old one as current', () => {
+        const { dir, result, calls, release } = run({ current: 'oldtag', failOn: ['newtag:exec'] });
+        try {
+          expect(result.status).toBe(1);
+          expect(result.stdout).toContain('Rolling back to oldtag');
+          const ups = calls.filter((c) => c.includes('up -d --no-build'));
+          expect(ups.map((c) => c.split('|')[0])).toEqual(['newtag', 'oldtag']);
+          expect(release('current')).toBe('oldtag');
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('rolls back when the new containers cannot even start', () => {
+        const { dir, result, calls, release } = run({ current: 'oldtag', failOn: ['newtag:compose-up'] });
+        try {
+          expect(result.status).toBe(1);
+          expect(calls.filter((c) => c.includes('up -d --no-build')).map((c) => c.split('|')[0])).toEqual(['newtag', 'oldtag']);
+          expect(release('current')).toBe('oldtag');
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('fails without a rollback on a first deployment, and records nothing', () => {
+        const { dir, result, release } = run({ failOn: ['newtag:exec'] });
+        try {
+          expect(result.status).toBe(1);
+          expect(result.stdout).toContain('no previous release to roll back to');
+          expect(release('current')).toBeUndefined();
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('changes nothing when the pull fails', () => {
+        const { dir, result, calls, release } = run({ current: 'oldtag', failOn: ['newtag:compose-pull'] });
+        try {
+          expect(result.status).not.toBe(0);
+          expect(calls.some((c) => c.includes('up -d'))).toBe(false);
+          expect(release('current')).toBe('oldtag');
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('removes images older than the previous release and keeps the current and the previous', () => {
+        const base = 'ghcr.io/yurykurouski/revamp-api';
+        const { dir, result, calls } = run({ current: 'oldtag', images: [`${base}:newtag`, `${base}:oldtag`, `${base}:ancient`].join('\n') });
+        try {
+          expect(result.status, result.stderr).toBe(0);
+          const removed = calls.filter((c) => c.includes('image rm')).map((c) => c.split('|')[2]);
+          expect(removed).toEqual([`image rm ${base}:ancient`]);
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('logs in with a token from stdin for the pull only, in a throwaway Docker config, and never on a command line', () => {
+        const token = 'ghs_TOKEN_FROM_STDIN_1234567890';
+        const { dir, result, calls } = run({ stdin: `${token}\n`, args: ['--registry-login-stdin'] });
+        try {
+          expect(result.status, result.stderr).toBe(0);
+          const login = calls.find((c) => c.includes('|login '));
+          expect(login).toBeDefined();
+          expect(login).toContain(`|config|login ghcr.io -u github-actions --password-stdin|stdin=${token}`);
+          // Only the pull sees the temporary config
+          const pull = calls.find((c) => c.includes(' pull'))!;
+          expect(pull.split('|')[1]).toBe('config');
+          expect(calls.find((c) => c.includes('up -d'))!.split('|')[1]).toBe('');
+          // The token appears nowhere but the login's stdin, and nothing of it is left on disk or in the output
+          expect(calls.filter((c) => c.includes(token))).toHaveLength(1);
+          expect(result.stdout + result.stderr).not.toContain(token);
+          expect(fs.readdirSync(dir).filter((f) => f.startsWith('config'))).toEqual([]);
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('refuses --registry-login-stdin with an empty stdin before touching anything', () => {
+        const { dir, result, calls } = run({ stdin: '', args: ['--registry-login-stdin'] });
+        try {
+          expect(result.status).toBe(1);
+          expect(calls).toEqual([]);
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it.each([
+        ['a missing host name', GOOD_ENV.replace('DASHBOARD_HOST=app.example.com\n', ''), 'DASHBOARD_HOST'],
+        ['a missing Mongo password', GOOD_ENV.replace('MONGO_ROOT_PASSWORD=rootPw1', 'MONGO_ROOT_PASSWORD='), 'MONGO_ROOT_PASSWORD'],
+        ['a missing Redis password', GOOD_ENV.replace('REDIS_PASSWORD=redisPw1', 'REDIS_PASSWORD='), 'REDIS_PASSWORD'],
+        ['a placeholder in the Mongo URI', GOOD_ENV.replace('appPw1@mongo', '<MONGO_APP_PASSWORD>@mongo'), 'PLACEHOLDER'],
+        ['a Mongo URI with another password', GOOD_ENV.replace('MONGO_APP_PASSWORD=appPw1', 'MONGO_APP_PASSWORD=other'), 'MONGO_APP_PASSWORD'],
+        ['a Redis URL with another password', GOOD_ENV.replace('REDIS_PASSWORD=redisPw1', 'REDIS_PASSWORD=other'), 'REDIS_PASSWORD'],
+        ['a short JWT secret', GOOD_ENV.replace(/JWT_SECRET=.*/, 'JWT_SECRET=short'), 'JWT_SECRET'],
+      ])('refuses %s before it pulls or replaces anything', (_label, envText, mention) => {
+        const { dir, result, calls } = run({ envText });
+        try {
+          expect(result.status).toBe(1);
+          expect(result.stdout).toContain(mention);
+          expect(calls.some((c) => c.includes('pull') || c.includes('up -d'))).toBe(false);
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('warns, and still deploys, when no model API key is set and sign-up is open', () => {
+        const { dir, result } = run({ envText: GOOD_ENV.replace('REGISTRATION_MODE=invite\n', '') });
+        try {
+          expect(result.status, result.stderr).toBe(0);
+          expect(result.stdout).toContain('No model API key');
+          expect(result.stdout).toContain("REGISTRATION_MODE is not 'invite'");
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('stays quiet about the model key when one is set', () => {
+        const { dir, result } = run({ envText: GOOD_ENV + 'ANTHROPIC_API_KEY=sk-ant-x\n' });
+        try {
+          expect(result.stdout).not.toContain('No model API key');
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+    });
+  });
+
+  describe('deploy/init-cert.sh (REV-211)', () => {
+    const script = path.join(rootDir, 'deploy/init-cert.sh');
+    const run = (env: Record<string, string>, certificatesOutput: string) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rev211-cert-'));
+      fs.mkdirSync(path.join(dir, 'bin'));
+      const log = path.join(dir, 'docker.log');
+      fs.writeFileSync(
+        path.join(dir, 'bin/docker'),
+        ['#!/usr/bin/env bash', 'echo "$*" >> "$FAKE_LOG"', 'case "$*" in *" certificates "*) printf "%s\\n" "$CERTS";; esac', 'exit 0', ''].join('\n'),
+        { mode: 0o755 },
+      );
+      const result = spawnSync('bash', [script], {
+        encoding: 'utf-8',
+        env: { PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`, FAKE_LOG: log, CERTS: certificatesOutput, ...env },
+      });
+      const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf-8').split('\n').filter(Boolean) : [];
+      return { dir, result, calls };
+    };
+    const hosts = { DASHBOARD_HOST: 'app.example.com', FILES_HOST: 'files.example.com' };
+
+    it('requests one certificate for both names with the standalone method on port 80', () => {
+      const { dir, result, calls } = run({ ...hosts, CERTBOT_EMAIL: 'me@example.com' }, 'No certificates found.');
+      try {
+        expect(result.status, result.stderr).toBe(0);
+        const issue = calls.find((c) => c.includes('certonly'))!;
+        expect(issue).toContain('run --rm -p 80:80 -v revamp-letsencrypt-certs:/etc/letsencrypt certbot/certbot:v5.10.0 certonly --standalone');
+        expect(issue).toContain('--cert-name revamp');
+        expect(issue).toContain('-d app.example.com -d files.example.com');
+        expect(issue).toContain('-m me@example.com');
+        expect(issue).not.toContain('--staging');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('uses the staging service on request', () => {
+      const { dir, calls } = run({ ...hosts, CERTBOT_EMAIL: 'me@example.com', CERTBOT_STAGING: '1' }, '');
+      try {
+        expect(calls.find((c) => c.includes('certonly'))).toContain('--staging');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('does nothing, and does not touch port 80, when the certificate already covers both names', () => {
+      const existing = '  Certificate Name: revamp\n    Domains: app.example.com files.example.com\n    Expiry Date: 2027-01-01';
+      const { dir, result, calls } = run({ ...hosts }, existing);
+      try {
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain('nothing to do');
+        expect(calls.some((c) => c.includes('certonly'))).toBe(false);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('asks again when the certificate misses one of the names', () => {
+      const { dir, calls } = run({ ...hosts, CERTBOT_EMAIL: 'me@example.com' }, '    Domains: app.example.com');
+      try {
+        expect(calls.some((c) => c.includes('certonly'))).toBe(true);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it.each([
+      ['no email for a first certificate', { ...hosts }, 2],
+      ['no host names', { CERTBOT_EMAIL: 'me@example.com' }, 2],
+      ['a host name that is not a plain name', { DASHBOARD_HOST: 'a.com; rm -rf /', FILES_HOST: 'f.example.com', CERTBOT_EMAIL: 'me@example.com' }, 2],
+    ])('refuses %s', (_label, env, status) => {
+      const { dir, result, calls } = run(env, '');
+      try {
+        expect(result.status).toBe(status);
+        expect(calls.some((c) => c.includes('certonly'))).toBe(false);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe('deploy/ssh-gate.sh (REV-211)', () => {
+    const gate = path.join(rootDir, 'deploy/ssh-gate.sh');
+    const check = (command: string | undefined) =>
+      spawnSync('bash', [gate, '--check'], {
+        encoding: 'utf-8',
+        env: { PATH: process.env.PATH ?? '', ...(command === undefined ? {} : { SSH_ORIGINAL_COMMAND: command }) },
+      });
+    const sha = 'a'.repeat(40);
+    const deploy = (tail: string) => `set -e; cd /opt/revamp; git fetch origin main; git merge --ff-only ${sha}; ./deploy/deploy.sh ${tail}`;
+
+    it.each([
+      deploy('--skip-pull'),
+      deploy('--skip-pull --registry-login-stdin'),
+      deploy('--skip-pull --registry-login-stdin --registry-user github-actions'),
+    ])('allows the command CI sends: %s', (command) => {
+      expect(check(command).status).toBe(0);
+    });
+
+    it.each([
+      ['an interactive login', undefined],
+      ['a shell', 'bash'],
+      ['another command', 'cat /etc/shadow'],
+      ['a chained command', deploy('--skip-pull') + '; rm -rf /'],
+      ['a command substitution in the path', deploy('--skip-pull').replace('/opt/revamp', '$(id)')],
+      ['a path with a space', deploy('--skip-pull').replace('/opt/revamp', '/opt/re vamp')],
+      ['a short revision', deploy('--skip-pull').replace(sha, 'abc123')],
+      ['a branch name instead of a commit', deploy('--skip-pull').replace(sha, 'main')],
+      ['an unknown deploy.sh flag', deploy('--skip-pull --evil')],
+      ['a different script', deploy('--skip-pull').replace('./deploy/deploy.sh', './deploy/other.sh')],
+    ])('refuses %s', (_label, command) => {
+      const result = check(command);
+      expect(result.status).toBe(126);
+      expect(result.stderr).toContain('may only run the deployment');
+    });
+  });
+
+  describe('deploy/server-setup.sh and deploy/backup.sh (REV-211)', () => {
+    const read = (file: string): string => fs.readFileSync(path.join(rootDir, file), 'utf-8');
+
+    it.each(['server-setup.sh', 'backup.sh', 'init-cert.sh', 'ssh-gate.sh', 'deploy.sh', 'prepare-secrets.sh'])('%s is strict, executable and syntactically valid bash', (file) => {
+      const full = path.join(rootDir, 'deploy', file);
+      expect(read(`deploy/${file}`)).toContain('set -euo pipefail');
+      expect(fs.statSync(full).mode & 0o111, `${file} is executable`).not.toBe(0);
+      expect(spawnSync('bash', ['-n', full], { encoding: 'utf-8' }).status).toBe(0);
+    });
+
+    it('runs shellcheck cleanly when it is installed', () => {
+      const probe = spawnSync('shellcheck', ['--version'], { encoding: 'utf-8' });
+      if (probe.error) return;
+      const files = ['server-setup.sh', 'backup.sh', 'init-cert.sh', 'ssh-gate.sh', 'deploy.sh', 'prepare-secrets.sh'].map((f) => path.join(rootDir, 'deploy', f));
+      const result = spawnSync('shellcheck', ['-S', 'warning', ...files], { encoding: 'utf-8' });
+      expect(result.stdout, result.stdout).toBe('');
+    });
+
+    it('server-setup.sh refuses to run as a normal user and without a deploy key', () => {
+      const script = path.join(rootDir, 'deploy/server-setup.sh');
+      const result = spawnSync('bash', [script], { encoding: 'utf-8', env: { PATH: process.env.PATH ?? '' } });
+      // Not root here (tests never run as root): the guard answers before anything is changed
+      if (process.getuid?.() !== 0) {
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('Run as root');
+      }
+    });
+
+    it('server-setup.sh does what the ticket needs: Docker, swap, deploy user, ufw, SSH keys only, upgrades, metadata block, cron', () => {
+      const setup = read('deploy/server-setup.sh');
+      expect(setup).toContain('docker-compose-plugin');
+      expect(setup).toContain('SWAP_SIZE="${SWAP_SIZE:-2G}"');
+      expect(setup).toContain("grep -q '^/swapfile ' /etc/fstab");
+      expect(setup).toContain('usermod -aG docker "${DEPLOY_USER}"');
+      expect(setup).toContain('command="/usr/local/sbin/revamp-ssh-gate",restrict');
+      for (const rule of ['ufw default deny incoming', 'ufw allow "${SSH_PORT}/tcp"', 'ufw allow 80/tcp', 'ufw allow 443/tcp']) expect(setup).toContain(rule);
+      expect(setup).toContain('PasswordAuthentication no');
+      expect(setup).toContain('PermitRootLogin prohibit-password');
+      expect(setup).toContain('sshd -t');
+      expect(setup).toContain('unattended-upgrades');
+      expect(setup).toContain('Automatic-Reboot "false"');
+      expect(setup).toContain('METADATA_ADDRESS="169.254.169.254"');
+      expect(setup).toContain('iptables -C DOCKER-USER -d ${METADATA_ADDRESS} -j DROP');
+      expect(setup).toContain('iptables -I DOCKER-USER 1 -d ${METADATA_ADDRESS} -j DROP');
+      expect(setup).toContain('/etc/cron.d/revamp');
+      expect(setup).toContain('./deploy/backup.sh');
+      // Passwords are turned off only when a key can still log in
+      expect(setup.indexOf('refusing to turn passwords off')).toBeLessThan(setup.indexOf('PasswordAuthentication no'));
+    });
+
+    it('server-setup.sh checks the public key it is given', () => {
+      const script = path.join(rootDir, 'deploy/server-setup.sh');
+      // Root is needed to get past the first guard, so only the pattern is checked here
+      expect(read('deploy/server-setup.sh')).toContain('(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+)');
+      expect(fs.existsSync(script)).toBe(true);
+    });
+
+    describe('backup.sh', () => {
+      const run = (env: Record<string, string>, opts: { failMongo?: boolean } = {}) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rev211-backup-'));
+        fs.mkdirSync(path.join(dir, 'bin'));
+        const log = path.join(dir, 'docker.log');
+        fs.writeFileSync(
+          path.join(dir, 'bin/docker'),
+          [
+            '#!/usr/bin/env bash',
+            'echo "$*" >> "$FAKE_LOG"',
+            'if [ "$1" = exec ]; then [ -n "$FAIL_MONGO" ] && { echo partial; exit 1; }; echo "dump-bytes"; fi',
+            'if [ "$1" = run ]; then last=""; for a in "$@"; do last="$a"; done; for a in "$@"; do case "$a" in /backup/*) echo tar > "$BACKUP_DIR/${a#/backup/}";; esac; done; fi',
+            'exit 0',
+            '',
+          ].join('\n'),
+          { mode: 0o755 },
+        );
+        const backupDir = path.join(dir, 'backups');
+        const result = spawnSync('bash', [path.join(rootDir, 'deploy/backup.sh')], {
+          encoding: 'utf-8',
+          env: { PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`, FAKE_LOG: log, BACKUP_DIR: backupDir, FAIL_MONGO: opts.failMongo ? '1' : '', ...env },
+        });
+        return { dir, backupDir, result, calls: fs.existsSync(log) ? fs.readFileSync(log, 'utf-8') : '' };
+      };
+
+      it('dumps the database as revamp_app from inside the container and archives the storage volume', () => {
+        const { dir, backupDir, result, calls } = run({});
+        try {
+          expect(result.status, result.stderr).toBe(0);
+          const files = fs.readdirSync(backupDir).sort();
+          expect(files.filter((f) => f.startsWith('mongo-') && f.endsWith('.archive.gz'))).toHaveLength(1);
+          expect(files.filter((f) => f.startsWith('storage-') && f.endsWith('.tar.gz'))).toHaveLength(1);
+          expect(files.some((f) => f.endsWith('.partial'))).toBe(false);
+          expect(calls).toContain('exec revamp-prod-mongo sh -c');
+          expect(calls).toContain('/run/secrets/mongo_app_password');
+          expect(calls).toContain('-v revamp-prod-minio-data:/data:ro');
+          expect(fs.statSync(backupDir).mode & 0o777).toBe(0o700);
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('keeps the newest BACKUP_KEEP of each kind and removes the older ones', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rev211-keep-'));
+        const backupDir = path.join(dir, 'backups');
+        fs.mkdirSync(backupDir);
+        for (let day = 1; day <= 9; day++) {
+          for (const name of [`mongo-2026120${day}T031500Z.archive.gz`, `storage-2026120${day}T031500Z.tar.gz`]) fs.writeFileSync(path.join(backupDir, name), 'x');
+        }
+        fs.rmSync(dir, { recursive: true, force: true });
+        const { dir: dir2, backupDir: backupDir2, result } = run({ BACKUP_KEEP: '3' });
+        try {
+          for (let day = 1; day <= 9; day++) {
+            for (const name of [`mongo-2026120${day}T031500Z.archive.gz`, `storage-2026120${day}T031500Z.tar.gz`]) fs.writeFileSync(path.join(backupDir2, name), 'x');
+          }
+          const second = spawnSync('bash', [path.join(rootDir, 'deploy/backup.sh')], {
+            encoding: 'utf-8',
+            env: { PATH: `${path.join(dir2, 'bin')}:${process.env.PATH}`, FAKE_LOG: path.join(dir2, 'docker.log'), BACKUP_DIR: backupDir2, FAIL_MONGO: '', BACKUP_KEEP: '3' },
+          });
+          expect(result.status).toBe(0);
+          expect(second.status, second.stderr).toBe(0);
+          const files = fs.readdirSync(backupDir2);
+          expect(files.filter((f) => f.startsWith('mongo-'))).toHaveLength(3);
+          expect(files.filter((f) => f.startsWith('storage-'))).toHaveLength(3);
+          // The newest survive: the fresh one and the last two of the nine
+          expect(files).toContain('mongo-20261209T031500Z.archive.gz');
+          expect(files).not.toContain('mongo-20261201T031500Z.archive.gz');
+        } finally {
+          fs.rmSync(dir2, { recursive: true, force: true });
+        }
+      });
+
+      it('leaves no partial file and fails when the dump fails', () => {
+        const { dir, backupDir, result } = run({}, { failMongo: true });
+        try {
+          expect(result.status).not.toBe(0);
+          expect(fs.readdirSync(backupDir)).toEqual([]);
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('refuses a BACKUP_KEEP that is not a positive number', () => {
+        const { dir, result } = run({ BACKUP_KEEP: '0' });
+        try {
+          expect(result.status).toBe(2);
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
     });
   });
 
   describe('Environment Configuration Template (.env.production.example)', () => {
-    it('should contain all required production configuration keys without exposed secrets', () => {
-      const filePath = path.join(rootDir, '.env.production.example');
-      expect(fs.existsSync(filePath)).toBe(true);
+    const content = fs.readFileSync(path.join(rootDir, '.env.production.example'), 'utf-8');
+    const value = (key: string): string | undefined => new RegExp(`^${key}=(.*)$`, 'm').exec(content)?.[1];
 
-      const content = fs.readFileSync(filePath, 'utf-8');
-      expect(content).toContain('MONGODB_URI=mongodb+srv://');
-      expect(content).toContain('REDIS_URL=rediss://');
-      expect(content).toContain('REDIS_TLS=true');
-      expect(content).toContain('S3_ENDPOINT=');
-      expect(content).toContain('S3_FORCE_PATH_STYLE=false');
-      expect(content).toContain('PREVIEW_DOMAIN=preview.revamp.io');
-      expect(content).toContain('CORS_ORIGIN=https://app.revamp.io');
-      expect(content).toContain('ANTHROPIC_API_KEY=');
-      expect(content).toContain('JWT_SECRET=');
+    it('should contain all required production configuration keys without exposed secrets', () => {
+      for (const key of [
+        'DASHBOARD_HOST', 'FILES_HOST', 'CERTBOT_EMAIL', 'REGISTRATION_MODE', 'MONGODB_URI', 'MONGO_ROOT_PASSWORD', 'MONGO_APP_PASSWORD',
+        'MONGO_READ_PASSWORD', 'MONGO_ADMIN_PASSWORD', 'REDIS_URL', 'REDIS_PASSWORD', 'S3_ENDPOINT', 'S3_ACCESS_KEY', 'S3_SECRET_KEY',
+        'S3_PUBLIC_URL', 'JWT_SECRET', 'ANTHROPIC_API_KEY', 'AUDIT_CONCURRENCY', 'AI_CONCURRENCY', 'DEPLOY_CONCURRENCY',
+      ]) {
+        expect(value(key), key).toBeDefined();
+      }
+      // Every secret is blank in the template: nothing to leak, and deploy.sh refuses to run until it is filled in
+      for (const key of ['JWT_SECRET', 'MONGO_ROOT_PASSWORD', 'MONGO_APP_PASSWORD', 'MONGO_READ_PASSWORD', 'MONGO_ADMIN_PASSWORD', 'REDIS_PASSWORD', 'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) {
+        expect(value(key), key).toBe('');
+      }
+      expect(value('REGISTRATION_MODE')).toBe('invite');
+      expect(value('S3_FORCE_PATH_STYLE')).toBe('true');
+      expect(value('REDIS_TLS')).toBe('false');
+      expect(value('AUDIT_CONCURRENCY')).toBe('1');
       // Delivery is simulated (REV-221): no platform-wide email provider
       expect(content).not.toContain('RESEND_API_KEY');
       expect(content).not.toContain('SENDGRID_API_KEY');
       expect(content).not.toContain('EMAIL_PROVIDER');
-      expect(content).toContain('TRACKING_BASE_URL=');
-
       // No plain passwords
       expect(content).not.toContain('password123');
       expect(content).not.toContain('supersecret');
+    });
+
+    it('uses placeholder host names, never the real server', () => {
+      expect(content).not.toContain('sslip.io\n');
+      expect(value('DASHBOARD_HOST')).toBe('app.example.com');
+      expect(value('FILES_HOST')).toBe('files.example.com');
+      expect(value('S3_PUBLIC_URL')).toBe('https://files.example.com/storage');
+      expect(value('DASHBOARD_HOST')).not.toBe(value('FILES_HOST'));
+    });
+
+    it('keeps the buckets off the dashboard origin', () => {
+      expect(new URL(value('S3_PUBLIC_URL')!).host).toBe(value('FILES_HOST'));
+      expect(new URL(value('CORS_ORIGIN')!).host).toBe(value('DASHBOARD_HOST'));
     });
   });
 
@@ -547,6 +1235,54 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       }
     });
 
+    it('checkApiKeys warns, and never fails, when no model key is set (REV-211)', () => {
+      const keys = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY'] as const;
+      const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+      try {
+        for (const key of keys) delete process.env[key];
+        expect(checkApiKeys()).toMatchObject({ status: 'WARNING' });
+        process.env.GEMINI_API_KEY = 'g';
+        expect(checkApiKeys().status).toBe('SUCCESS');
+      } finally {
+        for (const key of keys) {
+          if (saved[key] === undefined) delete process.env[key];
+          else process.env[key] = saved[key];
+        }
+      }
+    });
+
+    describe('checkProductionSettings (REV-211)', () => {
+      const good = {
+        DASHBOARD_HOST: 'app.example.com',
+        FILES_HOST: 'files.example.com',
+        S3_PUBLIC_URL: 'https://files.example.com/storage',
+        REDIS_PASSWORD: 'x',
+        REGISTRATION_MODE: 'invite',
+      };
+
+      it('passes a complete invitation-only setup', () => {
+        expect(checkProductionSettings(good).status).toBe('SUCCESS');
+      });
+
+      it.each([
+        ['no host names', { DASHBOARD_HOST: '', FILES_HOST: '' }],
+        ['the same host for both', { FILES_HOST: 'app.example.com', S3_PUBLIC_URL: 'https://app.example.com/storage' }],
+        ['storage on the dashboard host', { S3_PUBLIC_URL: 'https://app.example.com/storage' }],
+        ['storage on a third host', { S3_PUBLIC_URL: 'https://other.example.com/storage' }],
+        ['no public storage address', { S3_PUBLIC_URL: '' }],
+        ['a public storage address that is not a URL', { S3_PUBLIC_URL: 'files.example.com' }],
+        ['no Redis password', { REDIS_PASSWORD: '' }],
+      ])('fails for %s', (_label, override) => {
+        expect(checkProductionSettings({ ...good, ...override }).status).toBe('FAILED');
+      });
+
+      it('only warns when sign-up is open', () => {
+        expect(checkProductionSettings({ ...good, REGISTRATION_MODE: 'open' }).status).toBe('WARNING');
+        const unset = Object.fromEntries(Object.entries(good).filter(([key]) => key !== 'REGISTRATION_MODE'));
+        expect(checkProductionSettings(unset).status).toBe('WARNING');
+      });
+    });
+
     it('checkJwtSecret never prints the secret (REV-206)', () => {
       const original = process.env.JWT_SECRET;
       process.env.JWT_SECRET = 'super-secret-value-that-is-long-enough-123';
@@ -563,7 +1299,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       process.env.MONGODB_URI = 'mongodb://127.0.0.1:29999/nonexistent';
 
       const result = await checkMongoDB();
-      expect(result.service).toBe('MongoDB Atlas');
+      expect(result.service).toBe('MongoDB');
       expect(result.status).toBe('FAILED');
       expect(result.message).toBeDefined();
 
@@ -578,7 +1314,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       process.env.REDIS_URL = 'redis://127.0.0.1:29999';
 
       const result = await checkRedis();
-      expect(result.service).toBe('Redis / Upstash');
+      expect(result.service).toBe('Redis');
       expect(result.status).toBe('FAILED');
 
       process.env.REDIS_URL = originalUrl;
@@ -591,7 +1327,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       delete process.env.S3_ENDPOINT;
 
       const result = await checkS3Storage();
-      expect(result.service).toBe('S3 / Cloudflare R2');
+      expect(result.service).toBe('S3 storage');
       expect(result.status).toBe('WARNING');
 
       process.env.S3_ENDPOINT = originalEndpoint;

@@ -1,6 +1,7 @@
 import { Worker, Job, UnrecoverableError } from 'bullmq';
 import { AUDIT_JOB_NAMES, IAuditJobData, IPlatformAuditJobData } from '@revamp/shared-types';
 import type { LlmUsage } from '../services/llm-client.js';
+import { env } from '../config/env.js';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { Audit } from '../models/Audit.model.js';
@@ -175,7 +176,7 @@ export const createAuditWorker = (): Worker => {
     },
     {
       connection: redisConnection,
-      concurrency: 2,
+      concurrency: env.AUDIT_CONCURRENCY,
     },
   );
 

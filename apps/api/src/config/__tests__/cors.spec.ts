@@ -25,6 +25,16 @@ describe('CORS options (REV-52)', () => {
     expect(getPreviewOrigins(env)).toEqual(['http://localhost:9000', 'https://preview.revampdemo.com']);
   });
 
+  it('adds the origin of S3_PUBLIC_URL (REV-211), once, and ignores a blank one', () => {
+    expect(getPreviewOrigins({ ...env, S3_PUBLIC_URL: 'https://files.example.test/storage' })).toEqual([
+      'http://localhost:9000',
+      'https://files.example.test',
+      'https://preview.revampdemo.com',
+    ]);
+    expect(getPreviewOrigins({ ...env, S3_PUBLIC_URL: 'http://localhost:9000/' })).toEqual(['http://localhost:9000', 'https://preview.revampdemo.com']);
+    expect(getPreviewOrigins({ ...env, S3_PUBLIC_URL: undefined })).toEqual(['http://localhost:9000', 'https://preview.revampdemo.com']);
+  });
+
   it('skips a preview origin that cannot be parsed', () => {
     expect(getPreviewOrigins({ ...env, S3_ENDPOINT: 'not a url' })).toEqual(['https://preview.revampdemo.com']);
   });

@@ -30,7 +30,7 @@ export async function checkMongoDB(): Promise<VerificationResult> {
   const uri = process.env.MONGODB_URI;
   if (!uri) {
     return {
-      service: 'MongoDB Atlas',
+      service: 'MongoDB',
       status: 'FAILED',
       message: 'MONGODB_URI is not set in environment.',
     };
@@ -49,9 +49,9 @@ export async function checkMongoDB(): Promise<VerificationResult> {
     await mongoose.disconnect();
 
     return {
-      service: 'MongoDB Atlas',
+      service: 'MongoDB',
       status: 'SUCCESS',
-      message: `Successfully connected and pinged database (type: ${isSrv ? 'Atlas SRV' : 'Standard URI'}).`,
+      message: `Successfully connected and pinged database (type: ${isSrv ? 'SRV' : 'Standard URI'}).`,
       details: { ping: pingResult },
     };
   } catch (error: unknown) {
@@ -60,7 +60,7 @@ export async function checkMongoDB(): Promise<VerificationResult> {
     }
     const errorMsg = error instanceof Error ? error.message : String(error);
     return {
-      service: 'MongoDB Atlas',
+      service: 'MongoDB',
       status: 'FAILED',
       message: `Connection failed: ${errorMsg}`,
     };
@@ -100,7 +100,7 @@ export async function checkRedis(): Promise<VerificationResult> {
     await client.quit();
 
     return {
-      service: 'Redis / Upstash',
+      service: 'Redis',
       status: 'SUCCESS',
       message: `Ping successful: ${pong} (TLS: ${useTls ? 'enabled' : 'disabled'})`,
       details: { urlProvided: Boolean(redisUrl), host, port, tls: useTls },
@@ -113,7 +113,7 @@ export async function checkRedis(): Promise<VerificationResult> {
     }
     const errorMsg = error instanceof Error ? error.message : String(error);
     return {
-      service: 'Redis / Upstash',
+      service: 'Redis',
       status: 'FAILED',
       message: `Connection failed: ${errorMsg}`,
     };
@@ -131,7 +131,7 @@ export async function checkS3Storage(): Promise<VerificationResult> {
 
   if (!endpoint || !accessKeyId || !secretAccessKey) {
     return {
-      service: 'S3 / Cloudflare R2',
+      service: 'S3 storage',
       status: 'WARNING',
       message: 'S3 credentials not fully configured (missing endpoint, accessKey, or secretKey).',
     };
@@ -161,7 +161,7 @@ export async function checkS3Storage(): Promise<VerificationResult> {
     }
 
     return {
-      service: 'S3 / Cloudflare R2',
+      service: 'S3 storage',
       status: 'SUCCESS',
       message: `Storage endpoint connected (${endpoint})`,
       details: {
@@ -172,7 +172,7 @@ export async function checkS3Storage(): Promise<VerificationResult> {
   } catch (error: unknown) {
     const errorMsg = error instanceof Error ? error.message : String(error);
     return {
-      service: 'S3 / Cloudflare R2',
+      service: 'S3 storage',
       status: 'FAILED',
       message: `S3 verification failed: ${errorMsg}`,
     };
@@ -182,9 +182,10 @@ export async function checkS3Storage(): Promise<VerificationResult> {
 export function checkApiKeys(): VerificationResult {
   const anthropic = Boolean(process.env.ANTHROPIC_API_KEY);
   const openai = Boolean(process.env.OPENAI_API_KEY);
+  const gemini = Boolean(process.env.GEMINI_API_KEY);
 
   // Email delivery is simulated (REV-221): there is no email provider key to check
-  const hasLLM = anthropic || openai;
+  const hasLLM = anthropic || openai || gemini;
 
   if (hasLLM) {
     return {
@@ -194,6 +195,7 @@ export function checkApiKeys(): VerificationResult {
       details: {
         anthropic: anthropic ? 'Configured' : 'Missing',
         openai: openai ? 'Configured' : 'Missing',
+        gemini: gemini ? 'Configured' : 'Missing',
       },
     };
   }
@@ -201,8 +203,9 @@ export function checkApiKeys(): VerificationResult {
   return {
     service: 'API Keys & Secrets',
     status: 'WARNING',
-    message: 'Incomplete API keys: Missing LLM key (Anthropic/OpenAI);',
-    details: { anthropic, openai },
+    // A warning, never a failure (REV-211): the stack runs without a model key, and what needs one fails with a clear error
+    message: 'No LLM key (Anthropic, OpenAI or Gemini): page generation and the design critique fail with a clear error until one is set.',
+    details: { anthropic, openai, gemini },
   };
 }
 
@@ -221,6 +224,36 @@ export function checkJwtSecret(): VerificationResult {
   };
 }
 
+/**
+ * REV-211: the settings of the single-server stack: two different host names, the public storage address on the files
+ * host, a Redis password, and invitation-only sign-up. Values are never printed.
+ */
+export function checkProductionSettings(env: NodeJS.ProcessEnv = process.env): VerificationResult {
+  const problems: string[] = [];
+  const warnings: string[] = [];
+  const dashboard = (env.DASHBOARD_HOST ?? '').trim();
+  const files = (env.FILES_HOST ?? '').trim();
+  if (!dashboard || !files) problems.push('DASHBOARD_HOST and FILES_HOST must both be set');
+  else if (dashboard === files) problems.push('FILES_HOST must differ from DASHBOARD_HOST (generated pages must not share the dashboard origin)');
+  const publicUrl = (env.S3_PUBLIC_URL ?? '').trim();
+  if (!publicUrl) problems.push('S3_PUBLIC_URL is not set: stored page and screenshot links would point at the internal storage address');
+  else {
+    try {
+      const url = new URL(publicUrl);
+      if (files && url.host !== files) problems.push('S3_PUBLIC_URL must be on FILES_HOST');
+      if (dashboard && url.host === dashboard) problems.push('S3_PUBLIC_URL must not be on the dashboard host name');
+    } catch {
+      problems.push('S3_PUBLIC_URL is not a URL');
+    }
+  }
+  if (!(env.REDIS_PASSWORD ?? '').trim()) problems.push('REDIS_PASSWORD is not set: Redis must require a password');
+  if ((env.REGISTRATION_MODE ?? 'open') !== 'invite') warnings.push("REGISTRATION_MODE is not 'invite': anyone can create a studio");
+
+  if (problems.length > 0) return { service: 'Production settings', status: 'FAILED', message: problems.join('; ') };
+  if (warnings.length > 0) return { service: 'Production settings', status: 'WARNING', message: warnings.join('; ') };
+  return { service: 'Production settings', status: 'SUCCESS', message: 'Host names, public storage address, Redis password and invitation-only sign-up are set.' };
+}
+
 export async function runDiagnostics(): Promise<boolean> {
   console.log('\n======================================================');
   console.log('🔍 Revamp SaaS - Production Preflight Environment Diagnostic');
@@ -234,6 +267,7 @@ export async function runDiagnostics(): Promise<boolean> {
   results.push(await checkS3Storage());
   results.push(checkApiKeys());
   results.push(checkJwtSecret());
+  results.push(checkProductionSettings());
 
   let allSuccess = true;
   for (const res of results) {

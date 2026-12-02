@@ -232,6 +232,26 @@ describe('AuthPage (REV-206)', () => {
     expect(alert()).toBe(en.auth.errors.EMAIL_TAKEN);
   });
 
+  it.each(['REGISTRATION_CLOSED', 'RATE_LIMITED', 'AUTH_UNAVAILABLE'] as const)('register: shows its own text for %s (REV-211)', async (code) => {
+    vi.spyOn(authApi, 'register').mockRejectedValue(new ApiError('x', 403, code));
+    await mount('register', '/register');
+    await type('email', 'owner@studio.test');
+    await type('password', 'correct horse battery');
+    await type('organizationName', 'Pixel');
+    await submit();
+    expect(alert()).toBe(en.auth.errors[code]);
+    expect(alert()).not.toBe(en.auth.errors.generic);
+  });
+
+  it('login: shows the rate limit text for RATE_LIMITED (REV-211)', async () => {
+    vi.spyOn(authApi, 'login').mockRejectedValue(new ApiError('x', 429, 'RATE_LIMITED'));
+    await mount('login');
+    await type('email', 'owner@studio.test');
+    await type('password', 'x');
+    await submit();
+    expect(alert()).toBe(en.auth.errors.RATE_LIMITED);
+  });
+
   it('redirects a signed-in user away from the sign-in page', async () => {
     useAuthStore.setState({ session });
     await mount('login');
