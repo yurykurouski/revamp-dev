@@ -33,8 +33,15 @@ for name in "${DASHBOARD_HOST}" "${FILES_HOST}"; do
 done
 
 existing="$(docker run --rm -v "${CERT_VOLUME}:/etc/letsencrypt" "${CERTBOT_IMAGE}" certificates --cert-name "${CERT_NAME}" 2> /dev/null || true)"
-if printf '%s\n' "${existing}" | grep -E '^[[:space:]]*Domains:' | grep -qw -- "${DASHBOARD_HOST}" \
-    && printf '%s\n' "${existing}" | grep -E '^[[:space:]]*Domains:' | grep -qw -- "${FILES_HOST}"; then
+# certbot 5 prints "Identifiers:", older versions "Domains:"; compare whole names, not substrings.
+cert_lists() {
+    printf '%s\n' "${existing}" | HOST="$1" awk '
+        /^[[:space:]]*(Domains|Identifiers):/ {
+            for (i = 2; i <= NF; i++) if ($i == ENVIRON["HOST"]) found = 1
+        }
+        END { exit found ? 0 : 1 }'
+}
+if cert_lists "${DASHBOARD_HOST}" && cert_lists "${FILES_HOST}"; then
     echo "Certificate ${CERT_NAME} already covers ${DASHBOARD_HOST} and ${FILES_HOST}; nothing to do."
     exit 0
 fi
