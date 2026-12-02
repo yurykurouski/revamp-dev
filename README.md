@@ -44,7 +44,7 @@ npm run dev     # every time: starts everything, then open http://localhost:5173
 
 ### Sign in
 
-The dashboard and the API need an account (REV-206). Open http://localhost:5173/register to create a studio: you become its owner and are signed in at once. After `npm run db:seed` you can also sign in as the demo owner, `demo-owner@revamp-demo.test` with the password `demo-owner-password` (a local test account; the seed refuses any database that is not on this machine). Sessions are JWTs signed with `JWT_SECRET` (at least 32 characters; `npm run setup` and `npm run dev` generate it into `.env`, and the production preflight `npm run verify:env` checks it) and last 7 days. The API reads the token from `Authorization: Bearer <token>`; only `/health`, `/auth/register`, `/auth/login`, `GET /invitations/:token` and `POST /invitations/:token/join` (an invitation link, whose token is the secret), `/track/*` (email recipients and MVP pages) and `GET /mvp/preview/:slug` (loaded in an iframe) are public. Until the tenant split (REV-209) every signed-in user still sees the same leads. Registration is open, so on a deployment reachable from the internet anyone can create an account and then read all leads and approve outreach: keep such a deployment on a private network until REV-209 is merged. `deploy/deploy.sh` refuses to deploy while `JWT_SECRET` in `.env.production` is missing or shorter than 32 characters; add it on the server first.
+The dashboard and the API need an account (REV-206). Open http://localhost:5173/register to create a studio: you become its owner and are signed in at once. After `npm run db:seed` you can also sign in as the demo owner, `demo-owner@revamp-demo.test` with the password `demo-owner-password` (a local test account; the seed refuses any database that is not on this machine). Sessions are JWTs signed with `JWT_SECRET` (at least 32 characters; `npm run setup` and `npm run dev` generate it into `.env`, and the production preflight `npm run verify:env` checks it) and last 7 days. The API reads the token from `Authorization: Bearer <token>`; only `/health`, `/auth/register`, `/auth/login`, `GET /invitations/:token` and `POST /invitations/:token/join` (an invitation link, whose token is the secret), `/track/*` (email recipients and MVP pages) and `GET /mvp/preview/:slug` (loaded in an iframe) are public. Registration is open by default. On a deployment reachable from the internet set `REGISTRATION_MODE=invite` (REV-211): `POST /auth/register` then answers `403 REGISTRATION_CLOSED` unless the body carries an invitation token, the first studio is made with `npm run create-owner` (see [Production](#production)), and further members join through invitations. Sign-in and sign-up are also limited per IP (`AUTH_LOGIN_RATE_LIMIT`, `AUTH_REGISTER_RATE_LIMIT`, `429 RATE_LIMITED` over the limit). The sign-up limit fails closed: while Redis is down sign-up answers `503 AUTH_UNAVAILABLE`. The sign-in limit fails open (it logs a warning and lets the request through): Redis also holds the queues, and an outage must not lock every operator out of the dashboard; nginx's own per-IP limit on `/api/v1/auth/` still applies. `deploy/deploy.sh` refuses to deploy while `JWT_SECRET` in `.env.production` is missing or shorter than 32 characters; add it on the server first.
 
 ### Roles and invitations
 
@@ -204,7 +204,9 @@ Generated MVPs are served from the `revamp-demos` bucket, not the API, so the pa
 | `npm run docs:check-dictionary [-- <file>]` | REV-200: lists every `@revamp/db` model field (nested ones too) that the data dictionary (`../Revamp-docs/database-expertise.md` by default) does not name in its collection's section; exits 1 when any is missing. Run it with a schema change (CI does not, the dictionary is in the docs repository) |
 | `npm run docs:index [-- <dir>]` / `docs:check-index` | REV-205: writes (or checks) `../Revamp-docs/INDEX.md`, every h2/h3 heading of the large docs with its line range, so agents read one section instead of a whole document. Run it after editing the docs (CI does not) |
 | `npx tsx scripts/generate_mvp_page.ts [--self-review] [--record <dir>] [--provider <id>] [--model <id>] [--operator-locale <en\|ru\|be\|pl\|lt>] <out-dir> <url...>` | Dev tool (REV-137): audits each URL read-only, asks the model for a page, checks and finishes it, and writes `<host>.raw.html`, `<host>.html` and the grounding flags; no database, storage or queue writes. `--record` saves the brief and answers for the recorded-answer tests; `--self-review` adds the REV-143 revision pass and prints standards, axe violations and horizontal scroll at 360 px for the first and the kept page; `--operator-locale` asks for the model's design changes in that language and prints them with the page's `lang` (REV-162) |
-| `npm run verify:env` | Checks production dependencies (MongoDB, Redis, S3, API keys) |
+| `npm run verify:env` | Checks production dependencies (MongoDB, Redis, S3, API keys) and the single-server settings (host names, public storage address, Redis password, invitation-only sign-up). A missing model key is a warning |
+| `npm run create-owner -- --email <e> --organization <name> [--name <n>]` | REV-211: creates the first studio and its owner while sign-up is closed; the password is read from standard input (`printf '%s' "$PASSWORD" \| npm run create-owner -- ...`), never from an argument, and is never printed. An existing email is refused. In production run `node apps/api/dist/scripts/create-owner.js` in the `revamp-prod-api` container (see [Production](#production)) |
+| `deploy/deploy.sh` / `init-cert.sh` / `server-setup.sh` / `backup.sh` | REV-211: production scripts; see [Production](#production) |
 | `npm run backfill:stuck-audits --workspace=@revamp/api` | One-off: moves leads left in `AUDITING` after a failed audit to `AUDIT_FAILED` (`-- --dry-run` to preview) |
 | `npm run migrate:lead-statuses --workspace=@revamp/api` | One-off (REV-62): moves leads stored with a removed status (`PENDING`, `MVP_READY`, `AWAITING_APPROVAL`, `APPROVED`, `DISPATCHED`, `REPLIED`) to the status that replaces it (`-- --dry-run` to preview) |
 | `npm run migrate:audit-vitals --workspace=@revamp/api` | One-off (REV-105, REV-102): removes `lighthouseMetrics.speedIndex` and `lighthouseMetrics.fidOrInp` from stored audits (they were never measured), then renames `lighthouseMetrics` to `webVitals` (`-- --dry-run` to preview) |
@@ -287,7 +289,7 @@ flowchart LR
   minio_init["minio-init (one-shot)"] -.->|buckets| minio
 ```
 
-Volumes: `mongo_data`, `mongo_config` (the replica set keyFile), `redis_data`, `minio_data`. In production the data services are managed cloud services (Atlas, Upstash, R2) and nginx with certbot terminates TLS in front of the API and dashboard.
+Volumes: `mongo_data`, `mongo_config` (the replica set keyFile), `redis_data`, `minio_data`. Production (REV-211, [Production stack](#production-stack-rev-211)) runs the same data services on one server, on an internal network, with nginx and certbot in front of the apps.
 
 ### Images
 
@@ -315,13 +317,33 @@ Sizes are `docker images` output on 22 Nov 2026; before REV-217 the workers imag
 | `prometheus` (profile `monitoring`) | Scrapes `/metrics` of the API and workers | 127.0.0.1:9090 | `prometheus_data` | 256 MB / 0.5 | unless-stopped |
 | `nginx`, `certbot` (production only) | TLS and reverse proxy, certificate renewal | 80, 443 (nginx) | `certs`, `certbot-challenge` | none | nginx always; certbot loops `renew` every 12 h itself |
 
-The production file runs only api, workers, dashboard, nginx and certbot, with the workers limited to 2 GB and `json-file` log rotation (10 to 20 MB, 3 to 5 files) on every container except certbot.
+Production is described in [Production stack](#production-stack-rev-211); it also rotates `json-file` logs (10 to 20 MB, 3 to 5 files) on every container.
+
+### Production stack (REV-211)
+
+`docker-compose.prod.yml` runs everything on one server (2 vCPU, 3.8 GB RAM, plus the 2 GB swap `deploy/server-setup.sh` adds). The memory limits add up to 3.2 GB.
+
+| Container | Role | Networks | Published | Memory | Restart |
+| --- | --- | --- | --- | --- | --- |
+| `nginx` | TLS and edge for two host names, see below | `revamp-prod-net`, `data` | 80, 443 | 64 MB | always |
+| `certbot` | Renews the certificate (webroot) every 12 h | `revamp-prod-net` | none | 64 MB | always |
+| `dashboard` | Operator UI | `revamp-prod-net` | none | 64 MB | always |
+| `api` | REST API | `revamp-prod-net`, `data` | none | 384 MB | always |
+| `workers` | Background jobs, Chromium audits (they need the internet and the data network) | `revamp-prod-net`, `data` | none | 1.5 GB | always |
+| `mongo`, `mongo-init` | Database `rs0` with access control (cache capped at 0.25 GB), one-shot user setup | `data` | none | 768 MB | always, one-shot |
+| `redis` | Queues, password required | `data` | none | 128 MB | always |
+| `minio`, `minio-volume`, `minio-init` | S3 storage, volume ownership, buckets with a download-only policy | `data` | none | 256 MB | always, one-shot |
+
+* **Networks.** `data` is `internal: true`: no route out, nothing published. `revamp-prod-net` is the edge and the way out. Only nginx publishes ports. Mongo connects with `directConnection=true` to `mongo:27017`, exactly like the full stack (the replica set member is `localhost:27017`).
+* **Two host names.** `DASHBOARD_HOST` serves the dashboard and the API (`/api/v1`, with 450 s of read timeout for `/api/v1/mvp/` because an edit may wait 420 s, a tighter per-IP limit on `/api/v1/auth/`; `/metrics` is not forwarded). `FILES_HOST` serves the buckets read-only under `/storage/<bucket>/<key>`: GET and HEAD, only `revamp-assets` and `revamp-demos`, only an object (never a bucket listing), no query string, and only the dashboard may frame it. Prototype pages are model-written HTML, so they live on another origin than the dashboard; the dashboard host never serves storage. Any other host name, and any request by IP address, is refused (`444` on port 80, no certificate on 443). `S3_PUBLIC_URL` (`https://<FILES_HOST>/storage`) prefixes the object links stored in the database; the workers read pages back through it, and the API allows its origin to call the tracking routes.
+* **Images.** CI builds `ghcr.io/yurykurouski/revamp-<api|workers|dashboard>:<first 12 characters of the commit>` and pushes them; `deploy.sh` pulls them and never builds. It keeps the release running and the one before it (`.release/current`, `.release/previous`), removes older images, and rolls back to the previous release when the new one fails its health probe.
+* **Secrets.** Every password and key is a Docker secret file (`deploy/prepare-secrets.sh`): the apps read them through `*_FILE`, MongoDB, Redis and MinIO read theirs in their start-up commands (Redis through a config file, never the command line), so the environment of `api` and `workers` holds none.
 
 ### Logs, metrics, secrets and debugging (REV-220)
 
 * **Structured logs.** In production (and with `LOG_FORMAT=json`) the API and the workers write one JSON object per line: `time`, `level`, `service`, `msg`, plus `component` for the `[Tag]` prefix of the existing log calls. `warn` and `error` go to stderr, the rest to stdout, so `docker logs` output feeds any log collector (the containers use the `json-file` driver with rotation). Every API request gets an id (a safe incoming `X-Request-Id` is kept, otherwise a UUID; it is echoed in the response header) and writes one `request` line with `requestId`, `method`, `path` (without the query string, which can hold tokens), the matched `route`, `status` and `durationMs`; the Docker health probe and the metrics scrape are not logged. `LOG_FORMAT=text` gives readable lines for a terminal (the default outside production).
 * **Metrics.** `GET /metrics` on the API (port 4000, outside the `/api/v1` prefix, so the production nginx never forwards it) and on the workers (`METRICS_PORT`, default 9101, no host port) serves the Prometheus text format: `revamp_http_requests_total{method,route,status}`, `revamp_http_request_duration_seconds` (histogram), `revamp_queue_jobs{queue,state}` (BullMQ queue depth, read at scrape time), `revamp_jobs_total{queue,status}` and `revamp_job_duration_seconds` (workers), and per service `revamp_process_*` (uptime, resident and heap memory, CPU seconds) and `revamp_eventloop_delay_p99_seconds`. The registry is a small module in `@revamp/db` (`packages/db/src/observability`, shared by the API and the workers; the dashboard never imports it), not `prom-client`, so no image grows. `npm run stack:up -- --monitoring` also starts Prometheus (`deploy/prometheus/prometheus.yml`, `http://localhost:9090`, `STACK_PROMETHEUS_PORT`). There is no Grafana and no central log store in the repository.
-* **Docker secrets.** Any variable `NAME_FILE=/run/secrets/x` fills `NAME` from that file when `NAME` is empty (`loadFileSecrets`, used by the API and the workers). The full stack mounts `jwt_secret`, `mongodb_uri` (it holds the password) and `s3_secret_key` from `.stack-secrets/`, which `stack:up` writes from `.env` (git-ignored; directory mode 700). Production does the same for `JWT_SECRET`, `MONGODB_URI`, `S3_SECRET_KEY`, `REDIS_URL` and `REDIS_PASSWORD`: `deploy/deploy.sh` runs `deploy/prepare-secrets.sh`, which writes them to `.secrets/` and hands compose an env file (`.env.production.runtime`) without those lines, so `docker inspect` shows no value. Run production through `deploy.sh`, not a bare `docker compose up`. The data services of the full stack (MongoDB, MinIO) still read their passwords from the environment.
+* **Docker secrets.** Any variable `NAME_FILE=/run/secrets/x` fills `NAME` from that file when `NAME` is empty (`loadFileSecrets`, used by the API and the workers). The full stack mounts `jwt_secret`, `mongodb_uri` (it holds the password) and `s3_secret_key` from `.stack-secrets/`, which `stack:up` writes from `.env` (git-ignored; directory mode 700). Production does the same for `JWT_SECRET`, `MONGODB_URI`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `REDIS_URL`, `REDIS_PASSWORD` and, since REV-211, the four `MONGO_*_PASSWORD` values: `deploy/deploy.sh` runs `deploy/prepare-secrets.sh`, which writes them to `.secrets/` and hands compose an env file (`.env.production.runtime`) without those lines, so `docker inspect` shows no value. Run production through `deploy.sh`, not a bare `docker compose up`. The data services of the full stack (MongoDB, MinIO) still read their passwords from the environment.
 * **Compose files.** `docker-compose.yml` (development infrastructure for `npm run dev`), `docker-compose.full.yml` (the whole system), `docker-compose.debug.yml` (override for the full stack) and `docker-compose.prod.yml` (production). There is no separate test file: the automated tests need no containers.
 * **Debug mode.** `npm run stack:up -- --debug`, or `docker compose -f docker-compose.full.yml -f docker-compose.debug.yml up -d`, starts the API and the workers with the Node inspector (`127.0.0.1:9229` and `127.0.0.1:9230`, attach from VS Code or `chrome://inspect`), switches logs to text and publishes MongoDB, Redis and MinIO on 127.0.0.1 (ports 27018, 6380, 9100) for a GUI client. Everything binds to the loopback interface.
 
@@ -333,7 +355,7 @@ The production file runs only api, workers, dashboard, nginx and certbot, with t
 
 ### Layer caching and clean-up
 
-Each Dockerfile copies the `package*.json` and `tsconfig` files and runs `npm ci` before it copies any source, so a source change rebuilds only the compile layers and reuses the dependency layer. The workers runner copies `node_modules` and installs Chromium before it copies the compiled code, so the 600 MB browser layer is rebuilt only when dependencies change. `.dockerignore` keeps `node_modules`, build output, `.env*` files and tests out of the context, so an edit to a test never invalidates a layer. `npm run docker:prune` removes dangling images and build cache older than a week; `deploy.sh` also prunes images older than a day on the server.
+Each Dockerfile copies the `package*.json` and `tsconfig` files and runs `npm ci` before it copies any source, so a source change rebuilds only the compile layers and reuses the dependency layer. The workers runner copies `node_modules` and installs Chromium before it copies the compiled code, so the 600 MB browser layer is rebuilt only when dependencies change. `.dockerignore` keeps `node_modules`, build output, `.env*` files and tests out of the context, so an edit to a test never invalidates a layer. `npm run docker:prune` removes dangling images and build cache older than a week; `deploy.sh` also removes the images older than the previous release and prunes the rest older than a day on the server.
 
 ### Environment variables
 
@@ -368,31 +390,39 @@ Settings reach every container as environment variables: `npm run dev` reads the
 | `SCAN_STALE_MINUTES` | api | REV-237: minutes after which a QUEUED or RUNNING scan that has not moved is failed (`The scan stopped before it finished`) by the area's next request (10 to 1440, default 60) |
 | `SCAN_FAILED_BACKOFF_HOURS` | api | REV-237: hours a demand scan of an area waits after its last scan failed for its own reasons (1 to 168, default 24; a failure to queue the job does not count, an admin scan ignores it) |
 | `LOT_RELEASE_HOURS_UTC` / `LOT_RELEASE_MIN_LEAD_MINUTES` | api, workers | REV-237: the fixed UTC hours lots open at, a comma list of distinct hours 0 to 23 (default `9,17`), and the minutes a scan lot's release slot must be ahead (0 to 1440, default 60). The next slots are published by `GET /lots/releases`; a bad value stops startup |
+| `REGISTRATION_MODE` | api | REV-211: `open` (default, anyone may create a studio) or `invite` (`POST /auth/register` needs an invitation token, otherwise `403 REGISTRATION_CLOSED`); production uses `invite` |
+| `AUTH_LOGIN_RATE_LIMIT` / `AUTH_LOGIN_RATE_WINDOW_SECONDS` | api | REV-211: sign-in requests per IP per fixed window (1 to 1000, default 20; window 10 to 86400, default 300); over it `429 RATE_LIMITED`. Fails open when Redis is down (logged) |
+| `AUTH_REGISTER_RATE_LIMIT` / `AUTH_REGISTER_RATE_WINDOW_SECONDS` | api | REV-211: sign-up requests per IP per fixed window (1 to 1000, default 5; window 10 to 86400, default 3600); over it `429 RATE_LIMITED`, and `503 AUTH_UNAVAILABLE` when Redis is not ready |
 | `JWT_SECRET` | api | Signs sign-in tokens, 32+ characters; generated by `npm run setup` / `stack:up` |
 | `MONGODB_URI` | api, workers | MongoDB connection string; the stack builds it for the `revamp_app` user |
-| `MONGO_ROOT_PASSWORD`, `MONGO_APP_PASSWORD`, `MONGO_READ_PASSWORD`, `MONGO_ADMIN_PASSWORD` | mongo-init | Passwords of the four MongoDB users; generated |
+| `MONGO_ROOT_PASSWORD`, `MONGO_APP_PASSWORD`, `MONGO_READ_PASSWORD`, `MONGO_ADMIN_PASSWORD` | mongo-init | Passwords of the four MongoDB users; generated for the stack, set by hand in `.env.production` (the apps connect as `revamp_app`; the `MONGODB_URI` must carry the same password) |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | api, workers | Redis address and password |
-| `REDIS_URL`, `REDIS_TLS` | api, workers | Managed Redis (`rediss://` URI) and TLS switch, production |
+| `REDIS_URL`, `REDIS_TLS` | api, workers | Redis URI (production: `redis://:<REDIS_PASSWORD>@redis:6379`; a `rediss://` URI of a managed Redis also works) and the TLS switch |
 | `LOG_FORMAT` | api, workers | `json` or `text`; empty means JSON when `NODE_ENV=production`, text otherwise |
 | `METRICS_PORT` | workers | Port of the workers' `GET /metrics` (9101); `0` switches it off |
 | `STACK_PROMETHEUS_PORT` | stack | Host port of Prometheus in the `monitoring` profile (9090) |
-| `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_SECRET_KEY_FILE`, `REDIS_URL_FILE`, `REDIS_PASSWORD_FILE` | api, workers | Path of a Docker secret file that fills the variable without the `_FILE` suffix when that is empty (set by the compose files) |
+| `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_ACCESS_KEY_FILE`, `S3_SECRET_KEY_FILE`, `REDIS_URL_FILE`, `REDIS_PASSWORD_FILE` | api, workers | Path of a Docker secret file that fills the variable without the `_FILE` suffix when that is empty (set by the compose files) |
 | `SECRETS_DIR` | prod | Directory of the Docker secret files that `deploy.sh` writes (`./.secrets`) |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE` | api, workers | S3 or MinIO endpoint, region, path-style addressing |
+| `S3_PUBLIC_URL` | api, workers | REV-211: the address browsers and the workers' page checks reach the buckets at, when it differs from `S3_ENDPOINT` (production: `https://<FILES_HOST>/storage`); it prefixes stored object links (`<S3_PUBLIC_URL>/<bucket>/<key>`) and its origin may call the tracking routes. Unset or blank = `S3_ENDPOINT` |
+| `AUDIT_CONCURRENCY` / `AI_CONCURRENCY` / `DEPLOY_CONCURRENCY` | workers | REV-211: jobs one worker runs at once (1 to 20; defaults 2, 5 and 5, the long-standing values); production sets 1 |
+| `DASHBOARD_HOST` / `FILES_HOST` | prod (nginx, deploy scripts) | REV-211: the two host names nginx serves (dashboard and API; generated pages and screenshots); they must differ. `deploy.sh` exports them, nginx renders its config from them |
+| `CERTBOT_EMAIL` | prod (`deploy/init-cert.sh`) | REV-211: contact address for the first Let's Encrypt certificate; needed until it exists. `CERTBOT_STAGING=1` requests a test certificate |
+| `IMAGE_REGISTRY` | prod | REV-211: registry path of the images (`ghcr.io/yurykurouski`) |
+| `ENV_FILE` | prod | The env file compose reads for `api` and `workers`; `deploy.sh` sets it to `.env.production.runtime` (without the secret lines) |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | api, workers, dev MinIO | S3 credentials; also the dev MinIO root user |
 | `S3_BUCKET_ASSETS`, `S3_BUCKET_DEMOS` | api, workers | Bucket names for assets and generated MVPs |
 | `PREVIEW_DOMAIN` | api | Domain that serves generated MVPs (CORS) |
 | `PUBLIC_API_URL` | api, workers | Public API address used by MVP telemetry and email links |
-| `TRACKING_BASE_URL` | none | In `.env.production.example` only; no code reads it today (tracking links are built from `PUBLIC_API_URL`) |
 | `STACK_S3_ACCESS_KEY`, `STACK_S3_SECRET_KEY` | stack | MinIO root credentials of the stack; generated by `stack:up` |
 | `STACK_API_PORT`, `STACK_DASHBOARD_PORT` | stack | Host ports of the API (4000) and the dashboard (8080) |
-| `IMAGE_TAG` | stack, prod | Version tag of the built images (`revamp-<app>:<tag>`); `deploy.sh` sets it to the commit, default `local` |
-| `VITE_API_URL` | dashboard build | API address compiled into the dashboard |
+| `IMAGE_TAG` | stack, prod | Version tag of the images (`revamp-<app>:<tag>`); in production the first 12 characters of the commit CI pushed (`deploy.sh` reads it from `git`, or the environment), default `local` |
+| `VITE_API_URL` | dashboard build | API address compiled into the dashboard (a build argument; production builds `/api/v1`) |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` | workers | LLM provider keys; at least one (or the Claude CLI) is needed for audits |
 | `MVP_LLM_PROVIDER`, `VISION_LLM_PROVIDER` | workers | Provider for text and for vision calls |
 | `CLAUDE_CLI_PATH`, `CLAUDE_CLI_MODEL`, `CLAUDE_CLI_TIMEOUT_MS` | workers | Local Claude Code CLI settings (not available inside the images) |
 | `MVP_COMPLETENESS_LLM`, `MVP_COMPLETENESS_LLM_TIMEOUT_MS`, `MVP_PAGE_SELF_REVIEW` | workers | MVP completeness judge and visual self-review switches |
-| `OPERATOR_NOTIFY_EMAIL` | none | In both example files only; no code reads it today (approval is manual in the dashboard) |
+| `OPERATOR_NOTIFY_EMAIL` | none | In `.env.example` only; no code reads it today (approval is manual in the dashboard) |
 | `GOOGLE_PLACES_API_KEY`, `OVERPASS_URL`, `NOMINATIM_URL`, `NOMINATIM_REVERSE_URL`, `DISCOVERY_USER_AGENT` | workers (reverse geocoding: api) | Business discovery providers |
 | `DISCOVERY_MAX_REQUESTS`, `DISCOVERY_ASSESS_TIMEOUT_MS`, `DISCOVERY_ASSESS_CONCURRENCY` | workers | Discovery paging and pre-assessment limits |
 
@@ -401,20 +431,35 @@ Settings reach every container as environment variables: `npm run dev` reads the
 GitHub Actions (`.github/workflows/ci.yml`, REV-177) runs on every pull request, every push to `main` and on manual dispatch:
 
 - **Gates** (job name `Gates`): `npm ci`, `npm audit --audit-level=high` (REV-262: any high or critical advisory fails the job), Playwright Chromium, then the local gates in order: `npm run build:packages`, `npm run typecheck`, `npm run lint`, `npm run test:coverage` (the tests of `npm test` with the REV-179 coverage floor of 70 %, globally and per workspace; the job summary shows the per-workspace table and the HTML report is uploaded as the `coverage-report` artifact, also when the run fails), `npm run build`.
-- **Deploy** (push to `main` or manual dispatch on `main`, only after Gates passes, one at a time): builds the production images with `docker compose -f docker-compose.prod.yml build`, then connects to the server over SSH, fast-forwards its checkout to the gated commit and runs `./deploy/deploy.sh --skip-pull` there (the script rebuilds, starts the stack and probes `/api/v1/health`). If the deploy settings are not set, the job builds the images and skips the deploy with a warning.
+- **Images** (REV-211; push to `main` or manual dispatch on `main`, only after Gates passes): the only job with `packages: write`. It builds the production images and pushes them to GHCR as `ghcr.io/yurykurouski/revamp-<app>:<first 12 characters of the commit>`.
+- **Deploy** (after Images, one at a time): connects to the server over SSH, fast-forwards its checkout to the gated commit and runs `./deploy/deploy.sh --skip-pull --registry-login-stdin` there. `deploy.sh` pulls the images (it never builds), starts the stack, probes `/api/v1/health` and rolls back to the previous release when the probe fails. The job's `GITHUB_TOKEN` (`packages: read`) travels over the SSH connection's standard input so the server can pull a private package; it is never on a command line and `deploy.sh` keeps it only in a throwaway Docker config for the pull. The server's deploy key is bound to `deploy/ssh-gate.sh` and can run that one command only. If the deploy settings are not set, the Deploy job skips the SSH steps with a warning (the images are still pushed).
 
 The deploy reads its credentials from the GitHub environment **production** (Settings → Environments → production); nothing secret is in the repository, and `.env.production` stays on the server:
 
 | Name | Kind | Value |
 |---|---|---|
 | `DEPLOY_HOST` | secret | Server host name or IP |
-| `DEPLOY_USER` | secret | SSH user allowed to run Docker |
-| `DEPLOY_SSH_KEY` | secret | Private key of a deploy-only key pair whose public key is in the user's `authorized_keys` |
+| `DEPLOY_USER` | secret | SSH user allowed to run Docker (`deploy`, made by `server-setup.sh`) |
+| `DEPLOY_SSH_KEY` | secret | Private key of a deploy-only key pair; `deploy/server-setup.sh` installs the public key bound to `deploy/ssh-gate.sh` |
 | `DEPLOY_KNOWN_HOSTS` | secret | The server's host key line(s), from `ssh-keyscan -p <port> <host>` checked against the server |
 | `DEPLOY_PATH` | variable | Absolute path of the repository checkout on the server (it must be able to `git fetch origin main`) |
 | `DEPLOY_PORT` | variable | SSH port, optional (default `22`) |
 
 **Failing gates block merge only once branch protection requires the check** (a repository setting, so the owner turns it on): Settings → Branches → add a rule (or ruleset) for `main` → *Require a pull request before merging* and *Require status checks to pass before merging* → *Require branches to be up to date* → add the status check **`Gates`**. The check appears in the list after the workflow has run once.
+
+## Production
+
+REV-211: one Ubuntu server runs the whole stack in containers ([Production stack](#production-stack-rev-211)). Nothing secret is in the repository; the owner types the values into `.env.production` on the server.
+
+1. **Prepare the server (once, as root).** Point two host names at its IP (with only an IP address, sslip.io names such as `203-0-113-7.sslip.io` and `files.203-0-113-7.sslip.io` work), then run `DEPLOY_PUBLIC_KEY="ssh-ed25519 AAAA... ci-deploy" deploy/server-setup.sh` from a checkout. It installs Docker, a 2 GB swap file, the `deploy` user (its key can run the deployment and nothing else), the checkout in `/opt/revamp`, ufw (22, 80, 443), SSH with keys only (it refuses to turn passwords off when no key could log in), unattended security upgrades, a rule that drops container traffic to the cloud metadata address `169.254.169.254` (kept by the `revamp-block-metadata` unit), and cron for the daily backup and an nginx reload. Safe to run again.
+2. **Write `.env.production`** from `.env.production.example`: the host names, `CERTBOT_EMAIL`, and generated values (`openssl rand -hex 32`) for `JWT_SECRET`, the four `MONGO_*_PASSWORD`, `REDIS_PASSWORD`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`, with the same passwords inside `MONGODB_URI` and `REDIS_URL`. No model key is needed to start: without one the audits and page generation fail with a clear error (never made-up output) and `deploy.sh` and `npm run verify:env` only warn; add `ANTHROPIC_API_KEY` later and run `deploy.sh` again.
+3. **Deploy.** CI does it on every push to `main` once its settings exist (see [CI/CD](#cicd)); by hand, `./deploy/deploy.sh` on the server (add `--registry-login-stdin` and pipe a token in when the packages are private). The first run asks Let's Encrypt for one certificate covering both names (`deploy/init-cert.sh`; port 80 must be free and both names must resolve to the server) and then starts everything.
+4. **Make the first studio.** Sign-up is closed (`REGISTRATION_MODE=invite`), so on the server: `printf '%s' "$PASSWORD" | docker exec -i revamp-prod-api node apps/api/dist/scripts/create-owner.js --email you@example.com --organization "Studio name"` (in a checkout with dependencies the same is `npm run create-owner -- --email ... --organization ...`). The password comes from standard input, never an argument, and is never printed or logged; an existing email is refused. The owner then invites the team from **Team**.
+5. **Roll back.** A release that fails its health probe is rolled back automatically. To go back by hand, `IMAGE_TAG=$(cat .release/previous) ./deploy/deploy.sh --skip-pull`.
+6. **Backups.** `deploy/backup.sh` runs daily at 03:15 and keeps seven: `mongo-<time>.archive.gz` (`mongodump` of the database as `revamp_app`) and `storage-<time>.tar.gz` (the MinIO volume) in `/var/backups/revamp`. A copy outside the server is a separate step. Restore the database with `docker exec -i revamp-prod-mongo sh -c 'mongorestore --archive --gzip --drop --uri "mongodb://revamp_app:$(cat /run/secrets/mongo_app_password)@localhost:27017/?authSource=admin"' < mongo-<time>.archive.gz` and the files with `docker run --rm -v revamp-prod-minio-data:/data -v /var/backups/revamp:/backup mongo:7.0 tar -C /data -xzf /backup/storage-<time>.tar.gz` (stop `minio` first).
+7. **Check.** `npm run verify:env` (with the production values in the environment) checks MongoDB, Redis, S3, the model keys, the sign-in secret and these production settings; `docker compose -f docker-compose.prod.yml ps` and `docker logs revamp-prod-api` show the running state.
+
+Until the crawler guard (REV-260) is done, a signed-in user can still point an audit at an internal address; the metadata block and the data network's passwords are the mitigations, so keep sign-up closed.
 
 ## Engineering rules
 

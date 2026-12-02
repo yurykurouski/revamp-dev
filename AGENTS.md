@@ -52,7 +52,7 @@ Revamp-dev/
 │   ├── validation/      # Shared Zod validation schemas (API and frontend forms)
 │   └── db/              # Mongoose models shared by the API and workers (REV-48); own AGENTS.md
 ├── docs/agents/         # ticket-pipeline.md: the full Linear pipeline and DoD (§4)
-├── .github/workflows/   # ci.yml: gates on every PR, deploy from main (REV-177)
+├── .github/workflows/   # ci.yml: gates on every PR, images to GHCR and deploy from main (REV-177, REV-211)
 ├── scripts/             # setup.mjs / dev.mjs (REV-95, plain Node, no deps), maintenance and live-crawl scripts
 ├── docker-compose.yml   # Containerized services: MongoDB 7.0, Redis 7.0, MinIO (Chainguard image) + minio-volume + minio-init
 ├── docker-compose.full.yml # REV-218: the whole system in containers (`npm run stack:up`), own project `revamp-stack`
@@ -67,7 +67,7 @@ Revamp-dev/
 * `npm run dev` starts the infrastructure, rebuilds stale packages, then runs API, workers and dashboard in one terminal with prefixed output; it refuses to start while port 4000 or 5173 is taken. Ctrl+C stops the apps, not the containers. Use `dev:api` / `dev:workers` / `dev:dashboard` to run one app.
 * `scripts/setup.mjs` and `scripts/dev.mjs` run before `npm install`, so they stay plain Node with no dependencies; their logic lives in `scripts/lib/dev-stack.mjs` and is tested in `scripts/__tests__/dev-stack.spec.ts`.
 * MongoDB runs with access control as replica set `rs0` under least-privilege users, and `npm run db:seed` loads demo data; read [packages/db/AGENTS.md](packages/db/AGENTS.md) before touching MongoDB users, connection strings, seed data or dumps. Always, in every area:
-  * start infrastructure only through setup, dev or `npm run docker:up`, never plain `docker compose up`; the containerized stack (`docker-compose.full.yml`, REV-218) starts through `npm run stack:up`, is its own project and never shares `revamp-mongo`; it reads secrets from Docker secret files (`*_FILE`, REV-220), and production runs through `deploy/deploy.sh`, never a bare `docker compose up`;
+  * start infrastructure only through setup, dev or `npm run docker:up`, never plain `docker compose up`; the containerized stack (`docker-compose.full.yml`, REV-218) starts through `npm run stack:up`, is its own project and never shares `revamp-mongo`; it reads secrets from Docker secret files (`*_FILE`, REV-220), and production (REV-211: one server, own MongoDB, Redis and MinIO on an internal network, `docker-compose.prod.yml`) runs through `deploy/deploy.sh`, which pulls the images CI pushed and never builds, never a bare `docker compose up`;
   * the app runs as `revamp_app`, never as root or an Atlas admin, and a MongoDB URI is logged only through `redactMongoUri` (`@revamp/db`);
   * the shared `revamp-mongo` container serves other sessions: verify Mongo changes on a separate compose project, not on it;
   * the workers' startup recovery never queues a lead tagged `demo-seed` (`stalledAuditedLeadFilter`, REV-204), so a seeded database starts no paid model calls; a new automatic job over existing leads must skip the tag the same way;
@@ -84,6 +84,7 @@ Revamp-dev/
    * A measurement that failed is never replaced by a stand-in value (REV-100): its value is left out and the failure is recorded. Details of extraction, the model-written MVP page and its checks: [apps/workers/AGENTS.md](apps/workers/AGENTS.md).
 3. **Sandboxed MVP Hosting:**
    * Generated MVPs are hosted as static HTML+CSS bundles in an isolated S3/MinIO bucket (`revamp-demos`).
+   * In production (REV-211) the buckets are served only on a files host name that differs from the dashboard's (`FILES_HOST`, read-only through nginx: GET and HEAD of the two buckets, no listing), never on the dashboard host, because the pages are model-written HTML.
    * Inside the dashboard, previews must be embedded exclusively through `<iframe sandbox="allow-scripts allow-same-origin">`.
 4. **Strict Schema Validation (Zod):**
    * All LLM responses and incoming HTTP request payloads must be validated using Zod schemas from `@revamp/validation` before persisting or processing.

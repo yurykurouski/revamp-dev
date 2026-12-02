@@ -8,6 +8,7 @@ import {
   checkApiKeys,
   checkJwtSecret,
   checkMongoDB,
+  checkProductionSettings,
   checkRedis,
   checkS3Storage,
 } from '../../scripts/verify-production-env.js';
@@ -1234,6 +1235,54 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       }
     });
 
+    it('checkApiKeys warns, and never fails, when no model key is set (REV-211)', () => {
+      const keys = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY'] as const;
+      const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+      try {
+        for (const key of keys) delete process.env[key];
+        expect(checkApiKeys()).toMatchObject({ status: 'WARNING' });
+        process.env.GEMINI_API_KEY = 'g';
+        expect(checkApiKeys().status).toBe('SUCCESS');
+      } finally {
+        for (const key of keys) {
+          if (saved[key] === undefined) delete process.env[key];
+          else process.env[key] = saved[key];
+        }
+      }
+    });
+
+    describe('checkProductionSettings (REV-211)', () => {
+      const good = {
+        DASHBOARD_HOST: 'app.example.com',
+        FILES_HOST: 'files.example.com',
+        S3_PUBLIC_URL: 'https://files.example.com/storage',
+        REDIS_PASSWORD: 'x',
+        REGISTRATION_MODE: 'invite',
+      };
+
+      it('passes a complete invitation-only setup', () => {
+        expect(checkProductionSettings(good).status).toBe('SUCCESS');
+      });
+
+      it.each([
+        ['no host names', { DASHBOARD_HOST: '', FILES_HOST: '' }],
+        ['the same host for both', { FILES_HOST: 'app.example.com', S3_PUBLIC_URL: 'https://app.example.com/storage' }],
+        ['storage on the dashboard host', { S3_PUBLIC_URL: 'https://app.example.com/storage' }],
+        ['storage on a third host', { S3_PUBLIC_URL: 'https://other.example.com/storage' }],
+        ['no public storage address', { S3_PUBLIC_URL: '' }],
+        ['a public storage address that is not a URL', { S3_PUBLIC_URL: 'files.example.com' }],
+        ['no Redis password', { REDIS_PASSWORD: '' }],
+      ])('fails for %s', (_label, override) => {
+        expect(checkProductionSettings({ ...good, ...override }).status).toBe('FAILED');
+      });
+
+      it('only warns when sign-up is open', () => {
+        expect(checkProductionSettings({ ...good, REGISTRATION_MODE: 'open' }).status).toBe('WARNING');
+        const unset = Object.fromEntries(Object.entries(good).filter(([key]) => key !== 'REGISTRATION_MODE'));
+        expect(checkProductionSettings(unset).status).toBe('WARNING');
+      });
+    });
+
     it('checkJwtSecret never prints the secret (REV-206)', () => {
       const original = process.env.JWT_SECRET;
       process.env.JWT_SECRET = 'super-secret-value-that-is-long-enough-123';
@@ -1250,7 +1299,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       process.env.MONGODB_URI = 'mongodb://127.0.0.1:29999/nonexistent';
 
       const result = await checkMongoDB();
-      expect(result.service).toBe('MongoDB Atlas');
+      expect(result.service).toBe('MongoDB');
       expect(result.status).toBe('FAILED');
       expect(result.message).toBeDefined();
 
@@ -1265,7 +1314,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       process.env.REDIS_URL = 'redis://127.0.0.1:29999';
 
       const result = await checkRedis();
-      expect(result.service).toBe('Redis / Upstash');
+      expect(result.service).toBe('Redis');
       expect(result.status).toBe('FAILED');
 
       process.env.REDIS_URL = originalUrl;
@@ -1278,7 +1327,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       delete process.env.S3_ENDPOINT;
 
       const result = await checkS3Storage();
-      expect(result.service).toBe('S3 / Cloudflare R2');
+      expect(result.service).toBe('S3 storage');
       expect(result.status).toBe('WARNING');
 
       process.env.S3_ENDPOINT = originalEndpoint;
