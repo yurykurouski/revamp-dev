@@ -37,3 +37,9 @@ need passwords; the metadata address is blocked. A signed-in user could still po
 Owner: domain or sslip.io decision, LLM key typed on the server by the owner. Session: server-setup over SSH, env file with generated secrets,
 GitHub `production` secrets, first deploy, certificate, first owner, check from outside (HTTPS, sign-in), one real audit while
 measuring memory, reboot test, restore test of a backup. Then the docs with the public address.
+
+## Owner's decisions (2026-12-02)
+Plan approved. Sign-up by invitation only. Host names: `2-29-178-216.sslip.io` (dashboard, API) and
+`files.2-29-178-216.sslip.io` (storage). No LLM key for now (Anthropic later): the stack must start and stay healthy without any
+key, `deploy.sh` and `verify:env` must warn, not fail, and AI steps fail visibly, never with stand-in values. The public URL in
+the docs uses the variables, not hard-coded host names.
