@@ -40,8 +40,8 @@ docker exec "${MONGO_CONTAINER}" sh -c \
     > "${mongo_file}.partial"
 mv "${mongo_file}.partial" "${mongo_file}"
 
-docker run --rm -v "${STORAGE_VOLUME}:/data:ro" -v "${BACKUP_DIR}:/backup" "${TAR_IMAGE}" \
-    tar -C /data -czf "/backup/storage-${stamp}.tar.gz.partial" .
+docker run --rm --network none -v "${STORAGE_VOLUME}:/source:ro" -v "${BACKUP_DIR}:/backup" "${TAR_IMAGE}" \
+    tar -C /source -czf "/backup/storage-${stamp}.tar.gz.partial" .
 mv "${storage_file}.partial" "${storage_file}"
 
 # Keep the newest BACKUP_KEEP of each kind (names sort by time)

@@ -1139,7 +1139,11 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
           expect(files.some((f) => f.endsWith('.partial'))).toBe(false);
           expect(calls).toContain('exec revamp-prod-mongo sh -c');
           expect(calls).toContain('/run/secrets/mongo_app_password');
-          expect(calls).toContain('-v revamp-prod-minio-data:/data:ro');
+          // the mongo image declares VOLUME /data/db and /data/configdb, so nothing may be mounted at or under /data
+          expect(calls).toContain('-v revamp-prod-minio-data:/source:ro');
+          expect(calls).not.toMatch(/:\/data(\/|:|\s|$)/);
+          expect(calls).toContain('--network none');
+          expect(calls).toMatch(/tar -C \/source /);
           expect(fs.statSync(backupDir).mode & 0o777).toBe(0o700);
         } finally {
           fs.rmSync(dir, { recursive: true, force: true });
