@@ -65,7 +65,7 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(wf.jobs.gates?.name).toBe('Gates');
   });
 
-  it('runs the audit gate (REV-262) right after install, then the local gates in order: build:packages, typecheck, lint, test, build', () => {
+  it('runs the audit gate (REV-262) right after install, then the gates in order: build:packages, typecheck, lint, tests with coverage (REV-179, in place of npm test), build', () => {
     const { wf } = readWorkflow();
     const commands = runs(wf.jobs.gates).filter((r) => r.startsWith('npm '));
     expect(commands).toEqual([
@@ -74,7 +74,8 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
       'npm run build:packages',
       'npm run typecheck',
       'npm run lint',
-      'npm test',
+      'npm run test:coverage',
+      'npm run coverage:summary',
       'npm run build',
     ]);
   });
@@ -84,7 +85,21 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     const all = runs(wf.jobs.gates);
     const install = all.findIndex((r) => r.includes('playwright install') && r.includes('chromium'));
     expect(install).toBeGreaterThanOrEqual(0);
-    expect(install).toBeLessThan(all.indexOf('npm test'));
+    expect(install).toBeLessThan(all.indexOf('npm run test:coverage'));
+  });
+
+  it('enforces coverage in the test step and uploads the HTML report as an artifact even when it fails (REV-179)', () => {
+    const { wf } = readWorkflow();
+    const steps = wf.jobs.gates.steps;
+    expect(runs(wf.jobs.gates)).not.toContain('npm test');
+    const test = steps.findIndex((s) => s.run === 'npm run test:coverage');
+    const summary = steps.find((s) => s.run === 'npm run coverage:summary');
+    expect(summary?.if).toContain('always()');
+    const upload = steps.findIndex((s) => s.uses?.startsWith('actions/upload-artifact@'));
+    expect(upload).toBeGreaterThan(test);
+    expect(steps[upload]!.if).toContain('always()');
+    expect(String(steps[upload]!.with?.['path'])).toContain('coverage');
+    expect(steps[upload]!.with?.['if-no-files-found']).toBe('ignore');
   });
 
   it('caches the MongoDB test binary (pinned in package.json) before the tests (REV-201)', () => {

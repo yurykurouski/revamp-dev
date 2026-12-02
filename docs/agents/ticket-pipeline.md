@@ -33,7 +33,7 @@ Every bug fix and every new feature MUST have its own Linear ticket and MUST go 
    * `npm run build:packages` (the apps typecheck against the packages' compiled `dist`)
    * `npm run typecheck`
    * `npm run lint` (0 errors, no new warnings)
-   * `npm test` (0 failures)
+   * `npm test` (0 failures); CI runs `npm run test:coverage` instead (REV-179: same tests, 70 % floor on lines, branches, functions and statements, globally and per workspace)
    * `npm run build` (full production build)
    * For behavior changes, also run the app (API, workers, dashboard) and check the change end to end.
    * Before committing, verify the change in Chrome: open the running dashboard, go through the affected flow, and confirm it behaves as expected with no new console errors.

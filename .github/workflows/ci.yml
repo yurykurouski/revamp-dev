@@ -1,5 +1,5 @@
 # Revamp CI/CD (REV-177)
-# - gates: the same gates as the local run (AGENTS.md §4.3 step 3) on every PR, push to main and manual run.
+# - gates: the same gates as the local run (AGENTS.md §4.3 step 3, the tests with the REV-179 coverage floor) on every PR, push to main and manual run.
 #   Its check name "Gates" is the required status check for branch protection on main.
 # - deploy: after the gates pass on main, builds the production Docker images, then moves the server
 #   to the gated commit over SSH and runs deploy/deploy.sh there. Credentials come only from GitHub
@@ -64,8 +64,23 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Test
-        run: npm test
+      # REV-179: the same tests as `npm test`, measured with v8; falls below 70 % lines, branches, functions or
+      # statements (globally or in one workspace) and the job fails
+      - name: Test with coverage
+        run: npm run test:coverage
+
+      - name: Coverage summary
+        if: ${{ always() && hashFiles('coverage/coverage-summary.json') != '' }}
+        run: npm run coverage:summary
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Build
         run: npm run build
