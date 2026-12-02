@@ -10,6 +10,11 @@ import { useAuthStore } from '../store/useAuthStore.js';
 
 type Mode = 'login' | 'register';
 
+/** The API codes the form answers with their own text; any other failure shows the generic one */
+const AUTH_ERROR_CODES = ['INVALID_CREDENTIALS', 'EMAIL_TAKEN', 'REGISTRATION_CLOSED', 'RATE_LIMITED', 'AUTH_UNAVAILABLE'] as const;
+type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number];
+const isAuthErrorCode = (code: string | undefined): code is AuthErrorCode => (AUTH_ERROR_CODES as readonly (string | undefined)[]).includes(code);
+
 interface Values {
   email: string;
   password: string;
@@ -70,7 +75,7 @@ export const AuthPage: React.FC<{ mode: Mode }> = ({ mode }) => {
     } catch (e) {
       setBusy(false);
       if (e instanceof ApiError) {
-        setError(e.code === 'INVALID_CREDENTIALS' || e.code === 'EMAIL_TAKEN' ? t(`auth.errors.${e.code}`) : t('auth.errors.generic'));
+        setError(isAuthErrorCode(e.code) ? t(`auth.errors.${e.code}`) : t('auth.errors.generic'));
       } else {
         setError(t('auth.errors.network'));
       }

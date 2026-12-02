@@ -109,6 +109,34 @@ describe('createKeyedRateLimiter (REV-254)', () => {
   });
 });
 
+describe('createKeyedRateLimiter failOpen (REV-211)', () => {
+  const callWith = async (mw: ReturnType<typeof createKeyedRateLimiter>) => {
+    const res = { setHeader: () => undefined } as unknown as Response;
+    return new Promise<unknown>((resolve) => mw({ ip: '1.1.1.1' } as unknown as Request, res, ((e?: unknown) => resolve(e)) as NextFunction));
+  };
+  const unavailable = { code: 'AUTH_UNAVAILABLE', message: 'x' } as const;
+
+  it('lets the request through and reports the store failure when the store errors', async () => {
+    const onStoreError = vi.fn();
+    const mw = createKeyedRateLimiter({ name: 'login', limit: 1, windowSeconds: 60, store: { hit: async () => { throw new Error('down'); } }, key: (r) => r.ip, unavailable, failOpen: true, onStoreError });
+    expect(await callWith(mw)).toBeUndefined();
+    expect(onStoreError).toHaveBeenCalledWith('login', expect.any(Error));
+  });
+
+  it('still answers 429 over the limit while the store works', async () => {
+    const counts = new Map<string, number>();
+    const store: RateLimitStore = { hit: async (key) => counts.set(key, (counts.get(key) ?? 0) + 1).get(key)! };
+    const mw = createKeyedRateLimiter({ name: 'login', limit: 1, windowSeconds: 60, store, key: (r) => r.ip, unavailable, failOpen: true });
+    expect(await callWith(mw)).toBeUndefined();
+    expect(((await callWith(mw)) as AppError).code).toBe('RATE_LIMITED');
+  });
+
+  it('fails closed by default', async () => {
+    const mw = createKeyedRateLimiter({ name: 'x', limit: 1, windowSeconds: 60, store: { hit: async () => { throw new Error('down'); } }, key: (r) => r.ip, unavailable });
+    expect(((await callWith(mw)) as AppError).code).toBe('AUTH_UNAVAILABLE');
+  });
+});
+
 describe('redisRateLimitStore (REV-233)', () => {
   it('rejects without touching Redis while the connection is not ready', async () => {
     const multi = vi.fn();

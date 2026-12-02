@@ -71,6 +71,13 @@ const EnvSchema = z.object({
   OWNER_CONFIRM_RATE_LIMIT: z.coerce.number().int().min(1).max(20).default(3),
   OWNER_CONFIRM_RATE_WINDOW_SECONDS: z.coerce.number().int().min(3600).max(604800).default(86400),
   OWNER_CONFIRMATION_HOURS: z.coerce.number().int().min(1).max(72).default(24),
+  // REV-211: who may sign up. `open` (default) lets anyone create a studio; `invite` accepts only an invitation token (the
+  // first studio is made with `npm run create-owner`). Requests per IP per window for sign-in and sign-up
+  REGISTRATION_MODE: z.enum(['open', 'invite']).default('open'),
+  AUTH_LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
+  AUTH_LOGIN_RATE_WINDOW_SECONDS: z.coerce.number().int().min(10).max(86400).default(300),
+  AUTH_REGISTER_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(5),
+  AUTH_REGISTER_RATE_WINDOW_SECONDS: z.coerce.number().int().min(10).max(86400).default(3600),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   S3_ENDPOINT: z.string().default('http://localhost:9000'),
   S3_ACCESS_KEY: z.string().default('minioadmin'),

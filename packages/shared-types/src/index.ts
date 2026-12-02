@@ -1258,6 +1258,9 @@ export const API_ERROR_CODES = [
   'UNAUTHENTICATED',
   'INVALID_CREDENTIALS',
   'EMAIL_TAKEN',
+  // REV-211: sign-up is by invitation only (`REGISTRATION_MODE=invite`); the rate limit store behind the sign-up limit is down and the request is refused
+  'REGISTRATION_CLOSED',
+  'AUTH_UNAVAILABLE',
   // Roles, members and invitations (REV-207)
   'FORBIDDEN',
   'ALREADY_MEMBER',
