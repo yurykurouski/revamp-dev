@@ -1,5 +1,9 @@
 # Revamp
 
+[![CI](https://github.com/yurykurouski/Revamp-dev/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yurykurouski/Revamp-dev/actions/workflows/ci.yml?query=branch%3Amain) ![Line coverage 90.8%](https://img.shields.io/badge/line_coverage-90.8%25-brightgreen) (REV-179)
+
+Line coverage 90.8 % (branches 84.5 %, measured 2026-12-02 with `npm run test:coverage`; the CI run publishes the current figures per workspace in its job summary). The badge is static: update it with the figure when it moves noticeably.
+
 Revamp finds local businesses with dated websites, audits each site, builds a modern one-page MVP from the site's own content, and prepares a personalised outreach email. A human operator reviews everything in the dashboard. Nothing is sent until they approve it.
 
 ```
@@ -191,6 +195,7 @@ Generated MVPs are served from the `revamp-demos` bucket, not the API, so the pa
 | `npm run typecheck` | Type-checks every workspace |
 | `npm run lint` | ESLint |
 | `npm test` | Vitest, all workspaces |
+| `npm run test:coverage` | REV-179: the same tests measured with v8; prints a text summary, writes the HTML report to `coverage/index.html` and fails below 70 % lines, branches, functions or statements, globally or in any one workspace. `npm run coverage:summary` then prints the per-workspace table |
 | `npm run docker:up` / `docker:down` / `docker:logs` | Local infrastructure; `docker:up` also sets up the MongoDB users and replica set |
 | `npm run stack:up` / `stack:down` / `stack:logs` | REV-218: the whole system in containers (`docker-compose.full.yml`); `stack:up` also prepares `.env` |
 | `npm run db:check-roles` | Logs in as each MongoDB user and checks its rights (`ENV_FILE=<path>` to use another `.env`) |
@@ -395,7 +400,7 @@ Settings reach every container as environment variables: `npm run dev` reads the
 
 GitHub Actions (`.github/workflows/ci.yml`, REV-177) runs on every pull request, every push to `main` and on manual dispatch:
 
-- **Gates** (job name `Gates`): `npm ci`, `npm audit --audit-level=high` (REV-262: any high or critical advisory fails the job), Playwright Chromium, then the local gates in order: `npm run build:packages`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
+- **Gates** (job name `Gates`): `npm ci`, `npm audit --audit-level=high` (REV-262: any high or critical advisory fails the job), Playwright Chromium, then the local gates in order: `npm run build:packages`, `npm run typecheck`, `npm run lint`, `npm run test:coverage` (the tests of `npm test` with the REV-179 coverage floor of 70 %, globally and per workspace; the job summary shows the per-workspace table and the HTML report is uploaded as the `coverage-report` artifact, also when the run fails), `npm run build`.
 - **Deploy** (push to `main` or manual dispatch on `main`, only after Gates passes, one at a time): builds the production images with `docker compose -f docker-compose.prod.yml build`, then connects to the server over SSH, fast-forwards its checkout to the gated commit and runs `./deploy/deploy.sh --skip-pull` there (the script rebuilds, starts the stack and probes `/api/v1/health`). If the deploy settings are not set, the job builds the images and skips the deploy with a warning.
 
 The deploy reads its credentials from the GitHub environment **production** (Settings → Environments → production); nothing secret is in the repository, and `.env.production` stays on the server:
@@ -418,7 +423,7 @@ The deploy reads its credentials from the GitHub environment **production** (Set
 - **No mock data at runtime:** the dashboard shows only what the API returns. When the API is unreachable or a request fails, it shows an error or an empty state, and a value the audit did not measure is shown as missing (`—`). Mocks live only in test files.
 - **Zod everywhere:** HTTP payloads and LLM responses are validated with `@revamp/validation` before they are processed or stored.
 - **Sandboxed previews:** MVPs are static bundles in the `revamp-demos` bucket, embedded with `<iframe sandbox="allow-scripts allow-same-origin">`.
-- **Tests:** every change ships with Vitest tests, and `npm test` must pass with 0 failures.
+- **Tests:** every change ships with Vitest tests, and `npm test` must pass with 0 failures. Coverage must stay at 70 % or more (`npm run test:coverage`); every source file counts, only tests, type declarations and `packages/db/src/testing` are excluded.
 
 ## Contributing
 

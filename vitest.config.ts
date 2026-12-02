@@ -2,9 +2,27 @@ import { defineConfig } from 'vitest/config';
 import path from 'path';
 import { BROWSER_SPECS } from './vitest.browser-specs';
 
+// REV-179: every metric needs at least 70 %, for the whole repository and for each workspace on its own
+const FLOOR = { lines: 70, branches: 70, functions: 70, statements: 70 };
+const WORKSPACES = ['apps/api', 'apps/dashboard', 'apps/workers', 'packages/db', 'packages/shared-types', 'packages/validation'];
+
 export default defineConfig({
   test: {
     globals: true,
+    coverage: {
+      provider: 'v8',
+      reportsDirectory: './coverage',
+      // Text summary in the log, HTML report for people, JSON summary for scripts/coverage-summary.mjs
+      reporter: ['text-summary', 'html', 'json-summary'],
+      // Every source file counts, also one no test imports (it shows as 0 %); CLI scripts and entry points stay in
+      include: ['apps/*/src/**', 'packages/*/src/**'],
+      // Only test files, type declarations and test-only helpers (an in-memory MongoDB harness) are left out
+      exclude: ['**/__tests__/**', '**/*.spec.ts', '**/*.test.ts', '**/*.d.ts', 'packages/db/src/testing/**'],
+      thresholds: {
+        ...FLOOR,
+        ...Object.fromEntries(WORKSPACES.map((w) => [`${w}/src/**`, FLOOR])),
+      },
+    },
     environment: 'node',
     setupFiles: ['./vitest.setup.ts'],
     // Keep tests off the operator's local LLM provider (e.g. claude-cli in .env); dotenv won't override it.
