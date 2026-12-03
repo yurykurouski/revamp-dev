@@ -5,6 +5,7 @@ import { Audit, Business, EmailCampaign, Lead, MvpProject, OwnerRequest, buildDe
 import { env } from '../../config/env.js';
 import { nextUtcMidnight, type CapRedis } from '../../services/owner-preview-cap.js';
 import {
+  createOwnerPreviewWorker,
   handleOwnerPreviewJobFailed,
   processOwnerPreviewJob,
   recoverOwnerPreviews,
@@ -13,11 +14,20 @@ import {
 } from '../owner-preview.worker.js';
 
 vi.mock('../../queues/connection.js', () => ({ redisConnection: {} }));
-vi.mock('../../queues/owner-preview.queue.js', () => ({ addOwnerPreviewJob: vi.fn(), scheduleOwnerPreviewSweep: vi.fn() }));
+vi.mock('../../queues/owner-preview.queue.js', () => ({ addOwnerPreviewJob: vi.fn(), scheduleOwnerPreviewSweep: vi.fn(async () => undefined) }));
+const registered = vi.hoisted(() => ({ processor: undefined as undefined | ((job: any, token?: string) => Promise<unknown>), handlers: {} as Record<string, (...args: any[]) => void> }));
 vi.mock('bullmq', () => {
   class DelayedError extends Error {}
   class UnrecoverableError extends Error {}
-  return { DelayedError, UnrecoverableError, Queue: vi.fn(), Worker: vi.fn() };
+  return {
+    DelayedError,
+    UnrecoverableError,
+    Queue: vi.fn(),
+    Worker: vi.fn().mockImplementation(function (_name: string, processor: any) {
+      registered.processor = processor;
+      return { on: (event: string, handler: (...args: any[]) => void) => void (registered.handlers[event] = handler), close: vi.fn() };
+    }),
+  };
 });
 
 // REV-256 against a real in-memory replica set; the model, the storage, the capture and Redis are doubles
@@ -374,5 +384,28 @@ describe('recoverOwnerPreviews (REV-256)', () => {
     expect(await recoverOwnerPreviews({ enqueue })).toEqual({ queued: 1, skippedDemo: 1 });
     expect(enqueue).toHaveBeenCalledTimes(1);
     expect(enqueue).toHaveBeenCalledWith({ ownerRequestId: String(real._id) });
+  });
+});
+
+describe('createOwnerPreviewWorker (REV-256)', () => {
+  it('runs the sweep job and the generate job by name, and stores a failed generate job (not a sweep)', async () => {
+    const { Worker } = await import('bullmq');
+    createOwnerPreviewWorker();
+    expect(vi.mocked(Worker).mock.calls.at(-1)![0]).toBe('owner-preview-queue');
+    // The sweep job runs the sweep (nothing to do in an empty database)
+    expect(await registered.processor!({ name: 'owner-preview-sweep', data: {} })).toEqual({ expired: 0, deleted: 0, failed: 0 });
+    // A generate job of a request that does not exist is skipped
+    expect(await registered.processor!({ name: 'owner-preview', data: { ownerRequestId: String(new Types.ObjectId()) } }, 'tok')).toMatchObject({ outcome: 'skipped' });
+
+    // A failed generate job is stored on the request
+    const { business, audit } = await setup();
+    const request = await confirmedRequest({ business, audit });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    registered.handlers['failed']!({ id: 'j', name: 'owner-preview', data: { ownerRequestId: String(request._id) } }, new Error('stalled'));
+    await vi.waitFor(async () => expect((await stored(request._id)).preview.status).toBe('FAILED'));
+    // the sweep job's failure touches nothing
+    const other = await confirmedRequest({ business, audit });
+    registered.handlers['failed']!({ id: 'k', name: 'owner-preview-sweep', data: {} }, new Error('x'));
+    expect((await stored(other._id)).preview.status).toBe('QUEUED');
   });
 });
