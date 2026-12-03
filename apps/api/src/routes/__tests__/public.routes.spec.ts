@@ -759,6 +759,28 @@ describe('owner prototype (REV-256)', () => {
     expect(enqueuePreview).toHaveBeenCalledTimes(1);
   });
 
+  it('M1: the queue_unavailable write never overwrites a preview a worker already moved on', async () => {
+    const { server, viewToken, id, enqueuePreview } = await confirmed();
+    await setPreview(id, { status: 'FAILED', attempts: 1, error: { code: 'call_failed', message: 'x', at: new Date() } });
+    enqueuePreview.mockImplementationOnce(async () => {
+      await setPreview(id, { status: 'GENERATING', attempts: 2 });
+      throw new Error('redis gone');
+    });
+    const res = await retry(server, viewToken);
+    expect(res.status).toBe(503);
+    expect((await OwnerRequest.findById(id))!.preview?.status).toBe('GENERATING');
+  });
+
+  it('M8: the retry 409 of a withdrawn request does not reveal the preview status', async () => {
+    const { server, viewToken, id } = await confirmed();
+    await setPreview(id, { status: 'READY', attempts: 1, readyAt: new Date(), url: 'u' });
+    await OwnerRequest.updateOne({ _id: id }, { $set: { status: 'WITHDRAWN' } });
+    const res = await retry(server, viewToken);
+    expect([res.status, res.body.error.code]).toEqual([409, 'OWNER_PREVIEW_NOT_RETRYABLE']);
+    expect(JSON.stringify(res.body)).not.toContain('READY');
+    expect(res.body.error.details).toBeUndefined();
+  });
+
   it('retry: queue down answers 503 OWNER_PREVIEW_QUEUE_UNAVAILABLE and the preview stays FAILED and retryable', async () => {
     const { server, viewToken, id, enqueuePreview } = await confirmed();
     await setPreview(id, { status: 'FAILED', attempts: 1, error: { code: 'call_failed', message: 'x', at: new Date() } });

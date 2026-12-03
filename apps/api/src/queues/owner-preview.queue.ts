@@ -17,11 +17,16 @@ export const ownerPreviewQueue = new Queue<IOwnerPreviewJobData>(QUEUE_NAMES.OWN
 /**
  * Queues the prototype of a request under the job id `owner-preview-<id>` (the workers' recovery uses the same id, so a
  * live job is not doubled). BullMQ ignores an add whose id exists in any state, so a failed or completed job with the id
- * is removed first. The payload has no `tenantId`: no studio owns the request.
+ * is removed first; a live one is kept and the result is `false`. The payload has no `tenantId`: no studio owns the request.
  */
-export async function addOwnerPreviewJob(data: IOwnerPreviewJobData) {
+export async function addOwnerPreviewJob(data: IOwnerPreviewJobData): Promise<boolean> {
   const jobId = `owner-preview-${data.ownerRequestId}`;
   const old = await ownerPreviewQueue.getJob(jobId);
-  if (old && ((await old.isFailed()) || (await old.isCompleted()))) await old.remove();
-  return ownerPreviewQueue.add(OWNER_PREVIEW_JOB_NAMES.GENERATE, data, { jobId });
+  if (old) {
+    // A live job (waiting, active, delayed) keeps its id and BullMQ would ignore the add: not added, the caller reverts
+    if (!((await old.isFailed()) || (await old.isCompleted()))) return false;
+    await old.remove();
+  }
+  await ownerPreviewQueue.add(OWNER_PREVIEW_JOB_NAMES.GENERATE, data, { jobId });
+  return true;
 }

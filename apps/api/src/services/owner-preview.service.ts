@@ -1,5 +1,5 @@
 import { businessHasDemoLead, failOwnerPreview, queueOwnerPreview, retryOwnerPreview } from '@revamp/db';
-import { OWNER_PREVIEW_MAX_ATTEMPTS, type IOwnerPreviewView } from '@revamp/shared-types';
+import { OWNER_PREVIEW_MAX_ATTEMPTS, type IOwnerPreviewView, type OwnerPreviewStatus } from '@revamp/shared-types';
 import { OWNER_PREVIEW_REQUEST_STATUSES, ownerPreviewStatusesInto } from '@revamp/validation';
 import { AppError } from '../middlewares/errorHandler.js';
 import type { IOwnerRequestDocument } from '../models/OwnerRequest.model.js';
@@ -13,6 +13,9 @@ import { withTimeout } from './with-timeout.js';
 // REV-256: the owner's prototype is queued when the address is confirmed and again on the owner's retry. The job is the
 // platform's: no studio, no `tenantId`. The worker designs the page (apps/workers/AGENTS.md); the API only queues it.
 
+// A failure written by the API moves only a QUEUED preview (the one it just queued): a worker that already took it is never overwritten
+const FROM_QUEUED: readonly OwnerPreviewStatus[] = ['QUEUED'];
+
 export interface OwnerPreviewDeps {
   enqueue?: typeof addOwnerPreviewJob;
   timeoutMs?: number;
@@ -23,7 +26,9 @@ async function enqueue(request: IOwnerRequestDocument | { _id: unknown }, deps: 
   // A command sent while Redis is down would run on reconnect, next to the owner's retry: do not send it
   if (!deps.enqueue && redisConnection.status !== 'ready') throw new Error(`Redis is ${redisConnection.status}`);
   const add = deps.enqueue ?? addOwnerPreviewJob;
-  await withTimeout(add({ ownerRequestId: String(request._id) }), deps.timeoutMs ?? AUDIT_ENQUEUE_TIMEOUT_MS, 'Owner preview queue');
+  const added = await withTimeout(add({ ownerRequestId: String(request._id) }), deps.timeoutMs ?? AUDIT_ENQUEUE_TIMEOUT_MS, 'Owner preview queue');
+  // false: a live job with the id exists and BullMQ ignored the add, so nothing would run this QUEUED preview
+  if (added === false) throw new Error('A job with the same id is still live');
 }
 
 /**
@@ -37,16 +42,15 @@ export async function startOwnerPreview(request: IOwnerRequestDocument, deps: Ow
     const queued = await queueOwnerPreview(request._id, { requestStatuses: OWNER_PREVIEW_REQUEST_STATUSES });
     // A null result: the preview already exists (a repeat), or the request moved on or expired
     if (!queued) return;
-    const into = ownerPreviewStatusesInto('FAILED');
     if (await businessHasDemoLead(request.businessId)) {
-      await failOwnerPreview(request._id, { code: 'demo_data', message: 'The business belongs to the seeded demo data', into });
+      await failOwnerPreview(request._id, { code: 'demo_data', message: 'The business belongs to the seeded demo data', into: FROM_QUEUED });
       return;
     }
     try {
       await enqueue(request, deps);
     } catch (queueError) {
       console.error(`[OwnerPreview] Could not queue the prototype of request ${String(request._id)}:`, queueError);
-      await failOwnerPreview(request._id, { code: 'queue_unavailable', message: 'The preview queue was unavailable', into });
+      await failOwnerPreview(request._id, { code: 'queue_unavailable', message: 'The preview queue was unavailable', into: FROM_QUEUED });
     }
   } catch (error) {
     console.error(`[OwnerPreview] Could not start the prototype of request ${String(request._id)}:`, error);
@@ -72,13 +76,14 @@ export async function retryOwnerPreviewByToken(viewToken: string, deps: OwnerPre
     if (preview?.status === 'FAILED' && preview.attempts >= OWNER_PREVIEW_MAX_ATTEMPTS) {
       throw new AppError(409, 'OWNER_PREVIEW_RETRY_LIMIT', 'The prototype was already tried the most times allowed', { attempts: preview.attempts });
     }
-    throw new AppError(409, 'OWNER_PREVIEW_NOT_RETRYABLE', 'The prototype cannot be retried now', { status: preview?.status ?? current.status });
+    throw new AppError(409, 'OWNER_PREVIEW_NOT_RETRYABLE', 'The prototype cannot be retried now', // A withdrawn request shows nothing of its preview
+      current.status === 'WITHDRAWN' ? undefined : { status: preview?.status ?? current.status });
   }
   try {
     await enqueue(retried, deps);
   } catch (queueError) {
     console.error(`[OwnerPreview] Could not queue the retry of request ${String(retried._id)}:`, queueError);
-    await failOwnerPreview(retried._id, { code: 'queue_unavailable', message: 'The preview queue was unavailable', into: ownerPreviewStatusesInto('FAILED') });
+    await failOwnerPreview(retried._id, { code: 'queue_unavailable', message: 'The preview queue was unavailable', into: FROM_QUEUED });
     throw new AppError(503, 'OWNER_PREVIEW_QUEUE_UNAVAILABLE', 'The prototype could not be queued. Try again in a moment.');
   }
   return ownerPreviewView(retried.preview!);

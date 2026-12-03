@@ -24,10 +24,15 @@ describe('addOwnerPreviewJob (REV-256)', () => {
     await addOwnerPreviewJob(data);
     expect(old.remove).toHaveBeenCalledTimes(1);
   });
-  it('keeps a live job', async () => {
+  it('M3: a live job with the same id is kept and reported as not added, so the caller can revert', async () => {
     const live = job(false, false);
     queue.getJob.mockResolvedValueOnce(live);
-    await addOwnerPreviewJob(data);
+    expect(await addOwnerPreviewJob(data)).toBe(false);
     expect(live.remove).not.toHaveBeenCalled();
+    expect(queue.add).not.toHaveBeenCalled();
+  });
+  it('M3: a new or replaced job reports true', async () => {
+    queue.getJob.mockResolvedValueOnce(undefined);
+    expect(await addOwnerPreviewJob(data)).toBe(true);
   });
 });
