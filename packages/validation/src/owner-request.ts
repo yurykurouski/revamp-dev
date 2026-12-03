@@ -67,6 +67,9 @@ export function ownerPreviewStatusesInto(to: OwnerPreviewStatus): OwnerPreviewSt
   return OWNER_PREVIEW_STATUSES.filter((status) => canOwnerPreviewTransition(status, to));
 }
 
+/** The request statuses the prototype is made and shown in: from the confirmed address on (WITHDRAWN is REV-258's decision) */
+export const OWNER_PREVIEW_REQUEST_STATUSES: readonly OwnerRequestStatus[] = ['CONFIRMED', 'CONSENTED'];
+
 /** A view token: 32 random bytes as base64url, 43 characters */
 export const OwnerViewTokenParamsSchema = z.object({
   viewToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid token'),

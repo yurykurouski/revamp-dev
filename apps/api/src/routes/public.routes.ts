@@ -8,6 +8,8 @@ import { redisConnection } from '../queues/connection.js';
 import { verifyTurnstile } from '../services/captcha.js';
 import { rateLimitIpKey } from '../services/ip-address.js';
 import { addressRateKey, confirmOwnerAddressByToken, requestOwnerConfirmation } from '../services/owner-confirmation.service.js';
+import { retryOwnerPreviewByToken } from '../services/owner-preview.service.js';
+import type { addOwnerPreviewJob } from '../queues/owner-preview.queue.js';
 import { createOwnerCheck, domainOfUrl, getOwnerCheck, type HostLookup } from '../services/owner-check.service.js';
 
 export interface PublicRoutesDeps {
@@ -23,6 +25,8 @@ export interface PublicRoutesDeps {
   confirmWindowSeconds?: number;
   /** DNS lookup of the site's name; the system resolver at runtime */
   lookup?: HostLookup;
+  /** Queues the owner's prototype; the queue at runtime (REV-256) */
+  enqueuePreview?: typeof addOwnerPreviewJob;
   now?: () => number;
 }
 
@@ -128,8 +132,21 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
     },
   );
 
+  // REV-256: the owner's retry of a failed prototype; no body, the view token is the credential
+  router.post(
+    '/checks/:viewToken/preview/retry',
+    validateParams(OwnerViewTokenParamsSchema),
+    ipLimiter,
+    (req: Request, res: Response, next: NextFunction): void => {
+      retryOwnerPreviewByToken(String(req.params['viewToken']), { enqueue: deps.enqueuePreview }).then(
+        (data) => void res.status(202).json({ success: true, data }),
+        next,
+      );
+    },
+  );
+
   router.post('/confirm', validateBody(ConfirmOwnerAddressSchema), viewLimiter, (req: Request, res: Response, next: NextFunction): void => {
-    confirmOwnerAddressByToken((req.body as { token: string }).token).then(
+    confirmOwnerAddressByToken((req.body as { token: string }).token, { enqueue: deps.enqueuePreview }).then(
       (data) => void res.status(200).json({ success: true, data }),
       next,
     );

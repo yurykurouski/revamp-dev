@@ -3,6 +3,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { syncOwnerRequestWithAudit, createOwnerRequest, findOwnerRequestByViewToken } from '@revamp/db';
 import type { IOwnerAuditSummary, IOwnerCheckCreated, IOwnerCheckView, OwnerRequestStatus } from '@revamp/shared-types';
 import {
+  OWNER_PREVIEW_REQUEST_STATUSES,
   OWNER_REQUEST_EXPIRABLE,
   isPublicDomainName,
   normalizeDomain,
@@ -14,6 +15,7 @@ import { AppError } from '../middlewares/errorHandler.js';
 import { Audit } from '../models/Audit.model.js';
 import type { IOwnerRequestDocument } from '../models/OwnerRequest.model.js';
 import { AUDIT_ENQUEUE_TIMEOUT_MS } from './audit-enqueue.js';
+import { ownerPreviewView } from './owner-preview-view.js';
 import { isBlockedAddress, rateLimitIpKey } from './ip-address.js';
 import { requestPlatformAudit } from './lot.service.js';
 
@@ -85,6 +87,7 @@ async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> 
           },
         }
       : {}),
+    ...(request.preview && OWNER_PREVIEW_REQUEST_STATUSES.includes(request.status) ? { preview: ownerPreviewView(request.preview) } : {}),
   };
 }
 
