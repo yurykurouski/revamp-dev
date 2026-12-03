@@ -79,8 +79,14 @@ export function publishedStandards(html: string): IMvpStandards | undefined {
   }
 }
 
-/** What the model may read and what finishing needs, from the lead and its audit: the brief, verified contacts, search tags */
-export function pageContext(lead: ILead, audit: IAudit): { brief: IMvpSourceBrief; finish: Omit<MvpFinishContext, 'theme' | 'controls'> } {
+/** The lead fields a page is built from; an owner's prototype (REV-256) has no lead and passes the business's own */
+export type PageLead = Pick<ILead, 'businessName' | 'niche' | 'city' | 'originalUrl' | 'contactPhone' | 'contactEmail'>;
+
+/**
+ * What the model may read and what finishing needs, from the lead and its audit: the brief, verified contacts, search tags.
+ * `tracker: false` leaves the tracker out of the finished page (the owner's prototype has no lead to track).
+ */
+export function pageContext(lead: PageLead, audit: IAudit, opts: { tracker?: boolean } = {}): { brief: IMvpSourceBrief; finish: Omit<MvpFinishContext, 'theme' | 'controls'> } {
   const brief = buildMvpSourceBrief(audit, lead);
   const contacts = verifiedContacts(audit, lead);
   const { seo } = buildMvpSeo({
@@ -104,7 +110,7 @@ export function pageContext(lead: ILead, audit: IAudit): { brief: IMvpSourceBrie
       seo,
       logoUrl: brief.brand.logoUrl,
       // The tracker as the other renderers load it: from the API, with no per-page token
-      ...(/^https?:\/\//i.test(env.PUBLIC_API_URL) ? { publicApiUrl: env.PUBLIC_API_URL } : {}),
+      ...(opts.tracker !== false && /^https?:\/\//i.test(env.PUBLIC_API_URL) ? { publicApiUrl: env.PUBLIC_API_URL } : {}),
     },
   };
 }

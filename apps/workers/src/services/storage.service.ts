@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import {
   S3Client,
+  CopyObjectCommand,
   PutObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
@@ -14,6 +16,13 @@ export interface UploadOptions {
   buffer: Buffer;
   contentType: string;
 }
+
+/**
+ * REV-256: the key of an owner's prototype, `owner-previews/<requestId>/<nonce>/index.html`. The nonce (16 random bytes,
+ * base64url) keeps the address unguessable: the files host serves every key of the bucket, and an ObjectId is partly
+ * predictable (its time and counter).
+ */
+export const ownerPreviewKey = (requestId: string): string => `owner-previews/${requestId}/${randomBytes(16).toString('base64url')}/index.html`;
 
 export type ScreenshotType = 'desktop' | 'mobile' | 'desktop-full' | 'mobile-full';
 
@@ -116,6 +125,35 @@ export class StorageService {
 
     const url = this.getPublicUrl(bucketName, key);
     return { url, key };
+  }
+
+  /**
+   * REV-256: uploads an owner's prototype under `owner-previews/<requestId>/<nonce>/index.html` in the demos bucket, with the
+   * same headers as a studio's page. Returns the key (stored on the request) and the public URL.
+   */
+  async uploadOwnerPreview(requestId: string, html: string): Promise<{ key: string; url: string }> {
+    const bucket = env.S3_BUCKET_DEMOS;
+    const key = ownerPreviewKey(requestId);
+    await this.ensureBucket(bucket);
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: Buffer.from(html, 'utf8'),
+        ContentType: 'text/html; charset=utf-8',
+        CacheControl: 'no-cache',
+        Metadata: {
+          'x-frame-options': 'SAMEORIGIN',
+          'content-security-policy': "default-src 'self' 'unsafe-inline' data: https:;",
+        },
+      }),
+    );
+    return { key, url: this.getPublicUrl(bucket, key) };
+  }
+
+  /** Copies an object inside a bucket (the demos bucket by default); a missing source rejects with NoSuchKey */
+  async copyObject(srcKey: string, dstKey: string, bucket: string = env.S3_BUCKET_DEMOS): Promise<void> {
+    await this.client.send(new CopyObjectCommand({ Bucket: bucket, Key: dstKey, CopySource: `${bucket}/${srcKey}`, MetadataDirective: 'COPY' }));
   }
 
   /**
