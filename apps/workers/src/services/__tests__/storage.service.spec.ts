@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { env } from '../../config/env.js';
-import { StorageService } from '../storage.service.js';
+import { StorageService, ownerPreviewKey } from '../storage.service.js';
 
 describe('StorageService', () => {
   let mockS3Send: ReturnType<typeof vi.fn>;
@@ -117,5 +117,33 @@ describe('StorageService', () => {
     await expect(service.readPageVersion('v/x/versions/9.html')).rejects.toThrow('does not exist');
     mockS3Send.mockResolvedValueOnce({});
     await expect(service.readPageVersion('v/x/versions/9.html')).rejects.toThrow('v/x/versions/9.html');
+  });
+
+  describe('owner prototypes (REV-256)', () => {
+    const id = '5eed00000000000000000c01';
+    const KEY = new RegExp(`^owner-previews/${id}/[A-Za-z0-9_-]{22}/index\\.html$`);
+
+    it('builds an unguessable key under owner-previews/<requestId>/', () => {
+      expect(ownerPreviewKey(id)).toMatch(KEY);
+      expect(ownerPreviewKey(id)).not.toBe(ownerPreviewKey(id));
+    });
+
+    it('uploads the page to the demos bucket and returns its key and public URL', async () => {
+      const { key, url } = await service.uploadOwnerPreview(id, '<!DOCTYPE html><html></html>');
+      expect(key).toMatch(KEY);
+      expect(url).toBe(service.getPublicUrl(env.S3_BUCKET_DEMOS, key));
+      const put = mockS3Send.mock.calls.map((c) => c[0]).find((c) => c instanceof PutObjectCommand);
+      expect(put.input).toMatchObject({ Bucket: env.S3_BUCKET_DEMOS, Key: key, ContentType: 'text/html; charset=utf-8', CacheControl: 'no-cache' });
+      expect(Buffer.from(put.input.Body).toString('utf8')).toBe('<!DOCTYPE html><html></html>');
+    });
+
+    it('copies an object inside the demos bucket, and rejects for a missing source', async () => {
+      await service.copyObject('owner-previews/a/n/index.html', 'owner-previews/b/m/index.html');
+      const command = mockS3Send.mock.calls[0][0];
+      expect(command).toBeInstanceOf(CopyObjectCommand);
+      expect(command.input).toMatchObject({ Bucket: env.S3_BUCKET_DEMOS, Key: 'owner-previews/b/m/index.html', CopySource: `${env.S3_BUCKET_DEMOS}/owner-previews/a/n/index.html` });
+      mockS3Send.mockRejectedValueOnce(Object.assign(new Error('The specified key does not exist.'), { name: 'NoSuchKey' }));
+      await expect(service.copyObject('gone', 'x')).rejects.toThrow('does not exist');
+    });
   });
 });

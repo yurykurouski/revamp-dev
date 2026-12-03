@@ -5,7 +5,8 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Audit, Business, OwnerRequest, PlatformEmail, hashOwnerToken } from '@revamp/db';
+import { Audit, Business, Lead, OwnerRequest, PlatformEmail, hashOwnerToken } from '@revamp/db';
+import { OWNER_PREVIEW_FAILED_MESSAGE, OWNER_PREVIEW_MAX_ATTEMPTS, OWNER_PREVIEW_WAITING_MESSAGE } from '@revamp/shared-types';
 import { env } from '../../config/env.js';
 import { errorHandler, AppError } from '../../middlewares/errorHandler.js';
 import type { RateLimitStore } from '../../middlewares/rateLimit.js';
@@ -15,6 +16,7 @@ import { closeServer, listenOnLoopback } from './loopback-server.js';
 
 vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', multi: vi.fn() } }));
 vi.mock('../../services/lot.service.js', () => ({ requestPlatformAudit: vi.fn() }));
+vi.mock('../../queues/owner-preview.queue.js', () => ({ addOwnerPreviewJob: vi.fn().mockResolvedValue({ id: 'job' }) }));
 vi.mock('../../services/audit-enqueue.js', () => ({ AUDIT_ENQUEUE_TIMEOUT_MS: 5000 }));
 
 // REV-254: the public owner check against a real in-memory replica set; the audit request, the captcha and the limiter's store are test doubles
@@ -603,5 +605,216 @@ describe('owner address confirmation (REV-255)', () => {
       expect(JSON.stringify(done.body)).not.toContain(token);
       expect(JSON.stringify(done.body)).not.toMatch(/tokenHash/);
     });
+  });
+});
+
+describe('owner prototype (REV-256)', () => {
+  const tokenIn = (text: string): string => /#([A-Za-z0-9_-]{43})/.exec(text)![1]!;
+  /** A CONFIRMED request, confirmed through the real routes; `enqueuePreview` is the double the job goes to */
+  const confirmed = async (enqueuePreview = vi.fn().mockResolvedValue({ id: 'job' }), deps: PublicRoutesDeps = {}) => {
+    await platformAudit({ status: 'COMPLETED', scores: { total: 70 }, extractedContacts: { email: 'clinic@gmail.com', socialLinks: [] } });
+    const server = await serve({ ipLimit: 1000, domainLimit: 1000, viewLimit: 1000, enqueuePreview, ...deps });
+    const created = await request(server).post('/public/checks').send(body());
+    const viewToken = created.body.data.viewToken as string;
+    const id = String((await OwnerRequest.findOne({ viewTokenHash: hashOwnerToken(viewToken) }))!._id);
+    await request(server).post(`/public/checks/${viewToken}/confirmations`).send({ email: 'info@example-clinic.test' });
+    const token = tokenIn((await PlatformEmail.findOne())!.text);
+    const res = await request(server).post('/public/confirm').send({ token });
+    return { server, viewToken, id, res, enqueuePreview };
+  };
+  const view = async (server: Server, viewToken: string) => (await request(server).get(`/public/checks/${viewToken}`)).body.data;
+  const setPreview = (id: string, preview: Record<string, unknown>) =>
+    OwnerRequest.updateOne({ _id: id }, { $set: { preview: { attempts: 0, queuedAt: new Date(), ...preview } } });
+  const retry = (server: Server, viewToken: string) => request(server).post(`/public/checks/${viewToken}/preview/retry`);
+
+  it('confirming queues one owner-preview job with no tenantId', async () => {
+    const { res, id, enqueuePreview } = await confirmed();
+    expect([res.status, res.body.data]).toEqual([200, { status: 'CONFIRMED' }]);
+    expect(enqueuePreview).toHaveBeenCalledTimes(1);
+    expect(enqueuePreview).toHaveBeenCalledWith({ ownerRequestId: id });
+    const stored = await OwnerRequest.findById(id);
+    expect(stored!.preview?.status).toBe('QUEUED');
+    expect(stored!.toObject()).not.toHaveProperty('tenantId');
+  });
+
+  it('the queue down still confirms and records queue_unavailable', async () => {
+    const { res, id, server, viewToken } = await confirmed(vi.fn().mockRejectedValue(new Error('redis gone')));
+    expect([res.status, res.body.data]).toEqual([200, { status: 'CONFIRMED' }]);
+    const stored = await OwnerRequest.findById(id);
+    expect([stored!.status, stored!.preview?.status, stored!.preview?.error?.code]).toEqual(['CONFIRMED', 'FAILED', 'queue_unavailable']);
+    expect((await view(server, viewToken)).preview).toEqual({ status: 'FAILED', attempts: 0, canRetry: true, message: OWNER_PREVIEW_FAILED_MESSAGE });
+  });
+
+  it('a business with a demo-seed lead queues nothing and cannot retry', async () => {
+    await platformAudit({ status: 'COMPLETED', scores: { total: 70 } }, {});
+    const enqueuePreview = vi.fn();
+    const server = await serve({ ipLimit: 1000, domainLimit: 1000, viewLimit: 1000, enqueuePreview });
+    const created = await request(server).post('/public/checks').send(body());
+    const viewToken = created.body.data.viewToken as string;
+    const stored = (await OwnerRequest.findOne({ viewTokenHash: hashOwnerToken(viewToken) }))!;
+    await Lead.create({ tenantId: new mongoose.Types.ObjectId(), businessId: stored.businessId, businessName: 'Seed', originalUrl: 'https://seed.test', domain: 'seed.test', niche: 'dental', tags: ['demo-seed'] });
+    await request(server).post(`/public/checks/${viewToken}/confirmations`).send({ email: 'info@example-clinic.test' });
+    const token = tokenIn((await PlatformEmail.findOne())!.text);
+    expect((await request(server).post('/public/confirm').send({ token })).status).toBe(200);
+    expect(enqueuePreview).not.toHaveBeenCalled();
+    expect((await OwnerRequest.findById(stored._id))!.preview?.error?.code).toBe('demo_data');
+    expect((await view(server, viewToken)).preview).toMatchObject({ status: 'FAILED', canRetry: false });
+    const again = await retry(server, viewToken);
+    expect([again.status, again.body.error.code]).toEqual([409, 'OWNER_PREVIEW_NOT_RETRYABLE']);
+  });
+
+  it('GET shows no preview before confirmation', async () => {
+    await platformAudit({ status: 'COMPLETED', scores: { total: 70 } });
+    const server = await serve({ ipLimit: 1000, domainLimit: 1000, viewLimit: 1000 });
+    const created = await request(server).post('/public/checks').send(body());
+    expect(created.body.data.preview).toBeUndefined();
+    const viewToken = created.body.data.viewToken as string;
+    await request(server).post(`/public/checks/${viewToken}/confirmations`).send({ email: 'info@example-clinic.test' });
+    const sent = await view(server, viewToken);
+    expect([sent.status, sent.preview]).toEqual(['CONFIRMATION_SENT', undefined]);
+  });
+
+  it('GET shows the URL only when READY', async () => {
+    const { server, viewToken, id } = await confirmed();
+    const queued = (await view(server, viewToken)).preview;
+    expect(queued).toEqual({ status: 'QUEUED', attempts: 0, canRetry: false });
+    expect(queued).not.toHaveProperty('url');
+    await setPreview(id, { status: 'READY', attempts: 1, readyAt: new Date(), url: 'http://files.test/demos/owner-previews/x/index.html', storagePath: `owner-previews/${id}/${'A'.repeat(22)}/index.html` });
+    const ready = (await view(server, viewToken)).preview;
+    expect(ready).toEqual({ status: 'READY', attempts: 1, canRetry: false, url: 'http://files.test/demos/owner-previews/x/index.html' });
+    expect(JSON.stringify(ready)).not.toContain('storagePath');
+  });
+
+  it('GET shows WAITING with waitingUntil and the waiting message', async () => {
+    const { server, viewToken, id } = await confirmed();
+    await setPreview(id, { status: 'WAITING', waitingUntil: new Date('2026-12-04T00:00:00.000Z') });
+    expect((await view(server, viewToken)).preview).toEqual({
+      status: 'WAITING',
+      waitingUntil: '2026-12-04T00:00:00.000Z',
+      attempts: 0,
+      canRetry: false,
+      message: OWNER_PREVIEW_WAITING_MESSAGE,
+    });
+  });
+
+  it('a failed preview shows the fixed message and never the stored error', async () => {
+    const { server, viewToken, id } = await confirmed();
+    await setPreview(id, { status: 'FAILED', attempts: 1, error: { code: 'call_failed', message: 'ECONNREFUSED 10.0.0.5:9000', at: new Date() } });
+    const res = await request(server).get(`/public/checks/${viewToken}`);
+    expect(JSON.stringify(res.body)).not.toContain('10.0.0.5');
+    expect(res.body.data.preview).toEqual({ status: 'FAILED', attempts: 1, canRetry: true, message: OWNER_PREVIEW_FAILED_MESSAGE });
+  });
+
+  it('shows no preview for a withdrawn request and a DELETED one has no URL', async () => {
+    const { server, viewToken, id } = await confirmed();
+    await setPreview(id, { status: 'DELETED', attempts: 1, deletedAt: new Date() });
+    expect((await view(server, viewToken)).preview).toEqual({ status: 'DELETED', attempts: 1, canRetry: false });
+    await OwnerRequest.updateOne({ _id: id }, { $set: { status: 'WITHDRAWN' } });
+    expect((await view(server, viewToken)).preview).toBeUndefined();
+  });
+
+  it('only the allow-listed preview keys are ever shown', async () => {
+    const { server, viewToken, id } = await confirmed();
+    await setPreview(id, {
+      status: 'READY',
+      attempts: 2,
+      readyAt: new Date(),
+      url: 'http://files.test/x',
+      storagePath: `owner-previews/${id}/${'A'.repeat(22)}/index.html`,
+      reusedFromRequestId: new mongoose.Types.ObjectId(),
+    });
+    expect(Object.keys((await view(server, viewToken)).preview).sort()).toEqual(['attempts', 'canRetry', 'status', 'url']);
+  });
+
+  it('retry: FAILED below the limit answers 202 QUEUED and queues one job', async () => {
+    const { server, viewToken, id, enqueuePreview } = await confirmed();
+    await setPreview(id, { status: 'FAILED', attempts: 1, error: { code: 'call_failed', message: 'x', at: new Date() } });
+    enqueuePreview.mockClear();
+    const res = await retry(server, viewToken);
+    expect([res.status, res.body.data]).toEqual([202, { status: 'QUEUED', attempts: 1, canRetry: false }]);
+    expect(enqueuePreview).toHaveBeenCalledTimes(1);
+    expect(enqueuePreview).toHaveBeenCalledWith({ ownerRequestId: id });
+    expect((await OwnerRequest.findById(id))!.preview?.error).toBeUndefined();
+  });
+
+  it('retry: at OWNER_PREVIEW_MAX_ATTEMPTS answers 409 OWNER_PREVIEW_RETRY_LIMIT and queues nothing', async () => {
+    const { server, viewToken, id, enqueuePreview } = await confirmed();
+    await setPreview(id, { status: 'FAILED', attempts: OWNER_PREVIEW_MAX_ATTEMPTS, error: { code: 'call_failed', message: 'x', at: new Date() } });
+    enqueuePreview.mockClear();
+    const res = await retry(server, viewToken);
+    expect([res.status, res.body.error.code]).toEqual([409, 'OWNER_PREVIEW_RETRY_LIMIT']);
+    expect(enqueuePreview).not.toHaveBeenCalled();
+    expect((await view(server, viewToken)).preview.canRetry).toBe(false);
+  });
+
+  it('a second retry while QUEUED answers 409 OWNER_PREVIEW_NOT_RETRYABLE', async () => {
+    const { server, viewToken, id, enqueuePreview } = await confirmed();
+    await setPreview(id, { status: 'FAILED', attempts: 1, error: { code: 'call_failed', message: 'x', at: new Date() } });
+    enqueuePreview.mockClear();
+    const [a, b] = await Promise.all([retry(server, viewToken), retry(server, viewToken)]);
+    expect([a.status, b.status].sort()).toEqual([202, 409]);
+    const refused = a.status === 409 ? a : b;
+    expect(refused.body.error.code).toBe('OWNER_PREVIEW_NOT_RETRYABLE');
+    expect(refused.body.error.details).toEqual({ status: 'QUEUED' });
+    expect(enqueuePreview).toHaveBeenCalledTimes(1);
+  });
+
+  it('M1: the queue_unavailable write never overwrites a preview a worker already moved on', async () => {
+    const { server, viewToken, id, enqueuePreview } = await confirmed();
+    await setPreview(id, { status: 'FAILED', attempts: 1, error: { code: 'call_failed', message: 'x', at: new Date() } });
+    enqueuePreview.mockImplementationOnce(async () => {
+      await setPreview(id, { status: 'GENERATING', attempts: 2 });
+      throw new Error('redis gone');
+    });
+    const res = await retry(server, viewToken);
+    expect(res.status).toBe(503);
+    expect((await OwnerRequest.findById(id))!.preview?.status).toBe('GENERATING');
+  });
+
+  it('M8: the retry 409 of a withdrawn request does not reveal the preview status', async () => {
+    const { server, viewToken, id } = await confirmed();
+    await setPreview(id, { status: 'READY', attempts: 1, readyAt: new Date(), url: 'u' });
+    await OwnerRequest.updateOne({ _id: id }, { $set: { status: 'WITHDRAWN' } });
+    const res = await retry(server, viewToken);
+    expect([res.status, res.body.error.code]).toEqual([409, 'OWNER_PREVIEW_NOT_RETRYABLE']);
+    expect(JSON.stringify(res.body)).not.toContain('READY');
+    expect(res.body.error.details).toBeUndefined();
+  });
+
+  it('retry: queue down answers 503 OWNER_PREVIEW_QUEUE_UNAVAILABLE and the preview stays FAILED and retryable', async () => {
+    const { server, viewToken, id, enqueuePreview } = await confirmed();
+    await setPreview(id, { status: 'FAILED', attempts: 1, error: { code: 'call_failed', message: 'x', at: new Date() } });
+    enqueuePreview.mockRejectedValueOnce(new Error('redis gone'));
+    const res = await retry(server, viewToken);
+    expect([res.status, res.body.error.code]).toEqual([503, 'OWNER_PREVIEW_QUEUE_UNAVAILABLE']);
+    const stored = await OwnerRequest.findById(id);
+    expect([stored!.preview?.status, stored!.preview?.error?.code, stored!.preview?.attempts]).toEqual(['FAILED', 'queue_unavailable', 1]);
+    expect((await view(server, viewToken)).preview.canRetry).toBe(true);
+  });
+
+  it('retry on an unknown or expired token answers 404, and on an AUDITED request 409 OWNER_PREVIEW_NOT_RETRYABLE', async () => {
+    const { server, viewToken, id } = await confirmed();
+    const unknown = await retry(server, 'a'.repeat(43));
+    expect([unknown.status, unknown.body.error.code]).toEqual([404, 'OWNER_REQUEST_NOT_FOUND']);
+    await OwnerRequest.updateOne({ _id: id }, { $set: { status: 'AUDITED' }, $unset: { preview: '' } });
+    const audited = await retry(server, viewToken);
+    expect([audited.status, audited.body.error.code, audited.body.error.details]).toEqual([409, 'OWNER_PREVIEW_NOT_RETRYABLE', { status: 'AUDITED' }]);
+    await OwnerRequest.updateOne({ _id: id }, { $set: { expiresAt: new Date(Date.now() - 1000), status: 'CONFIRMED' } });
+    expect((await retry(server, viewToken)).status).toBe(404);
+  });
+
+  it('a malformed token answers 400 and counts nothing against the limiter', async () => {
+    const store = { hit: vi.fn() };
+    const res = await request(await serve({ store })).post('/public/checks/short/preview/retry');
+    expect([res.status, res.body.error.code]).toEqual([400, 'VALIDATION_ERROR']);
+    expect(store.hit).not.toHaveBeenCalled();
+  });
+
+  it('retry is limited per IP with the check budget', async () => {
+    const server = await serve({ ipLimit: 1 });
+    const post = () => retry(server, 'a'.repeat(43));
+    expect((await post()).status).toBe(404);
+    const res = await post();
+    expect([res.status, res.body.error.code]).toEqual([429, 'RATE_LIMITED']);
   });
 });

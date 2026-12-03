@@ -6,6 +6,7 @@ import { discoveryQueue } from './discovery.queue.js';
 import { emailTestQueue, closeEmailTestEvents } from './email-test.queue.js';
 import { mvpPageQueue, closeMvpPageEvents } from './mvp-page.queue.js';
 import { lotReservationQueue } from './lot-reservation.queue.js';
+import { ownerPreviewQueue } from './owner-preview.queue.js';
 
 /**
  * Closes every BullMQ queue the API produces to (REV-66). The queues share `redisConnection`,
@@ -23,5 +24,6 @@ export async function closeQueues(): Promise<void> {
     mvpPageQueue.close(),
     closeMvpPageEvents(),
     lotReservationQueue.close(),
+    ownerPreviewQueue.close(),
   ]);
 }

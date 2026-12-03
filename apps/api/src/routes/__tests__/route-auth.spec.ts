@@ -54,6 +54,8 @@ const PUBLIC_ROUTES = [
   'GET /public/checks/:viewToken',
   // REV-255: the view token and the single-use confirmation token are the credentials
   'POST /public/checks/:viewToken/confirmations',
+  // REV-256: the owner's retry of the prototype; the view token is the credential, platform-owned OwnerRequest only
+  'POST /public/checks/:viewToken/preview/retry',
   'POST /public/confirm',
   // Stripe, signed: the signature on the raw body is the credential (REV-234)
   'POST /payments/webhook',

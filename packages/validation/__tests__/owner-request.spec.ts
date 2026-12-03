@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { OWNER_REQUEST_STATUSES } from '@revamp/shared-types';
+import { OWNER_PREVIEW_STATUSES, OWNER_REQUEST_STATUSES } from '@revamp/shared-types';
 import {
+  OWNER_PREVIEW_TRANSITIONS,
   OWNER_REQUEST_EXPIRABLE,
   OWNER_REQUEST_TRANSITIONS,
   OwnerViewTokenParamsSchema,
+  canOwnerPreviewTransition,
   canOwnerRequestTransition,
+  OWNER_PREVIEW_PENDING,
+  ownerPreviewStatusesInto,
   ownerRequestStatusesInto,
 } from '../src/owner-request';
 import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, CreateOwnerConfirmationSchema, FREE_MAIL_DOMAINS, isOwnerAddressAllowed } from '../src/index';
@@ -161,5 +165,33 @@ describe('ConfirmOwnerAddressSchema', () => {
       expect(ConfirmOwnerAddressSchema.safeParse({ token }).success).toBe(false);
     }
     expect(ConfirmOwnerAddressSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('OWNER_PREVIEW_TRANSITIONS (REV-256)', () => {
+  it('lists an entry for every preview status', () => {
+    expect(Object.keys(OWNER_PREVIEW_TRANSITIONS).sort()).toEqual([...OWNER_PREVIEW_STATUSES].sort());
+  });
+  it('allows the generation path and the retry', () => {
+    expect(canOwnerPreviewTransition('QUEUED', 'GENERATING')).toBe(true);
+    expect(canOwnerPreviewTransition('QUEUED', 'READY')).toBe(true); // reuse
+    expect(canOwnerPreviewTransition('QUEUED', 'WAITING')).toBe(true); // cap
+    expect(canOwnerPreviewTransition('WAITING', 'GENERATING')).toBe(true);
+    expect(canOwnerPreviewTransition('GENERATING', 'READY')).toBe(true);
+    expect(canOwnerPreviewTransition('FAILED', 'QUEUED')).toBe(true); // retry
+  });
+  it('never leaves READY except to DELETED, and DELETED is final', () => {
+    expect([...OWNER_PREVIEW_PENDING]).toEqual(['QUEUED', 'WAITING']);
+    expect(ownerPreviewStatusesInto('DELETED').sort()).toEqual(['FAILED', 'GENERATING', 'QUEUED', 'READY', 'WAITING']);
+    expect(OWNER_PREVIEW_TRANSITIONS.READY).toEqual(['DELETED']);
+    expect(OWNER_PREVIEW_TRANSITIONS.DELETED).toEqual([]);
+    expect(canOwnerPreviewTransition('READY', 'QUEUED')).toBe(false);
+  });
+  it('lets a stalled run start again', () => {
+    expect(canOwnerPreviewTransition('GENERATING', 'GENERATING')).toBe(true);
+  });
+  it('rejects unknown statuses', () => {
+    expect(canOwnerPreviewTransition(undefined, 'QUEUED')).toBe(false);
+    expect(canOwnerPreviewTransition('NOPE', 'QUEUED')).toBe(false);
   });
 });

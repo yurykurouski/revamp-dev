@@ -760,6 +760,8 @@ export const QUEUE_NAMES = {
   MVP_PAGE: 'mvp-page-queue',
   /** Delayed jobs that expire an unpaid lot reservation (REV-234) */
   LOT_RESERVATION: 'lot-reservation-queue',
+  /** The platform's prototype for a confirmed business owner, plus the hourly expiry sweep (REV-256) */
+  OWNER_PREVIEW: 'owner-preview-queue',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -786,6 +788,17 @@ export interface IPlatformAuditJobData {
   niche: NicheType;
   /** Set when a platform scan queued the audit (REV-237): a completed audit then becomes a lot at the next release slot */
   scanId?: string;
+}
+
+/** Job names on the owner preview queue (REV-256): one prototype for one request, and the repeating expiry sweep */
+export const OWNER_PREVIEW_JOB_NAMES = { GENERATE: 'owner-preview', SWEEP: 'owner-preview-sweep' } as const;
+
+/**
+ * The prototype for a confirmed owner (REV-256). Like `IPlatformAuditJobData` it carries no `tenantId` (the REV-210
+ * exception): no studio owns the request, and the job writes only `OwnerRequest` and the files of that request.
+ */
+export interface IOwnerPreviewJobData {
+  ownerRequestId: string;
 }
 
 // Local business discovery from maps providers (REV-26)
@@ -1323,6 +1336,11 @@ export const API_ERROR_CODES = [
   'OWNER_ADDRESS_NOT_ALLOWED',
   'OWNER_REQUEST_WRONG_STATE',
   'OWNER_CONFIRMATION_INVALID',
+  // Owner preview (REV-256): a retry when the preview is not failed or cannot be retried, when the request already used
+  // its generations, and when the preview queue is unreachable
+  'OWNER_PREVIEW_NOT_RETRYABLE',
+  'OWNER_PREVIEW_RETRY_LIMIT',
+  'OWNER_PREVIEW_QUEUE_UNAVAILABLE',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -1636,6 +1654,41 @@ export interface IOwnerAuditSummary {
   errorMessage?: string;
 }
 
+/** The states of the owner's prototype; the table lives in `@revamp/validation` (REV-256) */
+export const OWNER_PREVIEW_STATUSES = ['QUEUED', 'WAITING', 'GENERATING', 'READY', 'FAILED', 'DELETED'] as const;
+export type OwnerPreviewStatus = (typeof OWNER_PREVIEW_STATUSES)[number];
+
+/** Why a prototype failed; the first three are `MVP_PAGE_FAILURES`. Stored for the operator, never shown to the owner */
+export const OWNER_PREVIEW_FAILURE_CODES = [
+  'not_configured',
+  'call_failed',
+  'invalid_page',
+  'publish_failed',
+  'audit_missing',
+  'queue_unavailable',
+  'stalled',
+  'demo_data',
+] as const;
+export type OwnerPreviewFailureCode = (typeof OWNER_PREVIEW_FAILURE_CODES)[number];
+
+/** Generations one request may use; without a limit one owner could use up the platform's daily cap by retrying */
+export const OWNER_PREVIEW_MAX_ATTEMPTS = 3;
+
+export const OWNER_PREVIEW_WAITING_MESSAGE = "Today's prototypes are all in use. Yours is queued and will be made after the time shown.";
+export const OWNER_PREVIEW_FAILED_MESSAGE = 'The prototype could not be made';
+
+/** What the owner sees of the prototype: never the stored error text, a studio, a lot or the storage key */
+export interface IOwnerPreviewView {
+  status: OwnerPreviewStatus;
+  /** Only while READY */
+  url?: string;
+  /** Only while WAITING: when the daily limit resets */
+  waitingUntil?: string;
+  attempts: number;
+  canRetry: boolean;
+  message?: string;
+}
+
 export interface IOwnerCheckView {
   status: OwnerRequestStatus;
   domain: string;
@@ -1647,6 +1700,8 @@ export interface IOwnerCheckView {
   contactOptions?: { siteEmail?: string; domain: string };
   /** The address a confirmation was recorded for (REV-255); never the token */
   confirmation?: { email: string; expiresAt: string; confirmedAt?: string };
+  /** The prototype (REV-256), only from CONFIRMED on */
+  preview?: IOwnerPreviewView;
 }
 
 /** The answer of `POST /public/checks/:viewToken/confirmations`: the message was recorded in the simulated outbox, not delivered */

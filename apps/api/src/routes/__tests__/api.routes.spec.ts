@@ -51,6 +51,10 @@ vi.mock('../../queues/email.queue.js', () => ({
 vi.mock('../../queues/email-test.queue.js', () => ({
   sendTestEmailJob: vi.fn(),
 }));
+vi.mock('../../queues/owner-preview.queue.js', () => ({
+  addOwnerPreviewJob: vi.fn(),
+  ownerPreviewQueue: {} as any,
+}));
 vi.mock('../../queues/mvp-page.queue.js', () => ({
   runMvpPageJob: vi.fn(),
   MVP_PAGE_CHANGE_WAIT_MS: 420_000,

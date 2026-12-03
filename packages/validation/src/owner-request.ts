@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OWNER_REQUEST_STATUSES, type OwnerRequestStatus } from '@revamp/shared-types';
+import { OWNER_PREVIEW_STATUSES, OWNER_REQUEST_STATUSES, type OwnerPreviewStatus, type OwnerRequestStatus } from '@revamp/shared-types';
 
 // The owner's request of the public check (REV-254). Its state machine is one table, like LOT_TRANSITIONS: every write
 // of `OwnerRequest.status` is an atomic `status: { $in: ownerRequestStatusesInto(to) }` filter.
@@ -38,6 +38,40 @@ export function ownerRequestStatusesInto(to: OwnerRequestStatus): OwnerRequestSt
 
 /** The statuses that run out at `expiresAt` */
 export const OWNER_REQUEST_EXPIRABLE: readonly OwnerRequestStatus[] = ownerRequestStatusesInto('EXPIRED');
+
+/**
+ * REV-256: the owner prototype of a request (`OwnerRequest.preview.status`). A missing `preview` is the start state
+ * (`$exists: false` in `@revamp/db`), not an entry. QUEUED to READY is a reuse; the self-edges are a waiting job that
+ * waits again and a stalled run that starts again; FAILED to QUEUED is the owner's retry; any state may be DELETED
+ * when the request expires, and READY may only be deleted.
+ */
+export const OWNER_PREVIEW_TRANSITIONS: Readonly<Record<OwnerPreviewStatus, readonly OwnerPreviewStatus[]>> = {
+  QUEUED: ['WAITING', 'GENERATING', 'READY', 'FAILED', 'DELETED'],
+  WAITING: ['WAITING', 'GENERATING', 'READY', 'FAILED', 'DELETED'],
+  GENERATING: ['GENERATING', 'READY', 'FAILED', 'DELETED'],
+  READY: ['DELETED'],
+  FAILED: ['QUEUED', 'DELETED'],
+  DELETED: [],
+};
+
+export const isOwnerPreviewStatus = (status: unknown): status is OwnerPreviewStatus =>
+  (OWNER_PREVIEW_STATUSES as readonly unknown[]).includes(status);
+
+/** True when a preview in `from` may move to `to` */
+export function canOwnerPreviewTransition(from: string | null | undefined, to: OwnerPreviewStatus): boolean {
+  return isOwnerPreviewStatus(from) && OWNER_PREVIEW_TRANSITIONS[from].includes(to);
+}
+
+/** The statuses a preview may move to `to` from, for an atomic `'preview.status': { $in: ... }` update filter */
+export function ownerPreviewStatusesInto(to: OwnerPreviewStatus): OwnerPreviewStatus[] {
+  return OWNER_PREVIEW_STATUSES.filter((status) => canOwnerPreviewTransition(status, to));
+}
+
+/** The previews a run starts from (QUEUED or WAITING): a job that finds any other status has nothing to start, and startup recovery queues these again */
+export const OWNER_PREVIEW_PENDING: readonly OwnerPreviewStatus[] = ownerPreviewStatusesInto('GENERATING').filter((status) => status !== 'GENERATING');
+
+/** The request statuses the prototype is made and shown in: from the confirmed address on (WITHDRAWN is REV-258's decision) */
+export const OWNER_PREVIEW_REQUEST_STATUSES: readonly OwnerRequestStatus[] = ['CONFIRMED', 'CONSENTED'];
 
 /** A view token: 32 random bytes as base64url, 43 characters */
 export const OwnerViewTokenParamsSchema = z.object({

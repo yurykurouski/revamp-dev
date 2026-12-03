@@ -9,6 +9,7 @@ import { createEmailTestWorker } from './workers/email-test.worker.js';
 import { createDiscoveryWorker } from './workers/discovery.worker.js';
 import { createMvpPageWorker } from './workers/mvp-page.worker.js';
 import { createLotReservationWorker, sweepLotReservations } from './workers/lot-reservation.worker.js';
+import { createOwnerPreviewWorker, recoverOwnerPreviews, sweepOwnerPreviews } from './workers/owner-preview.worker.js';
 import { redisConnection } from './queues/connection.js';
 import { browserService } from './services/browser.service.js';
 import { recoverStalledAuditedLeads } from './services/stalled-lead-recovery.js';
@@ -51,10 +52,11 @@ async function startWorkers(): Promise<void> {
     const discoveryWorker = createDiscoveryWorker();
     const mvpPageWorker = createMvpPageWorker();
     const lotReservationWorker = createLotReservationWorker();
+    const ownerPreviewWorker = createOwnerPreviewWorker();
 
     // REV-220: job counters and durations for Prometheus, on their own port
     const { registry, track } = createWorkerMetrics();
-    for (const worker of [auditWorker, aiWorker, deployWorker, emailWorker, emailTestWorker, discoveryWorker, mvpPageWorker, lotReservationWorker]) track(worker);
+    for (const worker of [auditWorker, aiWorker, deployWorker, emailWorker, emailTestWorker, discoveryWorker, mvpPageWorker, lotReservationWorker, ownerPreviewWorker]) track(worker);
     const metricsServer = await startMetricsServer(registry, env.METRICS_PORT);
 
     console.log('[Workers] All background workers are active and listening.');
@@ -68,6 +70,11 @@ async function startWorkers(): Promise<void> {
 
     // REV-234: expire the reservations that ran out while the workers were down, and queue the others' expiry again
     await sweepLotReservations().catch((error: unknown) => console.error('[Workers] Reservation sweep failed:', error));
+
+    // REV-256: queue again the owner prototypes a lost Redis dropped (never a business with seeded demo data, REV-204), then
+    // expire the requests that ran out while the workers were down and delete their prototypes
+    await recoverOwnerPreviews().catch((error: unknown) => console.error('[Workers] Owner preview recovery failed:', error));
+    await sweepOwnerPreviews().catch((error: unknown) => console.error('[Workers] Owner preview sweep failed:', error));
 
     // REV-217: the container HEALTHCHECK reads this file; it goes stale when MongoDB or Redis is lost
     const stopHeartbeat = startHeartbeat({
@@ -89,6 +96,7 @@ async function startWorkers(): Promise<void> {
         discoveryWorker.close(),
         mvpPageWorker.close(),
         lotReservationWorker.close(),
+        ownerPreviewWorker.close(),
       ]);
       await browserService.close();
       await redisConnection.quit();

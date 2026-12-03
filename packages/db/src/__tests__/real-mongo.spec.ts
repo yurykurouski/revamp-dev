@@ -67,6 +67,20 @@ import {
   recordOwnerConfirmation,
   syncOwnerRequestWithAudit,
 } from '../owner-requests.js';
+import {
+  businessHasDemoLead,
+  claimOwnerPreview,
+  expireOwnerRequests,
+  failOwnerPreview,
+  finishOwnerPreview,
+  findReusableOwnerPreview,
+  markOwnerPreviewDeleted,
+  markOwnerPreviewWaiting,
+  ownerPreviewRecoveryFilter,
+  ownerPreviewsToDelete,
+  queueOwnerPreview,
+  retryOwnerPreview,
+} from '../owner-previews.js';
 import { PlatformEmail } from '../models/PlatformEmail.model.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
@@ -3904,6 +3918,234 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await expect(PlatformEmail.create({ ...bad, text: 'x'.repeat(20001) })).rejects.toThrow(/text/);
       await expect(PlatformEmail.create({ ...bad, kind: 'OTHER' })).rejects.toThrow(/kind/);
       await expect(PlatformEmail.create({ ...bad, deliveryMode: undefined })).rejects.toThrow(/deliveryMode/);
+    });
+  });
+
+  describe('owner previews (REV-256)', () => {
+    // The caller passes the status sets of the tables; these are the ones the tables give
+    const REQUEST_OK = ['CONFIRMED', 'CONSENTED'] as const;
+    const INTO_QUEUED = ['FAILED'] as const;
+    const INTO_GENERATING = ['QUEUED', 'WAITING', 'GENERATING'] as const;
+    const INTO_READY = ['QUEUED', 'WAITING', 'GENERATING'] as const;
+    const INTO_FAILED = ['QUEUED', 'WAITING', 'GENERATING'] as const;
+    const INTO_WAITING = ['QUEUED', 'WAITING'] as const;
+    const INTO_DELETED = ['QUEUED', 'WAITING', 'GENERATING', 'READY', 'FAILED'] as const;
+    const base = (businessId = new Types.ObjectId()) => ({
+      businessId,
+      auditId: new Types.ObjectId(),
+      domain: 'example.com',
+      niche: 'dental' as const,
+      city: 'Vilnius',
+      auditStatus: 'COMPLETED' as const,
+      requesterIp: '203.0.113.9',
+      ipHashKey: 'test-ip-hash-key',
+      ttlDays: 30,
+    });
+    const confirmed = async (opts: { businessId?: Types.ObjectId; now?: Date; ttlDays?: number } = {}) => {
+      const { request } = await createOwnerRequest({ ...base(opts.businessId), ttlDays: opts.ttlDays ?? 30, ...(opts.now ? { now: opts.now } : {}) });
+      await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'CONFIRMED' } });
+      return request;
+    };
+    const storage = (id: Types.ObjectId) => `owner-previews/${id.toString()}/${'A'.repeat(22)}/index.html`;
+    const readyAt = async (requestId: Types.ObjectId, when: Date, extra: Record<string, unknown> = {}) => {
+      await OwnerRequest.updateOne(
+        { _id: requestId },
+        { $set: { preview: { status: 'READY', attempts: 1, queuedAt: when, readyAt: when, storagePath: storage(requestId), url: 'http://files/x', ...extra } } },
+      );
+    };
+    const stored = async (id: Types.ObjectId) => (await OwnerRequest.collection.findOne({ _id: id })) as Record<string, any>;
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-owner-preview-test' });
+      await OwnerRequest.init();
+      await Lead.init();
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+    beforeEach(async () => {
+      await OwnerRequest.deleteMany({});
+      await Lead.deleteMany({});
+    });
+
+    it('queueOwnerPreview runs once', async () => {
+      const request = await confirmed();
+      const results = await Promise.all([
+        queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK }),
+        queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK }),
+      ]);
+      expect(results.filter((r) => r !== null)).toHaveLength(1);
+      const doc = await stored(request._id);
+      expect(doc.preview.status).toBe('QUEUED');
+      expect(doc.preview.attempts).toBe(0);
+    });
+
+    it('queueOwnerPreview refuses an AUDITED, an EXPIRED and a past-expiresAt request', async () => {
+      const audited = (await createOwnerRequest(base())).request;
+      const expired = await confirmed();
+      await OwnerRequest.updateOne({ _id: expired._id }, { $set: { status: 'EXPIRED' } });
+      const past = await confirmed({ now: at('2026-01-01T00:00:00.000Z'), ttlDays: 1 });
+      for (const r of [audited, expired, past]) {
+        expect(await queueOwnerPreview(r._id, { requestStatuses: REQUEST_OK, now: at('2026-12-01T00:00:00.000Z') })).toBeNull();
+        expect((await stored(r._id)).preview).toBeUndefined();
+      }
+    });
+
+    it('retryOwnerPreview moves FAILED to QUEUED below the limit and refuses at the limit', async () => {
+      const request = await confirmed();
+      await OwnerRequest.updateOne(
+        { _id: request._id },
+        { $set: { preview: { status: 'FAILED', attempts: 3, queuedAt: new Date(), error: { code: 'call_failed', message: 'x', at: new Date() } } } },
+      );
+      const opts = { into: INTO_QUEUED, requestStatuses: REQUEST_OK, maxAttempts: 3 };
+      expect(await retryOwnerPreview(request._id, opts)).toBeNull();
+      await OwnerRequest.updateOne({ _id: request._id }, { $set: { 'preview.attempts': 1 } });
+      const retried = await retryOwnerPreview(request._id, opts);
+      expect(retried?.preview?.status).toBe('QUEUED');
+      expect(retried?.preview?.error).toBeUndefined();
+      expect((await stored(request._id)).preview.error).toBeUndefined();
+      // a second retry while QUEUED matches nothing
+      expect(await retryOwnerPreview(request._id, opts)).toBeNull();
+    });
+
+    it('retryOwnerPreview refuses a demo_data failure', async () => {
+      const request = await confirmed();
+      await OwnerRequest.updateOne(
+        { _id: request._id },
+        { $set: { preview: { status: 'FAILED', attempts: 0, queuedAt: new Date(), error: { code: 'demo_data', message: 'x', at: new Date() } } } },
+      );
+      expect(await retryOwnerPreview(request._id, { into: INTO_QUEUED, requestStatuses: REQUEST_OK, maxAttempts: 3 })).toBeNull();
+    });
+
+    it('claimOwnerPreview increments attempts and refuses READY', async () => {
+      const request = await confirmed();
+      await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK });
+      const first = await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK });
+      expect(first?.preview?.status).toBe('GENERATING');
+      expect(first?.preview?.attempts).toBe(1);
+      expect(first?.preview?.startedAt).toBeInstanceOf(Date);
+      await readyAt(request._id, new Date());
+      expect(await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK })).toBeNull();
+    });
+
+    it('markOwnerPreviewWaiting sets the time and failOwnerPreview cuts the message', async () => {
+      const request = await confirmed();
+      await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK });
+      const until = at('2026-12-04T00:00:00.000Z');
+      const waiting = await markOwnerPreviewWaiting(request._id, until, { into: INTO_WAITING });
+      expect(waiting?.preview?.status).toBe('WAITING');
+      expect(waiting?.preview?.waitingUntil?.toISOString()).toBe(until.toISOString());
+      const failed = await failOwnerPreview(request._id, { code: 'call_failed', message: 'm'.repeat(500), into: INTO_FAILED });
+      expect(failed?.preview?.status).toBe('FAILED');
+      expect(failed?.preview?.error?.message).toHaveLength(300);
+      expect((await stored(request._id)).preview.waitingUntil).toBeUndefined();
+      // READY is not failable
+      await readyAt(request._id, new Date());
+      expect(await failOwnerPreview(request._id, { code: 'stalled', message: 'x', into: INTO_FAILED })).toBeNull();
+    });
+
+    it('finishOwnerPreview sets READY, and refuses an expired request', async () => {
+      const request = await confirmed();
+      await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK });
+      await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK });
+      const done = await finishOwnerPreview(request._id, { storagePath: storage(request._id), url: 'http://files/x', into: INTO_READY, requestStatuses: REQUEST_OK });
+      expect(done?.preview?.status).toBe('READY');
+      expect(done?.preview?.url).toBe('http://files/x');
+
+      const late = await confirmed({ now: at('2026-01-01T00:00:00.000Z'), ttlDays: 1 });
+      await OwnerRequest.updateOne({ _id: late._id }, { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: new Date() } } });
+      expect(
+        await finishOwnerPreview(late._id, { storagePath: storage(late._id), url: 'u', into: INTO_READY, requestStatuses: REQUEST_OK, now: at('2026-12-01T00:00:00.000Z') }),
+      ).toBeNull();
+      expect((await stored(late._id)).preview.status).toBe('GENERATING');
+    });
+
+    it('findReusableOwnerPreview returns the newest READY preview of the business within the window', async () => {
+      const now = at('2026-12-03T12:00:00.000Z');
+      const day = 24 * 60 * 60 * 1000;
+      const businessId = new Types.ObjectId();
+      const recent = await confirmed({ businessId, now });
+      const old = await confirmed({ businessId, now });
+      const failed = await confirmed({ businessId, now });
+      const self = await confirmed({ businessId, now });
+      const other = await confirmed({ now });
+      const expired = await confirmed({ businessId, now });
+      await readyAt(recent._id, new Date(now.getTime() - 10 * day));
+      await readyAt(old._id, new Date(now.getTime() - 40 * day));
+      await OwnerRequest.updateOne({ _id: failed._id }, { $set: { preview: { status: 'FAILED', attempts: 1, queuedAt: now } } });
+      await readyAt(other._id, new Date(now.getTime() - 1 * day));
+      await readyAt(expired._id, new Date(now.getTime() - 2 * day));
+      await OwnerRequest.updateOne({ _id: expired._id }, { $set: { status: 'EXPIRED' } });
+      await readyAt(self._id, new Date(now.getTime() - 1 * day));
+
+      const found = await findReusableOwnerPreview({ businessId, excludeRequestId: self._id, since: new Date(now.getTime() - 30 * day), now });
+      expect(found?._id.toString()).toBe(recent._id.toString());
+      expect(await findReusableOwnerPreview({ businessId, excludeRequestId: recent._id, since: new Date(now.getTime() - 0.5 * day), now })).toBeNull();
+    });
+
+    it('expireOwnerRequests expires only expirable requests past expiresAt', async () => {
+      const past = at('2026-01-01T00:00:00.000Z');
+      const now = at('2026-12-01T00:00:00.000Z');
+      const confirmedOld = await confirmed({ now: past, ttlDays: 1 });
+      const consentedOld = await confirmed({ now: past, ttlDays: 1 });
+      await OwnerRequest.updateOne({ _id: consentedOld._id }, { $set: { status: 'CONSENTED' } });
+      const fresh = await confirmed({ now });
+      const count = await expireOwnerRequests({ expirable: ['AUDITING', 'AUDITED', 'CONFIRMATION_SENT', 'CONFIRMED', 'FAILED'], now });
+      expect(count).toBe(1);
+      expect((await stored(confirmedOld._id)).status).toBe('EXPIRED');
+      expect((await stored(consentedOld._id)).status).toBe('CONSENTED');
+      expect((await stored(fresh._id)).status).toBe('CONFIRMED');
+    });
+
+    it('ownerPreviewsToDelete lists EXPIRED requests with files that are not yet deleted, and markOwnerPreviewDeleted closes them', async () => {
+      const a = await confirmed();
+      const b = await confirmed();
+      const c = await confirmed();
+      for (const r of [a, b, c]) await readyAt(r._id, new Date());
+      await OwnerRequest.updateMany({ _id: { $in: [a._id, b._id] } }, { $set: { status: 'EXPIRED' } });
+      await OwnerRequest.updateOne({ _id: b._id }, { $set: { 'preview.status': 'DELETED' } });
+      const list = await ownerPreviewsToDelete(10);
+      expect(list.map((r) => r._id.toString())).toEqual([a._id.toString()]);
+      const done = await markOwnerPreviewDeleted(a._id, { into: INTO_DELETED });
+      expect(done?.preview?.status).toBe('DELETED');
+      expect(done?.preview?.url).toBeUndefined();
+      expect(done?.preview?.deletedAt).toBeInstanceOf(Date);
+      expect(await ownerPreviewsToDelete(10)).toHaveLength(0);
+    });
+
+    it('the recovery filter matches CONFIRMED QUEUED and WAITING previews, and businessHasDemoLead finds a demo-seed lead', async () => {
+      const queued = await confirmed();
+      const waiting = await confirmed();
+      const generating = await confirmed();
+      await OwnerRequest.updateOne({ _id: queued._id }, { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: new Date() } } });
+      await OwnerRequest.updateOne({ _id: waiting._id }, { $set: { preview: { status: 'WAITING', attempts: 0, queuedAt: new Date() } } });
+      await OwnerRequest.updateOne({ _id: generating._id }, { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: new Date() } } });
+      const consented = await confirmed();
+      await OwnerRequest.updateOne({ _id: consented._id }, { $set: { status: 'CONSENTED', preview: { status: 'QUEUED', attempts: 0, queuedAt: new Date() } } });
+      const filter = ownerPreviewRecoveryFilter(new Date(), { previewStatuses: ['QUEUED', 'WAITING'], requestStatuses: ['CONFIRMED', 'CONSENTED'] });
+      const ids = (await OwnerRequest.find(filter)).map((r) => r._id.toString()).sort();
+      expect(ids).toEqual([queued._id.toString(), waiting._id.toString(), consented._id.toString()].sort());
+
+      const businessId = queued.businessId;
+      expect(await businessHasDemoLead(businessId)).toBe(false);
+      await Lead.create({
+        tenantId: new Types.ObjectId(),
+        businessId,
+        businessName: 'Seed',
+        originalUrl: 'https://seed.test',
+        domain: 'seed.test',
+        niche: 'dental',
+        tags: ['demo-seed'],
+      });
+      expect(await businessHasDemoLead(businessId)).toBe(true);
+      expect(await businessHasDemoLead(new Types.ObjectId())).toBe(false);
+    });
+
+    it('refuses a storage path that is not an owner-previews key', async () => {
+      const request = await confirmed();
+      await expect(
+        OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'READY', attempts: 1, queuedAt: new Date(), storagePath: '../x' } } }, { runValidators: true }),
+      ).rejects.toThrow(/storagePath/);
     });
   });
 });

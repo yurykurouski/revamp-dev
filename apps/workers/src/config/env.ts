@@ -70,6 +70,11 @@ export const EnvSchema = z.object({
   // REV-235: the right a bought lot grants after the site re-check (days); the same variables as the API's
   CONTACT_RIGHT_DAYS: z.coerce.number().int().positive().default(DEFAULT_CONTACT_RIGHT_DAYS),
   CONTACT_COOLDOWN_DAYS: z.coerce.number().int().positive().default(DEFAULT_CONTACT_COOLDOWN_DAYS),
+  // REV-256: prototypes the platform designs per UTC day for confirmed owners, across all of them; at the limit a request waits
+  // until 00:00 UTC (no stand-in page). OWNER_REQUEST_REPEAT_DAYS is the API's window: a later check of the same business
+  // within it reuses the ready prototype (a storage copy, no model call)
+  OWNER_PREVIEW_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
+  OWNER_REQUEST_REPEAT_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   // REV-234: cancels the PaymentIntent of an expired reservation; REV-235: also refunds a paid reservation whose business is invalid. Without it a reservation still expires, and a refund waits (REFUNDING)
   STRIPE_SECRET_KEY: z
     .string()

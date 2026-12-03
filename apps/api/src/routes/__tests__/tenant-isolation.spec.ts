@@ -816,6 +816,8 @@ const NO_TENANT_DATA = [
   'GET /public/checks/:viewToken',
   // REV-255: the owner's address confirmation; platform-owned OwnerRequest and PlatformEmail, no tenant-owned record
   'POST /public/checks/:viewToken/confirmations',
+  // REV-256: the owner's retry of the prototype; the view token is the credential, platform-owned OwnerRequest only
+  'POST /public/checks/:viewToken/preview/retry',
   'POST /public/confirm',
   'GET /mvp/providers',
   'GET /discovery/reverse-geocode',

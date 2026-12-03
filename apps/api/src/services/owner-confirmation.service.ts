@@ -8,6 +8,7 @@ import { Audit } from '../models/Audit.model.js';
 import type { IPlatformEmailDocument } from '../models/PlatformEmail.model.js';
 import { ownerConfirmationSubject, renderOwnerConfirmationEmail } from './owner-confirmation-email.js';
 import { ipHashKey, loadOwnerRequest } from './owner-check.service.js';
+import { startOwnerPreview, type OwnerPreviewDeps } from './owner-preview.service.js';
 
 // REV-255: the owner picks an address of the business, the platform records a confirmation email with a single-use link
 // in the simulated platform outbox (nothing is sent), and the link's token moves the request to CONFIRMED.
@@ -59,9 +60,11 @@ export async function requestOwnerConfirmation(
 }
 
 /** The one answer for an unknown, expired, used or wrong-state token */
-export async function confirmOwnerAddressByToken(token: string): Promise<{ status: 'CONFIRMED' }> {
+export async function confirmOwnerAddressByToken(token: string, deps: OwnerPreviewDeps = {}): Promise<{ status: 'CONFIRMED' }> {
   const request = await confirmOwnerAddress(token, { into: ownerRequestStatusesInto('CONFIRMED') });
   if (!request) throw new AppError(400, 'OWNER_CONFIRMATION_INVALID', 'This confirmation link is not valid');
+  // REV-256: queue the platform's prototype; it never fails the confirmation (a queue that is down is stored on the request)
+  await startOwnerPreview(request, deps);
   return { status: 'CONFIRMED' };
 }
 
