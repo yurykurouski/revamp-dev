@@ -67,6 +67,9 @@ export function ownerPreviewStatusesInto(to: OwnerPreviewStatus): OwnerPreviewSt
   return OWNER_PREVIEW_STATUSES.filter((status) => canOwnerPreviewTransition(status, to));
 }
 
+/** The previews a run starts from (QUEUED or WAITING): a job that finds any other status has nothing to start, and startup recovery queues these again */
+export const OWNER_PREVIEW_PENDING: readonly OwnerPreviewStatus[] = ownerPreviewStatusesInto('GENERATING').filter((status) => status !== 'GENERATING');
+
 /** The request statuses the prototype is made and shown in: from the confirmed address on (WITHDRAWN is REV-258's decision) */
 export const OWNER_PREVIEW_REQUEST_STATUSES: readonly OwnerRequestStatus[] = ['CONFIRMED', 'CONSENTED'];
 

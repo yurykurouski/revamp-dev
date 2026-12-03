@@ -2,6 +2,7 @@ import mongoose, { Types } from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Audit, Business, EmailCampaign, Lead, MvpProject, OwnerRequest, buildDemoDataset, createOwnerRequest, queueOwnerPreview, seedDemoDataset } from '@revamp/db';
+import { OWNER_PREVIEW_MAX_ATTEMPTS } from '@revamp/shared-types';
 import { env } from '../../config/env.js';
 import { nextUtcMidnight, type CapRedis } from '../../services/owner-preview-cap.js';
 import {
@@ -296,6 +297,85 @@ describe('processOwnerPreviewJob (REV-256)', () => {
     expect((await stored(request._id)).preview.attempts).toBe(1);
   });
 
+  it('I1: a job that runs again on a GENERATING preview fails it as stalled and it can be retried', async () => {
+    const { business, audit } = await setup();
+    const request = await confirmedRequest({ business, audit });
+    await OwnerRequest.updateOne({ _id: request._id }, { $set: { 'preview.status': 'GENERATING', 'preview.attempts': 1 } });
+    const d = deps();
+    expect(await processOwnerPreviewJob(jobOf(request._id), 'tok', d.deps)).toEqual({ outcome: 'failed', reason: 'stalled' });
+    expect(d.generator.generate).not.toHaveBeenCalled();
+    const doc = await stored(request._id);
+    expect([doc.preview.status, doc.preview.error.code, doc.preview.attempts]).toEqual(['FAILED', 'stalled', 1]);
+    expect(doc.preview.attempts).toBeLessThan(OWNER_PREVIEW_MAX_ATTEMPTS);
+  });
+
+  it('M1: a failure inside the run never overwrites a preview that is no longer GENERATING', async () => {
+    const { business, audit } = await setup();
+    const request = await confirmedRequest({ business, audit });
+    const d = deps({
+      generator: {
+        generate: vi.fn(async () => {
+          await OwnerRequest.updateOne({ _id: request._id }, { $set: { 'preview.status': 'QUEUED' } });
+          throw new Error('boom');
+        }),
+      },
+    });
+    await processOwnerPreviewJob(jobOf(request._id), 'tok', d.deps);
+    expect((await stored(request._id)).preview.status).toBe('QUEUED');
+  });
+
+  it('M2: audit_missing takes no slot', async () => {
+    const { business, audit } = await setup({ auditStatus: 'FAILED' });
+    const request = await confirmedRequest({ business, audit });
+    const d = deps();
+    expect(await processOwnerPreviewJob(jobOf(request._id), 'tok', d.deps)).toEqual({ outcome: 'failed', reason: 'audit_missing' });
+    expect([...(d.redis as unknown as { counts: Map<string, number> }).counts.values()].reduce((a, b) => a + b, 0)).toBe(0);
+    expect((await stored(request._id)).preview.status).toBe('FAILED');
+  });
+
+  it('M2: a claim that finds the request changed gives the slot back', async () => {
+    const { business, audit } = await setup();
+    const request = await confirmedRequest({ business, audit });
+    const d = deps();
+    const redis = d.redis as unknown as { counts: Map<string, number>; incr: (key: string) => Promise<number> };
+    const incr = redis.incr;
+    redis.incr = async (key: string) => {
+      const n = await incr(key);
+      await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'EXPIRED' } });
+      return n;
+    };
+    expect(await processOwnerPreviewJob(jobOf(request._id), 'tok', d.deps)).toEqual({ outcome: 'skipped', reason: 'request changed' });
+    expect([...redis.counts.values()]).toEqual([0]);
+    expect(d.generator.generate).not.toHaveBeenCalled();
+  });
+
+  it('M4: a finish that throws after the upload deletes the uploaded page and keeps the original error', async () => {
+    const { business, audit } = await setup();
+    const request = await confirmedRequest({ business, audit });
+    const d = deps();
+    const real = OwnerRequest.findOneAndUpdate.bind(OwnerRequest);
+    vi.spyOn(OwnerRequest, 'findOneAndUpdate').mockImplementation(((filter: any, update: any, options: any) =>
+      update?.$set?.['preview.status'] === 'READY' ? { exec: () => Promise.reject(new Error('db down')) } : (real as any)(filter, update, options)) as any);
+    d.storage.deleteObject.mockRejectedValueOnce(new Error('S3 down too'));
+    await expect(processOwnerPreviewJob(jobOf(request._id), 'tok', d.deps)).rejects.toThrow('db down');
+    expect(d.storage.deleteObject).toHaveBeenCalledWith(keyFor(String(request._id)));
+    vi.restoreAllMocks();
+  });
+
+  it('M4: a finish that throws after a reuse copy deletes the copy', async () => {
+    const { business, audit } = await setup();
+    const earlier = await confirmedRequest({ business, audit });
+    await processOwnerPreviewJob(jobOf(earlier._id), 'tok', deps().deps);
+    const later = await confirmedRequest({ business, audit });
+    const d = deps();
+    const real = OwnerRequest.findOneAndUpdate.bind(OwnerRequest);
+    vi.spyOn(OwnerRequest, 'findOneAndUpdate').mockImplementation(((filter: any, update: any, options: any) =>
+      update?.$set?.['preview.status'] === 'READY' ? { exec: () => Promise.reject(new Error('db down')) } : (real as any)(filter, update, options)) as any);
+    await processOwnerPreviewJob(jobOf(later._id), 'tok', d.deps).catch(() => undefined);
+    expect(d.storage.deleteObject).toHaveBeenCalledWith(expect.stringContaining(`owner-previews/${String(later._id)}/`));
+    vi.restoreAllMocks();
+  });
+
   it('the stalled handler marks the preview FAILED with stalled, only from a working status', async () => {
     const { business, audit } = await setup();
     const request = await confirmedRequest({ business, audit });
@@ -352,7 +432,7 @@ describe('sweepOwnerPreviews (REV-256)', () => {
 });
 
 describe('recoverOwnerPreviews (REV-256)', () => {
-  it('recovery: re-queues QUEUED and WAITING previews of CONFIRMED requests only', async () => {
+  it('recovery: re-queues QUEUED and WAITING previews of CONFIRMED and CONSENTED requests only', async () => {
     const { business, audit } = await setup();
     const queued = await confirmedRequest({ business, audit });
     const waiting = await confirmedRequest({ business, audit });
@@ -362,9 +442,11 @@ describe('recoverOwnerPreviews (REV-256)', () => {
     const consented = await confirmedRequest({ business, audit });
     await OwnerRequest.updateOne({ _id: consented._id }, { $set: { status: 'CONSENTED' } });
     const enqueue = vi.fn(async () => true);
-    expect(await recoverOwnerPreviews({ enqueue })).toEqual({ queued: 2, skippedDemo: 0 });
+    const withdrawn = await confirmedRequest({ business, audit });
+    await OwnerRequest.updateOne({ _id: withdrawn._id }, { $set: { status: 'WITHDRAWN' } });
+    expect(await recoverOwnerPreviews({ enqueue })).toEqual({ queued: 3, skippedDemo: 0 });
     expect(enqueue.mock.calls.map((c) => (c as unknown[])[0]).sort((a, b) => String((a as any).ownerRequestId).localeCompare(String((b as any).ownerRequestId)))).toEqual(
-      [{ ownerRequestId: String(queued._id) }, { ownerRequestId: String(waiting._id) }].sort((a, b) => a.ownerRequestId.localeCompare(b.ownerRequestId)),
+      [{ ownerRequestId: String(queued._id) }, { ownerRequestId: String(waiting._id) }, { ownerRequestId: String(consented._id) }].sort((a, b) => a.ownerRequestId.localeCompare(b.ownerRequestId)),
     );
   });
 
@@ -392,6 +474,8 @@ describe('createOwnerPreviewWorker (REV-256)', () => {
     const { Worker } = await import('bullmq');
     createOwnerPreviewWorker();
     expect(vi.mocked(Worker).mock.calls.at(-1)![0]).toBe('owner-preview-queue');
+    // I1: a stall goes straight to the failed handler (no BullMQ re-run of a GENERATING preview)
+    expect(vi.mocked(Worker).mock.calls.at(-1)![2]).toMatchObject({ maxStalledCount: 0 });
     // The sweep job runs the sweep (nothing to do in an empty database)
     expect(await registered.processor!({ name: 'owner-preview-sweep', data: {} })).toEqual({ expired: 0, deleted: 0, failed: 0 });
     // A generate job of a request that does not exist is skipped

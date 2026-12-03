@@ -4120,8 +4120,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await OwnerRequest.updateOne({ _id: queued._id }, { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: new Date() } } });
       await OwnerRequest.updateOne({ _id: waiting._id }, { $set: { preview: { status: 'WAITING', attempts: 0, queuedAt: new Date() } } });
       await OwnerRequest.updateOne({ _id: generating._id }, { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: new Date() } } });
-      const ids = (await OwnerRequest.find(ownerPreviewRecoveryFilter(new Date()))).map((r) => r._id.toString()).sort();
-      expect(ids).toEqual([queued._id.toString(), waiting._id.toString()].sort());
+      const consented = await confirmed();
+      await OwnerRequest.updateOne({ _id: consented._id }, { $set: { status: 'CONSENTED', preview: { status: 'QUEUED', attempts: 0, queuedAt: new Date() } } });
+      const filter = ownerPreviewRecoveryFilter(new Date(), { previewStatuses: ['QUEUED', 'WAITING'], requestStatuses: ['CONFIRMED', 'CONSENTED'] });
+      const ids = (await OwnerRequest.find(filter)).map((r) => r._id.toString()).sort();
+      expect(ids).toEqual([queued._id.toString(), waiting._id.toString(), consented._id.toString()].sort());
 
       const businessId = queued.businessId;
       expect(await businessHasDemoLead(businessId)).toBe(false);

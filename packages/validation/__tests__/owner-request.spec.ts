@@ -7,6 +7,7 @@ import {
   OwnerViewTokenParamsSchema,
   canOwnerPreviewTransition,
   canOwnerRequestTransition,
+  OWNER_PREVIEW_PENDING,
   ownerPreviewStatusesInto,
   ownerRequestStatusesInto,
 } from '../src/owner-request';
@@ -180,6 +181,7 @@ describe('OWNER_PREVIEW_TRANSITIONS (REV-256)', () => {
     expect(canOwnerPreviewTransition('FAILED', 'QUEUED')).toBe(true); // retry
   });
   it('never leaves READY except to DELETED, and DELETED is final', () => {
+    expect([...OWNER_PREVIEW_PENDING]).toEqual(['QUEUED', 'WAITING']);
     expect(ownerPreviewStatusesInto('DELETED').sort()).toEqual(['FAILED', 'GENERATING', 'QUEUED', 'READY', 'WAITING']);
     expect(OWNER_PREVIEW_TRANSITIONS.READY).toEqual(['DELETED']);
     expect(OWNER_PREVIEW_TRANSITIONS.DELETED).toEqual([]);

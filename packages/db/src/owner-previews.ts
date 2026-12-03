@@ -178,9 +178,12 @@ export async function markOwnerPreviewDeleted(
   ).exec();
 }
 
-/** The previews the workers' startup recovery queues again: CONFIRMED, not expired, QUEUED or WAITING */
-export function ownerPreviewRecoveryFilter(now: Date): FilterQuery<IOwnerRequestDocument> {
-  return { status: 'CONFIRMED', 'preview.status': { $in: ['QUEUED', 'WAITING'] }, expiresAt: { $gt: now } };
+/** The previews the workers' startup recovery queues again: a request in `requestStatuses`, not expired, a preview in `previewStatuses` (the callers pass the tables' sets) */
+export function ownerPreviewRecoveryFilter(
+  now: Date,
+  opts: { previewStatuses: readonly OwnerPreviewStatus[]; requestStatuses: readonly OwnerRequestStatus[] },
+): FilterQuery<IOwnerRequestDocument> {
+  return { status: { $in: [...opts.requestStatuses] }, 'preview.status': { $in: [...opts.previewStatuses] }, expiresAt: { $gt: now } };
 }
 
 /** True when a studio's seeded demo lead (`demo-seed`, REV-204) exists for the business: no paid model call for it */
