@@ -82,6 +82,7 @@ import {
   retryOwnerPreview,
 } from '../owner-previews.js';
 import { PlatformEmail } from '../models/PlatformEmail.model.js';
+import { recordOwnerConsent, type InboundPlacementSettings } from '../owner-consent.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
 
@@ -4316,6 +4317,354 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(String(stored.ownerRequestId)).toBe(String(ownerRequestId));
       expect(stored.ownerConsentedAt).toEqual(at('2026-12-05T10:00:00Z'));
       expect(stored.ownerConsentEmail).toBe('owner@shop.example');
+    });
+  });
+
+  describe('owner consent (REV-257)', () => {
+    const durations = { rightDays: 14, cooldownDays: 30 };
+    const t0 = at('2026-12-05T10:00:00Z');
+    const lotPrice = { amountCents: 14900, currency: 'EUR', need: 0.6, band: 'B' as const, signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] };
+    const price = { amountCents: 5000, currency: 'EUR', need: 0.6, band: 'B' as const, signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] };
+    // The first slot (09:00 or 17:00 UTC) at or after now + 60 minutes and notBefore: what the apps build from `inboundPlacementSettings`
+    const nextSlot = (now: Date, notBefore?: Date): Date => {
+      const earliest = Math.max(now.getTime() + 60 * 60_000, notBefore?.getTime() ?? 0);
+      const day = Math.floor(earliest / 86_400_000) * 86_400_000;
+      for (let d = 0; ; d++) {
+        for (const hour of [9, 17]) {
+          const slot = day + d * 86_400_000 + hour * 3_600_000;
+          if (slot >= earliest) return new Date(slot);
+        }
+      }
+    };
+    const settings: InboundPlacementSettings = { releaseAt: nextSlot, reopenLeadFrom: ['UNSUBSCRIBED'], supersedable: ['DRAFT', 'OPEN'] };
+    const studioA = new Types.ObjectId();
+    const user = new Types.ObjectId();
+    let seq = 0;
+
+    const businessWithAudit = async () => {
+      const domain = `consent-${++seq}.example`;
+      const { business, audit } = await createPlatformAudit({ domain, originalUrl: `https://${domain}`, businessName: 'Consent Co', niche: 'dental', city: 'Vilnius' });
+      await Audit.updateOne({ _id: audit._id }, { status: 'COMPLETED', 'scores.total': 60 });
+      return { business, audit, domain };
+    };
+    const confirmedRequest = async (opts: { businessId?: Types.ObjectId; auditId?: Types.ObjectId; domain?: string; email?: string; status?: string; confirmed?: boolean; expiresAt?: Date } = {}) => {
+      const base = opts.businessId ? { business: { _id: opts.businessId }, audit: { _id: opts.auditId ?? new Types.ObjectId() }, domain: opts.domain ?? 'x.example' } : await businessWithAudit();
+      const n = ++seq;
+      return OwnerRequest.create({
+        businessId: base.business._id,
+        auditId: base.audit._id,
+        domain: base.domain,
+        niche: 'dental',
+        city: 'Vilnius',
+        status: opts.status ?? 'CONFIRMED',
+        viewTokenHash: createHash('sha256').update(`view-${n}`).digest('hex'),
+        requesterIpHash: 'b'.repeat(64),
+        expiresAt: opts.expiresAt ?? at('2027-01-01T00:00:00Z'),
+        confirmation: {
+          email: opts.email ?? 'owner@shop.example',
+          tokenHash: createHash('sha256').update(`confirm-${n}`).digest('hex'),
+          expiresAt: at('2027-01-01T00:00:00Z'),
+          sentAt: at('2026-12-04T00:00:00Z'),
+          ...(opts.confirmed === false ? {} : { confirmedAt: at('2026-12-04T01:00:00Z') }),
+        },
+      });
+    };
+    const consent = (requestId: Types.ObjectId | string, over: Record<string, unknown> = {}) =>
+      recordOwnerConsent({
+        requestId, into: ['CONFIRMED'], textVersion: 'v1', text: 'I agree for owner@shop.example', ipHash: 'c'.repeat(64), lotPrice, settings, now: t0, ...over,
+      });
+    const storedRequest = async (id: Types.ObjectId) => (await OwnerRequest.collection.findOne({ _id: id })) as Record<string, any>;
+    const holderLead = async (businessId: Types.ObjectId, domain: string) => {
+      const lead = await Lead.create({ tenantId: studioA, businessId, businessName: 'Consent Co', originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'AUDITED', contactEmail: 'studio-address@shop.example' });
+      const granted = await grantContactRight({ tenantId: studioA, businessId, leadId: lead._id, source: 'ADD_LEAD', durations, now: t0 });
+      if (!granted.granted) throw new Error('not granted');
+      return { lead, right: granted.right };
+    };
+    const platformLot = async (businessId: Types.ObjectId, auditId: Types.ObjectId, status: 'DRAFT' | 'OPEN' | 'RESERVED') => {
+      const lot = await createLot({ businessId, auditId, price, now: t0 });
+      if (status !== 'DRAFT') await transitionLot(lot._id, 'OPEN', { allowedFrom: ['DRAFT'], set: { releaseAt: at('2026-12-01T00:00:00Z') } });
+      if (status === 'RESERVED') {
+        await Lot.updateOne({ _id: lot._id }, { $set: { status: 'RESERVED', reservation: { id: new Types.ObjectId(), tenantId: studioA, expiresAt: at('2026-12-05T10:10:00Z') } } });
+      }
+      return lot;
+    };
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-consent-test' });
+      await Promise.all([Business.init(), Lead.init(), Audit.init(), ContactRight.init(), SuppressedAddress.init(), Lot.init(), OwnerRequest.init(), LotReservation.init()]);
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+    beforeEach(async () => {
+      await Promise.all([
+        Business.deleteMany({}), Lead.deleteMany({}), Audit.deleteMany({}), ContactRight.deleteMany({}), SuppressedAddress.deleteMany({}),
+        Lot.deleteMany({}), OwnerRequest.deleteMany({}), LotReservation.deleteMany({}), Organization.deleteMany({}),
+      ]);
+      await Organization.create([{ _id: studioA, name: 'Studio A' }]);
+    });
+
+    describe('recordOwnerConsent', () => {
+      it('stores the time, the exact text and version, the confirmed address, the source and the IP hash', async () => {
+        const request = await confirmedRequest({ email: 'Owner@Shop.example' });
+        const result = await consent(request._id);
+        expect(result.recorded).toBe(true);
+        const doc = await storedRequest(request._id);
+        expect(doc.status).toBe('CONSENTED');
+        expect(doc.consent).toMatchObject({
+          textVersion: 'v1', text: 'I agree for owner@shop.example', email: 'owner@shop.example', source: 'public_check', ipHash: 'c'.repeat(64),
+        });
+        expect(doc.consent.at).toEqual(t0);
+        expect(doc.consent.lotPrice).toMatchObject({ amountCents: 14900, currency: 'EUR', band: 'B' });
+        expect(JSON.stringify(doc)).not.toContain('203.0.113');
+      });
+
+      it('moves CONFIRMED to CONSENTED once; a second call writes nothing and reports recorded: false', async () => {
+        const request = await confirmedRequest();
+        expect((await consent(request._id)).recorded).toBe(true);
+        const before = await storedRequest(request._id);
+        const again = await consent(request._id, { now: at('2026-12-06T10:00:00Z'), text: 'other text' });
+        expect(again.recorded).toBe(false);
+        expect(again.request?.status).toBe('CONSENTED');
+        expect(await storedRequest(request._id)).toEqual(before);
+        expect(await Lot.countDocuments({ origin: 'INBOUND' })).toBe(1);
+      });
+
+      it('two concurrent consents of one request: exactly one records', async () => {
+        const request = await confirmedRequest();
+        const results = await Promise.all(Array.from({ length: 5 }, () => consent(request._id)));
+        expect(results.filter((r) => r.recorded)).toHaveLength(1);
+        expect(await Lot.countDocuments({ origin: 'INBOUND' })).toBe(1);
+        expect((await storedRequest(request._id)).consent.placement).toBe('LOT_CREATED');
+      });
+
+      it('refuses a request past expiresAt, an unconfirmed one and one in another status, writing nothing', async () => {
+        const expired = await confirmedRequest({ expiresAt: at('2026-12-01T00:00:00Z') });
+        const unconfirmed = await confirmedRequest({ status: 'CONFIRMATION_SENT', confirmed: false });
+        const audited = await confirmedRequest({ status: 'AUDITED' });
+        const unconfirmedButConfirmedStatus = await confirmedRequest({ confirmed: false });
+        for (const request of [expired, unconfirmed, audited, unconfirmedButConfirmedStatus]) {
+          const result = await consent(request._id);
+          expect(result.recorded).toBe(false);
+          expect((await storedRequest(request._id)).consent).toBeUndefined();
+        }
+        expect(await Lot.countDocuments({})).toBe(0);
+      });
+
+      it('lifts Business.optedOutAt and records it as liftedOptOutAt', async () => {
+        const request = await confirmedRequest();
+        await Business.updateOne({ _id: request.businessId }, { $set: { optedOutAt: at('2026-11-01T00:00:00Z') } });
+        await consent(request._id);
+        expect((await storedRequest(request._id)).consent.liftedOptOutAt).toEqual(at('2026-11-01T00:00:00Z'));
+        expect((await Business.collection.findOne({ _id: request.businessId }))!['optedOutAt']).toBeUndefined();
+      });
+
+      it('without an earlier opt-out liftedOptOutAt is absent', async () => {
+        const request = await confirmedRequest();
+        await consent(request._id);
+        expect((await storedRequest(request._id)).consent.liftedOptOutAt).toBeUndefined();
+      });
+
+      it('deletes the SuppressedAddress row of the confirmed address only', async () => {
+        const request = await confirmedRequest();
+        await SuppressedAddress.create([{ hash: hashAddress('owner@shop.example') }, { hash: hashAddress('other@shop.example') }]);
+        await consent(request._id);
+        expect((await SuppressedAddress.find({}).lean()).map((r) => r.hash)).toEqual([hashAddress('other@shop.example')]);
+      });
+
+      it('without consent no lot is ever created', async () => {
+        const request = await confirmedRequest();
+        expect(await Lot.countDocuments({ origin: 'INBOUND' })).toBe(0);
+        // createLot with `inbound` refuses an ownerRequestId whose request is not CONSENTED in the session
+        await expect(
+          mongoose.connection.transaction((session) =>
+            createLot({ businessId: request.businessId, auditId: request.auditId, price: lotPrice, now: t0, session, inbound: { ownerRequestId: request._id, releaseAt: nextSlot(t0) } }),
+          ),
+        ).rejects.toMatchObject({ code: 'LOT_NOT_ELIGIBLE' });
+        expect(await Lot.countDocuments({})).toBe(0);
+      });
+    });
+
+    describe('placement', () => {
+      it('no conflict: an OPEN INBOUND lot at the next slot, fixed price, the audit band, ownerRequestId, lotId on the request (LOT_CREATED)', async () => {
+        const request = await confirmedRequest();
+        await consent(request._id);
+        const lot = (await Lot.collection.findOne({ businessId: request.businessId })) as Record<string, any>;
+        expect(lot).toMatchObject({ origin: 'INBOUND', status: 'OPEN', priceCents: 14900, band: 'B', live: true, city: 'Vilnius' });
+        expect(lot.releaseAt).toEqual(at('2026-12-05T17:00:00Z'));
+        expect(String(lot.ownerRequestId)).toBe(String(request._id));
+        const doc = await storedRequest(request._id);
+        expect(doc.consent.placement).toBe('LOT_CREATED');
+        expect(String(doc.lotId)).toBe(String(lot._id));
+        expect(doc.consent.placedAt).toEqual(t0);
+      });
+
+      it('a studio holds an active right: no lot; consent linked to the right; the holder lead gets the consent; its contactEmail is unchanged (LINKED_TO_RIGHT)', async () => {
+        const request = await confirmedRequest();
+        const { lead, right } = await holderLead(request.businessId, 'holder.example');
+        await consent(request._id);
+        expect(await Lot.countDocuments({})).toBe(0);
+        const doc = await storedRequest(request._id);
+        expect(doc.consent.placement).toBe('LINKED_TO_RIGHT');
+        expect(String(doc.rightId)).toBe(String(right._id));
+        const storedRight = (await ContactRight.collection.findOne({ _id: right._id })) as Record<string, any>;
+        expect(String(storedRight.ownerRequestId)).toBe(String(request._id));
+        const storedLead = (await Lead.collection.findOne({ _id: lead._id })) as Record<string, any>;
+        expect(String(storedLead.ownerRequestId)).toBe(String(request._id));
+        expect(storedLead.ownerConsentedAt).toEqual(t0);
+        expect(storedLead.ownerConsentEmail).toBe('owner@shop.example');
+        expect(storedLead.contactEmail).toBe('studio-address@shop.example');
+      });
+
+      it('in cooldown: the lot opens at the first slot at or after cooldownUntil', async () => {
+        const request = await confirmedRequest();
+        await Business.updateOne(
+          { _id: request.businessId },
+          { $set: { contactHold: { rightId: new Types.ObjectId(), tenantId: studioA, expiresAt: at('2026-12-01T00:00:00Z'), cooldownUntil: at('2026-12-20T09:00:00Z') } } },
+        );
+        await consent(request._id);
+        const lot = (await Lot.collection.findOne({ businessId: request.businessId })) as Record<string, any>;
+        expect(lot.status).toBe('OPEN');
+        expect(lot.releaseAt).toEqual(at('2026-12-20T09:00:00Z'));
+        expect((await storedRequest(request._id)).consent.placement).toBe('LOT_CREATED');
+      });
+
+      it('an opted-out business whose right ended: the consent lifts the opt-out and the lot waits for the cooldown', async () => {
+        const request = await confirmedRequest();
+        const { lead } = await holderLead(request.businessId, 'optout.example');
+        await recordBusinessOptOut({ businessId: request.businessId, recipientEmail: 'owner@shop.example', unsubscribableStatuses: ['AUDITED', 'GENERATING'], now: at('2026-12-02T00:00:00Z') });
+        await consent(request._id);
+        const business = (await Business.collection.findOne({ _id: request.businessId })) as Record<string, any>;
+        expect(business.optedOutAt).toBeUndefined();
+        const lot = (await Lot.collection.findOne({ businessId: request.businessId })) as Record<string, any>;
+        // The right ended at the opt-out on Dec 2; the 30 day cooldown ends on Jan 1
+        expect(lot.releaseAt.getTime()).toBeGreaterThanOrEqual(at('2027-01-01T00:00:00Z').getTime());
+        expect(lot.releaseAt.getTime()).toBeLessThan(at('2027-01-02T00:00:00Z').getTime());
+        expect(await SuppressedAddress.countDocuments({})).toBe(0);
+        // The studio's old lead stays UNSUBSCRIBED and gets no consent
+        const stored = (await Lead.collection.findOne({ _id: lead._id })) as Record<string, any>;
+        expect(stored.status).toBe('UNSUBSCRIBED');
+        expect(stored.ownerRequestId).toBeUndefined();
+      });
+
+      it.each(['DRAFT', 'OPEN'] as const)('a live %s platform lot is withdrawn as superseded_by_inbound and replaced', async (status) => {
+        const request = await confirmedRequest();
+        const platform = await platformLot(request.businessId, request.auditId, status);
+        await consent(request._id);
+        const old = (await Lot.collection.findOne({ _id: platform._id })) as Record<string, any>;
+        expect(old).toMatchObject({ status: 'WITHDRAWN', withdrawReason: 'superseded_by_inbound' });
+        expect(old.live).toBeUndefined();
+        expect(old.withdrawnAt).toEqual(t0);
+        const inbound = (await Lot.collection.findOne({ businessId: request.businessId, origin: 'INBOUND' })) as Record<string, any>;
+        expect(inbound.status).toBe('OPEN');
+        expect((await storedRequest(request._id)).consent.placement).toBe('LOT_CREATED');
+      });
+
+      it('a RESERVED platform lot is left alone and the consent is PENDING_RESERVATION', async () => {
+        const request = await confirmedRequest();
+        const platform = await platformLot(request.businessId, request.auditId, 'RESERVED');
+        await consent(request._id);
+        const old = (await Lot.collection.findOne({ _id: platform._id })) as Record<string, any>;
+        expect(old.status).toBe('RESERVED');
+        expect(await Lot.countDocuments({ origin: 'INBOUND' })).toBe(0);
+        const doc = await storedRequest(request._id);
+        expect(doc.status).toBe('CONSENTED');
+        expect(doc.consent.placement).toBe('PENDING_RESERVATION');
+        expect(doc.lotId).toBeUndefined();
+      });
+
+      it('a second request of the same business joins the live inbound lot (JOINED_INBOUND_LOT), no second lot', async () => {
+        const first = await confirmedRequest();
+        const second = await confirmedRequest({ businessId: first.businessId, auditId: first.auditId, email: 'second@shop.example' });
+        await consent(first._id);
+        await consent(second._id, { now: at('2026-12-05T10:05:00Z') });
+        expect(await Lot.countDocuments({ origin: 'INBOUND' })).toBe(1);
+        const lot = (await Lot.collection.findOne({ businessId: first.businessId })) as Record<string, any>;
+        const doc = await storedRequest(second._id);
+        expect(doc.consent.placement).toBe('JOINED_INBOUND_LOT');
+        expect(String(doc.lotId)).toBe(String(lot._id));
+        expect(String(lot.ownerRequestId)).toBe(String(first._id));
+      });
+
+      it('two requests of one business consenting at once: one LOT_CREATED, one JOINED_INBOUND_LOT', async () => {
+        const first = await confirmedRequest();
+        const second = await confirmedRequest({ businessId: first.businessId, auditId: first.auditId, email: 'second@shop.example' });
+        await Promise.all([consent(first._id), consent(second._id)]);
+        expect(await Lot.countDocuments({ origin: 'INBOUND' })).toBe(1);
+        const placements = [(await storedRequest(first._id)).consent.placement, (await storedRequest(second._id)).consent.placement].sort();
+        expect(placements).toEqual(['JOINED_INBOUND_LOT', 'LOT_CREATED']);
+      });
+
+      it('consent racing reserveLot of the OPEN platform lot: never both a reservation and an inbound lot', async () => {
+        for (let round = 0; round < 10; round++) {
+          const request = await confirmedRequest();
+          const platform = await platformLot(request.businessId, request.auditId, 'OPEN');
+          const [reserved] = await Promise.allSettled([
+            reserveLot({ lotId: platform._id, tenantId: studioA, userId: user, now: t0, minutes: 10, maxPurchasedRights: 10 }),
+            consent(request._id),
+          ]);
+          const lots = (await Lot.collection.find({ businessId: request.businessId }).toArray()) as Record<string, any>[];
+          const live = lots.filter((l) => l.live);
+          expect(live).toHaveLength(1);
+          const placement = (await storedRequest(request._id)).consent.placement;
+          if (reserved.status === 'fulfilled') {
+            expect([live[0]!.status, live[0]!.origin ?? 'PLATFORM', placement]).toEqual(['RESERVED', 'PLATFORM', 'PENDING_RESERVATION']);
+          } else {
+            expect([live[0]!.status, live[0]!.origin, placement]).toEqual(['OPEN', 'INBOUND', 'LOT_CREATED']);
+            expect(reserved.reason).toMatchObject({ code: 'LOT_NOT_AVAILABLE' });
+          }
+        }
+      }, 120_000);
+    });
+
+    describe('createLot inbound option', () => {
+      const consented = async () => {
+        const request = await confirmedRequest({ status: 'CONSENTED' });
+        return request;
+      };
+
+      it('creates OPEN with releaseAt inside the caller session; an aborted session leaves no lot', async () => {
+        const request = await consented();
+        await expect(
+          mongoose.connection.transaction(async (session) => {
+            await createLot({ businessId: request.businessId, auditId: request.auditId, price: lotPrice, now: t0, session, inbound: { ownerRequestId: request._id, releaseAt: nextSlot(t0) } });
+            throw new Error('abort');
+          }),
+        ).rejects.toThrow('abort');
+        expect(await Lot.countDocuments({})).toBe(0);
+        const lot = await mongoose.connection.transaction((session) =>
+          createLot({ businessId: request.businessId, auditId: request.auditId, price: lotPrice, now: t0, session, inbound: { ownerRequestId: request._id, releaseAt: nextSlot(t0) } }),
+        );
+        expect(lot).toMatchObject({ status: 'OPEN', origin: 'INBOUND', live: true });
+        expect(lot.releaseAt).toEqual(at('2026-12-05T17:00:00Z'));
+      });
+
+      it('allows a business in cooldown only with releaseAt >= cooldownUntil', async () => {
+        const request = await consented();
+        const cooldownUntil = at('2026-12-20T09:00:00Z');
+        await Business.updateOne(
+          { _id: request.businessId },
+          { $set: { contactHold: { rightId: new Types.ObjectId(), tenantId: studioA, expiresAt: at('2026-12-01T00:00:00Z'), cooldownUntil } } },
+        );
+        const make = (releaseAt: Date) => createLot({ businessId: request.businessId, auditId: request.auditId, price: lotPrice, now: t0, inbound: { ownerRequestId: request._id, releaseAt } });
+        await expect(make(at('2026-12-20T08:59:59Z'))).rejects.toMatchObject({ code: 'LOT_NOT_ELIGIBLE' });
+        expect((await make(cooldownUntil)).status).toBe('OPEN');
+      });
+
+      it('still refuses an opted-out business, an active hold and a second live lot', async () => {
+        const optedOut = await consented();
+        await Business.updateOne({ _id: optedOut.businessId }, { $set: { optedOutAt: at('2026-11-01T00:00:00Z') } });
+        const input = (r: typeof optedOut) => ({ businessId: r.businessId, auditId: r.auditId, price: lotPrice, now: t0, inbound: { ownerRequestId: r._id, releaseAt: nextSlot(t0) } });
+        await expect(createLot(input(optedOut))).rejects.toMatchObject({ code: 'LOT_NOT_ELIGIBLE' });
+
+        const held = await consented();
+        await holderLead(held.businessId, 'held.example');
+        await expect(createLot(input(held))).rejects.toMatchObject({ code: 'LOT_NOT_ELIGIBLE' });
+
+        const twice = await consented();
+        await createLot(input(twice));
+        await expect(createLot(input(twice))).rejects.toMatchObject({ code: 'LOT_ALREADY_LIVE' });
+      });
     });
   });
 });

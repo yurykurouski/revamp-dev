@@ -1,4 +1,4 @@
-import mongoose, { Types } from 'mongoose';
+import mongoose, { Types, type ClientSession } from 'mongoose';
 import type { ILotPriceSignal, LotBandCode, LotStatus, LotWithdrawReason, NicheType } from '@revamp/shared-types';
 import { Audit, type IAuditDocument } from './models/Audit.model.js';
 import { Business, type IBusinessDocument } from './models/Business.model.js';
@@ -115,6 +115,14 @@ export interface CreateLotInput {
   auditId: Types.ObjectId | string;
   price: LotPriceInput;
   now?: Date;
+  /** REV-257: run inside the caller's transaction (an aborted transaction leaves no lot); without it createLot opens its own */
+  session?: ClientSession;
+  /**
+   * REV-257: an inbound lot made from an owner's consent. It is created OPEN at `releaseAt` (not DRAFT), `origin: 'INBOUND'`.
+   * The business may be in cooldown, but only with `releaseAt >= cooldownUntil`; an active hold, an opt-out or a missing
+   * consent (the request must be CONSENTED in the same session) is refused.
+   */
+  inbound?: { ownerRequestId: Types.ObjectId | string; releaseAt: Date };
 }
 
 /**
@@ -125,48 +133,66 @@ export interface CreateLotInput {
  */
 export async function createLot(input: CreateLotInput): Promise<ILotDocument> {
   const now = input.now ?? new Date();
-  try {
-    // One transaction: the eligibility check is a WRITE on the business, so a concurrent `grantContactRight`
-    // (Add lead, which also writes the business) conflicts with it and one of the two retries and sees the other:
-    // a lot is never created on a business a studio just claimed
-    return await mongoose.connection.transaction(async (session) => {
-      const eligible = await Business.findOneAndUpdate(
-        {
-          _id: input.businessId,
-          optedOutAt: { $exists: false },
-          city: { $exists: true, $ne: '' },
-          $or: [{ contactHold: { $exists: false } }, { contactHold: null }, { 'contactHold.cooldownUntil': { $lte: now } }],
-        },
-        { $set: { updatedAt: now } },
-        { session, new: true, timestamps: false },
-      );
-      if (!eligible) {
-        const business = await Business.findById(input.businessId, null, { session }).lean();
-        if (!business) throw new LotError('LOT_NOT_ELIGIBLE', 'The business does not exist');
-        if (business.optedOutAt) throw new LotError('LOT_NOT_ELIGIBLE', 'The business asked not to be contacted');
-        if (!business.city) throw new LotError('LOT_NOT_ELIGIBLE', 'The business has no city');
-        throw new LotError('LOT_NOT_ELIGIBLE', 'The business is held by a studio or in cooldown');
+  const inbound = input.inbound;
+  // The eligibility check is a WRITE on the business, so a concurrent `grantContactRight` (Add lead, which also writes the
+  // business) conflicts with it and one of the two retries and sees the other: a lot is never created on a business a
+  // studio just claimed. An inbound lot may follow a cooldown (checked below against its release time), never a hold.
+  const holdFree = inbound
+    ? { $or: [{ contactHold: { $exists: false } }, { contactHold: null }, { 'contactHold.expiresAt': { $lte: now } }] }
+    : { $or: [{ contactHold: { $exists: false } }, { contactHold: null }, { 'contactHold.cooldownUntil': { $lte: now } }] };
+
+  const run = async (session: ClientSession): Promise<ILotDocument> => {
+    if (inbound) {
+      const consented = await OwnerRequest.exists({ _id: inbound.ownerRequestId, status: 'CONSENTED' }).session(session);
+      if (!consented) throw new LotError('LOT_NOT_ELIGIBLE', 'The owner has not consented');
+    }
+    const eligible = await Business.findOneAndUpdate(
+      {
+        _id: input.businessId,
+        optedOutAt: { $exists: false },
+        city: { $exists: true, $ne: '' },
+        ...holdFree,
+      },
+      { $set: { updatedAt: now } },
+      { session, new: true, timestamps: false },
+    );
+    if (!eligible) {
+      const business = await Business.findById(input.businessId, null, { session }).lean();
+      if (!business) throw new LotError('LOT_NOT_ELIGIBLE', 'The business does not exist');
+      if (business.optedOutAt) throw new LotError('LOT_NOT_ELIGIBLE', 'The business asked not to be contacted');
+      if (!business.city) throw new LotError('LOT_NOT_ELIGIBLE', 'The business has no city');
+      throw new LotError('LOT_NOT_ELIGIBLE', 'The business is held by a studio or in cooldown');
+    }
+    if (inbound) {
+      const cooldownUntil = eligible.contactHold?.cooldownUntil;
+      if (cooldownUntil && inbound.releaseAt.getTime() < cooldownUntil.getTime()) {
+        throw new LotError('LOT_NOT_ELIGIBLE', 'The inbound lot would open before the cooldown ends');
       }
-      const [lot] = await Lot.create(
-        [
-          {
-            businessId: eligible._id,
-            auditId: input.auditId,
-            niche: eligible.niche,
-            city: eligible.city,
-            priceCents: input.price.amountCents,
-            currency: input.price.currency,
-            band: input.price.band,
-            need: input.price.need,
-            priceSignals: input.price.signals,
-            status: 'DRAFT',
-            live: true,
-          },
-        ],
-        { session },
-      );
-      return lot!;
-    });
+    }
+    const [lot] = await Lot.create(
+      [
+        {
+          businessId: eligible._id,
+          auditId: input.auditId,
+          niche: eligible.niche,
+          city: eligible.city,
+          priceCents: input.price.amountCents,
+          currency: input.price.currency,
+          band: input.price.band,
+          need: input.price.need,
+          priceSignals: input.price.signals,
+          status: inbound ? 'OPEN' : 'DRAFT',
+          ...(inbound ? { origin: 'INBOUND', ownerRequestId: inbound.ownerRequestId, releaseAt: inbound.releaseAt } : {}),
+          live: true,
+        },
+      ],
+      { session },
+    );
+    return lot!;
+  };
+
+  try {
+    return input.session ? await run(input.session) : await mongoose.connection.transaction(run);
   } catch (error) {
     if ((error as { code?: unknown } | null)?.code === 11000) throw new LotError('LOT_ALREADY_LIVE', 'The business already has a live lot');
     throw error;
