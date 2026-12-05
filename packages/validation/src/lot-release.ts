@@ -3,6 +3,9 @@
  * Pure and deterministic; UTC only, so daylight saving never moves a slot.
  */
 
+import { INBOUND_GRANT_REOPENABLE } from './lead-status.js';
+import { LOT_CLAIMABLE_BY_STUDIO } from './lot-status.js';
+
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
@@ -55,4 +58,24 @@ export function releaseSlotsBetween(from: Date, to: Date, hoursUtc: readonly num
     return day * hours.length + hours.filter((h) => dayStart + h * HOUR_MS <= t).length;
   };
   return upTo(to.getTime()) - upTo(from.getTime());
+}
+
+/**
+ * REV-257: the opening slot of an inbound lot made at `now`: the first slot at or after both `now + minLeadMinutes` and
+ * `notBefore` (the end of the business's cooldown). `scanSettingsFromEnv` refuses an empty hour list, so a slot exists.
+ */
+export function inboundReleaseAt(i: { now: Date; notBefore?: Date; hoursUtc: readonly number[]; minLeadMinutes: number }): Date {
+  const earliest = Math.max(i.now.getTime() + i.minLeadMinutes * MINUTE_MS, i.notBefore?.getTime() ?? 0);
+  const slot = nextReleaseTimes({ now: new Date(earliest), hoursUtc: i.hoursUtc, count: 1, minLeadMinutes: 0 })[0];
+  if (!slot) throw new Error('No release hours are configured');
+  return slot;
+}
+
+/** What `@revamp/db` needs to place an owner's consent; it does not depend on this package, so each app passes it */
+export function inboundPlacementSettings(s: { hoursUtc: readonly number[]; minLeadMinutes: number }) {
+  return {
+    releaseAt: (now: Date, notBefore?: Date): Date => inboundReleaseAt({ now, notBefore, ...s }),
+    reopenLeadFrom: INBOUND_GRANT_REOPENABLE,
+    supersedable: LOT_CLAIMABLE_BY_STUDIO,
+  };
 }

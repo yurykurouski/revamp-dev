@@ -10,6 +10,7 @@ const item = {
   currency: 'EUR',
   releaseAt: '2026-11-28T10:00:00.000Z',
   signals: [{ signal: 'siteEra', level: 'high' }],
+  verifiedOwnerRequest: false,
 };
 
 describe('needLevel', () => {
@@ -22,6 +23,15 @@ describe('needLevel', () => {
     [1, 'high'],
   ])('%s -> %s', (need, level) => {
     expect(needLevel(need)).toBe(level);
+  });
+});
+
+describe('MaskedLotSchema (REV-257)', () => {
+  it('requires verifiedOwnerRequest and still refuses unknown keys', () => {
+    const { verifiedOwnerRequest: _omit, ...without } = item;
+    expect(MaskedLotSchema.safeParse(without).success).toBe(false);
+    expect(MaskedLotSchema.safeParse({ ...item, verifiedOwnerRequest: true }).success).toBe(true);
+    expect(MaskedLotSchema.safeParse({ ...item, origin: 'INBOUND' }).success).toBe(false);
   });
 });
 

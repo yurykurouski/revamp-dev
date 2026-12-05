@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { isReleaseSlot, nextReleaseTimes, releaseSlotsBetween } from '../src/lot-release';
+import { inboundPlacementSettings, inboundReleaseAt, isReleaseSlot, nextReleaseTimes, releaseSlotsBetween } from '../src/lot-release';
+import { INBOUND_GRANT_REOPENABLE } from '../src/lead-status';
+import { LOT_CLAIMABLE_BY_STUDIO } from '../src/lot-status';
 
 const at = (iso: string) => new Date(iso);
 const iso = (dates: Date[]) => dates.map((d) => d.toISOString());
@@ -96,5 +98,36 @@ describe('releaseSlotsBetween (REV-242)', () => {
       ).length;
       expect(releaseSlotsBetween(from, to, H)).toBe(brute);
     }
+  });
+});
+
+describe('inboundReleaseAt (REV-257)', () => {
+  const base = { hoursUtc: [9, 17], minLeadMinutes: 60 };
+
+  it('is the next slot at least minLead after now', () => {
+    expect(inboundReleaseAt({ ...base, now: at('2026-11-29T08:30:00Z') }).toISOString()).toBe('2026-11-29T17:00:00.000Z');
+    expect(inboundReleaseAt({ ...base, now: at('2026-11-29T07:30:00Z') }).toISOString()).toBe('2026-11-29T09:00:00.000Z');
+  });
+
+  it('in cooldown is the first slot at or after cooldownUntil', () => {
+    expect(
+      inboundReleaseAt({ ...base, now: at('2026-11-29T08:30:00Z'), notBefore: at('2026-12-20T09:00:00Z') }).toISOString(),
+    ).toBe('2026-12-20T09:00:00.000Z');
+    expect(
+      inboundReleaseAt({ ...base, now: at('2026-11-29T08:30:00Z'), notBefore: at('2026-12-20T09:00:01Z') }).toISOString(),
+    ).toBe('2026-12-20T17:00:00.000Z');
+  });
+
+  it('keeps the lead time when cooldownUntil is within it', () => {
+    expect(
+      inboundReleaseAt({ ...base, now: at('2026-11-29T08:30:00Z'), notBefore: at('2026-11-29T08:31:00Z') }).toISOString(),
+    ).toBe('2026-11-29T17:00:00.000Z');
+  });
+
+  it('inboundPlacementSettings carries reopenLeadFrom = INBOUND_GRANT_REOPENABLE and supersedable = LOT_CLAIMABLE_BY_STUDIO', () => {
+    const settings = inboundPlacementSettings(base);
+    expect(settings.reopenLeadFrom).toBe(INBOUND_GRANT_REOPENABLE);
+    expect(settings.supersedable).toBe(LOT_CLAIMABLE_BY_STUDIO);
+    expect(settings.releaseAt(at('2026-11-29T08:30:00Z')).toISOString()).toBe('2026-11-29T17:00:00.000Z');
   });
 });

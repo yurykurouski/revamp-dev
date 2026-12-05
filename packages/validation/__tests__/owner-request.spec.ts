@@ -11,7 +11,7 @@ import {
   ownerPreviewStatusesInto,
   ownerRequestStatusesInto,
 } from '../src/owner-request';
-import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, CreateOwnerConfirmationSchema, FREE_MAIL_DOMAINS, isOwnerAddressAllowed } from '../src/index';
+import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, OWNER_CONSENTABLE, OwnerConsentSchema, CreateOwnerConfirmationSchema, FREE_MAIL_DOMAINS, isOwnerAddressAllowed } from '../src/index';
 
 describe('owner request status table', () => {
   it('has an entry for every status, and the terminal ones have no moves (a FAILED one may only expire)', () => {
@@ -193,5 +193,27 @@ describe('OWNER_PREVIEW_TRANSITIONS (REV-256)', () => {
   it('rejects unknown statuses', () => {
     expect(canOwnerPreviewTransition(undefined, 'QUEUED')).toBe(false);
     expect(canOwnerPreviewTransition('NOPE', 'QUEUED')).toBe(false);
+  });
+});
+
+describe('OwnerConsentSchema (REV-257)', () => {
+  it('accepts { accepted: true, textVersion: "v1" }', () => {
+    expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v1' }).success).toBe(true);
+  });
+
+  it('refuses accepted false, a missing version, an unknown version and extra keys', () => {
+    expect(OwnerConsentSchema.safeParse({ accepted: false, textVersion: 'v1' }).success).toBe(false);
+    expect(OwnerConsentSchema.safeParse({ accepted: true }).success).toBe(false);
+    expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v2' }).success).toBe(false);
+    expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v1', email: 'a@b.c' }).success).toBe(false);
+  });
+
+  it('OWNER_CONSENTABLE is CONFIRMED only', () => {
+    expect([...OWNER_CONSENTABLE]).toEqual(['CONFIRMED']);
+  });
+
+  it('CONSENTED is not expirable and moves only to WITHDRAWN', () => {
+    expect(OWNER_REQUEST_EXPIRABLE).not.toContain('CONSENTED');
+    expect(OWNER_REQUEST_TRANSITIONS.CONSENTED).toEqual(['WITHDRAWN']);
   });
 });
