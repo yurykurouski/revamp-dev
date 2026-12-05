@@ -2851,9 +2851,62 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('projects exactly the allow-listed keys, signals carry only signal and need', async () => {
       await many(3);
       const { items } = await list();
-      expect(Object.keys(items[0]!).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals']);
+      expect(Object.keys(items[0]!).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'origin', 'priceCents', 'releaseAt', 'signals', 'verifiedOwnerRequest']);
       expect(items[0]!.signals).toEqual([{ signal: 'siteEra', need: 0.6 }]);
       expect(typeof items[0]!.id).toBe('string');
+    });
+
+    describe('inbound lots (REV-257)', () => {
+      const inboundLot = (over: Record<string, unknown> = {}) => mk({ origin: 'INBOUND', ownerRequestId: new Types.ObjectId(), priceCents: 14900, ...over });
+
+      it('an inbound lot is listed alone in its group (below k)', async () => {
+        await inboundLot();
+        const result = await list();
+        expect(result.total).toBe(1);
+        expect(result.items[0]).toMatchObject({ priceCents: 14900 });
+      });
+
+      it('an inbound lot does not count toward k: two platform lots plus one inbound lot in a group with k = 3 lists only the inbound one', async () => {
+        await many(2);
+        await inboundLot();
+        const result = await list();
+        expect(result.total).toBe(1);
+        expect(result.items[0]).toMatchObject({ verifiedOwnerRequest: true });
+      });
+
+      it('three platform lots plus one inbound lot list all four', async () => {
+        await many(3);
+        await inboundLot();
+        const result = await list();
+        expect(result.total).toBe(4);
+        expect(result.items.filter((i) => i.verifiedOwnerRequest)).toHaveLength(1);
+      });
+
+      it('a lot without origin (made before REV-257) counts as PLATFORM', async () => {
+        const old = (n: number) =>
+          Lot.collection.insertOne({
+            businessId: new Types.ObjectId(), auditId: new Types.ObjectId(), niche: 'dental', city: 'Vilnius', priceCents: 2000 + n, currency: 'EUR',
+            band: 'B', need: 0.6, priceSignals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }], status: 'OPEN', live: true, releaseAt: past,
+          });
+        await old(1);
+        await old(2);
+        await old(3);
+        const result = await list();
+        expect(result.total).toBe(3);
+        expect(result.items.every((i) => i.verifiedOwnerRequest === false)).toBe(true);
+      });
+
+      it('each row carries verifiedOwnerRequest', async () => {
+        await many(3);
+        const result = await list();
+        expect(result.items.every((i) => i.verifiedOwnerRequest === false)).toBe(true);
+        expect(Object.keys(result.items[0]!).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'origin', 'priceCents', 'releaseAt', 'signals', 'verifiedOwnerRequest']);
+      });
+
+      it('an unreleased inbound lot is not listed', async () => {
+        await inboundLot({ releaseAt: new Date(now.getTime() + 60_000) });
+        expect((await list()).total).toBe(0);
+      });
     });
   });
 

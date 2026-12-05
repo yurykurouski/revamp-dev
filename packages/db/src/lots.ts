@@ -1,5 +1,5 @@
 import mongoose, { Types, type ClientSession } from 'mongoose';
-import type { ILotPriceSignal, LotBandCode, LotStatus, LotWithdrawReason, NicheType } from '@revamp/shared-types';
+import type { ILotPriceSignal, LotBandCode, LotOrigin, LotStatus, LotWithdrawReason, NicheType } from '@revamp/shared-types';
 import { Audit, type IAuditDocument } from './models/Audit.model.js';
 import { Business, type IBusinessDocument } from './models/Business.model.js';
 import { Lot, type ILotDocument } from './models/Lot.model.js';
@@ -242,7 +242,7 @@ export interface ListMaskedLotsInput {
   band?: LotBandCode;
   page: number;
   limit: number;
-  /** k: a (niche, city, band) group with fewer listed lots is withheld */
+  /** k: a (niche, city, band) group with fewer listed platform lots is withheld; an inbound lot is listed whatever its group (REV-257) */
   minGroup: number;
   now: Date;
 }
@@ -257,6 +257,10 @@ export interface MaskedLotRow {
   currency: string;
   releaseAt: Date;
   signals: { signal: string; need: number }[];
+  /** REV-257: the lot's origin, for the API's price rule only; the API drops it before the studio sees the item */
+  origin: LotOrigin;
+  /** REV-257: an inbound lot: the owner asked to be contacted. Identifies no business */
+  verifiedOwnerRequest: boolean;
 }
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -276,10 +280,12 @@ export async function listMaskedLots(input: ListMaskedLotsInput): Promise<{ item
     {
       $setWindowFields: {
         partitionBy: { niche: '$niche', city: { $toLower: '$city' }, band: '$band' },
-        output: { groupSize: { $count: {} } },
+        // REV-257: only platform lots count toward k (a lot made before REV-257 has no `origin` and is a platform lot)
+        output: { groupSize: { $sum: { $cond: [{ $eq: [{ $ifNull: ['$origin', 'PLATFORM'] }, 'INBOUND'] }, 0, 1] } } },
       },
     },
-    { $match: { groupSize: { $gte: input.minGroup } } },
+    // An inbound lot is listed whatever its group size: the owner asked to be contacted and agreed to be listed
+    { $match: { $or: [{ origin: 'INBOUND' }, { groupSize: { $gte: input.minGroup } }] } },
     { $sort: { releaseAt: -1, _id: 1 } },
     {
       $facet: {
@@ -296,6 +302,8 @@ export async function listMaskedLots(input: ListMaskedLotsInput): Promise<{ item
               priceCents: 1,
               currency: 1,
               releaseAt: 1,
+              origin: { $ifNull: ['$origin', 'PLATFORM'] },
+              verifiedOwnerRequest: { $eq: ['$origin', 'INBOUND'] },
               signals: {
                 $map: { input: '$priceSignals', as: 's', in: { signal: '$$s.signal', need: '$$s.need' } },
               },
