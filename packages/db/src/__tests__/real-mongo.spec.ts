@@ -4874,6 +4874,14 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect((await SuppressedAddress.find({}).lean()).map((r) => r.hash)).toEqual([hashAddress('other@shop.example')]);
       });
 
+      it('runs the model validators: an IP hash that is not an HMAC writes nothing', async () => {
+        const request = await confirmedRequest();
+        await expect(consent(request._id, { ipHash: '203.0.113.9' })).rejects.toThrow(/ipHash/);
+        expect((await storedRequest(request._id)).consent).toBeUndefined();
+        expect((await storedRequest(request._id)).status).toBe('CONFIRMED');
+        expect(await Lot.countDocuments({})).toBe(0);
+      });
+
       it('without consent no lot is ever created', async () => {
         const request = await confirmedRequest();
         expect(await Lot.countDocuments({ origin: 'INBOUND' })).toBe(0);

@@ -183,7 +183,8 @@ export async function recordOwnerConsent(input: RecordOwnerConsentInput): Promis
           },
         },
       },
-      { new: true, session },
+      // The model validators run: an unknown text version, source or placement, or an IP hash that is not an HMAC, writes nothing
+      { new: true, session, runValidators: true },
     );
     if (!won) return;
     recorded = true;
