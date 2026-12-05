@@ -118,6 +118,12 @@ describe('Dashboard apiClient', () => {
       updatedAt: '2026-09-27T00:00:00.000Z',
     };
 
+    it('maps the owner consent the studio holds (REV-257) and leaves it out otherwise', () => {
+      const consented = mapServerLead({ ...lead, ownerConsentedAt: '2026-12-05T10:00:00.000Z', ownerConsentEmail: 'owner@shop.example' });
+      expect(consented).toMatchObject({ ownerConsentedAt: '2026-12-05T10:00:00.000Z', ownerConsentEmail: 'owner@shop.example' });
+      expect(mapServerLead(lead).ownerConsentedAt).toBeUndefined();
+    });
+
     it('maps the fields the API returns', () => {
       expect(mapServerLead(lead)).toEqual({
         id: 'l1',

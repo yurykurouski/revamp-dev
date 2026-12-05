@@ -2,7 +2,7 @@ import { DelayedError, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { completeLotPurchase, expireLotReservation, markReservationInvalid, type DeriveFromAudit } from '@revamp/db';
 import type { ILotReservationJobData, InvalidBusinessReason, SiteDatedSign } from '@revamp/shared-types';
 import { leadFieldsFromAudit } from '@revamp/validation';
-import { env } from '../config/env.js';
+import { env, inboundPlacement } from '../config/env.js';
 import { Audit } from '../models/Audit.model.js';
 import { Business } from '../models/Business.model.js';
 import { LedgerEntry } from '../models/LedgerEntry.model.js';
@@ -58,7 +58,7 @@ export async function processLotReservationJob(data: ILotReservationJobData, dep
     throw new UnrecoverableError('The job belongs to another studio than its reservation; nothing was written');
   }
 
-  const result = await expireLotReservation(data.reservationId, now);
+  const result = await expireLotReservation(data.reservationId, { now, inbound: inboundPlacement });
   if (result.ended) {
     console.log(`[LotReservationWorker] Reservation ${data.reservationId} expired; the lot is open again`);
     await cancelPayment(data.reservationId, result.paymentIntentId);
@@ -84,7 +84,7 @@ export async function sweepLotReservations(now: Date = new Date()): Promise<{ ex
     const id = String(reservation._id);
     try {
       if (reservation.expiresAt.getTime() <= now.getTime()) {
-        const result = await expireLotReservation(id, now);
+        const result = await expireLotReservation(id, { now, inbound: inboundPlacement });
         if (result.ended) {
           summary.expired++;
           await cancelPayment(id, result.paymentIntentId);
@@ -133,7 +133,7 @@ async function rejectPurchase(
   reason: InvalidBusinessReason | undefined,
   now: Date,
 ): Promise<PurchaseVerificationOutcome> {
-  const verdict = await markReservationInvalid({ reservationId, ...(reason ? { reason } : {}), now });
+  const verdict = await markReservationInvalid({ reservationId, ...(reason ? { reason } : {}), now, inbound: inboundPlacement });
   if (!verdict.moved) return 'noop';
   console.log(`[Purchase] reservation ${reservationId} refunded: ${reason ?? 'verification_failed'}`);
   await refundReservation(reservationId, paymentIntentId);
@@ -187,6 +187,7 @@ export async function processPurchaseVerificationJob(data: ILotReservationJobDat
       durations: { rightDays: env.CONTACT_RIGHT_DAYS, cooldownDays: env.CONTACT_COOLDOWN_DAYS },
       deriveFromAudit: leadFieldsFromAudit as DeriveFromAudit,
       now,
+      inbound: inboundPlacement,
     });
     if (result.outcome === 'already_done') return { outcome: 'noop' };
     if (result.outcome === 'refund') {

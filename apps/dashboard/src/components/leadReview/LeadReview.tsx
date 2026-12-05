@@ -21,6 +21,7 @@ import { criticalIssueFields } from '../../utils/completeness.js';
 import { isDashboardNiche } from '../../i18n/niches.js';
 import { EmailDraftEditor } from '../EmailDraftEditor.js';
 import { ContactRightChip } from '../ContactRightChip.js';
+import { OwnerConsentChip } from '../OwnerConsentChip.js';
 import { AuditStep, NOT_MEASURED } from './AuditStep.js';
 import { PrototypeStep } from './PrototypeStep.js';
 import { OutboxDialog } from './OutboxDialog.js';
@@ -143,6 +144,7 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <ContactRightChip right={lead.contactRight} />
+          <OwnerConsentChip lead={lead} />
           {/* The original site's audit score; no MVP score is measured, so none is shown */}
           <Chip label={t('inspector.originalScore', { score: lead.totalScore ?? NOT_MEASURED })} size="small" color="error" />
           {headerActions}

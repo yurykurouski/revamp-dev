@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Types } from 'mongoose';
 import { QUEUE_NAMES } from '@revamp/shared-types';
+import { inboundPlacement } from '../../config/env.js';
 
 // REV-234: the expiry of an unpaid reservation. The transactions are tested against a real MongoDB in packages/db; here
 // the database calls and Stripe are doubles and the worker's decisions are checked.
@@ -74,7 +75,7 @@ describe('processLotReservationJob (REV-234)', () => {
 
   it('expires the reservation, reopens the lot and cancels the PaymentIntent', async () => {
     expect(await run()).toEqual({ outcome: 'expired' });
-    expect(expireLotReservation).toHaveBeenCalledWith(ID, now);
+    expect(expireLotReservation).toHaveBeenCalledWith(ID, { now, inbound: inboundPlacement });
     expect(cancelStripePaymentIntent).toHaveBeenCalledWith('pi_1');
   });
 
@@ -138,6 +139,19 @@ describe('processLotReservationJob (REV-234)', () => {
   });
 });
 
+describe('the placement of an owner consent (REV-257)', () => {
+  it('the expiry job and the sweep pass inboundPlacement to expireLotReservation', async () => {
+    await processLotReservationJob({ reservationId: ID, tenantId: TENANT } as never, { now: () => now, requeue: vi.fn() } as never);
+    expect(expireLotReservation.mock.calls[0]![1].inbound).toBe(inboundPlacement);
+    expireLotReservation.mockClear();
+    const overdue = reservation({ _id: new Types.ObjectId('64f8a1234567890123456701') });
+    find.mockReturnValue(lean([overdue]));
+    findById.mockReturnValue(lean(overdue));
+    await sweepLotReservations(now);
+    expect(expireLotReservation.mock.calls[0]![1].inbound).toBe(inboundPlacement);
+  });
+});
+
 describe('createLotReservationWorker (REV-234)', () => {
   it('listens on the lot reservation queue and runs the job', async () => {
     createLotReservationWorker();
@@ -167,7 +181,7 @@ describe('the repeating sweep (REV-234)', () => {
     const overdue = reservation();
     find.mockReturnValue(lean([overdue]));
     expect(await sweepLotReservations(now)).toEqual({ expired: 1, requeued: 0 });
-    expect(expireLotReservation).toHaveBeenCalledWith(String(overdue._id), now);
+    expect(expireLotReservation).toHaveBeenCalledWith(String(overdue._id), { now, inbound: inboundPlacement });
   });
 
   it('asks only for PENDING reservations: SUCCEEDED, EXPIRED and CANCELED are never read, and a not-due one is only re-queued', async () => {
@@ -191,7 +205,7 @@ describe('sweepLotReservations (REV-234)', () => {
     expect(find).toHaveBeenCalledWith({ status: 'PENDING' });
     expect(result).toEqual({ expired: 1, requeued: 1 });
     expect(expireLotReservation).toHaveBeenCalledTimes(1);
-    expect(expireLotReservation).toHaveBeenCalledWith(String(overdue._id), now);
+    expect(expireLotReservation).toHaveBeenCalledWith(String(overdue._id), { now, inbound: inboundPlacement });
     expect(addLotReservationExpiryJob).toHaveBeenCalledTimes(1);
     expect(addLotReservationExpiryJob).toHaveBeenCalledWith({ reservationId: String(later._id), tenantId: TENANT }, 5 * 60_000);
     expect(cancelStripePaymentIntent).toHaveBeenCalledTimes(1);
@@ -235,7 +249,7 @@ describe('processPurchaseVerificationJob (REV-235)', () => {
   it('grants a valid business, queues the MVP generation for an AUDITED lead and records mvpQueued', async () => {
     expect(await run()).toEqual({ outcome: 'granted' });
     expect(verifyBusinessSite).toHaveBeenCalledWith({ url: 'https://biz.example', businessDomain: 'biz.example', auditSiteEra: { signs: ['table_layout', 'no_viewport'] }, now });
-    expect(completeLotPurchase).toHaveBeenCalledWith(expect.objectContaining({ reservationId: ID }));
+    expect(completeLotPurchase).toHaveBeenCalledWith(expect.objectContaining({ reservationId: ID, inbound: inboundPlacement }));
     expect(addAiGenerationJob).toHaveBeenCalledWith({ leadId: '64f8a1234567890123456733', tenantId: TENANT, auditId: '64f8a1234567890123456711' });
     expect(updateOne).toHaveBeenCalledWith({ _id: expect.anything(), tenantId: expect.anything() }, { $set: { mvpQueued: true } });
     expect(markReservationInvalid).not.toHaveBeenCalled();
@@ -255,6 +269,21 @@ describe('processPurchaseVerificationJob (REV-235)', () => {
     expect(updateOne).toHaveBeenCalledWith(expect.anything(), { $set: { mvpQueued: false } });
   });
 
+  it('REV-257: an inbound purchase whose lead returned from UNSUBSCRIBED (now AUDITED) queues the MVP generation', async () => {
+    const bought = granted('AUDITED');
+    completeLotPurchase.mockResolvedValueOnce({ ...bought, lead: { ...bought.lead, ownerRequestId: new Types.ObjectId() } });
+    expect(await run()).toEqual({ outcome: 'granted' });
+    expect(addAiGenerationJob).toHaveBeenCalledTimes(1);
+  });
+
+  it('REV-257: the check passes the inbound placement to completeLotPurchase and to markReservationInvalid', async () => {
+    await run();
+    expect(completeLotPurchase.mock.calls[0]![0].inbound).toBe(inboundPlacement);
+    verifyBusinessSite.mockResolvedValueOnce({ valid: false, reason: 'closed' });
+    await run();
+    expect(markReservationInvalid.mock.calls[0]![0].inbound).toBe(inboundPlacement);
+  });
+
   it('refunds when the grant itself answers refund (lot withdrawn during the check)', async () => {
     completeLotPurchase.mockResolvedValueOnce({ outcome: 'refund', reservation: paid({ status: 'REFUNDING' }), reason: 'opted_out' });
     expect(await run()).toEqual({ outcome: 'invalid' });
@@ -264,7 +293,7 @@ describe('processPurchaseVerificationJob (REV-235)', () => {
   it.each([['closed'], ['blocked'], ['redesigned']])('marks a %s business invalid and refunds exactly once', async (reason) => {
     verifyBusinessSite.mockResolvedValueOnce({ valid: false, reason });
     expect(await run()).toEqual({ outcome: 'invalid' });
-    expect(markReservationInvalid).toHaveBeenCalledWith({ reservationId: ID, reason, now });
+    expect(markReservationInvalid).toHaveBeenCalledWith({ reservationId: ID, reason, now, inbound: inboundPlacement });
     expect(refundPaymentIntent).toHaveBeenCalledTimes(1);
     expect(refundPaymentIntent).toHaveBeenCalledWith('pi_1', ID);
     expect(completeLotPurchase).not.toHaveBeenCalled();
@@ -290,7 +319,7 @@ describe('processPurchaseVerificationJob (REV-235)', () => {
   it('treats a transient failure on the last attempt as unreachable and refunds once', async () => {
     verifyBusinessSite.mockResolvedValueOnce({ retry: true, failure: 'http_error' });
     expect(await run({ isLastAttempt: true })).toEqual({ outcome: 'invalid' });
-    expect(markReservationInvalid).toHaveBeenCalledWith({ reservationId: ID, reason: 'unreachable', now });
+    expect(markReservationInvalid).toHaveBeenCalledWith({ reservationId: ID, reason: 'unreachable', now, inbound: inboundPlacement });
     expect(refundPaymentIntent).toHaveBeenCalledTimes(1);
   });
 
@@ -304,14 +333,14 @@ describe('processPurchaseVerificationJob (REV-235)', () => {
   it('on an unexpected error on the last attempt refunds as verification_failed (no invalid reason): money is never kept without a right', async () => {
     auditFindById.mockImplementationOnce(() => { throw new Error('mongo down'); });
     expect(await run({ isLastAttempt: true })).toEqual({ outcome: 'invalid' });
-    expect(markReservationInvalid).toHaveBeenCalledWith({ reservationId: ID, now });
+    expect(markReservationInvalid).toHaveBeenCalledWith({ reservationId: ID, now, inbound: inboundPlacement });
     expect(refundPaymentIntent).toHaveBeenCalledTimes(1);
   });
 
   it('on a grant error on the last attempt also refunds as verification_failed', async () => {
     completeLotPurchase.mockRejectedValueOnce(new Error('transaction failed'));
     expect(await run({ isLastAttempt: true })).toEqual({ outcome: 'invalid' });
-    expect(markReservationInvalid).toHaveBeenCalledWith({ reservationId: ID, now });
+    expect(markReservationInvalid).toHaveBeenCalledWith({ reservationId: ID, now, inbound: inboundPlacement });
   });
 
   it('logs and leaves the refund to the sweep when Stripe fails (the reservation is already REFUNDING)', async () => {
@@ -366,7 +395,7 @@ describe('processPurchaseVerificationJob (REV-235)', () => {
     verifyBusinessSite.mockResolvedValueOnce({ retry: true, failure: 'timeout' });
     const job = { name: 'verify-purchase', data: { reservationId: ID, tenantId: TENANT }, attemptsMade: 3, opts: { attempts: 4 } };
     expect(await capturedProcessor!(job)).toEqual({ outcome: 'invalid' });
-    expect(markReservationInvalid).toHaveBeenCalledWith({ reservationId: ID, reason: 'unreachable', now: expect.any(Date) });
+    expect(markReservationInvalid).toHaveBeenCalledWith({ reservationId: ID, reason: 'unreachable', now: expect.any(Date), inbound: inboundPlacement });
     verifyBusinessSite.mockResolvedValueOnce({ retry: true, failure: 'timeout' });
     await expect(capturedProcessor!({ ...job, attemptsMade: 0 })).rejects.toThrow();
   });

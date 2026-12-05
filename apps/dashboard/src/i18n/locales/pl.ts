@@ -443,6 +443,8 @@ export const pl: Translation = {
     approveBlocked: 'Prawo Twojego studia do kontaktu z tą firmą wygasło, więc nie można zatwierdzić wysyłki.',
     approveBlockedOptedOut: 'Ta firma poprosiła, by się z nią nie kontaktować, więc nie można zatwierdzić wysyłki.',
     column: 'Prawo do kontaktu',
+    ownerConsented: 'Właściciel wyraził zgodę',
+    ownerConsentedTooltip: 'Właściciel tej firmy poprosił o kontakt pod adresem {{email}} dnia {{date}}.',
   },
   refusals: {
     heldNoDate: 'Ta firma jest zarezerwowana przez inne studio.',

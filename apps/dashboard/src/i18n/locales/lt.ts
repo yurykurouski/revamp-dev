@@ -443,6 +443,8 @@ export const lt: Translation = {
     approveBlocked: 'Jūsų studijos teisė susisiekti su šia įmone baigėsi, todėl siuntimo patvirtinti negalima.',
     approveBlockedOptedOut: 'Ši įmonė paprašė su ja nesusisiekti, todėl siuntimo patvirtinti negalima.',
     column: 'Teisė susisiekti',
+    ownerConsented: 'Savininkas sutiko',
+    ownerConsentedTooltip: 'Šio verslo savininkas {{date}} paprašė susisiekti adresu {{email}}.',
   },
   refusals: {
     heldNoDate: 'Šią įmonę yra rezervavusi kita studija.',
