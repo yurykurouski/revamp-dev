@@ -32,6 +32,7 @@ import {
 } from '@revamp/shared-types';
 
 export * from './lead-status.js';
+export * from './inbound-price.js';
 export * from './lot-price.js';
 export * from './lot-status.js';
 export * from './owner-request.js';
@@ -420,6 +421,7 @@ export const MaskedLotSchema = z
     currency: z.string().regex(/^[A-Z]{3}$/),
     releaseAt: z.string().datetime(),
     signals: z.array(z.object({ signal: z.enum(LOT_PRICE_SIGNALS), level: z.enum(NEED_LEVELS) }).strict()).max(LOT_PRICE_SIGNALS.length),
+    verifiedOwnerRequest: z.boolean(),
   })
   .strict();
 

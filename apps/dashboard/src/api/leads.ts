@@ -43,6 +43,9 @@ export interface ILeadItem {
   contactRight?: IContactRightView | null;
   /** Why outreach was returned to review at send time (REV-226) */
   outreachError?: Serialized<ILeadOutreachError>;
+  /** REV-257: the owner asked to be contacted; set only on the lead of the studio that holds the right */
+  ownerConsentedAt?: string;
+  ownerConsentEmail?: string;
   createdAt: string;
 }
 
@@ -76,6 +79,8 @@ export const mapServerLead = (l: IServerLead): ILeadItem => {
     siteComplexity: l.siteComplexity,
     contactRight: l.contactRight,
     outreachError: l.outreachError,
+    ownerConsentedAt: l.ownerConsentedAt,
+    ownerConsentEmail: l.ownerConsentEmail,
     createdAt: l.createdAt,
   };
 };

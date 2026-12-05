@@ -91,7 +91,7 @@ describe('GET /lots masking (REV-233)', () => {
     const items = res.body.data.items as Record<string, unknown>[];
     expect(items).toHaveLength(3);
     for (const item of items) {
-      expect(Object.keys(item).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals']);
+      expect(Object.keys(item).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals', 'verifiedOwnerRequest']);
       expect(MaskedLotSchema.safeParse(item).success).toBe(true);
     }
     expect(items[0]!['signals']).toEqual([
@@ -107,7 +107,7 @@ describe('GET /lots masking (REV-233)', () => {
       total: 1,
       items: [{
         id: 'a'.repeat(24), niche: 'dental', city: 'Vilnius', band: 'B', priceCents: 1, currency: 'EUR',
-        releaseAt: new Date(), signals: [], businessId: 'b'.repeat(24),
+        releaseAt: new Date(), signals: [], origin: 'PLATFORM', verifiedOwnerRequest: false, businessId: 'b'.repeat(24),
       }],
     });
     // the schema is strict: the extra key must fail the parse, never be silently dropped
@@ -207,7 +207,7 @@ describe('GET /lots current price (REV-242)', () => {
     await lots(3, { priceCents: 4000, releaseAt });
     const res = await get(await serve({ now: () => new Date('2026-11-30T09:00:00Z').getTime() }), studioA);
     for (const item of res.body.data.items) {
-      expect(Object.keys(item).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals']);
+      expect(Object.keys(item).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals', 'verifiedOwnerRequest']);
     }
   });
 
@@ -216,5 +216,35 @@ describe('GET /lots current price (REV-242)', () => {
     expect(currentPriceOfLot({ priceCents: 4000, releaseAt }, now, 0)).toBe(4000);
     expect(currentPriceOfLot({ priceCents: 4000 }, now)).toBe(4000);
     expect(currentPriceOfLot({ priceCents: 4000, releaseAt }, now)).toBeLessThan(4000);
+  });
+});
+
+describe('inbound lots in the listing (REV-257)', () => {
+  const releaseAt = new Date('2026-11-29T09:00:00Z');
+  const inboundOver = { origin: 'INBOUND', ownerRequestId: new Types.ObjectId(), priceCents: 14900, releaseAt };
+
+  it('currentPriceOfLot never lowers an inbound lot', () => {
+    const later = new Date('2026-12-20T09:00:00Z');
+    expect(currentPriceOfLot({ priceCents: 14900, releaseAt, origin: 'INBOUND' }, later)).toBe(14900);
+    expect(currentPriceOfLot({ priceCents: 4000, releaseAt, origin: 'PLATFORM' }, later)).toBeLessThan(4000);
+    expect(currentPriceOfLot({ priceCents: 4000, releaseAt }, later)).toBeLessThan(4000);
+  });
+
+  it('GET /lots items carry verifiedOwnerRequest and never origin; an inbound lot keeps its price and is listed below k', async () => {
+    await lots(1, inboundOver);
+    const res = await get(await serve({ now: () => new Date('2026-12-20T09:00:00Z').getTime() }), studioA);
+    expect(res.status).toBe(200);
+    expect(res.body.data.items).toHaveLength(1);
+    const item = res.body.data.items[0];
+    expect(Object.keys(item).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals', 'verifiedOwnerRequest']);
+    expect([item.verifiedOwnerRequest, item.priceCents]).toEqual([true, 14900]);
+    expect(JSON.stringify(res.body)).not.toContain('origin');
+    expect(JSON.stringify(res.body)).not.toContain('ownerRequestId');
+  });
+
+  it('platform items say verifiedOwnerRequest false', async () => {
+    await lots(3);
+    const res = await get(await serve(), studioA);
+    expect(res.body.data.items.every((i: { verifiedOwnerRequest: boolean }) => i.verifiedOwnerRequest === false)).toBe(true);
   });
 });

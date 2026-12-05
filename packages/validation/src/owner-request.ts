@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { OWNER_PREVIEW_STATUSES, OWNER_REQUEST_STATUSES, type OwnerPreviewStatus, type OwnerRequestStatus } from '@revamp/shared-types';
+import {
+  OWNER_CONSENT_TEXT_VERSIONS,
+  OWNER_PREVIEW_STATUSES,
+  OWNER_REQUEST_STATUSES,
+  type OwnerPreviewStatus,
+  type OwnerRequestStatus,
+} from '@revamp/shared-types';
 
 // The owner's request of the public check (REV-254). Its state machine is one table, like LOT_TRANSITIONS: every write
 // of `OwnerRequest.status` is an atomic `status: { $in: ownerRequestStatusesInto(to) }` filter.
@@ -38,6 +44,15 @@ export function ownerRequestStatusesInto(to: OwnerRequestStatus): OwnerRequestSt
 
 /** The statuses that run out at `expiresAt` */
 export const OWNER_REQUEST_EXPIRABLE: readonly OwnerRequestStatus[] = ownerRequestStatusesInto('EXPIRED');
+
+/** REV-257: the statuses a request may consent from (CONFIRMED only; a ready prototype is not required) */
+export const OWNER_CONSENTABLE: readonly OwnerRequestStatus[] = ownerRequestStatusesInto('CONSENTED');
+
+/** Body of `POST /public/checks/:viewToken/consent`: the owner accepts the shown text version, nothing else */
+export const OwnerConsentSchema = z
+  .object({ accepted: z.literal(true), textVersion: z.enum(OWNER_CONSENT_TEXT_VERSIONS) })
+  .strict();
+export type OwnerConsent = z.infer<typeof OwnerConsentSchema>;
 
 /**
  * REV-256: the owner prototype of a request (`OwnerRequest.preview.status`). A missing `preview` is the start state

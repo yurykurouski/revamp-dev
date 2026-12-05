@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { syncOwnerRequestWithAudit, createOwnerRequest, findOwnerRequestByViewToken } from '@revamp/db';
-import type { IOwnerAuditSummary, IOwnerCheckCreated, IOwnerCheckView, OwnerRequestStatus } from '@revamp/shared-types';
+import { OWNER_CONSENT_TEXT_VERSION, renderOwnerConsentText, type IOwnerAuditSummary, type IOwnerCheckCreated, type IOwnerCheckView, type OwnerRequestStatus } from '@revamp/shared-types';
 import {
   OWNER_PREVIEW_REQUEST_STATUSES,
   OWNER_REQUEST_EXPIRABLE,
@@ -88,6 +88,14 @@ async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> 
         }
       : {}),
     ...(request.preview && OWNER_PREVIEW_REQUEST_STATUSES.includes(request.status) ? { preview: ownerPreviewView(request.preview) } : {}),
+    // REV-257: the offer only while CONFIRMED, with the exact text that is stored on consent; the consent from then on.
+    // Never a placement, lot, right or studio: the answer is the same whatever the consent did
+    ...(request.status === 'CONFIRMED' && confirmation
+      ? { canConsent: true, consentOffer: { textVersion: OWNER_CONSENT_TEXT_VERSION, text: renderOwnerConsentText(OWNER_CONSENT_TEXT_VERSION, confirmation.email) } }
+      : {}),
+    ...(request.consent && (request.status === 'CONSENTED' || request.status === 'WITHDRAWN')
+      ? { consent: { at: request.consent.at.toISOString(), textVersion: request.consent.textVersion, email: request.consent.email } }
+      : {}),
   };
 }
 

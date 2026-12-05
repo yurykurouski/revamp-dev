@@ -14,6 +14,8 @@ export const LeadStatusSchema = z.enum(LEAD_STATUSES);
  * - GENERATING → AUDITED / NEEDS_APPROVAL is a failed first generation / regeneration (REV-31).
  * - AUDIT_FAILED → QUEUED is an operator retry (REV-44).
  * - QUEUED → AUDIT_FAILED is an audit job that could not be queued (REV-202).
+ * - UNSUBSCRIBED → AUDITED is the inbound grant only (REV-257): an owner's verified consent lifted the opt-out and
+ *   a studio bought the lot. Nothing else may use it (`inbound-edge-guard.spec.ts`).
  */
 export const LEAD_TRANSITIONS: Readonly<Record<LeadStatus, readonly LeadStatus[]>> = {
   QUEUED: ['AUDITING', 'AUDIT_FAILED', 'REJECTED', 'UNSUBSCRIBED'],
@@ -29,7 +31,7 @@ export const LEAD_TRANSITIONS: Readonly<Record<LeadStatus, readonly LeadStatus[]
   CLICKED: ['ENGAGED', 'UNSUBSCRIBED'],
   ENGAGED: ['UNSUBSCRIBED'],
   REJECTED: ['UNSUBSCRIBED'],
-  UNSUBSCRIBED: [],
+  UNSUBSCRIBED: ['AUDITED'],
 };
 
 /**
@@ -55,6 +57,14 @@ export function leadStatusesInto(to: LeadStatus, options: { includeSelf?: boolea
   const from = LEAD_STATUSES.filter((status) => canTransition(status, to));
   return options.includeSelf ? [...from, to] : from;
 }
+
+/**
+ * REV-257: the lead statuses the inbound grant may move to AUDITED (the new edge, exactly UNSUBSCRIBED). It travels in
+ * `InboundPlacementSettings.reopenLeadFrom`. The one call of `leadStatusesInto('AUDITED')` allowed in the codebase.
+ */
+export const INBOUND_GRANT_REOPENABLE: readonly LeadStatus[] = leadStatusesInto('AUDITED').filter(
+  (status) => status === 'UNSUBSCRIBED',
+);
 
 /** Statuses a lead's outreach can be approved from: the MVP is ready for operator review (REV-59) */
 export const OUTREACH_APPROVABLE_STATUSES: readonly LeadStatus[] = leadStatusesInto('SCHEDULED');

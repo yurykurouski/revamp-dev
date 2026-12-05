@@ -5,8 +5,8 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Audit, Business, Lead, OwnerRequest, PlatformEmail, hashOwnerToken } from '@revamp/db';
-import { OWNER_PREVIEW_FAILED_MESSAGE, OWNER_PREVIEW_MAX_ATTEMPTS, OWNER_PREVIEW_WAITING_MESSAGE } from '@revamp/shared-types';
+import { Audit, Business, Lead, Lot, OwnerRequest, PlatformEmail, grantContactRight, hashOwnerToken } from '@revamp/db';
+import { OWNER_PREVIEW_FAILED_MESSAGE, OWNER_PREVIEW_MAX_ATTEMPTS, OWNER_PREVIEW_WAITING_MESSAGE, renderOwnerConsentText } from '@revamp/shared-types';
 import { env } from '../../config/env.js';
 import { errorHandler, AppError } from '../../middlewares/errorHandler.js';
 import type { RateLimitStore } from '../../middlewares/rateLimit.js';
@@ -66,7 +66,7 @@ afterAll(async () => {
 beforeEach(async () => {
   vi.mocked(requestPlatformAudit).mockReset();
   await mongoose.connection.dropDatabase();
-  await Promise.all([OwnerRequest.init(), Business.init(), Audit.init(), PlatformEmail.init()]);
+  await Promise.all([OwnerRequest.init(), Business.init(), Audit.init(), PlatformEmail.init(), Lot.init(), Lead.init()]);
 });
 
 describe('POST /public/checks (REV-254)', () => {
@@ -311,6 +311,14 @@ describe('GET /public/checks/:viewToken (REV-254)', () => {
     const res = await request(server).get(`/public/checks/${token}`);
     expect([res.status, res.body.error.code]).toEqual([404, 'OWNER_REQUEST_NOT_FOUND']);
     expect((await OwnerRequest.findById(id))!.status).toBe('EXPIRED');
+  });
+
+  it('GET answers 200 for a CONSENTED request past expiresAt and does not mark it EXPIRED (REV-257)', async () => {
+    const { server, token, id } = await create();
+    await OwnerRequest.updateOne({ _id: id }, { $set: { status: 'CONSENTED', expiresAt: new Date(Date.now() - 1000) } });
+    const res = await request(server).get(`/public/checks/${token}`);
+    expect([res.status, res.body.data.status]).toEqual([200, 'CONSENTED']);
+    expect((await OwnerRequest.findById(id))!.status).toBe('CONSENTED');
   });
 
   it('moves an AUDITING request to AUDITED when its audit completed since', async () => {
@@ -816,5 +824,214 @@ describe('owner prototype (REV-256)', () => {
     expect((await post()).status).toBe(404);
     const res = await post();
     expect([res.status, res.body.error.code]).toEqual([429, 'RATE_LIMITED']);
+  });
+});
+
+describe('POST /public/checks/:viewToken/consent (REV-257)', () => {
+  const tokenIn = (text: string): string => /#([A-Za-z0-9_-]{43})/.exec(text)![1]!;
+  // An audit with measured signals, so the lot has a price band
+  const PRICED = { status: 'COMPLETED', scores: { total: 70, standards: 60 }, webVitals: { lcp: 4200, cls: 0.1 }, extractedContacts: { email: 'clinic@gmail.com', socialLinks: [] } };
+  const open = (over: Record<string, unknown> = {}) => serve({ ipLimit: 1000, domainLimit: 1000, viewLimit: 1000, confirmLimit: 1000, ...over });
+
+  /** One request, confirmed through the real routes (the audit mock keeps answering with the same business) */
+  const confirmedOwner = async (server: Server) => {
+    const created = await request(server).post('/public/checks').send(body());
+    const viewToken = created.body.data.viewToken as string;
+    const id = String((await OwnerRequest.findOne({ viewTokenHash: hashOwnerToken(viewToken) }))!._id);
+    await request(server).post(`/public/checks/${viewToken}/confirmations`).send({ email: 'info@example-clinic.test' });
+    const mail = await PlatformEmail.findOne({}).sort({ createdAt: -1 });
+    await request(server).post('/public/confirm').send({ token: tokenIn(mail!.text) });
+    return { viewToken, id };
+  };
+  const setup = async (audit: Record<string, unknown> = PRICED, deps: PublicRoutesDeps = {}) => {
+    const made = await platformAudit(audit);
+    const server = await open(deps);
+    return { server, ...made, ...(await confirmedOwner(server)) };
+  };
+  const consent = (server: Server, token: string, over: Record<string, unknown> = {}) =>
+    request(server).post(`/public/checks/${token}/consent`).send({ accepted: true, textVersion: 'v1', ...over });
+
+  it.each([
+    [{ accepted: undefined }],
+    [{ accepted: false }],
+    [{ textVersion: undefined }],
+    [{ textVersion: 'v9' }],
+    [{ email: 'other@example.com' }],
+  ])('400 on a body that is not { accepted: true, textVersion } (%j), and no budget is used', async (over) => {
+    const store = { hit: vi.fn() };
+    const server = await serve({ store });
+    const res = await consent(server, 'a'.repeat(43), over);
+    expect([res.status, res.body.error.code]).toEqual([400, 'VALIDATION_ERROR']);
+    expect(store.hit).not.toHaveBeenCalled();
+  });
+
+  it('404 OWNER_REQUEST_NOT_FOUND for an unknown or expired token', async () => {
+    const { server, viewToken, id } = await setup();
+    const unknown = await consent(server, 'a'.repeat(43));
+    expect([unknown.status, unknown.body.error.code]).toEqual([404, 'OWNER_REQUEST_NOT_FOUND']);
+    await OwnerRequest.updateOne({ _id: id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    const expired = await consent(server, viewToken);
+    expect([expired.status, expired.body.error.code]).toEqual([404, 'OWNER_REQUEST_NOT_FOUND']);
+    expect(await Lot.countDocuments({})).toBe(0);
+  });
+
+  it('409 OWNER_CONSENT_NOT_ALLOWED with details.status for AUDITED and CONFIRMATION_SENT', async () => {
+    await platformAudit(PRICED);
+    const server = await open();
+    const created = await request(server).post('/public/checks').send(body());
+    const viewToken = created.body.data.viewToken as string;
+    const audited = await consent(server, viewToken);
+    expect([audited.status, audited.body.error.code, audited.body.error.details]).toEqual([409, 'OWNER_CONSENT_NOT_ALLOWED', { status: 'AUDITED' }]);
+    await request(server).post(`/public/checks/${viewToken}/confirmations`).send({ email: 'info@example-clinic.test' });
+    const sent = await consent(server, viewToken);
+    expect([sent.status, sent.body.error.code, sent.body.error.details]).toEqual([409, 'OWNER_CONSENT_NOT_ALLOWED', { status: 'CONFIRMATION_SENT' }]);
+    expect(await Lot.countDocuments({})).toBe(0);
+    expect(await OwnerRequest.countDocuments({ consent: { $exists: true } })).toBe(0);
+  });
+
+  it('409 OWNER_CONSENT_TEXT_OUTDATED for an old version, with the current one in details', async () => {
+    const { server, viewToken, id } = await setup(PRICED, { consentDeps: { currentTextVersion: 'v2' as never } });
+    const res = await consent(server, viewToken);
+    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'OWNER_CONSENT_TEXT_OUTDATED', { textVersion: 'v2' }]);
+    expect((await OwnerRequest.findById(id))!.status).toBe('CONFIRMED');
+  });
+
+  it('409 OWNER_CONSENT_UNAVAILABLE when the audit has no price signal; nothing written', async () => {
+    const { server, viewToken, id } = await setup({ status: 'COMPLETED', scores: { total: 70 } });
+    const res = await consent(server, viewToken);
+    expect([res.status, res.body.error.code]).toEqual([409, 'OWNER_CONSENT_UNAVAILABLE']);
+    const stored = await OwnerRequest.findById(id);
+    expect([stored!.status, stored!.consent]).toEqual(['CONFIRMED', undefined]);
+    expect(await Lot.countDocuments({})).toBe(0);
+  });
+
+  it('200 with the view: status CONSENTED, consent { at, textVersion, email }, no consentOffer', async () => {
+    const { server, viewToken } = await setup();
+    const res = await consent(server, viewToken);
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data).toMatchObject({ status: 'CONSENTED', domain: 'example-clinic.test', consent: { textVersion: 'v1', email: 'info@example-clinic.test' } });
+    expect(res.body.data.consent.at).toEqual(expect.any(String));
+    expect(res.body.data.consentOffer).toBeUndefined();
+    expect(res.body.data.canConsent).toBeFalsy();
+    expect(res.body.data.viewToken).toBeUndefined();
+  });
+
+  it('a repeat answers the same 200 and writes nothing', async () => {
+    const { server, viewToken, id } = await setup();
+    const first = await consent(server, viewToken);
+    const before = await OwnerRequest.collection.findOne({ _id: new mongoose.Types.ObjectId(id) });
+    const again = await consent(server, viewToken);
+    expect([again.status, again.body]).toEqual([200, first.body]);
+    expect(await OwnerRequest.collection.findOne({ _id: new mongoose.Types.ObjectId(id) })).toEqual(before);
+    expect(await Lot.countDocuments({ origin: 'INBOUND' })).toBe(1);
+  });
+
+  it('two racing consents of one request answer 200 both and make one lot', async () => {
+    const { server, viewToken } = await setup();
+    const [a, b] = await Promise.all([consent(server, viewToken), consent(server, viewToken)]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(await Lot.countDocuments({ origin: 'INBOUND' })).toBe(1);
+  });
+
+  it('the answer has the same keys and status whether the consent made a lot, linked to a right, waits on a reservation or joined a lot', async () => {
+    const shapes: unknown[] = [];
+    const shapeOf = (res: request.Response) => ({
+      status: res.status,
+      top: Object.keys(res.body).sort(),
+      data: Object.keys(res.body.data).sort(),
+      consent: Object.keys(res.body.data.consent).sort(),
+    });
+
+    // 1. a lot is made
+    const made = await setup();
+    const lotMade = await consent(made.server, made.viewToken);
+    shapes.push(shapeOf(lotMade));
+    expect((await OwnerRequest.findById(made.id))!.consent?.placement).toBe('LOT_CREATED');
+
+    // 2. the business is joined to the lot of the first request
+    const joinedOwner = await confirmedOwner(made.server);
+    const joined = await consent(made.server, joinedOwner.viewToken);
+    shapes.push(shapeOf(joined));
+    expect((await OwnerRequest.findById(joinedOwner.id))!.consent?.placement).toBe('JOINED_INBOUND_LOT');
+
+    // 3. a studio holds the business
+    const held = await setup();
+    const heldRequest = (await OwnerRequest.findById(held.id))!;
+    const lead = await Lead.create({ tenantId: new mongoose.Types.ObjectId(), businessId: heldRequest.businessId, businessName: 'x', originalUrl: 'https://x.test', domain: 'x.test', niche: 'dental' });
+    expect((await grantContactRight({ tenantId: lead.tenantId!, businessId: heldRequest.businessId, leadId: lead._id, source: 'ADD_LEAD', durations: { rightDays: 14, cooldownDays: 30 } })).granted).toBe(true);
+    const linked = await consent(held.server, held.viewToken);
+    shapes.push(shapeOf(linked));
+    expect((await OwnerRequest.findById(held.id))!.consent?.placement).toBe('LINKED_TO_RIGHT');
+
+    // 4. a platform lot is being paid for
+    const waiting = await setup();
+    const waitingRequest = (await OwnerRequest.findById(waiting.id))!;
+    await Lot.create({
+      businessId: waitingRequest.businessId, auditId: waitingRequest.auditId, niche: 'dental', city: 'Vilnius', priceCents: 1500, currency: 'EUR', band: 'B', need: 0.6,
+      status: 'RESERVED', live: true, releaseAt: new Date(Date.now() - 60_000),
+      reservation: { id: new mongoose.Types.ObjectId(), tenantId: new mongoose.Types.ObjectId(), expiresAt: new Date(Date.now() + 600_000) },
+    });
+    const pending = await consent(waiting.server, waiting.viewToken);
+    shapes.push(shapeOf(pending));
+    expect((await OwnerRequest.findById(waiting.id))!.consent?.placement).toBe('PENDING_RESERVATION');
+
+    expect(shapes[0]).toMatchObject({ status: 200 });
+    for (const shape of shapes) expect(shape).toEqual(shapes[0]);
+  });
+
+  it('the stored ipHash is the HMAC of the rate-limit key, never the IP', async () => {
+    const { server, viewToken, id } = await setup();
+    await consent(server, viewToken);
+    const stored = (await OwnerRequest.collection.findOne({ _id: new mongoose.Types.ObjectId(id) })) as Record<string, any>;
+    // The request was created from the same address, so its own hash is the reference
+    expect(stored.consent.ipHash).toBe(stored.requesterIpHash);
+    expect(stored.consent.ipHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(JSON.stringify(stored)).not.toContain('127.0.0.1');
+  });
+
+  it('GET while CONFIRMED carries consentOffer with the text rendered for the confirmed address and canConsent true; before that neither', async () => {
+    await platformAudit(PRICED);
+    const server = await open();
+    const created = await request(server).post('/public/checks').send(body());
+    const viewToken = created.body.data.viewToken as string;
+    expect(created.body.data.consentOffer).toBeUndefined();
+    await request(server).post(`/public/checks/${viewToken}/confirmations`).send({ email: 'info@example-clinic.test' });
+    const mail = await PlatformEmail.findOne({});
+    await request(server).post('/public/confirm').send({ token: tokenIn(mail!.text) });
+    const res = await request(server).get(`/public/checks/${viewToken}`);
+    expect(res.body.data.canConsent).toBe(true);
+    expect(res.body.data.consentOffer.textVersion).toBe('v1');
+    expect(res.body.data.consentOffer.text).toBe(renderOwnerConsentText('v1', 'info@example-clinic.test'));
+    expect(res.body.data.consentOffer.text).not.toContain('{email}');
+    expect(res.body.data.consent).toBeUndefined();
+    // The stored text is exactly what was shown
+    await consent(server, viewToken);
+    const stored = await OwnerRequest.findOne({ viewTokenHash: hashOwnerToken(viewToken) });
+    expect(stored!.consent!.text).toBe(res.body.data.consentOffer.text);
+  });
+
+  it('no /public response ever carries lotId, rightId, placement, a lot, a right or a studio', async () => {
+    const { server, viewToken } = await setup();
+    const post = await consent(server, viewToken);
+    const get = await request(server).get(`/public/checks/${viewToken}`);
+    for (const res of [post, get]) {
+      const text = JSON.stringify(res.body);
+      for (const word of ['lotId', 'rightId', 'placement', 'LOT_CREATED', 'ownerRequestId', 'tenantId', 'lotPrice', 'ipHash', 'priceCents']) expect(text).not.toContain(word);
+    }
+  });
+
+  it('logs name ids only: no address and no IP', async () => {
+    const { server, viewToken } = await setup();
+    const spies = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+    try {
+      await consent(server, viewToken);
+      const logged = spies.flatMap((spy) => spy.mock.calls.map((call) => call.map(String).join(' '))).join('\n');
+      expect(logged).not.toContain('info@example-clinic.test');
+      expect(logged).not.toContain('127.0.0.1');
+      expect(logged).toMatch(/\[OwnerConsent\] request [a-f0-9]{24} consented/);
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
   });
 });

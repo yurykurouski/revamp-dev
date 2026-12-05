@@ -164,6 +164,10 @@ export async function addLeadToBusiness(input: AddLeadInput): Promise<AddLeadRes
             const stale = end !== undefined && end.getTime() <= now.getTime() && input.contactRight.heldMinutes !== undefined;
             throw new ContactRightRefusedError('held', stale ? new Date(now.getTime() + input.contactRight.heldMinutes! * 60_000) : end);
           }
+          // REV-257: an owner asked to be contacted by one studio, and an inbound lot (released or not) is that studio's to buy: no
+          // studio takes the business with Add lead meanwhile. Refused as held, without a date; the lot stays
+          const inboundLot = await Lot.exists({ businessId: business._id, live: true, origin: 'INBOUND' }).session(session);
+          if (inboundLot) throw new ContactRightRefusedError('held');
         }
       }
 

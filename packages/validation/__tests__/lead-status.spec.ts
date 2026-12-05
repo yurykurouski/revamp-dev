@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { LEAD_STATUSES, type LeadStatus } from '@revamp/shared-types';
 import {
+  INBOUND_GRANT_REOPENABLE,
   LEAD_TRANSITIONS,
   LeadStatusSchema,
   MVP_REGENERATABLE_STATUSES,
@@ -47,6 +48,8 @@ const EXPECTED_EDGES: ReadonlyArray<[LeadStatus, LeadStatus]> = [
   ['GENERATING', 'REJECTED'],
   ['NEEDS_APPROVAL', 'REJECTED'],
   ['SCHEDULED', 'REJECTED'],
+  // The inbound grant (REV-257)
+  ['UNSUBSCRIBED', 'AUDITED'],
   // An opt-out wins from any status (REV-73)
   ...LEAD_STATUSES.filter((s) => s !== 'UNSUBSCRIBED').map((s): [LeadStatus, LeadStatus] => [s, 'UNSUBSCRIBED']),
 ];
@@ -98,7 +101,7 @@ describe('Lead state machine (REV-62)', () => {
     expect(canTransition('NEEDS_APPROVAL', 'AUDITING')).toBe(false);
   });
 
-  it('reaches every status from QUEUED, and UNSUBSCRIBED is final', () => {
+  it('reaches every status from QUEUED, and UNSUBSCRIBED only returns to AUDITED (REV-257)', () => {
     const seen = new Set<LeadStatus>(['QUEUED']);
     const queue: LeadStatus[] = ['QUEUED'];
     while (queue.length) {
@@ -110,7 +113,7 @@ describe('Lead state machine (REV-62)', () => {
       }
     }
     expect([...seen].sort()).toEqual([...LEAD_STATUSES].sort());
-    expect(LEAD_TRANSITIONS.UNSUBSCRIBED).toEqual([]);
+    expect(LEAD_TRANSITIONS.UNSUBSCRIBED).toEqual(['AUDITED']);
   });
 
   it('leadStatusesInto lists the sources of a status, optionally with the status itself', () => {
@@ -190,5 +193,16 @@ describe('Lead state machine (REV-62)', () => {
       expect(LeadOutreachErrorSchema.safeParse({ ...ok, message: 'x'.repeat(500) }).success).toBe(true);
       expect(LeadOutreachErrorSchema.safeParse({ ...ok, message: '' }).success).toBe(false);
     });
+  });
+});
+
+describe('the inbound edge UNSUBSCRIBED to AUDITED (REV-257)', () => {
+  it('INBOUND_GRANT_REOPENABLE is exactly UNSUBSCRIBED', () => {
+    expect([...INBOUND_GRANT_REOPENABLE]).toEqual(['UNSUBSCRIBED']);
+  });
+
+  it('leadStatusesInto(AUDITED) now includes UNSUBSCRIBED', () => {
+    // why inbound-edge-guard.spec.ts exists: any writer asking for the sources of AUDITED would revive unsubscribed leads
+    expect(leadStatusesInto('AUDITED')).toEqual(['AUDITING', 'GENERATING', 'UNSUBSCRIBED']);
   });
 });

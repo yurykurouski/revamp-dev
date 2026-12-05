@@ -11,7 +11,7 @@ import {
   type ILotReservationDocument,
 } from '@revamp/db';
 import { StripePaymentIntentEventSchema, StripeRefundEventSchema } from '@revamp/validation';
-import { env, lotPriceDecayPercent, purchaseSettings } from '../../config/env.js';
+import { env, inboundPlacement, lotPriceDecayPercent, purchaseSettings } from '../../config/env.js';
 import { reservationByPaymentIntent } from '../../data/payment-lookup.js';
 import { tenantIdOf, type TenantScope } from '../../data/tenant-scope.js';
 import { AppError } from '../../middlewares/errorHandler.js';
@@ -73,7 +73,7 @@ export async function reserveLotForStudio(
     if (!(await attachPaymentIntent(reservation._id, intent.id))) throw new Error('the reservation already has a payment');
   } catch (error) {
     console.error(`[Payments] Could not create the payment of reservation ${reservationId}: ${message(error)}`);
-    await cancelLotReservation(reservation._id, tenantId).catch((cancelError: unknown) =>
+    await cancelLotReservation(reservation._id, tenantId, { inbound: inboundPlacement }).catch((cancelError: unknown) =>
       console.error(`[Payments] Could not cancel reservation ${reservationId}: ${message(cancelError)}`),
     );
     throw new AppError(502, 'PAYMENT_PROVIDER_ERROR', 'The payment provider could not start the payment. Try again.');
@@ -153,7 +153,7 @@ export async function getReservationForStudio(scope: TenantScope, id: string, ca
  */
 export async function cancelReservationForStudio(scope: TenantScope, id: string): Promise<{ status: 'CANCELED' }> {
   const reservation = await ownReservation(scope, id);
-  const ended = await cancelLotReservation(reservation._id, tenantIdOf(scope));
+  const ended = await cancelLotReservation(reservation._id, tenantIdOf(scope), { inbound: inboundPlacement });
   if (!ended.ended) throw new AppError(409, 'RESERVATION_NOT_PENDING', 'The reservation is not pending any more');
   const gateway = getPaymentGateway();
   if (gateway && ended.paymentIntentId) {
@@ -270,6 +270,7 @@ export async function handleStripeEvent(event: Stripe.Event, gateway: PaymentGat
     eventId: event.id,
     amountCents: intent.data.amount,
     currency: intent.data.currency,
+    inbound: inboundPlacement,
   });
   if (result.outcome === 'paid') {
     // A lost job is covered by the workers' sweep (a PAID reservation without a check job is queued again), so a failure is not fatal

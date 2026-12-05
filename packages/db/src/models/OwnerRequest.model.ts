@@ -1,9 +1,16 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import {
+  LOT_BANDS,
+  OWNER_CONSENT_PLACEMENTS,
+  OWNER_CONSENT_SOURCES,
+  OWNER_CONSENT_TEXT_VERSIONS,
   OWNER_PREVIEW_FAILURE_CODES,
   OWNER_PREVIEW_STATUSES,
   OWNER_REQUEST_STATUSES,
+  type LotBandCode,
   type NicheType,
+  type OwnerConsentPlacement,
+  type OwnerConsentTextVersion,
   type OwnerPreviewFailureCode,
   type OwnerPreviewStatus,
   type OwnerRequestStatus,
@@ -31,9 +38,43 @@ export interface IOwnerRequestDocument extends Document {
   confirmation?: IOwnerConfirmation;
   /** REV-256: the platform's prototype, set when the address is confirmed */
   preview?: IOwnerPreview;
+  /** REV-257: the owner's explicit consent to be contacted by one studio; set once, with the status CONSENTED */
+  consent?: IOwnerConsent;
+  /** REV-257: the inbound lot this consent made or joined */
+  lotId?: Types.ObjectId;
+  /** REV-257: the right the consent was linked to (the holder's) or that the inbound sale granted */
+  rightId?: Types.ObjectId;
   expiresAt: Date;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** The price of the inbound lot a consent makes, computed by the API from the request's audit when the owner consents */
+export interface IOwnerConsentLotPrice {
+  amountCents: number;
+  currency: string;
+  need: number;
+  band: LotBandCode;
+  signals: { signal: string; value: number; need: number; weight: number }[];
+}
+
+export interface IOwnerConsent {
+  at: Date;
+  textVersion: OwnerConsentTextVersion;
+  /** The exact text the owner saw, rendered with the confirmed address */
+  text: string;
+  /** Lowercased confirmed address, in plain text: the one studio with the right contacts it */
+  email: string;
+  source: (typeof OWNER_CONSENT_SOURCES)[number];
+  /** HMAC of the requester's IP (same key as `requesterIpHash`); never the address */
+  ipHash: string;
+  /** When the business was opted out and this consent lifted it */
+  liftedOptOutAt?: Date;
+  lotPrice: IOwnerConsentLotPrice;
+  placement: OwnerConsentPlacement;
+  placedAt?: Date;
+  /** REV-258 sets it; declared now */
+  withdrawnAt?: Date;
 }
 
 export interface IOwnerConfirmation {
@@ -103,6 +144,48 @@ const ConfirmationSchema = new Schema<IOwnerConfirmation>(
   { _id: false },
 );
 
+const ConsentSchema = new Schema<IOwnerConsent>(
+  {
+    at: { type: Date, required: true },
+    textVersion: { type: String, enum: [...OWNER_CONSENT_TEXT_VERSIONS], required: true },
+    text: { type: String, required: true, maxlength: 2000 },
+    email: { type: String, required: true, lowercase: true, trim: true, maxlength: 254 },
+    source: { type: String, enum: [...OWNER_CONSENT_SOURCES], required: true },
+    ipHash: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
+    liftedOptOutAt: { type: Date },
+    lotPrice: {
+      type: new Schema(
+        {
+          amountCents: { type: Number, required: true, min: 0 },
+          currency: { type: String, required: true, uppercase: true, trim: true },
+          need: { type: Number, required: true, min: 0, max: 1 },
+          band: { type: String, enum: [...LOT_BANDS], required: true },
+          signals: {
+            type: [
+              new Schema(
+                {
+                  signal: { type: String, required: true },
+                  value: { type: Number, required: true },
+                  need: { type: Number, required: true },
+                  weight: { type: Number, required: true },
+                },
+                { _id: false },
+              ),
+            ],
+            default: [],
+          },
+        },
+        { _id: false },
+      ),
+      required: true,
+    },
+    placement: { type: String, enum: [...OWNER_CONSENT_PLACEMENTS], required: true },
+    placedAt: { type: Date },
+    withdrawnAt: { type: Date },
+  },
+  { _id: false },
+);
+
 const OwnerRequestSchema = new Schema<IOwnerRequestDocument>(
   {
     businessId: { type: Schema.Types.ObjectId, ref: 'Business', required: true },
@@ -115,6 +198,9 @@ const OwnerRequestSchema = new Schema<IOwnerRequestDocument>(
     requesterIpHash: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
     confirmation: { type: ConfirmationSchema },
     preview: { type: PreviewSchema },
+    consent: { type: ConsentSchema },
+    lotId: { type: Schema.Types.ObjectId, ref: 'Lot' },
+    rightId: { type: Schema.Types.ObjectId, ref: 'ContactRight' },
     expiresAt: { type: Date, required: true },
   },
   { timestamps: true },
@@ -128,6 +214,9 @@ OwnerRequestSchema.index({ 'confirmation.tokenHash': 1 }, { unique: true, sparse
 OwnerRequestSchema.index({ status: 1, expiresAt: 1 });
 // The reuse lookup: the business's ready prototypes, newest first (REV-256)
 OwnerRequestSchema.index({ businessId: 1, 'preview.status': 1, 'preview.readyAt': -1 });
+
+// The hook's lookup: the business's consented requests whose placement waits for a reservation (REV-257)
+OwnerRequestSchema.index({ businessId: 1, status: 1, 'consent.placement': 1 });
 
 export const OwnerRequest: Model<IOwnerRequestDocument> =
   (mongoose.models.OwnerRequest as Model<IOwnerRequestDocument>) ||

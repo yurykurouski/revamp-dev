@@ -444,6 +444,8 @@ export const en = {
     approveBlocked: 'Your studio\'s right to contact this business has ended, so outreach can\'t be approved.',
     approveBlockedOptedOut: 'This business asked not to be contacted, so outreach can\'t be approved.',
     column: 'Contact right',
+    ownerConsented: 'Owner consented',
+    ownerConsentedTooltip: 'The owner of this business asked to be contacted at {{email}} on {{date}}.',
   },
   refusals: {
     heldNoDate: 'Another studio holds this business.',

@@ -1,5 +1,5 @@
 import mongoose, { Types, type ClientSession } from 'mongoose';
-import { EMAIL_GUESSED_TAG, type InvalidBusinessReason, type RefundReason, type ReservationStatus } from '@revamp/shared-types';
+import { EMAIL_GUESSED_TAG, PURCHASED_RIGHT_SOURCES, type InvalidBusinessReason, type LotOrigin, type RefundReason, type ReservationStatus } from '@revamp/shared-types';
 import { appendLedgerEntry } from './ledger.js';
 import { ContactRightRefusedError, grantContactRight, type ContactRightDurations } from './contact-rights.js';
 import type { DeriveFromAudit } from './add-lead-to-business.js';
@@ -11,10 +11,18 @@ import { Lead, type ILeadDocument } from './models/Lead.model.js';
 import { Lot, type ILotDocument } from './models/Lot.model.js';
 import { LotReservation, type ILotReservationDocument } from './models/LotReservation.model.js';
 import { Organization } from './models/Organization.model.js';
+import { OwnerRequest } from './models/OwnerRequest.model.js';
+import { applyPendingOwnerConsent, type InboundPlacementSettings } from './owner-consent.js';
 
 // REV-234: buying a lot. Every move is a compare-and-set on the reservation and the lot, so a retried webhook, a
 // repeated job and two simultaneous buyers cannot grant a right twice or sell a lot twice. `@revamp/db` reads no
 // environment and does not depend on `@revamp/validation`: the caller passes the limits and the lead derivation.
+//
+// REV-257: a lot also leaves RESERVED when its reservation ends without a sale, and an owner's consent can be waiting for
+// that (`PENDING_RESERVATION`). Every transaction below that ends a reservation therefore calls `applyPendingOwnerConsent`
+// (a no-op without a pending consent) as its last write, with the caller's required `InboundPlacementSettings`, so a
+// consent never waits for a reservation that is already over. The hook runs inside the same transaction: if it throws,
+// the transaction aborts and the existing retries (expiry sweep, BullMQ, the studio's retry) run it again.
 
 export type LotPurchaseErrorCode = 'LOT_NOT_AVAILABLE' | 'RIGHTS_LIMIT_REACHED';
 
@@ -43,7 +51,7 @@ export interface ReserveLotInput {
    * REV-242: the price to charge, called inside the transaction with the reservation's `now`; the default is the lot's
    * stored price. A result that is not a non-negative integer or is above the stored price throws a plain Error.
    */
-  priceOf?: (lot: { priceCents: number; releaseAt?: Date }, now: Date) => number;
+  priceOf?: (lot: { priceCents: number; releaseAt?: Date; origin?: LotOrigin }, now: Date) => number;
 }
 
 /**
@@ -61,7 +69,7 @@ export async function reserveLot(input: ReserveLotInput): Promise<{ reservation:
       // A write on the studio serializes its own reservations: the limit check below cannot be passed by two at once
       await Organization.updateOne({ _id: tenantId }, { $set: { updatedAt: now } }, { session, timestamps: false });
       const [rights, pending] = await Promise.all([
-        ContactRight.countDocuments({ tenantId, source: 'PURCHASE', expiresAt: { $gt: now }, endedAt: { $exists: false } }, { session }),
+        ContactRight.countDocuments({ tenantId, source: { $in: [...PURCHASED_RIGHT_SOURCES] }, expiresAt: { $gt: now }, endedAt: { $exists: false } }, { session }),
         LotReservation.countDocuments({ tenantId, status: 'PENDING' }, { session }),
       ]);
       if (rights + pending >= input.maxPurchasedRights) throw new LotPurchaseError('RIGHTS_LIMIT_REACHED', 'The studio has reached its limit of purchased rights');
@@ -88,7 +96,7 @@ export async function reserveLot(input: ReserveLotInput): Promise<{ reservation:
         { session, new: true },
       );
       if (!lot) throw new LotPurchaseError('LOT_NOT_AVAILABLE', 'The lot cannot be reserved');
-      const amountCents = input.priceOf ? input.priceOf({ priceCents: lot.priceCents, releaseAt: lot.releaseAt }, now) : lot.priceCents;
+      const amountCents = input.priceOf ? input.priceOf({ priceCents: lot.priceCents, releaseAt: lot.releaseAt, origin: lot.origin }, now) : lot.priceCents;
       if (!Number.isInteger(amountCents) || amountCents < 0 || amountCents > lot.priceCents) {
         throw new Error(`reserveLot: the price ${amountCents} is not an integer between 0 and the lot's stored price`);
       }
@@ -137,6 +145,8 @@ export interface EndReservationResult {
 async function endReservation(
   filter: Record<string, unknown>,
   to: 'EXPIRED' | 'CANCELED',
+  inbound: InboundPlacementSettings,
+  now: Date,
 ): Promise<EndReservationResult> {
   let result: EndReservationResult = { ended: false };
   await mongoose.connection.transaction(async (session) => {
@@ -153,6 +163,9 @@ async function endReservation(
         { $set: { status: 'OPEN' }, $unset: { reservation: '' } },
         { session },
       );
+      // REV-257: whether or not this reservation still held the lot (an opt-out may have withdrawn it), a consent waiting
+      // for the end of the reservation is placed now, in this transaction
+      await applyPendingOwnerConsent(reservation.businessId, { session, now, settings: inbound });
       result = { ended: true, paymentIntentId: reservation.paymentIntentId, status: to, expiresAt: reservation.expiresAt };
       return;
     }
@@ -163,13 +176,21 @@ async function endReservation(
 }
 
 /** Expires an unpaid reservation that is due (`expiresAt <= now`) and reopens its lot; a no-op for anything else */
-export function expireLotReservation(reservationId: Types.ObjectId | string, now: Date = new Date()): Promise<EndReservationResult> {
-  return endReservation({ _id: tid(reservationId), expiresAt: { $lte: now } }, 'EXPIRED');
+export function expireLotReservation(
+  reservationId: Types.ObjectId | string,
+  opts: { now?: Date; inbound: InboundPlacementSettings },
+): Promise<EndReservationResult> {
+  const now = opts.now ?? new Date();
+  return endReservation({ _id: tid(reservationId), expiresAt: { $lte: now } }, 'EXPIRED', opts.inbound, now);
 }
 
 /** The studio cancels its own PENDING reservation at any time before it expires; the lot reopens */
-export function cancelLotReservation(reservationId: Types.ObjectId | string, tenantId: Types.ObjectId | string): Promise<EndReservationResult> {
-  return endReservation({ _id: tid(reservationId), tenantId: tid(tenantId) }, 'CANCELED');
+export function cancelLotReservation(
+  reservationId: Types.ObjectId | string,
+  tenantId: Types.ObjectId | string,
+  opts: { inbound: InboundPlacementSettings; now?: Date },
+): Promise<EndReservationResult> {
+  return endReservation({ _id: tid(reservationId), tenantId: tid(tenantId) }, 'CANCELED', opts.inbound, opts.now ?? new Date());
 }
 
 export interface MarkReservationPaidInput {
@@ -179,6 +200,8 @@ export interface MarkReservationPaidInput {
   amountCents: number;
   currency: string;
   now?: Date;
+  /** REV-257: placement of an owner's consent that waits for a reservation to end */
+  inbound: InboundPlacementSettings;
 }
 
 export type MarkReservationPaidResult =
@@ -259,6 +282,8 @@ export async function markReservationPaid(input: MarkReservationPaidInput): Prom
           { session },
         );
       }
+      // REV-257: the lot is off this reservation (reopened on a mismatch, or withdrawn by an opt-out): resolve a waiting consent
+      await applyPendingOwnerConsent(found.businessId, { session, now, settings: input.inbound });
       await ledgerSucceeded(found, input, session);
       result = { outcome: 'refund', reservation: moved, reason };
       return;
@@ -282,6 +307,8 @@ export interface CompleteLotPurchaseInput {
   /** `leadFieldsFromAudit` of `@revamp/validation` */
   deriveFromAudit: DeriveFromAudit;
   now?: Date;
+  /** REV-257: the inbound grant's lead reopening, the hook's placement */
+  inbound: InboundPlacementSettings;
 }
 
 export type CompleteLotPurchaseResult =
@@ -346,12 +373,22 @@ export async function completeLotPurchase(input: CompleteLotPurchaseInput): Prom
         const reason: RefundReason = optedOut ? 'opted_out' : 'lot_unavailable';
         const moved = await toRefunding(found, ['PAID'], reason, session);
         if (!moved) throw new Error('reservation changed during the purchase');
+        // REV-257: the lot was withdrawn under this reservation (an opt-out): a waiting consent is resolved
+        await applyPendingOwnerConsent(found.businessId, { session, now, settings: input.inbound });
         result = { outcome: 'refund', reservation: moved, reason };
         return;
       }
 
       const business = await Business.findById(found.businessId, null, { session });
       if (!business) throw new Error(`Business ${String(found.businessId)} not found`);
+      // REV-257: an inbound lot is sold only while the owner's consent stands; the buyer's lead and right carry the confirmed address
+      const isInbound = lot.origin === 'INBOUND';
+      const consentRequest = isInbound ? await OwnerRequest.findOne({ _id: lot.ownerRequestId, status: 'CONSENTED' }, null, { session }) : null;
+      const consent = consentRequest?.consent;
+      if (isInbound && (!consentRequest || !consent)) throw new GrantRefused('opted_out');
+      const consentFields = consentRequest && consent
+        ? { contactEmail: consent.email, ownerRequestId: consentRequest._id, ownerConsentedAt: consent.at, ownerConsentEmail: consent.email }
+        : undefined;
       let lead: ILeadDocument | null = await Lead.findOne({ tenantId: found.tenantId, businessId: found.businessId }, null, { session });
       if (!lead) {
         const audit = await Audit.findById(found.auditId, null, { session });
@@ -369,6 +406,7 @@ export async function completeLotPurchase(input: CompleteLotPurchaseInput): Prom
               niche: business.niche,
               ...(business.city ? { city: business.city } : {}),
               ...set,
+              ...(consentFields ?? {}),
               tags,
               source: 'manual',
               status: 'AUDITED',
@@ -377,18 +415,38 @@ export async function completeLotPurchase(input: CompleteLotPurchaseInput): Prom
           { session },
         );
         lead = created!;
+      } else if (consentFields) {
+        // The studio already has a lead for the business: it gets the confirmed address and the consent. An UNSUBSCRIBED lead
+        // (an old opt-out the owner has since lifted) returns to AUDITED through the one new edge, with the statuses the caller allows
+        lead = (await Lead.findOneAndUpdate(
+          { _id: lead._id, tenantId: found.tenantId },
+          { $set: consentFields, $pull: { tags: EMAIL_GUESSED_TAG } },
+          { session, new: true },
+        ))!;
+        const reopened = await Lead.findOneAndUpdate(
+          { _id: lead._id, status: { $in: [...input.inbound.reopenLeadFrom] } },
+          { $set: { status: 'AUDITED' }, $pull: { tags: 'unsubscribed' }, $unset: { outreachError: '' } },
+          { session, new: true },
+        );
+        if (reopened) lead = reopened;
       }
       const granted = await grantContactRight({
         tenantId: found.tenantId,
         businessId: found.businessId,
         leadId: lead!._id,
         contactEmail: lead!.contactEmail,
-        source: 'PURCHASE',
+        source: isInbound ? 'INBOUND' : 'PURCHASE',
         durations: input.durations,
         now,
         session,
       });
       if (!granted.granted) throw new GrantRefused(granted.reason);
+      if (consentRequest) {
+        await ContactRight.updateOne({ _id: granted.right._id }, { $set: { ownerRequestId: consentRequest._id } }, { session });
+        // Every request that made or joined this lot learns the right it ended in
+        await OwnerRequest.updateMany({ lotId: lot._id, status: 'CONSENTED' }, { $set: { rightId: granted.right._id } }, { session });
+        granted.right.ownerRequestId = consentRequest._id;
+      }
 
       const done = await LotReservation.findOneAndUpdate(
         { _id: found._id, status: 'PAID' },
@@ -396,6 +454,8 @@ export async function completeLotPurchase(input: CompleteLotPurchaseInput): Prom
         { session, new: true },
       );
       if (!done) throw new Error('reservation changed during the purchase');
+      // REV-257: a consent that waited on this reservation is linked to the buyer's new right
+      await applyPendingOwnerConsent(found.businessId, { session, now, settings: input.inbound });
       result = { outcome: 'granted', reservation: done, lead: lead!, right: granted.right };
     });
   } catch (error) {
@@ -419,6 +479,7 @@ export async function completeLotPurchase(input: CompleteLotPurchaseInput): Prom
         },
         { session },
       );
+      await applyPendingOwnerConsent(found.businessId, { session, now, settings: input.inbound });
       result = { outcome: 'refund', reservation: moved, reason };
     });
   }
@@ -430,6 +491,8 @@ export interface MarkReservationInvalidInput {
   /** Why the re-check judged the business invalid; absent when the check could not finish (`verification_failed`) */
   reason?: InvalidBusinessReason;
   now?: Date;
+  /** REV-257: placement of an owner's consent that waits for this reservation to end */
+  inbound: InboundPlacementSettings;
 }
 
 /**
@@ -462,6 +525,7 @@ export async function markReservationInvalid(input: MarkReservationInvalidInput)
         : { $set: { status: 'OPEN' }, $unset: { reservation: '' } },
       { session },
     );
+    await applyPendingOwnerConsent(reservation.businessId, { session, now, settings: input.inbound });
     if (input.reason) {
       await appendLedgerEntry(
         {

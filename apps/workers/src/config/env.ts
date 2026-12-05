@@ -3,7 +3,7 @@ import path from 'path';
 import { z } from 'zod';
 import { loadFileSecrets } from '@revamp/db';
 import { DEFAULT_CONTACT_COOLDOWN_DAYS, DEFAULT_CONTACT_RIGHT_DAYS } from '@revamp/shared-types';
-import { lotPriceSettingsFromEnv, scanSettingsFromEnv } from '@revamp/validation';
+import { inboundPlacementSettings, lotPriceSettingsFromEnv, scanSettingsFromEnv } from '@revamp/validation';
 
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
@@ -102,3 +102,5 @@ export const env = EnvSchema.parse(process.env);
 // price settings (LOT_*, REV-231) a scan lot is priced with; a bad value stops the process at start
 export const scanSettings = scanSettingsFromEnv(process.env);
 export const lotPriceSettings = lotPriceSettingsFromEnv(process.env);
+// REV-257: what `@revamp/db` needs to place an owner's consent when a reservation ends (the same settings as the API's)
+export const inboundPlacement = inboundPlacementSettings({ hoursUtc: scanSettings.releaseHoursUtc, minLeadMinutes: scanSettings.releaseMinLeadMinutes });

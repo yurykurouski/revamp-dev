@@ -1,6 +1,6 @@
 import { businessHasDemoLead, failOwnerPreview, queueOwnerPreview, retryOwnerPreview } from '@revamp/db';
 import { OWNER_PREVIEW_MAX_ATTEMPTS, type IOwnerPreviewView, type OwnerPreviewStatus } from '@revamp/shared-types';
-import { OWNER_PREVIEW_REQUEST_STATUSES, ownerPreviewStatusesInto } from '@revamp/validation';
+import { OWNER_PREVIEW_REQUEST_STATUSES, OWNER_REQUEST_EXPIRABLE, ownerPreviewStatusesInto } from '@revamp/validation';
 import { AppError } from '../middlewares/errorHandler.js';
 import type { IOwnerRequestDocument } from '../models/OwnerRequest.model.js';
 import { redisConnection } from '../queues/connection.js';
@@ -39,7 +39,7 @@ async function enqueue(request: IOwnerRequestDocument | { _id: unknown }, deps: 
  */
 export async function startOwnerPreview(request: IOwnerRequestDocument, deps: OwnerPreviewDeps = {}): Promise<void> {
   try {
-    const queued = await queueOwnerPreview(request._id, { requestStatuses: OWNER_PREVIEW_REQUEST_STATUSES });
+    const queued = await queueOwnerPreview(request._id, { requestStatuses: OWNER_PREVIEW_REQUEST_STATUSES, expirable: OWNER_REQUEST_EXPIRABLE });
     // A null result: the preview already exists (a repeat), or the request moved on or expired
     if (!queued) return;
     if (await businessHasDemoLead(request.businessId)) {
@@ -67,6 +67,7 @@ export async function retryOwnerPreviewByToken(viewToken: string, deps: OwnerPre
   const retried = await retryOwnerPreview(request._id, {
     into: ownerPreviewStatusesInto('QUEUED'),
     requestStatuses: OWNER_PREVIEW_REQUEST_STATUSES,
+    expirable: OWNER_REQUEST_EXPIRABLE,
     maxAttempts: OWNER_PREVIEW_MAX_ATTEMPTS,
   });
   if (!retried) {

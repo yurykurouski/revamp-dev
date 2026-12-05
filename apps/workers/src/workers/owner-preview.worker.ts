@@ -74,7 +74,9 @@ export async function processOwnerPreviewJob(
   // 1. A repeated, stale or late job changes nothing
   const request = await OwnerRequest.findById(ownerRequestId).exec();
   const status = request?.preview?.status;
-  if (!request || !REQUEST_OK.includes(request.status) || request.expiresAt.getTime() <= now().getTime()) {
+  // A CONSENTED request never expires (REV-257), so its prototype is made past `expiresAt` too
+  const expired = OWNER_REQUEST_EXPIRABLE.includes(request?.status as never) && (request?.expiresAt.getTime() ?? 0) <= now().getTime();
+  if (!request || !REQUEST_OK.includes(request.status) || expired) {
     return { outcome: 'skipped', reason: 'not waiting' };
   }
   // A job that finds its preview GENERATING is a run that stalled and was handed out again: that run's work is lost, so it
@@ -97,7 +99,7 @@ export async function processOwnerPreviewJob(
       await storage.copyObject(source.preview.storagePath, key);
       copied = true;
       const url = storage.getPublicUrl(env.S3_BUCKET_DEMOS, key);
-      const done = await finishOwnerPreview(request._id, { storagePath: key, url, reusedFromRequestId: source._id, into: IN.ready, requestStatuses: REQUEST_OK, now: now() });
+      const done = await finishOwnerPreview(request._id, { storagePath: key, url, reusedFromRequestId: source._id, into: IN.ready, requestStatuses: REQUEST_OK, expirable: OWNER_REQUEST_EXPIRABLE, now: now() });
       if (done) return { outcome: 'reused' };
       await storage.deleteObject(key).catch((error: unknown) => console.warn(`[OwnerPreview] Copy ${key} was not deleted:`, error));
       return { outcome: 'skipped', reason: 'request changed' };
@@ -124,7 +126,7 @@ export async function processOwnerPreviewJob(
   }
 
   // 5. This run starts: GENERATING, one more attempt. A claim that finds the request changed gives the slot back
-  const claimed = await claimOwnerPreview(request._id, { into: IN.generating, requestStatuses: REQUEST_OK, now: now() });
+  const claimed = await claimOwnerPreview(request._id, { into: IN.generating, requestStatuses: REQUEST_OK, expirable: OWNER_REQUEST_EXPIRABLE, now: now() });
   if (!claimed) {
     await redis.decr(ownerPreviewDayKey(slotAt)).catch((error: unknown) => console.warn(`[OwnerPreview] Slot was not given back: ${messageOf(error)}`));
     return { outcome: 'skipped', reason: 'request changed' };
@@ -157,7 +159,7 @@ export async function processOwnerPreviewJob(
   }
   let done;
   try {
-    done = await finishOwnerPreview(request._id, { storagePath: uploaded.key, url: uploaded.url, into: IN.ready, requestStatuses: REQUEST_OK, now: now() });
+    done = await finishOwnerPreview(request._id, { storagePath: uploaded.key, url: uploaded.url, into: IN.ready, requestStatuses: REQUEST_OK, expirable: OWNER_REQUEST_EXPIRABLE, now: now() });
   } catch (error) {
     // The page is uploaded but not recorded: it would be an orphan, so it goes (never masking the original error)
     await storage.deleteObject(uploaded.key).catch((cleanup: unknown) => console.warn(`[OwnerPreview] Page ${uploaded.key} was not deleted:`, cleanup));
@@ -220,7 +222,7 @@ export async function recoverOwnerPreviews(deps: { enqueue?: (data: IOwnerPrevie
   const enqueue = deps.enqueue ?? addOwnerPreviewJob;
   const now = deps.now ?? (() => new Date());
   const counts = { queued: 0, skippedDemo: 0 };
-  for (const request of await OwnerRequest.find(ownerPreviewRecoveryFilter(now(), { previewStatuses: OWNER_PREVIEW_PENDING, requestStatuses: REQUEST_OK })).exec()) {
+  for (const request of await OwnerRequest.find(ownerPreviewRecoveryFilter(now(), { previewStatuses: OWNER_PREVIEW_PENDING, requestStatuses: REQUEST_OK, expirable: OWNER_REQUEST_EXPIRABLE })).exec()) {
     if (await businessHasDemoLead(request.businessId)) {
       counts.skippedDemo += 1;
       continue;

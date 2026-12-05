@@ -4,7 +4,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Audit, Business, ContactRight, Lead, LedgerEntry, Lot, LotReservation, Membership, completeLotPurchase, createOrganizationWithOwner, markReservationInvalid, type DeriveFromAudit } from '@revamp/db';
+import { Audit, Business, ContactRight, Lead, LedgerEntry, Lot, LotReservation, Membership, OwnerRequest, completeLotPurchase, createOrganizationWithOwner, markReservationInvalid, recordOwnerConsent, type DeriveFromAudit } from '@revamp/db';
 import { leadFieldsFromAudit } from '@revamp/validation';
 
 // The Stripe settings are read from the environment once, so they are set before the app loads (test keys, no network)
@@ -20,7 +20,7 @@ vi.hoisted(() => {
 import { createApp } from '../../app.js';
 import { reserveLotForStudio } from '../../services/payments/purchase.service.js';
 import { scopeFor } from '../../data/tenant-scope.js';
-import { env } from '../../config/env.js';
+import { env, inboundPlacement } from '../../config/env.js';
 import { signSessionToken } from '../../services/token.js';
 import { addAiGenerationJob } from '../../queues/ai.queue.js';
 import { addLotReservationExpiryJob, addPurchaseVerificationJob } from '../../queues/lot-reservation.queue.js';
@@ -110,7 +110,7 @@ const webhook = (payload: string, signature: string | null = sign(payload)) => {
 
 /** What the worker does after a valid site check (REV-235): the grant from PAID */
 const grantFromWorker = (reservationId: string) =>
-  completeLotPurchase({ reservationId, durations: { rightDays: 14, cooldownDays: 30 }, deriveFromAudit: leadFieldsFromAudit as DeriveFromAudit });
+  completeLotPurchase({ reservationId, durations: { rightDays: 14, cooldownDays: 30 }, deriveFromAudit: leadFieldsFromAudit as DeriveFromAudit, inbound: inboundPlacement });
 
 async function reserve(who: Who, lotId: unknown) {
   return as(who).post(`/lots/${String(lotId)}/reserve`).send({});
@@ -448,7 +448,7 @@ describe('POST /payments/webhook (REV-234)', () => {
     const { reservationId, pi } = await reserved();
     await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
     expect((await as(A).get(`/reservations/${reservationId}`)).body.data).toMatchObject({ status: 'PAID' });
-    expect((await markReservationInvalid({ reservationId, reason: 'closed' })).moved).toBe(true);
+    expect((await markReservationInvalid({ reservationId, reason: 'closed', inbound: inboundPlacement })).moved).toBe(true);
     const view = (await as(A).get(`/reservations/${reservationId}`)).body.data;
     expect(view).toMatchObject({ status: 'REFUNDING', refundReason: 'invalid_business', invalidReason: 'closed' });
     expect(view.leadId).toBeUndefined();
@@ -470,7 +470,7 @@ describe('POST /payments/webhook (REV-234)', () => {
   it('retries the refund of a REFUNDING reservation when the event is delivered again (same idempotency key)', async () => {
     const { reservationId, pi } = await reserved();
     await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
-    await markReservationInvalid({ reservationId, reason: 'closed' });
+    await markReservationInvalid({ reservationId, reason: 'closed', inbound: inboundPlacement });
     expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(200);
     expect(stripe.gateway!['refund']).toHaveBeenCalledWith(pi, `refund-${reservationId}`);
     expect((await LotReservation.findById(reservationId).lean())?.status).toBe('REFUNDED');
@@ -514,7 +514,7 @@ describe('POST /payments/webhook (REV-234)', () => {
     const { reservationId, pi, lot } = await reserved();
     await LotReservation.updateOne({ _id: reservationId }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     const { expireLotReservation } = await import('@revamp/db');
-    expect((await expireLotReservation(reservationId)).ended).toBe(true);
+    expect((await expireLotReservation(reservationId, { inbound: inboundPlacement })).ended).toBe(true);
     const first = await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
     expect(first.status).toBe(200);
     const again = await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
@@ -534,7 +534,7 @@ describe('POST /payments/webhook (REV-234)', () => {
     const first = await reserved(A);
     const { expireLotReservation } = await import('@revamp/db');
     await LotReservation.updateOne({ _id: first.reservationId }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
-    await expireLotReservation(first.reservationId);
+    await expireLotReservation(first.reservationId, { inbound: inboundPlacement });
     const second = (await reserve(B, first.lot._id)).body.data;
     expect((await webhook(eventBody('payment_intent.succeeded', first.pi, first.reservationId))).status).toBe(200);
     expect(stripe.gateway!['refund']).toHaveBeenCalledTimes(1);
@@ -634,5 +634,53 @@ describe('the reservation charges the current price (REV-242)', () => {
     const scope = scopeFor(new Types.ObjectId(A.organizationId));
     const res = await reserveLotForStudio(scope, A.userId, String(lot._id), { decayPercent: 0 });
     expect(res.amountCents).toBe(4000);
+  });
+});
+
+describe('an owner consent waiting for a reservation, and an inbound lot (REV-257)', () => {
+  /** A platform lot RESERVED by studio A through the API, and a consent of the business waiting for it */
+  async function pendingConsent() {
+    const { lot, business, audit } = await openLot();
+    const { reservationId } = (await reserve(A, lot._id)).body.data;
+    const pi = (await LotReservation.findById(reservationId).lean())!.paymentIntentId!;
+    const request = await OwnerRequest.create({
+      businessId: business._id, auditId: audit._id, domain: business.domain, niche: 'dental', city: 'Vilnius', status: 'CONFIRMED',
+      viewTokenHash: 'a'.repeat(64), requesterIpHash: 'b'.repeat(64), expiresAt: new Date(Date.now() + 86_400_000),
+      confirmation: { email: 'owner@clinic.example', tokenHash: 'c'.repeat(64), expiresAt: new Date(Date.now() + 86_400_000), sentAt: new Date(), confirmedAt: new Date() },
+    });
+    const done = await recordOwnerConsent({
+      requestId: request._id, into: ['CONFIRMED'], textVersion: 'v1', text: 'I agree', ipHash: 'd'.repeat(64),
+      lotPrice: { amountCents: 14900, currency: 'EUR', need: 0.6, band: 'B', signals: [] }, settings: inboundPlacement,
+    });
+    expect(done.recorded).toBe(true);
+    expect((await OwnerRequest.findById(request._id))!.consent?.placement).toBe('PENDING_RESERVATION');
+    return { lot, business, request, reservationId: String(reservationId), pi };
+  }
+
+  it('cancel passes the inbound placement settings: the waiting consent gets its inbound lot', async () => {
+    const { lot, business, request, reservationId } = await pendingConsent();
+    expect((await as(A).post(`/reservations/${reservationId}/cancel`).send({})).status).toBe(200);
+    expect((await Lot.findById(lot._id).lean())?.withdrawReason).toBe('superseded_by_inbound');
+    const inbound = await Lot.findOne({ businessId: business._id, origin: 'INBOUND' }).lean();
+    expect(inbound).toMatchObject({ status: 'OPEN', priceCents: 14900 });
+    expect((await OwnerRequest.findById(request._id))!.consent?.placement).toBe('LOT_CREATED');
+  });
+
+  it('the webhook paid path passes them to markReservationPaid: an amount mismatch places the waiting consent', async () => {
+    const { business, request, reservationId, pi } = await pendingConsent();
+    expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId, { amount: 1 }))).status).toBe(200);
+    expect(await Lot.countDocuments({ businessId: business._id, origin: 'INBOUND' })).toBe(1);
+    expect((await OwnerRequest.findById(request._id))!.consent?.placement).toBe('LOT_CREATED');
+  });
+
+  it('Add lead of a business with a live inbound lot answers 409 CONTACT_RIGHT_HELD without details.expiresAt', async () => {
+    const { lot, business } = await openLot();
+    await Lot.updateOne({ _id: lot._id }, { $set: { origin: 'INBOUND', ownerRequestId: new Types.ObjectId(), releaseAt: new Date(Date.now() + 86_400_000) } });
+    const res = await as(B).post('/leads').send({ businessName: 'Beta', originalUrl: business.originalUrl, niche: 'dental' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('CONTACT_RIGHT_HELD');
+    expect(res.body.error.details?.expiresAt).toBeUndefined();
+    expect((await Lot.findById(lot._id).lean())?.status).toBe('OPEN');
+    expect(await Lead.countDocuments({ businessId: business._id })).toBe(0);
   });
 });

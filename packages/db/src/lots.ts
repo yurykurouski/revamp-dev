@@ -1,5 +1,5 @@
-import mongoose, { Types } from 'mongoose';
-import type { ILotPriceSignal, LotBandCode, LotStatus, LotWithdrawReason, NicheType } from '@revamp/shared-types';
+import mongoose, { Types, type ClientSession } from 'mongoose';
+import type { ILotPriceSignal, LotBandCode, LotOrigin, LotStatus, LotWithdrawReason, NicheType } from '@revamp/shared-types';
 import { Audit, type IAuditDocument } from './models/Audit.model.js';
 import { Business, type IBusinessDocument } from './models/Business.model.js';
 import { Lot, type ILotDocument } from './models/Lot.model.js';
@@ -115,6 +115,14 @@ export interface CreateLotInput {
   auditId: Types.ObjectId | string;
   price: LotPriceInput;
   now?: Date;
+  /** REV-257: run inside the caller's transaction (an aborted transaction leaves no lot); without it createLot opens its own */
+  session?: ClientSession;
+  /**
+   * REV-257: an inbound lot made from an owner's consent. It is created OPEN at `releaseAt` (not DRAFT), `origin: 'INBOUND'`.
+   * The business may be in cooldown, but only with `releaseAt >= cooldownUntil`; an active hold, an opt-out or a missing
+   * consent (the request must be CONSENTED in the same session) is refused.
+   */
+  inbound?: { ownerRequestId: Types.ObjectId | string; releaseAt: Date };
 }
 
 /**
@@ -125,48 +133,66 @@ export interface CreateLotInput {
  */
 export async function createLot(input: CreateLotInput): Promise<ILotDocument> {
   const now = input.now ?? new Date();
-  try {
-    // One transaction: the eligibility check is a WRITE on the business, so a concurrent `grantContactRight`
-    // (Add lead, which also writes the business) conflicts with it and one of the two retries and sees the other:
-    // a lot is never created on a business a studio just claimed
-    return await mongoose.connection.transaction(async (session) => {
-      const eligible = await Business.findOneAndUpdate(
-        {
-          _id: input.businessId,
-          optedOutAt: { $exists: false },
-          city: { $exists: true, $ne: '' },
-          $or: [{ contactHold: { $exists: false } }, { contactHold: null }, { 'contactHold.cooldownUntil': { $lte: now } }],
-        },
-        { $set: { updatedAt: now } },
-        { session, new: true, timestamps: false },
-      );
-      if (!eligible) {
-        const business = await Business.findById(input.businessId, null, { session }).lean();
-        if (!business) throw new LotError('LOT_NOT_ELIGIBLE', 'The business does not exist');
-        if (business.optedOutAt) throw new LotError('LOT_NOT_ELIGIBLE', 'The business asked not to be contacted');
-        if (!business.city) throw new LotError('LOT_NOT_ELIGIBLE', 'The business has no city');
-        throw new LotError('LOT_NOT_ELIGIBLE', 'The business is held by a studio or in cooldown');
+  const inbound = input.inbound;
+  // The eligibility check is a WRITE on the business, so a concurrent `grantContactRight` (Add lead, which also writes the
+  // business) conflicts with it and one of the two retries and sees the other: a lot is never created on a business a
+  // studio just claimed. An inbound lot may follow a cooldown (checked below against its release time), never a hold.
+  const holdFree = inbound
+    ? { $or: [{ contactHold: { $exists: false } }, { contactHold: null }, { 'contactHold.expiresAt': { $lte: now } }] }
+    : { $or: [{ contactHold: { $exists: false } }, { contactHold: null }, { 'contactHold.cooldownUntil': { $lte: now } }] };
+
+  const run = async (session: ClientSession): Promise<ILotDocument> => {
+    if (inbound) {
+      const consented = await OwnerRequest.exists({ _id: inbound.ownerRequestId, status: 'CONSENTED' }).session(session);
+      if (!consented) throw new LotError('LOT_NOT_ELIGIBLE', 'The owner has not consented');
+    }
+    const eligible = await Business.findOneAndUpdate(
+      {
+        _id: input.businessId,
+        optedOutAt: { $exists: false },
+        city: { $exists: true, $ne: '' },
+        ...holdFree,
+      },
+      { $set: { updatedAt: now } },
+      { session, new: true, timestamps: false },
+    );
+    if (!eligible) {
+      const business = await Business.findById(input.businessId, null, { session }).lean();
+      if (!business) throw new LotError('LOT_NOT_ELIGIBLE', 'The business does not exist');
+      if (business.optedOutAt) throw new LotError('LOT_NOT_ELIGIBLE', 'The business asked not to be contacted');
+      if (!business.city) throw new LotError('LOT_NOT_ELIGIBLE', 'The business has no city');
+      throw new LotError('LOT_NOT_ELIGIBLE', 'The business is held by a studio or in cooldown');
+    }
+    if (inbound) {
+      const cooldownUntil = eligible.contactHold?.cooldownUntil;
+      if (cooldownUntil && inbound.releaseAt.getTime() < cooldownUntil.getTime()) {
+        throw new LotError('LOT_NOT_ELIGIBLE', 'The inbound lot would open before the cooldown ends');
       }
-      const [lot] = await Lot.create(
-        [
-          {
-            businessId: eligible._id,
-            auditId: input.auditId,
-            niche: eligible.niche,
-            city: eligible.city,
-            priceCents: input.price.amountCents,
-            currency: input.price.currency,
-            band: input.price.band,
-            need: input.price.need,
-            priceSignals: input.price.signals,
-            status: 'DRAFT',
-            live: true,
-          },
-        ],
-        { session },
-      );
-      return lot!;
-    });
+    }
+    const [lot] = await Lot.create(
+      [
+        {
+          businessId: eligible._id,
+          auditId: input.auditId,
+          niche: eligible.niche,
+          city: eligible.city,
+          priceCents: input.price.amountCents,
+          currency: input.price.currency,
+          band: input.price.band,
+          need: input.price.need,
+          priceSignals: input.price.signals,
+          status: inbound ? 'OPEN' : 'DRAFT',
+          ...(inbound ? { origin: 'INBOUND', ownerRequestId: inbound.ownerRequestId, releaseAt: inbound.releaseAt } : {}),
+          live: true,
+        },
+      ],
+      { session },
+    );
+    return lot!;
+  };
+
+  try {
+    return input.session ? await run(input.session) : await mongoose.connection.transaction(run);
   } catch (error) {
     if ((error as { code?: unknown } | null)?.code === 11000) throw new LotError('LOT_ALREADY_LIVE', 'The business already has a live lot');
     throw error;
@@ -216,7 +242,7 @@ export interface ListMaskedLotsInput {
   band?: LotBandCode;
   page: number;
   limit: number;
-  /** k: a (niche, city, band) group with fewer listed lots is withheld */
+  /** k: a (niche, city, band) group with fewer listed platform lots is withheld; an inbound lot is listed whatever its group (REV-257) */
   minGroup: number;
   now: Date;
 }
@@ -231,6 +257,10 @@ export interface MaskedLotRow {
   currency: string;
   releaseAt: Date;
   signals: { signal: string; need: number }[];
+  /** REV-257: the lot's origin, for the API's price rule only; the API drops it before the studio sees the item */
+  origin: LotOrigin;
+  /** REV-257: an inbound lot: the owner asked to be contacted. Identifies no business */
+  verifiedOwnerRequest: boolean;
 }
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -250,10 +280,12 @@ export async function listMaskedLots(input: ListMaskedLotsInput): Promise<{ item
     {
       $setWindowFields: {
         partitionBy: { niche: '$niche', city: { $toLower: '$city' }, band: '$band' },
-        output: { groupSize: { $count: {} } },
+        // REV-257: only platform lots count toward k (a lot made before REV-257 has no `origin` and is a platform lot)
+        output: { groupSize: { $sum: { $cond: [{ $eq: [{ $ifNull: ['$origin', 'PLATFORM'] }, 'INBOUND'] }, 0, 1] } } },
       },
     },
-    { $match: { groupSize: { $gte: input.minGroup } } },
+    // An inbound lot is listed whatever its group size: the owner asked to be contacted and agreed to be listed
+    { $match: { $or: [{ origin: 'INBOUND' }, { groupSize: { $gte: input.minGroup } }] } },
     { $sort: { releaseAt: -1, _id: 1 } },
     {
       $facet: {
@@ -270,6 +302,8 @@ export async function listMaskedLots(input: ListMaskedLotsInput): Promise<{ item
               priceCents: 1,
               currency: 1,
               releaseAt: 1,
+              origin: { $ifNull: ['$origin', 'PLATFORM'] },
+              verifiedOwnerRequest: { $eq: ['$origin', 'INBOUND'] },
               signals: {
                 $map: { input: '$priceSignals', as: 's', in: { signal: '$$s.signal', need: '$$s.need' } },
               },

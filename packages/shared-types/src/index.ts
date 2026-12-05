@@ -159,6 +159,10 @@ export interface ILead {
   auditError?: string;
   /** Why outreach was returned to review at send time; cleared by the next approval (REV-226) */
   outreachError?: ILeadOutreachError;
+  /** REV-257: the owner's consent, set on the one studio with the right (never on another studio's lead) */
+  ownerRequestId?: string;
+  ownerConsentedAt?: string | Date;
+  ownerConsentEmail?: string;
   /** The studio's newest right on this lead's business; set by the list and detail endpoints, `null` when it has none (REV-228) */
   contactRight?: IContactRightView | null;
   /** Complexity class from the latest audit, copied here for list sorting and filtering (REV-38) */
@@ -1341,6 +1345,10 @@ export const API_ERROR_CODES = [
   'OWNER_PREVIEW_NOT_RETRYABLE',
   'OWNER_PREVIEW_RETRY_LIMIT',
   'OWNER_PREVIEW_QUEUE_UNAVAILABLE',
+  // Owner consent (REV-257): the request is not in a state that can consent, the text version is old, no price band
+  'OWNER_CONSENT_NOT_ALLOWED',
+  'OWNER_CONSENT_TEXT_OUTDATED',
+  'OWNER_CONSENT_UNAVAILABLE',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -1613,8 +1621,10 @@ export const DEFAULT_CONTACT_RIGHT_DAYS = 14;
 /** After a right ends, no studio (the former holder included) may claim the business for this many days */
 export const DEFAULT_CONTACT_COOLDOWN_DAYS = 30;
 
-export const CONTACT_RIGHT_SOURCES = ['ADD_LEAD', 'PURCHASE', 'MIGRATION'] as const;
+export const CONTACT_RIGHT_SOURCES = ['ADD_LEAD', 'PURCHASE', 'MIGRATION', 'INBOUND'] as const;
 export type ContactRightSource = (typeof CONTACT_RIGHT_SOURCES)[number];
+/** Rights a studio paid for; they count toward MAX_PURCHASED_RIGHTS_PER_STUDIO (REV-257) */
+export const PURCHASED_RIGHT_SOURCES = ['PURCHASE', 'INBOUND'] as const satisfies readonly ContactRightSource[];
 
 /** Why a grant was refused, in the order the registry checks them */
 export const CONTACT_RIGHT_REFUSALS = ['opted_out', 'held', 'cooldown'] as const;
@@ -1702,6 +1712,11 @@ export interface IOwnerCheckView {
   confirmation?: { email: string; expiresAt: string; confirmedAt?: string };
   /** The prototype (REV-256), only from CONFIRMED on */
   preview?: IOwnerPreviewView;
+  /** REV-257: only while CONFIRMED; the text is rendered with the confirmed address, exactly what is stored on consent */
+  consentOffer?: { textVersion: OwnerConsentTextVersion; text: string };
+  canConsent?: boolean;
+  /** REV-257: CONSENTED and WITHDRAWN. Never a placement, lot, right or studio */
+  consent?: { at: string; textVersion: string; email: string };
 }
 
 /** The answer of `POST /public/checks/:viewToken/confirmations`: the message was recorded in the simulated outbox, not delivered */
@@ -1731,12 +1746,35 @@ export interface IOwnerCheckCreated extends IOwnerCheckView {
   viewToken: string;
 }
 
+// 12b. Owner consent (REV-257)
+export const LOT_ORIGINS = ['PLATFORM', 'INBOUND'] as const;
+export type LotOrigin = (typeof LOT_ORIGINS)[number];
+
+export const OWNER_CONSENT_TEXT_VERSIONS = ['v1'] as const;
+export type OwnerConsentTextVersion = (typeof OWNER_CONSENT_TEXT_VERSIONS)[number];
+export const OWNER_CONSENT_TEXT_VERSION: OwnerConsentTextVersion = 'v1';
+/** DRAFT pending REV-176 (privacy notice and DPA): not legal wording yet */
+export const OWNER_CONSENT_TEXT_V1 =
+  'I speak for this business and I ask Revamp to pass my request to one web design studio. ' +
+  'Exactly one studio will be able to contact me, only at {email}, about a new website. ' +
+  'The studio will give its name in its first email. ' +
+  'I can withdraw this consent at any time with the withdrawal link on my request page; after that no studio will contact me through Revamp.';
+export const OWNER_CONSENT_TEXTS: Readonly<Record<OwnerConsentTextVersion, { text: string; draft: boolean; pendingTicket?: string }>> = {
+  v1: { text: OWNER_CONSENT_TEXT_V1, draft: true, pendingTicket: 'REV-176' },
+};
+export const renderOwnerConsentText = (version: OwnerConsentTextVersion, email: string): string =>
+  OWNER_CONSENT_TEXTS[version].text.replace('{email}', () => email);
+export const OWNER_CONSENT_SOURCES = ['public_check'] as const;
+/** What a consent did; stored on the request, never shown to the owner */
+export const OWNER_CONSENT_PLACEMENTS = ['LOT_CREATED', 'LINKED_TO_RIGHT', 'PENDING_RESERVATION', 'JOINED_INBOUND_LOT', 'BLOCKED_OPTED_OUT'] as const;
+export type OwnerConsentPlacement = (typeof OWNER_CONSENT_PLACEMENTS)[number];
+
 // 13. Lots (REV-232)
 export const LOT_STATUSES = ['DRAFT', 'OPEN', 'RESERVED', 'SOLD', 'WITHDRAWN'] as const;
 export type LotStatus = (typeof LOT_STATUSES)[number];
 
 /** Why a lot was withdrawn: by a platform admin, because a studio added the business itself, or because the business opted out */
-export const LOT_WITHDRAW_REASONS = ['admin', 'claimed_by_studio', 'opted_out', 'invalid_business'] as const;
+export const LOT_WITHDRAW_REASONS = ['admin', 'claimed_by_studio', 'opted_out', 'invalid_business', 'superseded_by_inbound'] as const;
 export type LotWithdrawReason = (typeof LOT_WITHDRAW_REASONS)[number];
 
 /** Audit bands of a lot: A is the strongest case for a redesign, D the weakest (REV-231) */
@@ -1787,6 +1825,9 @@ export interface ILot {
   releaseAt?: string | Date;
   withdrawnAt?: string | Date;
   withdrawReason?: LotWithdrawReason;
+  /** REV-257: `INBOUND` for a lot made from an owner's consent; absent on lots made before it (read as PLATFORM) */
+  origin?: LotOrigin;
+  ownerRequestId?: string;
   createdAt: string | Date;
   updatedAt: string | Date;
 }
@@ -1856,6 +1897,8 @@ export interface IMaskedLot {
   currency: string;
   releaseAt: string;
   signals: IMaskedLotSignal[];
+  /** REV-257: the owner asked to be contacted; says nothing that identifies the business */
+  verifiedOwnerRequest: boolean;
 }
 
 // 15. Buying a lot (REV-234)
