@@ -19,6 +19,7 @@ export const maskedLot = (extra: Partial<Serialized<IMaskedLot>> = {}): Serializ
     { signal: 'siteEra', level: 'high' },
     { signal: 'lcp', level: 'low' },
   ],
+  verifiedOwnerRequest: false,
   ...extra,
 });
 

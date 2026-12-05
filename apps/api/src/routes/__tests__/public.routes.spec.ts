@@ -313,6 +313,14 @@ describe('GET /public/checks/:viewToken (REV-254)', () => {
     expect((await OwnerRequest.findById(id))!.status).toBe('EXPIRED');
   });
 
+  it('GET answers 200 for a CONSENTED request past expiresAt and does not mark it EXPIRED (REV-257)', async () => {
+    const { server, token, id } = await create();
+    await OwnerRequest.updateOne({ _id: id }, { $set: { status: 'CONSENTED', expiresAt: new Date(Date.now() - 1000) } });
+    const res = await request(server).get(`/public/checks/${token}`);
+    expect([res.status, res.body.data.status]).toEqual([200, 'CONSENTED']);
+    expect((await OwnerRequest.findById(id))!.status).toBe('CONSENTED');
+  });
+
   it('moves an AUDITING request to AUDITED when its audit completed since', async () => {
     const { server, token, id } = await create();
     expect((await request(server).get(`/public/checks/${token}`)).body.data.status).toBe('AUDITING');

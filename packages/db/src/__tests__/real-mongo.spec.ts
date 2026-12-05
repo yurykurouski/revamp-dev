@@ -3924,6 +3924,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
   describe('owner previews (REV-256)', () => {
     // The caller passes the status sets of the tables; these are the ones the tables give
     const REQUEST_OK = ['CONFIRMED', 'CONSENTED'] as const;
+    const EXPIRABLE = ['AUDITING', 'AUDITED', 'FAILED', 'CONFIRMATION_SENT', 'CONFIRMED'] as const;
     const INTO_QUEUED = ['FAILED'] as const;
     const INTO_GENERATING = ['QUEUED', 'WAITING', 'GENERATING'] as const;
     const INTO_READY = ['QUEUED', 'WAITING', 'GENERATING'] as const;
@@ -3971,8 +3972,8 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('queueOwnerPreview runs once', async () => {
       const request = await confirmed();
       const results = await Promise.all([
-        queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK }),
-        queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK }),
+        queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK, expirable: EXPIRABLE }),
+        queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK, expirable: EXPIRABLE }),
       ]);
       expect(results.filter((r) => r !== null)).toHaveLength(1);
       const doc = await stored(request._id);
@@ -3986,7 +3987,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await OwnerRequest.updateOne({ _id: expired._id }, { $set: { status: 'EXPIRED' } });
       const past = await confirmed({ now: at('2026-01-01T00:00:00.000Z'), ttlDays: 1 });
       for (const r of [audited, expired, past]) {
-        expect(await queueOwnerPreview(r._id, { requestStatuses: REQUEST_OK, now: at('2026-12-01T00:00:00.000Z') })).toBeNull();
+        expect(await queueOwnerPreview(r._id, { requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: at('2026-12-01T00:00:00.000Z') })).toBeNull();
         expect((await stored(r._id)).preview).toBeUndefined();
       }
     });
@@ -3997,7 +3998,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         { _id: request._id },
         { $set: { preview: { status: 'FAILED', attempts: 3, queuedAt: new Date(), error: { code: 'call_failed', message: 'x', at: new Date() } } } },
       );
-      const opts = { into: INTO_QUEUED, requestStatuses: REQUEST_OK, maxAttempts: 3 };
+      const opts = { into: INTO_QUEUED, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, maxAttempts: 3 };
       expect(await retryOwnerPreview(request._id, opts)).toBeNull();
       await OwnerRequest.updateOne({ _id: request._id }, { $set: { 'preview.attempts': 1 } });
       const retried = await retryOwnerPreview(request._id, opts);
@@ -4014,23 +4015,23 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         { _id: request._id },
         { $set: { preview: { status: 'FAILED', attempts: 0, queuedAt: new Date(), error: { code: 'demo_data', message: 'x', at: new Date() } } } },
       );
-      expect(await retryOwnerPreview(request._id, { into: INTO_QUEUED, requestStatuses: REQUEST_OK, maxAttempts: 3 })).toBeNull();
+      expect(await retryOwnerPreview(request._id, { into: INTO_QUEUED, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, maxAttempts: 3 })).toBeNull();
     });
 
     it('claimOwnerPreview increments attempts and refuses READY', async () => {
       const request = await confirmed();
-      await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK });
-      const first = await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK });
+      await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK, expirable: EXPIRABLE });
+      const first = await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK, expirable: EXPIRABLE });
       expect(first?.preview?.status).toBe('GENERATING');
       expect(first?.preview?.attempts).toBe(1);
       expect(first?.preview?.startedAt).toBeInstanceOf(Date);
       await readyAt(request._id, new Date());
-      expect(await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK })).toBeNull();
+      expect(await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK, expirable: EXPIRABLE })).toBeNull();
     });
 
     it('markOwnerPreviewWaiting sets the time and failOwnerPreview cuts the message', async () => {
       const request = await confirmed();
-      await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK });
+      await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK, expirable: EXPIRABLE });
       const until = at('2026-12-04T00:00:00.000Z');
       const waiting = await markOwnerPreviewWaiting(request._id, until, { into: INTO_WAITING });
       expect(waiting?.preview?.status).toBe('WAITING');
@@ -4046,16 +4047,16 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     it('finishOwnerPreview sets READY, and refuses an expired request', async () => {
       const request = await confirmed();
-      await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK });
-      await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK });
-      const done = await finishOwnerPreview(request._id, { storagePath: storage(request._id), url: 'http://files/x', into: INTO_READY, requestStatuses: REQUEST_OK });
+      await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK, expirable: EXPIRABLE });
+      await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK, expirable: EXPIRABLE });
+      const done = await finishOwnerPreview(request._id, { storagePath: storage(request._id), url: 'http://files/x', into: INTO_READY, requestStatuses: REQUEST_OK, expirable: EXPIRABLE });
       expect(done?.preview?.status).toBe('READY');
       expect(done?.preview?.url).toBe('http://files/x');
 
       const late = await confirmed({ now: at('2026-01-01T00:00:00.000Z'), ttlDays: 1 });
       await OwnerRequest.updateOne({ _id: late._id }, { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: new Date() } } });
       expect(
-        await finishOwnerPreview(late._id, { storagePath: storage(late._id), url: 'u', into: INTO_READY, requestStatuses: REQUEST_OK, now: at('2026-12-01T00:00:00.000Z') }),
+        await finishOwnerPreview(late._id, { storagePath: storage(late._id), url: 'u', into: INTO_READY, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: at('2026-12-01T00:00:00.000Z') }),
       ).toBeNull();
       expect((await stored(late._id)).preview.status).toBe('GENERATING');
     });
@@ -4122,7 +4123,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await OwnerRequest.updateOne({ _id: generating._id }, { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: new Date() } } });
       const consented = await confirmed();
       await OwnerRequest.updateOne({ _id: consented._id }, { $set: { status: 'CONSENTED', preview: { status: 'QUEUED', attempts: 0, queuedAt: new Date() } } });
-      const filter = ownerPreviewRecoveryFilter(new Date(), { previewStatuses: ['QUEUED', 'WAITING'], requestStatuses: ['CONFIRMED', 'CONSENTED'] });
+      const filter = ownerPreviewRecoveryFilter(new Date(), { previewStatuses: ['QUEUED', 'WAITING'], requestStatuses: ['CONFIRMED', 'CONSENTED'], expirable: EXPIRABLE });
       const ids = (await OwnerRequest.find(filter)).map((r) => r._id.toString()).sort();
       expect(ids).toEqual([queued._id.toString(), waiting._id.toString(), consented._id.toString()].sort());
 
@@ -4146,6 +4147,70 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await expect(
         OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'READY', attempts: 1, queuedAt: new Date(), storagePath: '../x' } } }, { runValidators: true }),
       ).rejects.toThrow(/storagePath/);
+    });
+
+    describe('a CONSENTED request past expiresAt (REV-257)', () => {
+      const past = at('2026-12-01T00:00:00Z');
+      const after = at('2026-12-02T00:00:00Z');
+      // A request made 30 days before `past` expires at `past`
+      const made = async (status: 'CONFIRMED' | 'CONSENTED') => {
+        const request = await confirmed({ now: at('2026-11-01T00:00:00Z'), ttlDays: 30 });
+        await OwnerRequest.updateOne({ _id: request._id }, { $set: { status, expiresAt: past } });
+        return request;
+      };
+
+      it('claimOwnerPreview claims a QUEUED preview of a CONSENTED request past expiresAt', async () => {
+        const request = await made('CONSENTED');
+        await OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: past } } });
+        const claimed = await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: after });
+        expect(claimed?.preview?.status).toBe('GENERATING');
+      });
+
+      it('queueOwnerPreview queues the CONSENTED request past expiresAt', async () => {
+        const request = await made('CONSENTED');
+        const queued = await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: after });
+        expect(queued?.preview?.status).toBe('QUEUED');
+      });
+
+      it('finishOwnerPreview finishes it', async () => {
+        const request = await made('CONSENTED');
+        await OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: past } } });
+        const done = await finishOwnerPreview(request._id, {
+          storagePath: storage(request._id), url: 'http://files/x', into: INTO_READY, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: after,
+        });
+        expect(done?.preview?.status).toBe('READY');
+      });
+
+      it('retryOwnerPreview retries its FAILED preview', async () => {
+        const request = await made('CONSENTED');
+        await OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'FAILED', attempts: 1, queuedAt: past, error: { code: 'call_failed', message: 'x', at: past } } } });
+        const retried = await retryOwnerPreview(request._id, { into: INTO_QUEUED, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, maxAttempts: 3, now: after });
+        expect(retried?.preview?.status).toBe('QUEUED');
+      });
+
+      it('ownerPreviewRecoveryFilter includes it', async () => {
+        const request = await made('CONSENTED');
+        await OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: past } } });
+        const found = await OwnerRequest.find(
+          ownerPreviewRecoveryFilter(after, { previewStatuses: ['QUEUED', 'WAITING', 'GENERATING'], requestStatuses: REQUEST_OK, expirable: EXPIRABLE }),
+        );
+        expect(found.map((r) => String(r._id))).toEqual([String(request._id)]);
+      });
+
+      it('a CONFIRMED request past expiresAt is still refused by all four', async () => {
+        const request = await made('CONFIRMED');
+        const opts = { requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: after };
+        expect(await queueOwnerPreview(request._id, opts)).toBeNull();
+        await OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: past } } });
+        expect(await claimOwnerPreview(request._id, { ...opts, into: INTO_GENERATING })).toBeNull();
+        expect(await finishOwnerPreview(request._id, { ...opts, storagePath: storage(request._id), url: 'http://files/x', into: INTO_READY })).toBeNull();
+        await OwnerRequest.updateOne({ _id: request._id }, { $set: { 'preview.status': 'FAILED' } });
+        expect(await retryOwnerPreview(request._id, { ...opts, into: INTO_QUEUED, maxAttempts: 3 })).toBeNull();
+        const found = await OwnerRequest.find(
+          ownerPreviewRecoveryFilter(after, { previewStatuses: ['QUEUED', 'FAILED'], requestStatuses: REQUEST_OK, expirable: EXPIRABLE }),
+        );
+        expect(found).toHaveLength(0);
+      });
     });
   });
 

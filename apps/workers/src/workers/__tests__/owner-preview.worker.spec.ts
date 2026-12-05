@@ -3,6 +3,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Audit, Business, EmailCampaign, Lead, MvpProject, OwnerRequest, buildDemoDataset, createOwnerRequest, queueOwnerPreview, seedDemoDataset } from '@revamp/db';
 import { OWNER_PREVIEW_MAX_ATTEMPTS } from '@revamp/shared-types';
+import { OWNER_REQUEST_EXPIRABLE } from '@revamp/validation';
 import { env } from '../../config/env.js';
 import { nextUtcMidnight, type CapRedis } from '../../services/owner-preview-cap.js';
 import {
@@ -84,7 +85,7 @@ async function confirmedRequest(over: { business: { _id: Types.ObjectId; domain:
     ...(over.now ? { now: over.now } : {}),
   });
   await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'CONFIRMED' } });
-  await queueOwnerPreview(request._id, { requestStatuses: ['CONFIRMED', 'CONSENTED'], ...(over.now ? { now: over.now } : {}) });
+  await queueOwnerPreview(request._id, { requestStatuses: ['CONFIRMED', 'CONSENTED'], expirable: OWNER_REQUEST_EXPIRABLE, ...(over.now ? { now: over.now } : {}) });
   return request;
 }
 
@@ -295,6 +296,17 @@ describe('processOwnerPreviewJob (REV-256)', () => {
     expect((await processOwnerPreviewJob(jobOf(old._id), 'tok', d.deps)).outcome).toBe('skipped');
     expect(d.generator.generate).not.toHaveBeenCalled();
     expect((await stored(request._id)).preview.attempts).toBe(1);
+  });
+
+  it('REV-257: a CONSENTED request past expiresAt still gets its prototype, a CONFIRMED one does not', async () => {
+    const { business, audit } = await setup();
+    const consented = await confirmedRequest({ business, audit, now: new Date(Date.now() - 40 * DAY), ttlDays: 1 });
+    await OwnerRequest.updateOne({ _id: consented._id }, { $set: { status: 'CONSENTED' } });
+    const d = deps();
+    expect(await processOwnerPreviewJob(jobOf(consented._id), 'tok', d.deps)).toEqual({ outcome: 'ready' });
+    expect((await stored(consented._id)).preview.status).toBe('READY');
+    const confirmed = await confirmedRequest({ business, audit, now: new Date(Date.now() - 40 * DAY), ttlDays: 1 });
+    expect((await processOwnerPreviewJob(jobOf(confirmed._id), 'tok', d.deps)).outcome).toBe('skipped');
   });
 
   it('I1: a job that runs again on a GENERATING preview fails it as stalled and it can be retried', async () => {
