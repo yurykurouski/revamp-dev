@@ -1,13 +1,16 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import { ILead, NicheType, LEAD_OUTREACH_ERROR_CODES, LEAD_STATUSES, LeadSource, OPERATOR_LOCALES, SITE_COMPLEXITY_CLASSES } from '@revamp/shared-types';
 
-export interface ILeadDocument extends Omit<ILead, '_id' | 'tenantId' | 'businessId' | 'outreachError' | 'createdAt' | 'updatedAt'>, Document {
+export interface ILeadDocument extends Omit<ILead, '_id' | 'tenantId' | 'businessId' | 'outreachError' | 'ownerRequestId' | 'ownerConsentedAt' | 'createdAt' | 'updatedAt'>, Document {
   /** The studio (organization) this lead belongs to (REV-208); absent on leads made before the split until REV-210 */
   tenantId?: Types.ObjectId;
   /** The shared business this lead pursues (REV-208); absent until the backfill */
   businessId?: Types.ObjectId;
   /** Why an approved send was returned to review (REV-226) */
   outreachError?: { code: (typeof LEAD_OUTREACH_ERROR_CODES)[number]; message: string; at: Date };
+  /** REV-257: the owner consent this lead's studio holds the right under (never another studio's lead) */
+  ownerRequestId?: Types.ObjectId;
+  ownerConsentedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -139,6 +142,10 @@ const LeadSchema = new Schema<ILeadDocument>(
         { _id: false },
       ),
     },
+    // REV-257: the owner's consent; ownerConsentEmail is the confirmed address, kept in plain text for the one studio with the right
+    ownerRequestId: { type: Schema.Types.ObjectId, ref: 'OwnerRequest' },
+    ownerConsentedAt: { type: Date },
+    ownerConsentEmail: { type: String, lowercase: true, trim: true, maxlength: 254 },
     // REV-38: complexity class from the latest audit; one-page brochure sites sort first
     siteComplexity: {
       type: String,

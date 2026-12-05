@@ -17,6 +17,8 @@ export interface IContactRightDocument extends Document {
   /** Set when the right ended before `expiresAt` (an opt-out) */
   endedAt?: Date;
   endReason?: 'opted_out';
+  /** REV-257: the consented owner request this right serves (an INBOUND right, or the holder's right the consent was linked to) */
+  ownerRequestId?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -32,6 +34,7 @@ const ContactRightSchema = new Schema<IContactRightDocument>(
     cooldownUntil: { type: Date, required: true },
     endedAt: { type: Date },
     endReason: { type: String, enum: ['opted_out'] },
+    ownerRequestId: { type: Schema.Types.ObjectId, ref: 'OwnerRequest' },
   },
   { timestamps: true },
 );

@@ -4148,4 +4148,109 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       ).rejects.toThrow(/storagePath/);
     });
   });
+
+  describe('owner consent models (REV-257)', () => {
+    const consent = (over: Record<string, unknown> = {}) => ({
+      at: at('2026-12-05T10:00:00Z'),
+      textVersion: 'v1',
+      text: 'I consent',
+      email: 'Owner@Shop.example',
+      source: 'public_check',
+      ipHash: 'a'.repeat(64),
+      lotPrice: { amountCents: 14900, currency: 'EUR', need: 0.6, band: 'B', signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] },
+      placement: 'LOT_CREATED',
+      ...over,
+    });
+    const requestFields = (over: Record<string, unknown> = {}) => ({
+      businessId: new Types.ObjectId(),
+      auditId: new Types.ObjectId(),
+      domain: `consent-${new Types.ObjectId().toString()}.example`,
+      niche: 'dental',
+      city: 'Vilnius',
+      status: 'CONSENTED',
+      viewTokenHash: new Types.ObjectId().toString().padEnd(64, '0'),
+      requesterIpHash: 'b'.repeat(64),
+      expiresAt: at('2027-01-01T00:00:00Z'),
+      ...over,
+    });
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-consent-models-test' });
+      await Promise.all([Lot.init(), OwnerRequest.init(), ContactRight.init(), Lead.init()]);
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+
+    it('a lot defaults to origin PLATFORM', async () => {
+      const lot = await Lot.create({
+        businessId: new Types.ObjectId(), auditId: new Types.ObjectId(), niche: 'dental', city: 'Vilnius',
+        priceCents: 5000, currency: 'EUR', band: 'B', need: 0.6,
+      });
+      expect(lot.origin).toBe('PLATFORM');
+    });
+
+    it('an INBOUND lot without ownerRequestId fails validation', async () => {
+      const fields = {
+        businessId: new Types.ObjectId(), auditId: new Types.ObjectId(), niche: 'dental', city: 'Vilnius',
+        priceCents: 14900, currency: 'EUR', band: 'B', need: 0.6, origin: 'INBOUND',
+      };
+      await expect(Lot.create(fields)).rejects.toThrow(/ownerRequestId/);
+      const lot = await Lot.create({ ...fields, ownerRequestId: new Types.ObjectId() });
+      expect(String(lot.ownerRequestId)).toMatch(/^[a-f0-9]{24}$/);
+    });
+
+    it('OwnerRequest.consent keeps at, text, textVersion, email, source, ipHash, liftedOptOutAt, lotPrice and placement', async () => {
+      const request = await OwnerRequest.create(
+        requestFields({ consent: consent({ liftedOptOutAt: at('2026-11-01T00:00:00Z'), placedAt: at('2026-12-05T10:00:01Z') }) }),
+      );
+      const stored = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<string, any>;
+      expect(stored.consent).toMatchObject({
+        textVersion: 'v1', text: 'I consent', email: 'owner@shop.example', source: 'public_check', placement: 'LOT_CREATED',
+      });
+      expect(stored.consent.at).toEqual(at('2026-12-05T10:00:00Z'));
+      expect(stored.consent.ipHash).toBe('a'.repeat(64));
+      expect(stored.consent.liftedOptOutAt).toEqual(at('2026-11-01T00:00:00Z'));
+      expect(stored.consent.lotPrice).toMatchObject({ amountCents: 14900, currency: 'EUR', need: 0.6, band: 'B' });
+      expect(stored.consent.lotPrice.signals).toHaveLength(1);
+    });
+
+    it('consent.ipHash must be 64 hex characters and consent.source public_check', async () => {
+      await expect(OwnerRequest.create(requestFields({ consent: consent({ ipHash: '203.0.113.9' }) }))).rejects.toThrow(/ipHash/);
+      await expect(OwnerRequest.create(requestFields({ consent: consent({ source: 'email' }) }))).rejects.toThrow(/source/);
+      await expect(OwnerRequest.create(requestFields({ consent: consent({ placement: 'SOMEWHERE' }) }))).rejects.toThrow(/placement/);
+    });
+
+    it('OwnerRequest keeps lotId and rightId', async () => {
+      const lotId = new Types.ObjectId();
+      const rightId = new Types.ObjectId();
+      const request = await OwnerRequest.create(requestFields({ consent: consent(), lotId, rightId }));
+      const stored = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<string, any>;
+      expect(String(stored.lotId)).toBe(String(lotId));
+      expect(String(stored.rightId)).toBe(String(rightId));
+    });
+
+    it('ContactRight accepts source INBOUND and an ownerRequestId', async () => {
+      const ownerRequestId = new Types.ObjectId();
+      const right = await ContactRight.create({
+        tenantId: new Types.ObjectId(), businessId: new Types.ObjectId(), leadId: new Types.ObjectId(), source: 'INBOUND',
+        grantedAt: at('2026-12-05T10:00:00Z'), expiresAt: at('2026-12-19T10:00:00Z'), cooldownUntil: at('2027-01-18T10:00:00Z'), ownerRequestId,
+      });
+      const stored = (await ContactRight.collection.findOne({ _id: right._id })) as Record<string, any>;
+      expect(stored.source).toBe('INBOUND');
+      expect(String(stored.ownerRequestId)).toBe(String(ownerRequestId));
+    });
+
+    it('Lead keeps ownerRequestId, ownerConsentedAt and ownerConsentEmail', async () => {
+      const ownerRequestId = new Types.ObjectId();
+      const lead = await Lead.create({
+        businessName: 'Consent Co', originalUrl: 'https://consent.example', domain: 'consent.example', niche: 'dental',
+        ownerRequestId, ownerConsentedAt: at('2026-12-05T10:00:00Z'), ownerConsentEmail: 'Owner@Shop.example',
+      });
+      const stored = (await Lead.collection.findOne({ _id: lead._id })) as Record<string, any>;
+      expect(String(stored.ownerRequestId)).toBe(String(ownerRequestId));
+      expect(stored.ownerConsentedAt).toEqual(at('2026-12-05T10:00:00Z'));
+      expect(stored.ownerConsentEmail).toBe('owner@shop.example');
+    });
+  });
 });
