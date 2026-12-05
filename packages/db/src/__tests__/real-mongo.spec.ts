@@ -82,6 +82,7 @@ import {
   retryOwnerPreview,
 } from '../owner-previews.js';
 import { PlatformEmail } from '../models/PlatformEmail.model.js';
+import { EMAIL_GUESSED_TAG } from '@revamp/shared-types';
 import { recordOwnerConsent, type InboundPlacementSettings } from '../owner-consent.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
@@ -90,6 +91,19 @@ import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead
 // parallel with the Chromium tests, slowed them enough to break their timing (REV-201)
 
 const at = (iso: string) => new Date(iso);
+
+// The first slot (09:00 or 17:00 UTC) at or after now + 60 minutes and notBefore: what the apps build from `inboundPlacementSettings`
+const nextInboundSlot = (now: Date, notBefore?: Date): Date => {
+  const earliest = Math.max(now.getTime() + 60 * 60_000, notBefore?.getTime() ?? 0);
+  const day = Math.floor(earliest / 86_400_000) * 86_400_000;
+  for (let d = 0; ; d++) {
+    for (const hour of [9, 17]) {
+      const slot = day + d * 86_400_000 + hour * 3_600_000;
+      if (slot >= earliest) return new Date(slot);
+    }
+  }
+};
+const inboundSettings: InboundPlacementSettings = { releaseAt: nextInboundSlot, reopenLeadFrom: ['UNSUBSCRIBED'], supersedable: ['DRAFT', 'OPEN'] };
 
 const mvpFields = (n: number) => ({
   auditId: new Types.ObjectId(),
@@ -3231,10 +3245,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     };
     // The webhook step (REV-235): PENDING to PAID
     const pay = (paymentIntentId: string, over: Record<string, unknown> = {}) =>
-      markReservationPaid({ paymentIntentId, eventId: `evt_${++piSeq}`, amountCents: 5000, currency: 'eur', now: at('2026-11-01T00:05:00Z'), ...over });
+      markReservationPaid({ paymentIntentId, eventId: `evt_${++piSeq}`, amountCents: 5000, currency: 'eur', now: at('2026-11-01T00:05:00Z'), inbound: inboundSettings, ...over });
     // The worker step: the grant from PAID
     const grant = (reservationId: Types.ObjectId | string, over: Record<string, unknown> = {}) =>
-      completeLotPurchase({ reservationId, durations, deriveFromAudit: derive, now: at('2026-11-01T00:06:00Z'), ...over });
+      completeLotPurchase({ reservationId, durations, deriveFromAudit: derive, now: at('2026-11-01T00:06:00Z'), inbound: inboundSettings, ...over });
     const payAndGrant = async (r: { reservation: { _id: Types.ObjectId }; paymentIntentId: string }) => {
       const paid = await pay(r.paymentIntentId);
       if (paid.outcome !== 'paid') throw new Error(`not paid: ${paid.outcome}`);
@@ -3432,7 +3446,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('refunds a payment that arrives after the reservation expired and leaves the studio that re-reserved the lot alone', async () => {
         const { lot } = await openLot();
         const first = await reserveWithIntent(lot._id, studioA);
-        expect((await expireLotReservation(first.reservation._id, at('2026-11-01T00:11:00Z'))).ended).toBe(true);
+        expect((await expireLotReservation(first.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound: inboundSettings })).ended).toBe(true);
         const second = await reserveWithIntent(lot._id, studioB);
         const late = await pay(first.paymentIntentId);
         expect(late).toMatchObject({ outcome: 'refund', reason: 'expired' });
@@ -3449,7 +3463,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('refunds a payment for a canceled reservation', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
-        await cancelLotReservation(r.reservation._id, studioA);
+        await cancelLotReservation(r.reservation._id, studioA, { inbound: inboundSettings });
         expect(await pay(r.paymentIntentId)).toMatchObject({ outcome: 'refund', reason: 'canceled' });
       });
 
@@ -3496,7 +3510,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('answers already for a REFUNDING or REFUNDED reservation (the sweep retries a failed refund)', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
-        await cancelLotReservation(r.reservation._id, studioA);
+        await cancelLotReservation(r.reservation._id, studioA, { inbound: inboundSettings });
         expect((await pay(r.paymentIntentId)).outcome).toBe('refund');
         expect((await pay(r.paymentIntentId)).outcome).toBe('already');
         expect(await LedgerEntry.countDocuments({ reservationId: r.reservation._id, type: 'PAYMENT_SUCCEEDED' })).toBe(1);
@@ -3520,7 +3534,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         return { ...made, ...r };
       };
       const invalid = (reservationId: Types.ObjectId | string, reason?: 'unreachable' | 'closed' | 'redesigned' | 'blocked') =>
-        markReservationInvalid({ reservationId, ...(reason ? { reason } : {}), now: at('2026-11-01T00:07:00Z') });
+        markReservationInvalid({ reservationId, ...(reason ? { reason } : {}), now: at('2026-11-01T00:07:00Z'), inbound: inboundSettings });
 
       it('moves PENDING to PAID once, keeps the lot RESERVED and writes one PAYMENT_SUCCEEDED when the webhook arrives twice', async () => {
         const { lot } = await openLot();
@@ -3542,17 +3556,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('refunds a payment for an expired reservation straight from the webhook step', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
-        await expireLotReservation(r.reservation._id, at('2026-11-01T00:11:00Z'));
+        await expireLotReservation(r.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound: inboundSettings });
         expect(await pay(r.paymentIntentId)).toMatchObject({ outcome: 'refund', reason: 'expired' });
       });
 
       it('lets the expiry job change nothing for a PAID reservation and keeps the lot RESERVED', async () => {
         const { lot, reservation } = await paidReservation();
-        const late = await expireLotReservation(reservation._id, at('2026-11-01T01:00:00Z'));
+        const late = await expireLotReservation(reservation._id, { now: at('2026-11-01T01:00:00Z'), inbound: inboundSettings });
         expect(late).toMatchObject({ ended: false, status: 'PAID' });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
         expect((await LotReservation.findById(reservation._id).lean())?.status).toBe('PAID');
-        await expect(cancelLotReservation(reservation._id, studioA)).resolves.toMatchObject({ ended: false, status: 'PAID' });
+        await expect(cancelLotReservation(reservation._id, studioA, { inbound: inboundSettings })).resolves.toMatchObject({ ended: false, status: 'PAID' });
       });
 
       it('refuses to grant a reservation that was never paid', async () => {
@@ -3638,8 +3652,8 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
         const due = at('2026-11-01T00:10:00Z');
-        expect(await expireLotReservation(r.reservation._id, due)).toMatchObject({ ended: true, paymentIntentId: r.paymentIntentId, status: 'EXPIRED' });
-        expect(await expireLotReservation(r.reservation._id, due)).toMatchObject({ ended: false, status: 'EXPIRED' });
+        expect(await expireLotReservation(r.reservation._id, { now: due, inbound: inboundSettings })).toMatchObject({ ended: true, paymentIntentId: r.paymentIntentId, status: 'EXPIRED' });
+        expect(await expireLotReservation(r.reservation._id, { now: due, inbound: inboundSettings })).toMatchObject({ ended: false, status: 'EXPIRED' });
         const reopened = await Lot.findById(lot._id).lean();
         expect(reopened?.status).toBe('OPEN');
         expect(reopened?.reservation).toBeUndefined();
@@ -3649,7 +3663,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('changes nothing before the reservation is due', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
-        const early = await expireLotReservation(r.reservation._id, at('2026-11-01T00:09:59Z'));
+        const early = await expireLotReservation(r.reservation._id, { now: at('2026-11-01T00:09:59Z'), inbound: inboundSettings });
         expect(early).toMatchObject({ ended: false, status: 'PENDING', expiresAt: r.reservation.expiresAt });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
         expect((await LotReservation.findById(r.reservation._id).lean())?.status).toBe('PENDING');
@@ -3659,28 +3673,28 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
         await payAndGrant(r);
-        expect(await expireLotReservation(r.reservation._id, at('2026-12-01T00:00:00Z'))).toMatchObject({ ended: false, status: 'SUCCEEDED' });
+        expect(await expireLotReservation(r.reservation._id, { now: at('2026-12-01T00:00:00Z'), inbound: inboundSettings })).toMatchObject({ ended: false, status: 'SUCCEEDED' });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('SOLD');
       });
 
       it('does not reopen a lot another studio reserved in the meantime', async () => {
         const { lot } = await openLot();
         const first = await reserveWithIntent(lot._id, studioA);
-        await expireLotReservation(first.reservation._id, at('2026-11-01T00:11:00Z'));
+        await expireLotReservation(first.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound: inboundSettings });
         const second = await reserveWithIntent(lot._id, studioB);
         // A repeated expiry of the first reservation
-        await expireLotReservation(first.reservation._id, at('2026-11-01T00:12:00Z'));
+        await expireLotReservation(first.reservation._id, { now: at('2026-11-01T00:12:00Z'), inbound: inboundSettings });
         expect(String((await Lot.findById(lot._id).lean())?.reservation?.id)).toBe(String(second.reservation._id));
       });
 
       it('cancels only the studio\'s own PENDING reservation', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id, studioA);
-        expect(await cancelLotReservation(r.reservation._id, studioB)).toEqual({ ended: false });
+        expect(await cancelLotReservation(r.reservation._id, studioB, { inbound: inboundSettings })).toEqual({ ended: false });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
-        expect(await cancelLotReservation(r.reservation._id, studioA)).toMatchObject({ ended: true, status: 'CANCELED', paymentIntentId: r.paymentIntentId });
+        expect(await cancelLotReservation(r.reservation._id, studioA, { inbound: inboundSettings })).toMatchObject({ ended: true, status: 'CANCELED', paymentIntentId: r.paymentIntentId });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('OPEN');
-        expect(await cancelLotReservation(r.reservation._id, studioA)).toMatchObject({ ended: false, status: 'CANCELED' });
+        expect(await cancelLotReservation(r.reservation._id, studioA, { inbound: inboundSettings })).toMatchObject({ ended: false, status: 'CANCELED' });
       });
     });
 
@@ -3778,6 +3792,351 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const raw = await LedgerEntry.collection.findOne({ _id: written.entry._id });
         expect(raw).toHaveProperty('createdAt');
         expect(raw).not.toHaveProperty('updatedAt');
+      });
+    });
+
+    describe('inbound lots in the purchase flow (REV-257)', () => {
+      const inbound = inboundSettings;
+      const consentAt = t0;
+      let rSeq = 0;
+      const confirmedFor = async (business: { _id: Types.ObjectId; domain?: string }, audit: { _id: Types.ObjectId }, email = 'owner@shop.example') => {
+        const n = ++rSeq;
+        return OwnerRequest.create({
+          businessId: business._id,
+          auditId: audit._id,
+          domain: business.domain ?? 'x.example',
+          niche: 'dental',
+          city: 'Vilnius',
+          status: 'CONFIRMED',
+          viewTokenHash: createHash('sha256').update(`pv-${n}`).digest('hex'),
+          requesterIpHash: 'b'.repeat(64),
+          expiresAt: at('2027-06-01T00:00:00Z'),
+          confirmation: {
+            email,
+            tokenHash: createHash('sha256').update(`pc-${n}`).digest('hex'),
+            expiresAt: at('2027-06-01T00:00:00Z'),
+            sentAt: at('2026-10-30T00:00:00Z'),
+            confirmedAt: at('2026-10-30T01:00:00Z'),
+          },
+        });
+      };
+      const consentFor = (requestId: Types.ObjectId | string, now = consentAt) =>
+        recordOwnerConsent({
+          requestId, into: ['CONFIRMED'], textVersion: 'v1', text: 'I agree for owner@shop.example', ipHash: 'c'.repeat(64),
+          lotPrice: { amountCents: 14900, currency: 'EUR', need: 0.6, band: 'B', signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] },
+          settings: inbound, now,
+        });
+      const invalid = (reservationId: Types.ObjectId | string, reason?: 'unreachable' | 'closed' | 'redesigned' | 'blocked') =>
+        markReservationInvalid({ reservationId, ...(reason ? { reason } : {}), now: at('2026-11-01T00:07:00Z'), inbound });
+      const storedRequest = async (id: Types.ObjectId) => (await OwnerRequest.collection.findOne({ _id: id })) as Record<string, any>;
+      const lotsOf = async (businessId: Types.ObjectId) => (await Lot.collection.find({ businessId }).toArray()) as Record<string, any>[];
+      const inboundLotOf = async (businessId: Types.ObjectId) => (await lotsOf(businessId)).find((l) => l.origin === 'INBOUND');
+
+      beforeEach(async () => {
+        await OwnerRequest.deleteMany({});
+      });
+
+      describe('the RESERVED hook', () => {
+        // A platform lot RESERVED by studio A with a consent pending on it
+        const pendingSetup = async (email = 'owner@shop.example') => {
+          const { business, audit, lot } = await openLot();
+          const r = await reserveWithIntent(lot._id);
+          const request = await confirmedFor(business, audit, email);
+          await consentFor(request._id, at('2026-11-01T00:01:00Z'));
+          expect((await storedRequest(request._id)).consent.placement).toBe('PENDING_RESERVATION');
+          return { business, audit, lot, r, request };
+        };
+        const expectSuperseded = async (setup: Awaited<ReturnType<typeof pendingSetup>>, platformStatus = 'WITHDRAWN', platformReason = 'superseded_by_inbound') => {
+          const lots = await lotsOf(setup.business._id);
+          const platform = lots.find((l) => String(l._id) === String(setup.lot._id))!;
+          expect([platform.status, platform.withdrawReason]).toEqual([platformStatus, platformReason]);
+          const created = lots.find((l) => l.origin === 'INBOUND')!;
+          expect(created).toMatchObject({ status: 'OPEN', live: true, priceCents: 14900 });
+          const doc = await storedRequest(setup.request._id);
+          expect(doc.consent.placement).toBe('LOT_CREATED');
+          expect(String(doc.lotId)).toBe(String(created._id));
+        };
+
+        it('expireLotReservation: the reopened platform lot is superseded and the inbound lot is created in the same transaction', async () => {
+          const setup = await pendingSetup();
+          expect((await expireLotReservation(setup.r.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound })).ended).toBe(true);
+          await expectSuperseded(setup);
+        });
+
+        it('cancelLotReservation: the same', async () => {
+          const setup = await pendingSetup();
+          expect((await cancelLotReservation(setup.r.reservation._id, studioA, { inbound })).ended).toBe(true);
+          await expectSuperseded(setup);
+        });
+
+        it('markReservationPaid with an amount mismatch: the same', async () => {
+          const setup = await pendingSetup();
+          const out = await pay(setup.r.paymentIntentId, { amountCents: 4999 });
+          expect(out.outcome).toBe('refund');
+          await expectSuperseded(setup);
+        });
+
+        it('markReservationInvalid verification_failed: the same', async () => {
+          const setup = await pendingSetup();
+          await pay(setup.r.paymentIntentId);
+          expect((await invalid(setup.r.reservation._id)).moved).toBe(true);
+          await expectSuperseded(setup);
+        });
+
+        it('markReservationInvalid invalid_business: the platform lot stays WITHDRAWN invalid_business and the inbound lot is created', async () => {
+          const setup = await pendingSetup();
+          await pay(setup.r.paymentIntentId);
+          expect((await invalid(setup.r.reservation._id, 'closed')).moved).toBe(true);
+          await expectSuperseded(setup, 'WITHDRAWN', 'invalid_business');
+        });
+
+        it('completeLotPurchase granted: the platform lot is SOLD, the consent is LINKED_TO_RIGHT to the buyer PURCHASE right, the buyer lead shows the consent, no inbound lot', async () => {
+          const setup = await pendingSetup();
+          const out = await payAndGrant(setup.r);
+          expect(out.outcome).toBe('granted');
+          if (out.outcome !== 'granted') return;
+          expect(await inboundLotOf(setup.business._id)).toBeUndefined();
+          const platform = (await lotsOf(setup.business._id))[0]!;
+          expect(platform.status).toBe('SOLD');
+          const doc = await storedRequest(setup.request._id);
+          expect(doc.consent.placement).toBe('LINKED_TO_RIGHT');
+          expect(String(doc.rightId)).toBe(String(out.right._id));
+          const lead = (await Lead.collection.findOne({ _id: out.lead._id })) as Record<string, any>;
+          expect(String(lead.ownerRequestId)).toBe(String(setup.request._id));
+          expect(lead.ownerConsentEmail).toBe('owner@shop.example');
+          // The buyer's own contact address (from the audit) is not replaced by the owner's
+          expect(lead.contactEmail).toBe('owner@buy.test');
+          const right = (await ContactRight.collection.findOne({ _id: out.right._id })) as Record<string, any>;
+          expect([right.source, String(right.ownerRequestId)]).toEqual(['PURCHASE', String(setup.request._id)]);
+        });
+
+        it('completeLotPurchase opted out after consent: refund, platform lot WITHDRAWN, consent BLOCKED_OPTED_OUT, no inbound lot', async () => {
+          const setup = await pendingSetup();
+          await pay(setup.r.paymentIntentId);
+          await recordBusinessOptOut({
+            businessId: setup.business._id, recipientEmail: 'optout@shop.example', unsubscribableStatuses: ['AUDITED'], withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now: at('2026-11-01T00:05:30Z'),
+          });
+          const out = await grant(setup.r.reservation._id);
+          expect(out).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+          expect(await inboundLotOf(setup.business._id)).toBeUndefined();
+          expect((await storedRequest(setup.request._id)).consent.placement).toBe('BLOCKED_OPTED_OUT');
+        });
+
+        it('completeLotPurchase refused by the grant: the refund transaction withdraws the lot and the hook creates the inbound lot', async () => {
+          const setup = await pendingSetup();
+          await pay(setup.r.paymentIntentId);
+          // The studio lead's address (from the audit) is suppressed, so the grant is refused while the business is not opted out
+          await SuppressedAddress.create({ hash: hashAddress('owner@buy.test') });
+          const out = await grant(setup.r.reservation._id);
+          expect(out).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+          await expectSuperseded(setup, 'WITHDRAWN', 'opted_out');
+          expect((await storedRequest(setup.request._id)).consent.placement).toBe('LOT_CREATED');
+        });
+
+        it('an expired reservation whose lot was withdrawn by an opt-out still resolves the pending consent', async () => {
+          const setup = await pendingSetup();
+          await recordBusinessOptOut({
+            businessId: setup.business._id, recipientEmail: 'optout@shop.example', unsubscribableStatuses: ['AUDITED'], withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now: at('2026-11-01T00:02:00Z'),
+          });
+          await expireLotReservation(setup.r.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound });
+          expect((await storedRequest(setup.request._id)).consent.placement).toBe('BLOCKED_OPTED_OUT');
+          expect(await inboundLotOf(setup.business._id)).toBeUndefined();
+        });
+
+        it('without a pending consent the functions behave exactly as before', async () => {
+          const { business, lot } = await openLot();
+          const r = await reserveWithIntent(lot._id);
+          expect((await expireLotReservation(r.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound })).ended).toBe(true);
+          const lots = await lotsOf(business._id);
+          expect(lots).toHaveLength(1);
+          expect(lots[0]!.status).toBe('OPEN');
+        });
+
+        it('a pending consent of a request that is no longer CONSENTED is not placed', async () => {
+          const setup = await pendingSetup();
+          await OwnerRequest.updateOne({ _id: setup.request._id }, { $set: { status: 'WITHDRAWN' } });
+          await expireLotReservation(setup.r.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound });
+          expect(await inboundLotOf(setup.business._id)).toBeUndefined();
+          const platform = (await lotsOf(setup.business._id))[0]!;
+          expect(platform.status).toBe('OPEN');
+          expect((await storedRequest(setup.request._id)).consent.placement).toBe('PENDING_RESERVATION');
+        });
+      });
+
+      describe('buying an inbound lot', () => {
+        const OWNER = 'owner@shop.example';
+        // A consented, released INBOUND lot; the buyer pays its fixed price
+        const inboundLot = async (email = OWNER) => {
+          // The platform OPEN lot of the business is replaced by the consent
+          const { business, audit } = await openLot();
+          const request = await confirmedFor(business, audit, email);
+          await consentFor(request._id);
+          const lot = (await inboundLotOf(business._id))!;
+          await Lot.updateOne({ _id: lot._id }, { $set: { releaseAt: at('2026-10-31T00:00:00Z') } });
+          return { business, audit, request, lot };
+        };
+        const buyInbound = async (lotId: Types.ObjectId, tenantId = studioA) => {
+          const { reservation } = await reserve(lotId, tenantId);
+          const paymentIntentId = `pi_in_${++piSeq}`;
+          await attachPaymentIntent(reservation._id, paymentIntentId);
+          const paid = await pay(paymentIntentId, { amountCents: 14900 });
+          if (paid.outcome !== 'paid') throw new Error(`not paid: ${paid.outcome}`);
+          return { reservation, paymentIntentId };
+        };
+
+        it('completeLotPurchase grants an INBOUND right with ownerRequestId; the request gets rightId', async () => {
+          const { request, lot } = await inboundLot();
+          const bought = await buyInbound(lot._id);
+          const out = await grant(bought.reservation._id);
+          expect(out.outcome).toBe('granted');
+          if (out.outcome !== 'granted') return;
+          const right = (await ContactRight.collection.findOne({ _id: out.right._id })) as Record<string, any>;
+          expect([right.source, String(right.ownerRequestId)]).toEqual(['INBOUND', String(request._id)]);
+          expect(String((await storedRequest(request._id)).rightId)).toBe(String(out.right._id));
+          expect(((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status).toBe('SOLD');
+        });
+
+        it('a new buyer lead gets contactEmail = the confirmed address, the consent fields and no email-guessed tag', async () => {
+          const { request, lot } = await inboundLot();
+          const bought = await buyInbound(lot._id);
+          const out = await grant(bought.reservation._id);
+          if (out.outcome !== 'granted') throw new Error('not granted');
+          const lead = (await Lead.collection.findOne({ _id: out.lead._id })) as Record<string, any>;
+          expect(lead).toMatchObject({ status: 'AUDITED', contactEmail: OWNER, ownerConsentEmail: OWNER, tags: ['purchased'] });
+          expect(String(lead.ownerRequestId)).toBe(String(request._id));
+          expect(lead.ownerConsentedAt).toEqual(consentAt);
+        });
+
+        it('an existing UNSUBSCRIBED buyer lead returns to AUDITED through the new edge, loses the unsubscribed tag and outreachError, and gets the confirmed address', async () => {
+          const { business, lot } = await inboundLot();
+          const existing = await Lead.create({
+            tenantId: studioA, businessId: business._id, businessName: 'Buy Co', originalUrl: 'https://buy.example', domain: business.domain, niche: 'dental',
+            status: 'UNSUBSCRIBED', tags: ['purchased', 'unsubscribed', EMAIL_GUESSED_TAG], contactEmail: 'info@buy.example',
+            outreachError: { code: 'CONTACT_OPTED_OUT', message: 'opted out', at: t0 },
+          });
+          const bought = await buyInbound(lot._id);
+          const out = await grant(bought.reservation._id);
+          if (out.outcome !== 'granted') throw new Error('not granted');
+          const lead = (await Lead.collection.findOne({ _id: existing._id })) as Record<string, any>;
+          expect(lead.status).toBe('AUDITED');
+          expect(lead.tags).toEqual(['purchased']);
+          expect(lead.outreachError).toBeUndefined();
+          expect(lead.contactEmail).toBe(OWNER);
+        });
+
+        it('an existing buyer lead in another status keeps its status and gets the confirmed address', async () => {
+          const { business, lot } = await inboundLot();
+          const existing = await Lead.create({
+            tenantId: studioA, businessId: business._id, businessName: 'Buy Co', originalUrl: 'https://buy.example', domain: business.domain, niche: 'dental',
+            status: 'REJECTED', contactEmail: 'info@buy.example',
+          });
+          const bought = await buyInbound(lot._id);
+          const out = await grant(bought.reservation._id);
+          if (out.outcome !== 'granted') throw new Error('not granted');
+          const lead = (await Lead.collection.findOne({ _id: existing._id })) as Record<string, any>;
+          expect([lead.status, lead.contactEmail, lead.ownerConsentEmail]).toEqual(['REJECTED', OWNER, OWNER]);
+        });
+
+        it('exactly-once grant for an inbound lot: five concurrent completeLotPurchase calls give one right, one lead and four already_done', async () => {
+          const { business, lot } = await inboundLot();
+          const bought = await buyInbound(lot._id);
+          const outs = await Promise.all(Array.from({ length: 5 }, () => grant(bought.reservation._id)));
+          expect(outs.filter((o) => o.outcome === 'granted')).toHaveLength(1);
+          expect(outs.filter((o) => o.outcome === 'already_done')).toHaveLength(4);
+          expect(await ContactRight.countDocuments({ businessId: business._id, source: 'INBOUND' })).toBe(1);
+          expect(await Lead.countDocuments({ businessId: business._id })).toBe(1);
+        });
+
+        it('an inbound grant whose request is no longer CONSENTED is refused and refunded (opted_out)', async () => {
+          const { business, request, lot } = await inboundLot();
+          const bought = await buyInbound(lot._id);
+          await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'WITHDRAWN' } });
+          expect(await grant(bought.reservation._id)).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+          expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(0);
+          expect(await Lead.countDocuments({ businessId: business._id })).toBe(0);
+          expect(((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status).toBe('WITHDRAWN');
+        });
+
+        it('the confirmed address suppressed again after consent: grant refused, refund opted_out', async () => {
+          const { business, lot } = await inboundLot();
+          const bought = await buyInbound(lot._id);
+          await SuppressedAddress.create({ hash: hashAddress(OWNER) });
+          expect(await grant(bought.reservation._id)).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+          expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(0);
+        });
+
+        it('INBOUND rights count toward MAX_PURCHASED_RIGHTS_PER_STUDIO', async () => {
+          const { lot } = await openLot();
+          const base = { tenantId: studioA, grantedAt: t0, expiresAt: at('2026-11-10T00:00:00Z'), cooldownUntil: at('2026-12-10T00:00:00Z') };
+          await ContactRight.create([
+            { ...base, businessId: new Types.ObjectId(), leadId: new Types.ObjectId(), source: 'INBOUND' },
+            { ...base, businessId: new Types.ObjectId(), leadId: new Types.ObjectId(), source: 'PURCHASE' },
+          ]);
+          await expect(reserve(lot._id, studioA, { maxPurchasedRights: 2 })).rejects.toMatchObject({ code: 'RIGHTS_LIMIT_REACHED' });
+        });
+
+        it('reserveLot hands the lot origin to priceOf and charges the stored price of an inbound lot', async () => {
+          const { lot } = await inboundLot();
+          const seen: unknown[] = [];
+          const { reservation } = await reserve(lot._id, studioA, {
+            priceOf: (l: { priceCents: number; origin?: string }) => {
+              seen.push(l.origin);
+              return l.origin === 'INBOUND' ? l.priceCents : 1000;
+            },
+          });
+          expect(seen).toEqual(['INBOUND']);
+          expect(reservation.amountCents).toBe(14900);
+        });
+      });
+
+      describe('Add lead and a live inbound lot', () => {
+        const add = (domain: string, now = t0) =>
+          addLeadToBusiness({
+            tenantId: studioA,
+            lead: { businessName: 'Buy Co', originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'QUEUED' },
+            deriveFromAudit: derive,
+            contactRight: { durations, source: 'ADD_LEAD', now, heldMinutes: 15 },
+            withdrawLots: { statuses: ['DRAFT', 'OPEN'], now },
+          });
+
+        it('Add lead of a business with an OPEN inbound lot (released or not) is refused held with no date and the lot stays', async () => {
+          const { business, request, lot } = await (async () => {
+            const made = await openLot();
+            const request = await confirmedFor(made.business, made.audit);
+            await consentFor(request._id);
+            return { ...made, request, lot: (await inboundLotOf(made.business._id))! };
+          })();
+          // Not yet released
+          await expect(add(business.domain)).rejects.toMatchObject({ code: 'CONTACT_RIGHT_REFUSED', reason: 'held', until: undefined });
+          // Released
+          await Lot.updateOne({ _id: lot._id }, { $set: { releaseAt: at('2026-10-31T00:00:00Z') } });
+          await expect(add(business.domain)).rejects.toMatchObject({ code: 'CONTACT_RIGHT_REFUSED', reason: 'held', until: undefined });
+          expect(((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status).toBe('OPEN');
+          expect(await Lead.countDocuments({ businessId: business._id })).toBe(0);
+          expect(request.status).toBe('CONFIRMED');
+        });
+
+        it('Add lead still withdraws a DRAFT/OPEN platform lot (REV-232 ruling unchanged)', async () => {
+          const { business, lot } = await openLot();
+          await add(business.domain);
+          expect(((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).withdrawReason).toBe('claimed_by_studio');
+        });
+
+        it('consent racing Add lead: either the consent links to the new right or Add lead is refused held, never both a hold and an inbound lot', async () => {
+          for (let round = 0; round < 10; round++) {
+            const made = await openLot();
+            const request = await confirmedFor(made.business, made.audit);
+            const [added] = await Promise.allSettled([add(made.business.domain), consentFor(request._id)]);
+            const live = (await lotsOf(made.business._id)).filter((l) => l.live);
+            const placement = (await storedRequest(request._id)).consent.placement;
+            if (added.status === 'fulfilled') {
+              expect([placement, live.length]).toEqual(['LINKED_TO_RIGHT', 0]);
+            } else {
+              expect(added.reason).toMatchObject({ code: 'CONTACT_RIGHT_REFUSED', reason: 'held' });
+              expect([placement, live.map((l) => l.origin)]).toEqual(['LOT_CREATED', ['INBOUND']]);
+            }
+          }
+        }, 120_000);
       });
     });
   });
@@ -4325,18 +4684,8 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     const t0 = at('2026-12-05T10:00:00Z');
     const lotPrice = { amountCents: 14900, currency: 'EUR', need: 0.6, band: 'B' as const, signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] };
     const price = { amountCents: 5000, currency: 'EUR', need: 0.6, band: 'B' as const, signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] };
-    // The first slot (09:00 or 17:00 UTC) at or after now + 60 minutes and notBefore: what the apps build from `inboundPlacementSettings`
-    const nextSlot = (now: Date, notBefore?: Date): Date => {
-      const earliest = Math.max(now.getTime() + 60 * 60_000, notBefore?.getTime() ?? 0);
-      const day = Math.floor(earliest / 86_400_000) * 86_400_000;
-      for (let d = 0; ; d++) {
-        for (const hour of [9, 17]) {
-          const slot = day + d * 86_400_000 + hour * 3_600_000;
-          if (slot >= earliest) return new Date(slot);
-        }
-      }
-    };
-    const settings: InboundPlacementSettings = { releaseAt: nextSlot, reopenLeadFrom: ['UNSUBSCRIBED'], supersedable: ['DRAFT', 'OPEN'] };
+    const nextSlot = nextInboundSlot;
+    const settings = inboundSettings;
     const studioA = new Types.ObjectId();
     const user = new Types.ObjectId();
     let seq = 0;
