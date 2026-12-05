@@ -212,6 +212,10 @@ export async function recordOwnerConsent(input: RecordOwnerConsentInput): Promis
  * how many consents it placed.
  */
 export async function applyPendingOwnerConsent(businessId: Types.ObjectId | string, opts: PlaceOptions): Promise<number> {
+  // Write skew: a consent transaction that saw the lot RESERVED and this transaction that moved it out write different
+  // documents, so neither conflicts and the consent would wait for a reservation that already ended. Every hook call writes
+  // the business, which every consent placement writes too, so exactly one of the two retries and sees the other's result.
+  await Business.updateOne({ _id: businessId }, { $set: { updatedAt: opts.now } }, { session: opts.session, timestamps: false });
   const pending = await OwnerRequest.find(
     { businessId, status: 'CONSENTED', 'consent.placement': PENDING },
     { _id: 1 },

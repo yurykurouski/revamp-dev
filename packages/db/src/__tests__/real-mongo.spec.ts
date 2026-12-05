@@ -4016,6 +4016,40 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         });
       });
 
+      describe('the RESERVED hook against a concurrent consent (write skew)', () => {
+        // The consent and the reservation's end read each other's state but, without a shared write, never conflict:
+        // the outcome must be PENDING with a RESERVED lot, or LOT_CREATED with an inbound lot, never PENDING with an OPEN lot
+        const rounds = 10;
+        const race = async (end: (reservationId: Types.ObjectId) => Promise<unknown>) => {
+          for (let i = 0; i < rounds; i++) {
+            const { business, audit, lot } = await openLot();
+            const r = await reserveWithIntent(lot._id);
+            const request = await confirmedFor(business, audit);
+            await Promise.all([consentFor(request._id, at('2026-11-01T00:01:00Z')), end(r.reservation._id)]);
+            const doc = await storedRequest(request._id);
+            const lots = await lotsOf(business._id);
+            const platform = lots.find((l) => String(l._id) === String(lot._id))!;
+            const created = lots.find((l) => l.origin === 'INBOUND');
+            if (doc.consent.placement === 'PENDING_RESERVATION') {
+              expect(platform.status, `round ${i}`).toBe('RESERVED');
+              expect(created).toBeUndefined();
+            } else {
+              expect(doc.consent.placement, `round ${i}`).toBe('LOT_CREATED');
+              expect(created, `round ${i}`).toMatchObject({ status: 'OPEN', live: true });
+              expect(String(doc.lotId)).toBe(String(created!._id));
+            }
+          }
+        };
+
+        it('a consent racing expireLotReservation is never left pending on an OPEN lot', async () => {
+          await race((id) => expireLotReservation(id, { now: at('2026-11-01T00:11:00Z'), inbound }));
+        });
+
+        it('a consent racing cancelLotReservation is never left pending on an OPEN lot', async () => {
+          await race((id) => cancelLotReservation(id, studioA, { inbound }));
+        });
+      });
+
       describe('buying an inbound lot', () => {
         const OWNER = 'owner@shop.example';
         // A consented, released INBOUND lot; the buyer pays its fixed price
