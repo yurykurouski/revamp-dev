@@ -28,7 +28,8 @@ describe('needLevel', () => {
 
 describe('MaskedLotSchema (REV-257)', () => {
   it('requires verifiedOwnerRequest and still refuses unknown keys', () => {
-    const { verifiedOwnerRequest: _omit, ...without } = item;
+    const without: Record<string, unknown> = { ...item };
+    delete without['verifiedOwnerRequest'];
     expect(MaskedLotSchema.safeParse(without).success).toBe(false);
     expect(MaskedLotSchema.safeParse({ ...item, verifiedOwnerRequest: true }).success).toBe(true);
     expect(MaskedLotSchema.safeParse({ ...item, origin: 'INBOUND' }).success).toBe(false);

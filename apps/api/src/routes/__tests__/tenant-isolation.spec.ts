@@ -818,6 +818,8 @@ const NO_TENANT_DATA = [
   'POST /public/checks/:viewToken/confirmations',
   // REV-256: the owner's retry of the prototype; the view token is the credential, platform-owned OwnerRequest only
   'POST /public/checks/:viewToken/preview/retry',
+  // REV-257: the owner's consent; the view token is the credential. The inbound lot and the holder's right are written only by @revamp/db, never read back
+  'POST /public/checks/:viewToken/consent',
   'POST /public/confirm',
   'GET /mvp/providers',
   'GET /discovery/reverse-geocode',
@@ -886,5 +888,25 @@ describe('leads carry only the studio\'s own contact right (REV-228)', () => {
 
     // B holds nothing and has its own business
     expect((await as(B).get('/leads')).body.data[0].contactRight).toBeNull();
+  });
+});
+
+describe('the owner consent shows only on the lead of the studio that holds the right (REV-257)', () => {
+  it('GET /leads/:id and the list carry ownerConsentedAt and ownerConsentEmail for the holder only', async () => {
+    const aLead = await Lead.findById(A.leadId).lean();
+    await Lead.updateOne({ _id: A.leadId }, { $set: { ownerRequestId: new Types.ObjectId(), ownerConsentedAt: new Date('2026-12-05T10:00:00Z'), ownerConsentEmail: 'owner@shop.example' } });
+    const C = await seedStudio('Charlie', { businessId: aLead!.businessId! });
+
+    const aDetail = await as(A).get(`/leads/${A.leadId}`);
+    expect(aDetail.body.data.lead).toMatchObject({ ownerConsentEmail: 'owner@shop.example', ownerConsentedAt: '2026-12-05T10:00:00.000Z' });
+    expect((await as(A).get('/leads')).body.data[0]).toMatchObject({ ownerConsentEmail: 'owner@shop.example' });
+
+    const cDetail = await as(C).get(`/leads/${C.leadId}`);
+    const cList = await as(C).get('/leads');
+    for (const body of [cDetail.body, cList.body]) {
+      expect(JSON.stringify(body)).not.toContain('owner@shop.example');
+      expect(JSON.stringify(body)).not.toContain('ownerConsent');
+    }
+    expect((await as(B).get(`/leads/${A.leadId}`)).status).toBe(404);
   });
 });

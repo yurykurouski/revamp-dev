@@ -40,6 +40,8 @@ const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g
 export function contactRightRefusal(error: ContactRightRefusedError): AppError {
   const until = error.until?.toISOString();
   if (error.reason === 'held') {
+    // REV-257: a live inbound lot holds the business with no end date
+    if (!until) return new AppError(409, 'CONTACT_RIGHT_HELD', 'Another studio or a pending sale holds this business.');
     return new AppError(409, 'CONTACT_RIGHT_HELD', `Another studio holds the right to contact this business until ${until}.`, { expiresAt: until });
   }
   if (error.reason === 'cooldown') {

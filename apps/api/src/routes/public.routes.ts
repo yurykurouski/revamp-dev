@@ -1,5 +1,5 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
-import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, CreateOwnerConfirmationSchema, OwnerViewTokenParamsSchema, type CreateOwnerCheck } from '@revamp/validation';
+import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, CreateOwnerConfirmationSchema, OwnerConsentSchema, OwnerViewTokenParamsSchema, type CreateOwnerCheck, type OwnerConsent } from '@revamp/validation';
 import { hashOwnerToken } from '@revamp/db';
 import { env } from '../config/env.js';
 import { createKeyedRateLimiter, redisRateLimitStore, type RateLimitStore } from '../middlewares/rateLimit.js';
@@ -8,6 +8,7 @@ import { redisConnection } from '../queues/connection.js';
 import { verifyTurnstile } from '../services/captcha.js';
 import { rateLimitIpKey } from '../services/ip-address.js';
 import { addressRateKey, confirmOwnerAddressByToken, requestOwnerConfirmation } from '../services/owner-confirmation.service.js';
+import { consentToOwnerCheck, type OwnerConsentDeps } from '../services/owner-consent.service.js';
 import { retryOwnerPreviewByToken } from '../services/owner-preview.service.js';
 import type { addOwnerPreviewJob } from '../queues/owner-preview.queue.js';
 import { createOwnerCheck, domainOfUrl, getOwnerCheck, type HostLookup } from '../services/owner-check.service.js';
@@ -27,6 +28,8 @@ export interface PublicRoutesDeps {
   lookup?: HostLookup;
   /** Queues the owner's prototype; the queue at runtime (REV-256) */
   enqueuePreview?: typeof addOwnerPreviewJob;
+  /** The consent service's test hooks (REV-257) */
+  consentDeps?: OwnerConsentDeps;
   now?: () => number;
 }
 
@@ -140,6 +143,21 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
     (req: Request, res: Response, next: NextFunction): void => {
       retryOwnerPreviewByToken(String(req.params['viewToken']), { enqueue: deps.enqueuePreview }).then(
         (data) => void res.status(202).json({ success: true, data }),
+        next,
+      );
+    },
+  );
+
+  // REV-257: the owner's explicit consent; the view token is the credential, so the per-IP limit of the check and no captcha.
+  // The answer is the owner's view whatever the consent did
+  router.post(
+    '/checks/:viewToken/consent',
+    validateParams(OwnerViewTokenParamsSchema),
+    validateBody(OwnerConsentSchema),
+    ipLimiter,
+    (req: Request, res: Response, next: NextFunction): void => {
+      consentToOwnerCheck(String(req.params['viewToken']), req.body as OwnerConsent, req.ip ?? 'unknown', deps.consentDeps).then(
+        (data) => void res.status(200).json({ success: true, data }),
         next,
       );
     },

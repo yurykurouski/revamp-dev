@@ -303,6 +303,8 @@ describe('LeadService', () => {
       ['held', 'CONTACT_RIGHT_HELD', new Date('2026-12-11T00:00:00.000Z'), { expiresAt: '2026-12-11T00:00:00.000Z' }],
       ['cooldown', 'BUSINESS_IN_COOLDOWN', new Date('2027-01-10T00:00:00.000Z'), { availableAt: '2027-01-10T00:00:00.000Z' }],
       ['opted_out', 'BUSINESS_OPTED_OUT', undefined, undefined],
+      // REV-257: a live inbound lot holds the business with no end date
+      ['held', 'CONTACT_RIGHT_HELD', undefined, undefined],
     ] as const)('maps a %s refusal to 409 %s and queues nothing (REV-225)', async (reason, code, until, details) => {
       vi.mocked(addLeadToBusiness).mockRejectedValue(new ContactRightRefusedError(reason, until));
       const error = await create(dto, { tenantId: 'studio-1' }).catch((e) => e);

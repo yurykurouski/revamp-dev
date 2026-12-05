@@ -14,7 +14,7 @@ import {
   priceFromAudit,
   type CreatePlatformAuditInput,
 } from '@revamp/validation';
-import type { LotStatus } from '@revamp/shared-types';
+import type { LotOrigin, LotStatus } from '@revamp/shared-types';
 import { LotError, createLot, createPlatformAudit, listMaskedLots, transitionLot, type MaskedLotRow, type ReuseCompletedAudits } from '@revamp/db';
 import { env, lotPriceDecayPercent, lotPriceSettings, scanSettings } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
@@ -228,10 +228,12 @@ const truncateToMinute = (value: Date | string): string => {
  * place the API computes a lot's price (listing, reservation, admin list); `Lot.priceCents` stays the audit price.
  */
 export function currentPriceOfLot(
-  lot: { priceCents: number; releaseAt?: Date | string | null },
+  lot: { priceCents: number; releaseAt?: Date | string | null; origin?: LotOrigin },
   now: Date,
   decayPercent: number = lotPriceDecayPercent,
 ): number {
+  // REV-257: an inbound lot has a fixed price: the owner asked, so there is nothing to discount
+  if (lot.origin === 'INBOUND') return lot.priceCents;
   if (!lot.releaseAt) return lot.priceCents;
   return currentLotPrice({
     storedCents: lot.priceCents,
@@ -244,10 +246,10 @@ export function currentPriceOfLot(
   });
 }
 
-/** Spreads the row so that any field the projection adds reaches the strict schema, which refuses it */
-const toMaskedCandidate = (row: MaskedLotRow, now: Date) => ({
+/** Spreads the row so that any field the projection adds reaches the strict schema, which refuses it; `origin` is the one field dropped (it only decides the price) */
+const toMaskedCandidate = ({ origin, ...row }: MaskedLotRow, now: Date) => ({
   ...row,
-  priceCents: currentPriceOfLot(row, now),
+  priceCents: currentPriceOfLot({ ...row, origin }, now),
   releaseAt: truncateToMinute(row.releaseAt),
   signals: row.signals.map((s) => ({ signal: s.signal, level: needLevel(s.need) })),
 });
