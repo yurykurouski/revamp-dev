@@ -1178,22 +1178,20 @@ describe('owner withdrawal (REV-258)', () => {
     expect(lotRes.status).toBe(200);
   });
 
-  it('POST /public/checks/:viewToken/withdrawal does the same with the view token and answers the owner view', async () => {
+  it('there is no withdrawal route by the view token: the check\'s starter cannot run the global opt-out', async () => {
     const { server, id, viewToken } = await setup();
-    const res = await request(server).post(`/public/checks/${viewToken}/withdrawal`).send({});
-    expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ status: 'WITHDRAWN', domain: 'example-clinic.test', consent: { email: ADDRESS, withdrawnAt: expect.any(String) } });
-    expect((await OwnerRequest.findById(id))!.status).toBe('WITHDRAWN');
-    const again = await request(server).post(`/public/checks/${viewToken}/withdrawal`).send({});
-    expect([again.status, again.body]).toEqual([200, res.body]);
-    const unknown = await request(server).post(`/public/checks/${'a'.repeat(43)}/withdrawal`).send({});
-    expect([unknown.status, unknown.body.error.code]).toEqual([404, 'OWNER_REQUEST_NOT_FOUND']);
+    for (const path of [`/public/checks/${viewToken}/withdrawal`, `/public/checks/${viewToken}/withdrawals`]) {
+      expect((await request(server).post(path).send({})).status).toBe(404);
+    }
+    expect((await OwnerRequest.findById(id))!.status).toBe('CONSENTED');
   });
 
-  it('the view-token route answers 409 OWNER_WITHDRAWAL_NOT_ALLOWED before consent', async () => {
-    const { server, viewToken } = await setup({}, false);
-    const res = await request(server).post(`/public/checks/${viewToken}/withdrawal`).send({});
-    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'OWNER_WITHDRAWAL_NOT_ALLOWED', { status: 'CONFIRMED' }]);
+  it('the token routes have a limiter of their own: the 5-an-hour check limit does not reach them', async () => {
+    const { withdrawToken } = await setup();
+    const server = await serve({ ipLimit: 1, viewLimit: 1000 });
+    for (let i = 0; i < 4; i++) expect((await lookup(server, withdrawToken)).status).toBe(200);
+    expect((await withdraw(server, withdrawToken)).status).toBe(200);
+    expect((await withdraw(server, withdrawToken)).status).toBe(200);
   });
 
   it('GET carries canWithdraw true while CONSENTED; after the withdrawal consent.withdrawnAt, no preview and no canWithdraw', async () => {

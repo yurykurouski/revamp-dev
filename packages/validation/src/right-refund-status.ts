@@ -5,13 +5,13 @@ import { RIGHT_REFUND_STATUSES, type RightRefundStatus } from '@revamp/shared-ty
 
 /**
  * - PENDING: written in the opt-out transaction; the worker has not called Stripe yet.
- * - CREATED: Stripe made the refund. SUCCEEDED and FAILED are final (a retry of a failed one is REV-241).
+ * - CREATED: Stripe made the refund. FAILED is final; SUCCEEDED may only move to FAILED (a retry of a failed one is REV-241).
  * - PENDING to FAILED: Stripe refused before any refund existed, or the payment is unknown.
  */
 export const RIGHT_REFUND_TRANSITIONS: Readonly<Record<RightRefundStatus, readonly RightRefundStatus[]>> = {
   PENDING: ['CREATED', 'FAILED'],
   CREATED: ['SUCCEEDED', 'FAILED'],
-  SUCCEEDED: [],
+  SUCCEEDED: ['FAILED'], // a refund can succeed and later fail (a bank returns it): never silently dropped
   FAILED: [],
 };
 

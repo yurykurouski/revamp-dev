@@ -132,7 +132,7 @@ export function markRightRefundSucceeded(i: { refundId: string; stripeEventId?: 
   });
 }
 
-/** PENDING or CREATED to FAILED, found by row id (no refund exists yet) or by Stripe's refund id */
+/** PENDING, CREATED or SUCCEEDED (a refund that later fails) to FAILED, found by row id (no refund exists yet) or by Stripe's refund id */
 export function markRightRefundFailed(
   i: ({ id: Types.ObjectId | string } | { refundId: string }) & {
     failure: { code: string; message: string };
@@ -150,6 +150,12 @@ export function markRightRefundFailed(
     ...(i.stripeEventId ? { stripeEventId: i.stripeEventId } : {}),
     ...(i.now ? { now: i.now } : {}),
   });
+}
+
+/** Sweep (d): rows left CREATED since `olderThan` (the refund webhook never arrived); the worker asks Stripe for their status */
+export async function createdRightRefundsToCheck(olderThan: Date, limit = 20): Promise<IRightRefundDocument[]> {
+  if (limit < 1) return [];
+  return RightRefund.find({ status: 'CREATED', updatedAt: { $lt: olderThan } }).sort({ updatedAt: 1 }).limit(limit);
 }
 
 /** The sweep's rows: PENDING and not touched since `olderThan`, oldest first */

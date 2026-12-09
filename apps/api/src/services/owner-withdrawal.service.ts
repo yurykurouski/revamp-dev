@@ -1,10 +1,9 @@
 import { findOwnerRequestByWithdrawToken, withdrawOwnerConsent } from '@revamp/db';
-import type { IOwnerCheckView, IOwnerWithdrawalView } from '@revamp/shared-types';
+import type { IOwnerWithdrawalView } from '@revamp/shared-types';
 import { LOT_LIVE_STATUSES, OWNER_WITHDRAWABLE, leadStatusesInto } from '@revamp/validation';
 import { AppError } from '../middlewares/errorHandler.js';
 import type { IOwnerRequestDocument } from '../models/OwnerRequest.model.js';
 import type { addPartialRefundJob } from '../queues/lot-reservation.queue.js';
-import { loadOwnerRequest, viewOf } from './owner-check.service.js';
 import { queuePartialRefund } from './partial-refund-enqueue.js';
 
 // REV-258: the owner takes the consent back, from the link in the confirmation email (a withdrawal token) or from the
@@ -43,9 +42,9 @@ export async function lookupOwnerWithdrawal(token: string): Promise<IOwnerWithdr
 }
 
 /** Runs the withdrawal; a repeat on a WITHDRAWN request is the same answer and writes nothing */
-async function withdraw(find: { withdrawToken: string } | { viewToken: string }, deps: OwnerWithdrawalDeps, missing: () => AppError): Promise<IOwnerRequestDocument> {
+async function withdraw(withdrawToken: string, deps: OwnerWithdrawalDeps): Promise<IOwnerRequestDocument> {
   const result = await withdrawOwnerConsent({
-    find,
+    withdrawToken,
     into: OWNER_WITHDRAWABLE,
     unsubscribableStatuses: leadStatusesInto('UNSUBSCRIBED'),
     withdrawLotStatuses: [...LOT_LIVE_STATUSES],
@@ -56,19 +55,12 @@ async function withdraw(find: { withdrawToken: string } | { viewToken: string },
     console.log(`[OwnerWithdrawal] request ${String(result.request._id)} withdrawn`);
     return result.request;
   }
-  if (!result.request) throw missing();
+  if (!result.request) throw invalidLink();
   if (result.request.status === 'WITHDRAWN') return result.request;
   throw wrongState(result.request.status);
 }
 
 /** `POST /public/withdrawals`: the link's token */
 export async function withdrawByToken(token: string, deps: OwnerWithdrawalDeps = {}): Promise<IOwnerWithdrawalView> {
-  return withdrawalView(await withdraw({ withdrawToken: token }, deps, invalidLink));
-}
-
-/** `POST /public/checks/:viewToken/withdrawal`: the request page; an unknown or expired token is the usual 404 */
-export async function withdrawByViewToken(viewToken: string, deps: OwnerWithdrawalDeps = {}): Promise<IOwnerCheckView> {
-  await loadOwnerRequest(viewToken);
-  const request = await withdraw({ viewToken }, deps, () => new AppError(404, 'OWNER_REQUEST_NOT_FOUND', 'Check not found'));
-  return viewOf(request);
+  return withdrawalView(await withdraw(token, deps));
 }

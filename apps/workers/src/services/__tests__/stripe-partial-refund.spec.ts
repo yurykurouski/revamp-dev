@@ -11,7 +11,7 @@ const findById = vi.hoisted(() => vi.fn());
 vi.mock('../../models/RightRefund.model.js', () => ({ RightRefund: { findById } }));
 vi.mock('bullmq', () => ({ UnrecoverableError: class UnrecoverableError extends Error {} }));
 
-const { processPartialRefundJob } = await import('../stripe-partial-refund.js');
+const { processPartialRefundJob, reconcileCreatedPartialRefund } = await import('../stripe-partial-refund.js');
 
 const ROW = '64f8a1234567890123456789';
 const TENANT = '5eed00000000000000000001';
@@ -64,7 +64,7 @@ describe('processPartialRefundJob (REV-258)', () => {
     const stripe = stripeDouble();
     stripe.refunds.create.mockResolvedValueOnce({ id: 're_1', status: 'failed', failure_reason: 'lost_or_stolen_card' });
     expect(await processPartialRefundJob(data, { secretKey: 'sk_test_x', stripe: stripe as never })).toEqual({ outcome: 'failed' });
-    expect(markRightRefundFailed).toHaveBeenCalledWith(expect.objectContaining({ refundId: 're_1', failure: { code: 'stripe_failed', message: 'lost_or_stolen_card' }, into: ['PENDING', 'CREATED'] }));
+    expect(markRightRefundFailed).toHaveBeenCalledWith(expect.objectContaining({ refundId: 're_1', failure: { code: 'stripe_failed', message: 'lost_or_stolen_card' }, into: ['PENDING', 'CREATED', 'SUCCEEDED'] }));
   });
 
   it('pending stays CREATED; the webhook finishes it', async () => {
@@ -105,7 +105,7 @@ describe('processPartialRefundJob (REV-258)', () => {
     findById.mockResolvedValueOnce(row({ paymentIntentId: undefined }));
     const stripe = stripeDouble();
     expect(await processPartialRefundJob(data, { secretKey: 'sk_test_x', stripe: stripe as never })).toEqual({ outcome: 'failed' });
-    expect(markRightRefundFailed).toHaveBeenCalledWith(expect.objectContaining({ id: row()._id, failure: expect.objectContaining({ code: 'no_payment' }), into: ['PENDING', 'CREATED'] }));
+    expect(markRightRefundFailed).toHaveBeenCalledWith(expect.objectContaining({ id: row()._id, failure: expect.objectContaining({ code: 'no_payment' }), into: ['PENDING', 'CREATED', 'SUCCEEDED'] }));
     expect(stripe.refunds.create).not.toHaveBeenCalled();
   });
 
@@ -155,5 +155,32 @@ describe('processPartialRefundJob (REV-258)', () => {
     const logged = [...vi.mocked(console.error).mock.calls, ...vi.mocked(console.log).mock.calls].map((c) => c.join(' ')).join('\n');
     expect(logged).not.toContain('sk_test_secret_value');
     expect(logged).not.toContain('partial-refund-');
+  });
+});
+
+describe('reconcileCreatedPartialRefund (REV-258, item 4)', () => {
+  const created = row({ status: 'CREATED', refundId: 're_1' });
+  const stripeWith = (refund: unknown) => ({ refunds: { retrieve: vi.fn().mockResolvedValue(refund) } });
+
+  it('re-fetches the refund by id and marks SUCCEEDED through the same path as the webhook', async () => {
+    const stripe = stripeWith({ id: 're_1', status: 'succeeded' });
+    expect(await reconcileCreatedPartialRefund(created as never, { secretKey: 'sk_test_x', stripe: stripe as never })).toBe('succeeded');
+    expect(stripe.refunds.retrieve).toHaveBeenCalledWith('re_1');
+    expect(markRightRefundSucceeded).toHaveBeenCalledWith(expect.objectContaining({ refundId: 're_1', into: ['CREATED'] }));
+  });
+
+  it.each(['failed', 'canceled'])('marks FAILED for a %s refund', async (status) => {
+    const stripe = stripeWith({ id: 're_1', status, failure_reason: 'bounced' });
+    expect(await reconcileCreatedPartialRefund(created as never, { secretKey: 'sk_test_x', stripe: stripe as never })).toBe('failed');
+    expect(markRightRefundFailed).toHaveBeenCalledWith(expect.objectContaining({ refundId: 're_1', failure: { code: `stripe_${status}`, message: 'bounced' } }));
+  });
+
+  it('leaves a still pending refund alone, and does nothing without a key', async () => {
+    const stripe = stripeWith({ id: 're_1', status: 'pending' });
+    expect(await reconcileCreatedPartialRefund(created as never, { secretKey: 'sk_test_x', stripe: stripe as never })).toBe('pending');
+    expect(await reconcileCreatedPartialRefund(created as never, { secretKey: undefined, stripe: stripe as never })).toBe('not_configured');
+    expect(markRightRefundSucceeded).not.toHaveBeenCalled();
+    expect(markRightRefundFailed).not.toHaveBeenCalled();
+    expect(stripe.refunds.retrieve).toHaveBeenCalledTimes(1);
   });
 });

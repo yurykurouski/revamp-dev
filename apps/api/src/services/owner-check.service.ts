@@ -66,7 +66,7 @@ function auditSummary(audit: AuditRecord): IOwnerAuditSummary {
 /** The statuses with a finished audit, in which the owner may pick an address (REV-255) */
 const WITH_CONTACT_OPTIONS: readonly OwnerRequestStatus[] = ['AUDITED', 'CONFIRMATION_SENT', 'CONFIRMED', 'CONSENTED', 'WITHDRAWN'];
 
-export async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> {
+async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> {
   const audit = await findAudit(request);
   const siteEmail = audit?.extractedContacts?.email;
   const confirmation = request.confirmation;
@@ -103,7 +103,7 @@ export async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerChec
           },
         }
       : {}),
-    // REV-258: the request page may take the consent back while it stands
+    // REV-258: tells the request page to point the owner to the emailed withdrawal link (it cannot withdraw itself)
     ...(request.status === 'CONSENTED' ? { canWithdraw: true } : {}),
   };
 }

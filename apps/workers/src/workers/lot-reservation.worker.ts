@@ -1,5 +1,5 @@
 import { DelayedError, UnrecoverableError, Worker, type Job } from 'bullmq';
-import { completeLotPurchase, expireLotReservation, markReservationInvalid, pendingRightRefundsToRequeue, type DeriveFromAudit } from '@revamp/db';
+import { completeLotPurchase, expireLotReservation, markReservationInvalid, createdRightRefundsToCheck, pendingRightRefundsToRequeue, type DeriveFromAudit } from '@revamp/db';
 import type { ILotReservationJobData, IPartialRefundJobData, InvalidBusinessReason, SiteDatedSign } from '@revamp/shared-types';
 import { leadFieldsFromAudit } from '@revamp/validation';
 import { env, inboundPlacement } from '../config/env.js';
@@ -13,7 +13,7 @@ import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { verifyBusinessSite } from '../services/purchase-verification.js';
 import { cancelStripePaymentIntent } from '../services/stripe-cancel.js';
-import { processPartialRefundJob, type PartialRefundOutcome } from '../services/stripe-partial-refund.js';
+import { processPartialRefundJob, reconcileCreatedPartialRefund, type PartialRefundOutcome } from '../services/stripe-partial-refund.js';
 import { refundPaymentIntent } from '../services/stripe-refund.js';
 import { jobTenant } from '../tenant.js';
 
@@ -272,11 +272,25 @@ export async function sweepPendingPartialRefunds(now: Date = new Date()): Promis
   return summary;
 }
 
+/** Sweep (d), REV-258: a partial refund left CREATED for over an hour is asked about at Stripe and settled like the webhook would; counts the settled ones */
+export async function sweepCreatedPartialRefunds(now: Date = new Date()): Promise<{ partialRefundsChecked: number }> {
+  const summary = { partialRefundsChecked: 0 };
+  for (const row of await createdRightRefundsToCheck(new Date(now.getTime() - 60 * 60_000))) {
+    try {
+      const outcome = await reconcileCreatedPartialRefund(row);
+      if (outcome === 'succeeded' || outcome === 'failed') summary.partialRefundsChecked++;
+    } catch (error) {
+      console.error(`[LotReservationWorker] Sweep could not check the partial refund ${String(row._id)}: ${errorText(error)}`);
+    }
+  }
+  return summary;
+}
+
 type WorkerResult =
   | { outcome: LotReservationJobOutcome }
   | { outcome: PurchaseVerificationOutcome }
   | { outcome: PartialRefundOutcome }
-  | { outcome: 'swept'; expired: number; requeued: number; reverified: number; refundsRetried: number; partialRefundsQueued: number };
+  | { outcome: 'swept'; expired: number; requeued: number; reverified: number; refundsRetried: number; partialRefundsQueued: number; partialRefundsChecked: number };
 
 /** At startup: without a Stripe key the workers can neither refund an invalid business nor cancel a PaymentIntent */
 export function warnWithoutStripeKey(secretKey: string | undefined = env.STRIPE_SECRET_KEY): void {
@@ -310,7 +324,11 @@ export const createLotReservationWorker = (): Worker => {
           console.error(`[LotReservationWorker] The partial refund sweep failed: ${errorText(error)}`);
           return { partialRefundsQueued: 0 };
         });
-        return { outcome: 'swept', ...expiry, ...paidSweep, ...refundSweep, ...partialSweep };
+        const createdSweep = await sweepCreatedPartialRefunds().catch((error: unknown) => {
+          console.error(`[LotReservationWorker] The CREATED partial refund sweep failed: ${errorText(error)}`);
+          return { partialRefundsChecked: 0 };
+        });
+        return { outcome: 'swept', ...expiry, ...paidSweep, ...refundSweep, ...partialSweep, ...createdSweep };
       }
       // REV-258: the Stripe call of a partial refund, queued after an opt-out ended a purchased right
       if (job.name === PARTIAL_REFUND_JOB_NAME) return processPartialRefundJob(job.data as IPartialRefundJobData);

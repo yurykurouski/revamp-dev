@@ -9,19 +9,16 @@ import { hashOwnerToken } from './owner-requests.js';
 // opt-out runs for every studio. `@revamp/db` does not depend on `@revamp/validation`, so the caller passes the status
 // sets of the tables (`OWNER_WITHDRAWABLE`, `leadStatusesInto('UNSUBSCRIBED')`, `LOT_LIVE_STATUSES`).
 
-/** The withdrawal link carries `withdrawToken`; the request page carries its view token */
-export type OwnerRequestLookup = { withdrawToken: string } | { viewToken: string };
-
-const filterOf = (find: OwnerRequestLookup) =>
-  'withdrawToken' in find ? { 'confirmation.withdrawTokenHash': hashOwnerToken(find.withdrawToken) } : { viewTokenHash: hashOwnerToken(find.viewToken) };
+const filterOf = (withdrawToken: string) => ({ 'confirmation.withdrawTokenHash': hashOwnerToken(withdrawToken) });
 
 /** The request behind a withdrawal token, whatever its status or age: consent never expires, so neither does withdrawal */
 export async function findOwnerRequestByWithdrawToken(token: string): Promise<IOwnerRequestDocument | null> {
-  return OwnerRequest.findOne(filterOf({ withdrawToken: token })).exec();
+  return OwnerRequest.findOne(filterOf(token)).exec();
 }
 
 export interface WithdrawOwnerConsentInput {
-  find: OwnerRequestLookup;
+  /** The raw token of the emailed link: the only credential (the check's starter is not necessarily the owner) */
+  withdrawToken: string;
   /** `OWNER_WITHDRAWABLE` */
   into: readonly OwnerRequestStatus[];
   /** `leadStatusesInto('UNSUBSCRIBED')` */
@@ -40,7 +37,7 @@ export type WithdrawOwnerConsentResult =
  * withdrawn, expired) writes nothing and is returned as it is. Otherwise the business document is written first (the
  * write-skew rule of REV-257: a withdrawal, an unsubscribe click, a consent and a grant always conflict, and the loser
  * retries and sees the winner's result), the request moves CONSENTED to WITHDRAWN with `consent.withdrawnAt`, and
- * `optOutInSession` runs with the confirmed address. Stripe is never called here: a purchased right that ended gets a
+ * `optOutInSession` runs with the confirmed address. Every other `CONSENTED` request of the business moves to `WITHDRAWN` too. Stripe is never called here: a purchased right that ended gets a
  * PENDING `RightRefund` and the caller queues its job after the commit (`result.optOut.rightRefund`).
  */
 export async function withdrawOwnerConsent(input: WithdrawOwnerConsentInput): Promise<WithdrawOwnerConsentResult> {
@@ -50,7 +47,7 @@ export async function withdrawOwnerConsent(input: WithdrawOwnerConsentInput): Pr
   await mongoose.connection.transaction(async (session) => {
     // A retried transaction starts from zero again
     result = { withdrawn: false, request: null };
-    const current = await OwnerRequest.findOne(filterOf(input.find), null, { session });
+    const current = await OwnerRequest.findOne(filterOf(input.withdrawToken), null, { session });
     if (!current) return;
     result = { withdrawn: false, request: current };
     const email = current.consent?.email;
@@ -63,6 +60,12 @@ export async function withdrawOwnerConsent(input: WithdrawOwnerConsentInput): Pr
       { new: true, session },
     );
     if (!withdrawn) return;
+    // Every other consent of the business ends with it: the business is opted out for everyone
+    await OwnerRequest.updateMany(
+      { businessId: withdrawn.businessId, _id: { $ne: withdrawn._id }, status: { $in: [...input.into] }, consent: { $exists: true } },
+      { $set: { status: 'WITHDRAWN', 'consent.withdrawnAt': now } },
+      { session },
+    );
     const optOut = await optOutInSession(
       {
         businessId: withdrawn.businessId,

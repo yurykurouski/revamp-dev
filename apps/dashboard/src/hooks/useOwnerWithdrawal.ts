@@ -20,7 +20,13 @@ export function useOwnerWithdrawal() {
   const location = useLocation();
   // Captured on the first render: the hash is gone from the address bar a moment later
   const [token] = useState(() => {
-    const raw = decodeURIComponent(location.hash.replace(/^#/, ''));
+    let raw: string;
+    try {
+      raw = decodeURIComponent(location.hash.replace(/^#/, ''));
+    } catch {
+      // A malformed escape (`#abc%E0`) is an invalid link, never a crash
+      return null;
+    }
     return OwnerWithdrawalTokenSchema.safeParse({ token: raw }).success ? raw : null;
   });
   const [state, setState] = useState<OwnerWithdrawalState>(token ? { step: 'loading' } : { step: 'invalid' });

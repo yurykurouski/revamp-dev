@@ -61,7 +61,6 @@ const PUBLIC_ROUTES = [
   // REV-258: the owner's withdrawal; the withdrawal token (link) or the view token (request page) is the credential
   'POST /public/withdrawals/lookup',
   'POST /public/withdrawals',
-  'POST /public/checks/:viewToken/withdrawal',
   'POST /public/confirm',
   // Stripe, signed: the signature on the raw body is the credential (REV-234)
   'POST /payments/webhook',

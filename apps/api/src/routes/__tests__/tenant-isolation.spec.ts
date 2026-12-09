@@ -823,7 +823,6 @@ const NO_TENANT_DATA = [
   // REV-258: the owner's withdrawal; a refund row is written only by @revamp/db and queued by id, never read back
   'POST /public/withdrawals/lookup',
   'POST /public/withdrawals',
-  'POST /public/checks/:viewToken/withdrawal',
   'POST /public/confirm',
   'GET /mvp/providers',
   'GET /discovery/reverse-geocode',

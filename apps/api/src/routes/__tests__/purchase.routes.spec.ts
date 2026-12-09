@@ -729,6 +729,19 @@ describe('partial refunds in the webhook (REV-258)', () => {
     expect((await LotReservation.findById(reservation._id).lean())?.status).toBe('SUCCEEDED');
   });
 
+  it('a SUCCEEDED partial refund that later fails moves to FAILED with a PARTIAL_REFUND_FAILED entry and a log (item 3)', async () => {
+    const { reservation, row, refundId, pi } = await partial();
+    await webhook(refundEvent('refund.updated', pi, { id: refundId, status: 'succeeded' }, 'evt_pr_s'));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const res = await webhook(refundEvent('refund.updated', pi, { id: refundId, status: 'failed', failure_reason: 'bounced' }, 'evt_pr_f'));
+    const logged = errorSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+    errorSpy.mockRestore();
+    expect(res.status).toBe(200);
+    expect(await RightRefund.findById(row._id).lean()).toMatchObject({ status: 'FAILED' });
+    expect(await entries(reservation._id, 'PARTIAL_REFUND_FAILED')).toHaveLength(1);
+    expect(logged).toContain(String(row._id));
+  });
+
   it('a replayed event writes nothing and answers 200', async () => {
     const { reservation, refundId, pi } = await partial();
     const payload = refundEvent('refund.updated', pi, { id: refundId, status: 'succeeded' }, 'evt_pr_replay');

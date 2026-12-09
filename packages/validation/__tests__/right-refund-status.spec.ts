@@ -3,10 +3,10 @@ import { RIGHT_REFUND_STATUSES } from '@revamp/shared-types';
 import { RIGHT_REFUND_TRANSITIONS, canRightRefundTransition, rightRefundStatusesInto } from '../src/index';
 
 describe('right refund status table (REV-258)', () => {
-  it('PENDING moves to CREATED or FAILED; CREATED to SUCCEEDED or FAILED; SUCCEEDED and FAILED are final', () => {
+  it('PENDING moves to CREATED or FAILED; CREATED to SUCCEEDED or FAILED; SUCCEEDED only to FAILED (a refund that later fails); FAILED is final', () => {
     expect(RIGHT_REFUND_TRANSITIONS.PENDING).toEqual(['CREATED', 'FAILED']);
     expect(RIGHT_REFUND_TRANSITIONS.CREATED).toEqual(['SUCCEEDED', 'FAILED']);
-    expect(RIGHT_REFUND_TRANSITIONS.SUCCEEDED).toEqual([]);
+    expect(RIGHT_REFUND_TRANSITIONS.SUCCEEDED).toEqual(['FAILED']);
     expect(RIGHT_REFUND_TRANSITIONS.FAILED).toEqual([]);
   });
 
@@ -14,8 +14,8 @@ describe('right refund status table (REV-258)', () => {
     expect(rightRefundStatusesInto('CREATED')).toEqual(['PENDING']);
   });
 
-  it('rightRefundStatusesInto(FAILED) is PENDING and CREATED', () => {
-    expect(rightRefundStatusesInto('FAILED')).toEqual(['PENDING', 'CREATED']);
+  it('rightRefundStatusesInto(FAILED) is PENDING, CREATED and SUCCEEDED', () => {
+    expect(rightRefundStatusesInto('FAILED')).toEqual(['PENDING', 'CREATED', 'SUCCEEDED']);
   });
 
   it('rightRefundStatusesInto(SUCCEEDED) is CREATED only', () => {

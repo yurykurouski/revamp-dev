@@ -12,7 +12,7 @@ import { consentToOwnerCheck, type OwnerConsentDeps } from '../services/owner-co
 import { retryOwnerPreviewByToken } from '../services/owner-preview.service.js';
 import type { addOwnerPreviewJob } from '../queues/owner-preview.queue.js';
 import type { addPartialRefundJob } from '../queues/lot-reservation.queue.js';
-import { lookupOwnerWithdrawal, withdrawByToken, withdrawByViewToken } from '../services/owner-withdrawal.service.js';
+import { lookupOwnerWithdrawal, withdrawByToken } from '../services/owner-withdrawal.service.js';
 import { createOwnerCheck, domainOfUrl, getOwnerCheck, type HostLookup } from '../services/owner-check.service.js';
 
 export interface PublicRoutesDeps {
@@ -64,6 +64,16 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
   });
   const viewLimiter = createKeyedRateLimiter({
     name: 'public-view-ip',
+    limit: deps.viewLimit ?? env.PUBLIC_VIEW_RATE_LIMIT,
+    windowSeconds: deps.ipWindowSeconds ?? env.PUBLIC_CHECK_RATE_WINDOW_SECONDS,
+    store,
+    key: (req) => rateLimitIpKey(req.ip),
+    unavailable: UNAVAILABLE,
+    now: deps.now,
+  });
+  // REV-258: the withdrawal link must keep working for an owner whose address already used its public-check budget
+  const withdrawLimiter = createKeyedRateLimiter({
+    name: 'owner-withdrawal-ip',
     limit: deps.viewLimit ?? env.PUBLIC_VIEW_RATE_LIMIT,
     windowSeconds: deps.ipWindowSeconds ?? env.PUBLIC_CHECK_RATE_WINDOW_SECONDS,
     store,
@@ -167,24 +177,16 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
     },
   );
 
-  // REV-258: the owner takes the consent back. The link's token (in the confirmation email) or the view token (the request
-  // page) is the credential. The answers never say whether a right ended, a refund was written or a lot was withdrawn
-  router.post('/withdrawals/lookup', validateBody(OwnerWithdrawalTokenSchema), viewLimiter, (req: Request, res: Response, next: NextFunction): void => {
+  // REV-258: the owner takes the consent back. Only the token of the emailed link is the credential (never the view token). The answers never say whether a right ended, a refund was written or a lot was withdrawn
+  router.post('/withdrawals/lookup', validateBody(OwnerWithdrawalTokenSchema), withdrawLimiter, (req: Request, res: Response, next: NextFunction): void => {
     lookupOwnerWithdrawal((req.body as OwnerWithdrawalToken).token).then(
       (data) => void res.status(200).json({ success: true, data }),
       next,
     );
   });
 
-  router.post('/withdrawals', validateBody(OwnerWithdrawalTokenSchema), ipLimiter, (req: Request, res: Response, next: NextFunction): void => {
+  router.post('/withdrawals', validateBody(OwnerWithdrawalTokenSchema), withdrawLimiter, (req: Request, res: Response, next: NextFunction): void => {
     withdrawByToken((req.body as OwnerWithdrawalToken).token, { enqueue: deps.enqueuePartialRefund }).then(
-      (data) => void res.status(200).json({ success: true, data }),
-      next,
-    );
-  });
-
-  router.post('/checks/:viewToken/withdrawal', validateParams(OwnerViewTokenParamsSchema), ipLimiter, (req: Request, res: Response, next: NextFunction): void => {
-    withdrawByViewToken(String(req.params['viewToken']), { enqueue: deps.enqueuePartialRefund }).then(
       (data) => void res.status(200).json({ success: true, data }),
       next,
     );

@@ -1720,7 +1720,7 @@ export interface IOwnerCheckView {
   canConsent?: boolean;
   /** REV-257: CONSENTED and WITHDRAWN. Never a placement, lot, right or studio */
   consent?: { at: string; textVersion: string; email: string; withdrawnAt?: string };
-  /** REV-258: true only while CONSENTED; the request page withdraws through `POST /public/checks/:viewToken/withdrawal` */
+  /** REV-258: true only while CONSENTED; the request page points the owner to the emailed withdrawal link (the view token cannot withdraw: its holder may not be the owner) */
   canWithdraw?: boolean;
 }
 

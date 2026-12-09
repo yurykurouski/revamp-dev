@@ -124,6 +124,11 @@ describe('OwnerWithdrawPage (REV-258)', () => {
     expect(alert()).toBe(en.ownerWithdraw.invalid);
     act(() => root.unmount());
     root = createRoot(container);
+    await mount('/check/withdraw#abc%E0');
+    expect(ownerWithdrawalApi.lookup).not.toHaveBeenCalled();
+    expect(alert()).toBe(en.ownerWithdraw.invalid);
+    act(() => root.unmount());
+    root = createRoot(container);
     await mount('/check/withdraw#not-a-token');
     expect(ownerWithdrawalApi.lookup).not.toHaveBeenCalled();
     expect(alert()).toBe(en.ownerWithdraw.invalid);

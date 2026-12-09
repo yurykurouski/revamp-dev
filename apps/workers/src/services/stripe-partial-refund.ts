@@ -1,6 +1,6 @@
 import { UnrecoverableError } from 'bullmq';
 import Stripe from 'stripe';
-import { markRightRefundCreated, markRightRefundFailed, markRightRefundSucceeded } from '@revamp/db';
+import { markRightRefundCreated, markRightRefundFailed, markRightRefundSucceeded, type IRightRefundDocument } from '@revamp/db';
 import type { IPartialRefundJobData } from '@revamp/shared-types';
 import { rightRefundStatusesInto } from '@revamp/validation';
 import { env } from '../config/env.js';
@@ -88,4 +88,30 @@ export async function processPartialRefundJob(data: IPartialRefundJobData, deps:
   }
   console.log(`[PartialRefund] Refund ${id} created`);
   return { outcome: 'created' };
+}
+
+/**
+ * Sweep (d): a row left CREATED (the `refund.updated` webhook never arrived). Asks Stripe for the refund by id and applies its
+ * status through the same compare-and-set functions as the webhook, so the two can never both win. Without a key it does nothing.
+ */
+export async function reconcileCreatedPartialRefund(
+  row: Pick<IRightRefundDocument, 'refundId'>,
+  deps: PartialRefundDeps = {},
+): Promise<'succeeded' | 'failed' | 'pending' | 'not_configured'> {
+  const secretKey = 'secretKey' in deps ? deps.secretKey : env.STRIPE_SECRET_KEY;
+  if (!secretKey || !row.refundId) return 'not_configured';
+  const refund = await (deps.stripe ?? new Stripe(secretKey)).refunds.retrieve(row.refundId);
+  if (refund.status === 'succeeded') {
+    await markRightRefundSucceeded({ refundId: refund.id, into: rightRefundStatusesInto('SUCCEEDED') });
+    return 'succeeded';
+  }
+  if (refund.status === 'failed' || refund.status === 'canceled') {
+    await markRightRefundFailed({
+      refundId: refund.id,
+      failure: { code: `stripe_${refund.status}`, message: clip(refund.failure_reason) || `The refund was ${refund.status}` },
+      into: rightRefundStatusesInto('FAILED'),
+    });
+    return 'failed';
+  }
+  return 'pending';
 }
