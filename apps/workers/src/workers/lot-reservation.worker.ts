@@ -1,6 +1,6 @@
 import { DelayedError, UnrecoverableError, Worker, type Job } from 'bullmq';
-import { completeLotPurchase, expireLotReservation, markReservationInvalid, type DeriveFromAudit } from '@revamp/db';
-import type { ILotReservationJobData, InvalidBusinessReason, SiteDatedSign } from '@revamp/shared-types';
+import { completeLotPurchase, expireLotReservation, markReservationInvalid, pendingRightRefundsToRequeue, type DeriveFromAudit } from '@revamp/db';
+import type { ILotReservationJobData, IPartialRefundJobData, InvalidBusinessReason, SiteDatedSign } from '@revamp/shared-types';
 import { leadFieldsFromAudit } from '@revamp/validation';
 import { env, inboundPlacement } from '../config/env.js';
 import { Audit } from '../models/Audit.model.js';
@@ -8,11 +8,12 @@ import { Business } from '../models/Business.model.js';
 import { LedgerEntry } from '../models/LedgerEntry.model.js';
 import { LotReservation } from '../models/LotReservation.model.js';
 import { addAiGenerationJob } from '../queues/ai.queue.js';
-import { SWEEP_JOB_NAME, VERIFY_JOB_NAME, addLotReservationExpiryJob, addPurchaseVerificationJob, registerSweepJob } from '../queues/lot-reservation.queue.js';
+import { PARTIAL_REFUND_JOB_NAME, SWEEP_JOB_NAME, VERIFY_JOB_NAME, addLotReservationExpiryJob, addPartialRefundJob, addPurchaseVerificationJob, registerSweepJob } from '../queues/lot-reservation.queue.js';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { verifyBusinessSite } from '../services/purchase-verification.js';
 import { cancelStripePaymentIntent } from '../services/stripe-cancel.js';
+import { processPartialRefundJob, type PartialRefundOutcome } from '../services/stripe-partial-refund.js';
 import { refundPaymentIntent } from '../services/stripe-refund.js';
 import { jobTenant } from '../tenant.js';
 
@@ -257,23 +258,38 @@ export async function sweepStuckRefunds(now: Date = new Date()): Promise<{ refun
   return summary;
 }
 
+/** Sweep (c), REV-258: a partial refund row left PENDING for over two minutes (the API's enqueue failed, or the job ran out of attempts) is queued again; a live job is kept */
+export async function sweepPendingPartialRefunds(now: Date = new Date()): Promise<{ partialRefundsQueued: number }> {
+  const summary = { partialRefundsQueued: 0 };
+  for (const row of await pendingRightRefundsToRequeue(new Date(now.getTime() - STUCK_AFTER_MS))) {
+    const id = String(row._id);
+    try {
+      if (await addPartialRefundJob({ tenantId: String(row.tenantId), rightRefundId: id })) summary.partialRefundsQueued++;
+    } catch (error) {
+      console.error(`[LotReservationWorker] Sweep could not queue the partial refund ${id}: ${errorText(error)}`);
+    }
+  }
+  return summary;
+}
+
 type WorkerResult =
   | { outcome: LotReservationJobOutcome }
   | { outcome: PurchaseVerificationOutcome }
-  | { outcome: 'swept'; expired: number; requeued: number; reverified: number; refundsRetried: number };
+  | { outcome: PartialRefundOutcome }
+  | { outcome: 'swept'; expired: number; requeued: number; reverified: number; refundsRetried: number; partialRefundsQueued: number };
 
 /** At startup: without a Stripe key the workers can neither refund an invalid business nor cancel a PaymentIntent */
 export function warnWithoutStripeKey(secretKey: string | undefined = env.STRIPE_SECRET_KEY): void {
   if (!secretKey) {
-    console.error('[Purchase] STRIPE_SECRET_KEY is not set in the workers: invalid businesses cannot be refunded and PaymentIntents cannot be canceled');
+    console.error('[Purchase] STRIPE_SECRET_KEY is not set in the workers: invalid businesses cannot be refunded, partial refunds cannot be made and PaymentIntents cannot be canceled');
   }
 }
 
 export const createLotReservationWorker = (): Worker => {
   warnWithoutStripeKey();
-  const worker = new Worker<ILotReservationJobData, WorkerResult>(
+  const worker = new Worker<ILotReservationJobData | IPartialRefundJobData, WorkerResult>(
     QUEUE_NAMES.LOT_RESERVATION,
-    async (job: Job<ILotReservationJobData>, token?: string): Promise<WorkerResult> => {
+    async (job: Job<ILotReservationJobData | IPartialRefundJobData>, token?: string): Promise<WorkerResult> => {
       // The repeating sweep (every minute) is the backstop for stranded reservations; it has no studio and touches only
       // overdue PENDING reservations through the same compare-and-set functions
       if (job.name === SWEEP_JOB_NAME) {
@@ -290,12 +306,18 @@ export const createLotReservationWorker = (): Worker => {
           console.error(`[LotReservationWorker] The refund sweep failed: ${errorText(error)}`);
           return { refundsRetried: 0 };
         });
-        return { outcome: 'swept', ...expiry, ...paidSweep, ...refundSweep };
+        const partialSweep = await sweepPendingPartialRefunds().catch((error: unknown) => {
+          console.error(`[LotReservationWorker] The partial refund sweep failed: ${errorText(error)}`);
+          return { partialRefundsQueued: 0 };
+        });
+        return { outcome: 'swept', ...expiry, ...paidSweep, ...refundSweep, ...partialSweep };
       }
+      // REV-258: the Stripe call of a partial refund, queued after an opt-out ended a purchased right
+      if (job.name === PARTIAL_REFUND_JOB_NAME) return processPartialRefundJob(job.data as IPartialRefundJobData);
       if (job.name === VERIFY_JOB_NAME) {
-        return processPurchaseVerificationJob(job.data, { isLastAttempt: job.attemptsMade + 1 >= (job.opts?.attempts ?? 1) });
+        return processPurchaseVerificationJob(job.data as ILotReservationJobData, { isLastAttempt: job.attemptsMade + 1 >= (job.opts?.attempts ?? 1) });
       }
-      return processLotReservationJob(job.data, {
+      return processLotReservationJob(job.data as ILotReservationJobData, {
         requeue: async (delayMs) => {
           await job.moveToDelayed(Date.now() + delayMs, token);
           throw new DelayedError();
