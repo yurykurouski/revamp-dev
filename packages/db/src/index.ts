@@ -16,6 +16,7 @@ export * from './models/PlatformScan.model.js';
 export * from './models/LotReservation.model.js';
 export * from './models/LedgerEntry.model.js';
 export * from './models/OwnerRequest.model.js';
+export * from './models/RightRefund.model.js';
 export * from './models/PlatformEmail.model.js';
 
 export * from './password.js';

@@ -61,6 +61,8 @@ LotReservationSchema.index({ tenantId: 1, status: 1 });
 LotReservationSchema.index({ status: 1, expiresAt: 1 });
 // The sweeps of PAID reservations whose check job is gone (REV-235)
 LotReservationSchema.index({ status: 1, paidAt: 1 });
+// The right a purchase granted: the partial refund finds the paid reservation by it (REV-258)
+LotReservationSchema.index({ rightId: 1 }, { sparse: true });
 
 export const LotReservation: Model<ILotReservationDocument> =
   (mongoose.models.LotReservation as Model<ILotReservationDocument>) ||

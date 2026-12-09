@@ -8,3 +8,4 @@ export * from './SuppressedAddress.model.js';
 export * from './Lot.model.js';
 export * from './Business.model.js';
 export * from './OwnerRequest.model.js';
+export * from './RightRefund.model.js';

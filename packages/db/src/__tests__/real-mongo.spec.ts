@@ -58,6 +58,7 @@ import {
   reserveLot,
 } from '../lot-purchase.js';
 import { OwnerRequest } from '../models/OwnerRequest.model.js';
+import { RightRefund } from '../models/RightRefund.model.js';
 import {
   confirmOwnerAddress,
   createOwnerRequest,
@@ -4763,6 +4764,93 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(String(stored.ownerRequestId)).toBe(String(ownerRequestId));
       expect(stored.ownerConsentedAt).toEqual(at('2026-12-05T10:00:00Z'));
       expect(stored.ownerConsentEmail).toBe('owner@shop.example');
+    });
+  });
+
+  describe('right refund models (REV-258)', () => {
+    const refundFields = (over: Record<string, unknown> = {}) => ({
+      tenantId: new Types.ObjectId(),
+      rightId: new Types.ObjectId(),
+      reservationId: new Types.ObjectId(),
+      lotId: new Types.ObjectId(),
+      businessId: new Types.ObjectId(),
+      paymentIntentId: 'pi_test_1',
+      amountCents: 7450,
+      priceCents: 14900,
+      currency: 'eur',
+      clock: { grantedAt: at('2026-12-01T00:00:00Z'), expiresAt: at('2027-03-01T00:00:00Z'), endedAt: at('2027-01-15T00:00:00Z') },
+      cause: 'opt_out',
+      ...over,
+    });
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-right-refund-models-test' });
+      await Promise.all([RightRefund.init(), LedgerEntry.init(), OwnerRequest.init()]);
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+
+    it('a RightRefund keeps tenantId, rightId, reservationId, lotId, businessId, paymentIntentId, amountCents, priceCents, currency, clock, cause, status, refundId and failure', async () => {
+      const row = await RightRefund.create(refundFields({ refundId: 're_1', failure: { code: 'x', message: 'y', at: at('2027-01-16T00:00:00Z') } }));
+      const stored = (await RightRefund.collection.findOne({ _id: row._id })) as Record<string, any>;
+      expect(stored).toMatchObject({ paymentIntentId: 'pi_test_1', amountCents: 7450, priceCents: 14900, currency: 'EUR', cause: 'opt_out', status: 'PENDING', refundId: 're_1' });
+      expect(stored.clock.endedAt).toEqual(at('2027-01-15T00:00:00Z'));
+      expect(stored.failure).toMatchObject({ code: 'x', message: 'y' });
+      for (const k of ['tenantId', 'rightId', 'reservationId', 'lotId', 'businessId']) expect(stored[k]).toBeInstanceOf(Types.ObjectId);
+    });
+
+    it('rightId is unique', async () => {
+      const rightId = new Types.ObjectId();
+      await RightRefund.create(refundFields({ rightId }));
+      await expect(RightRefund.create(refundFields({ rightId }))).rejects.toMatchObject({ code: 11000 });
+    });
+
+    it('refundId is unique when present, and many rows may have none', async () => {
+      await RightRefund.create(refundFields({ refundId: 're_dup' }));
+      await expect(RightRefund.create(refundFields({ refundId: 're_dup' }))).rejects.toMatchObject({ code: 11000 });
+      await RightRefund.create(refundFields());
+      await RightRefund.create(refundFields());
+    });
+
+    it('amountCents must be at least 1', async () => {
+      await expect(RightRefund.create(refundFields({ amountCents: 0 }))).rejects.toThrow(/amountCents/);
+    });
+
+    it('status and cause are enums', async () => {
+      await expect(RightRefund.create(refundFields({ status: 'DONE' }))).rejects.toThrow(/status/);
+      await expect(RightRefund.create(refundFields({ cause: 'because' }))).rejects.toThrow(/cause/);
+    });
+
+    it('a second PARTIAL_REFUND_CREATED / _SUCCEEDED / _FAILED of one reservation is a duplicate', async () => {
+      for (const type of ['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED', 'PARTIAL_REFUND_FAILED'] as const) {
+        const entry = { tenantId: new Types.ObjectId(), reservationId: new Types.ObjectId(), lotId: new Types.ObjectId(), type, amountCents: 100, currency: 'EUR' };
+        expect((await appendLedgerEntry(entry)).duplicate).toBe(false);
+        expect(await appendLedgerEntry(entry)).toEqual({ duplicate: true });
+      }
+    });
+
+    it('REFUND_FAILED may still repeat for one reservation', async () => {
+      const entry = { tenantId: new Types.ObjectId(), reservationId: new Types.ObjectId(), lotId: new Types.ObjectId(), type: 'REFUND_FAILED' as const, amountCents: 100, currency: 'EUR' };
+      expect((await appendLedgerEntry(entry)).duplicate).toBe(false);
+      expect((await appendLedgerEntry(entry)).duplicate).toBe(false);
+    });
+
+    it('confirmation.withdrawTokenHash is stored and unique when present', async () => {
+      const base = (over: Record<string, unknown>) => ({
+        businessId: new Types.ObjectId(), auditId: new Types.ObjectId(), domain: `wd-${new Types.ObjectId().toString()}.example`, niche: 'dental', city: 'Vilnius',
+        status: 'CONFIRMATION_SENT', viewTokenHash: new Types.ObjectId().toString().padEnd(64, '1'), requesterIpHash: 'b'.repeat(64), expiresAt: at('2027-01-01T00:00:00Z'), ...over,
+      });
+      const conf = (n: string, withdraw?: string) => ({
+        email: 'o@shop.example', tokenHash: n.repeat(64), expiresAt: at('2027-01-01T00:00:00Z'), sentAt: at('2026-12-01T00:00:00Z'),
+        ...(withdraw ? { withdrawTokenHash: withdraw.repeat(64) } : {}),
+      });
+      const first = await OwnerRequest.create(base({ confirmation: conf('1', 'a') }));
+      const stored = (await OwnerRequest.collection.findOne({ _id: first._id })) as Record<string, any>;
+      expect(stored.confirmation.withdrawTokenHash).toBe('a'.repeat(64));
+      await expect(OwnerRequest.create(base({ confirmation: conf('2', 'a') }))).rejects.toMatchObject({ code: 11000 });
+      await OwnerRequest.create(base({ confirmation: conf('3') }));
+      await OwnerRequest.create(base({ confirmation: conf('4') }));
     });
   });
 
