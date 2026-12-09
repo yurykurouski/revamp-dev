@@ -1,11 +1,11 @@
 import { Queue } from 'bullmq';
-import type { ILotReservationJobData } from '@revamp/shared-types';
+import type { ILotReservationJobData, IPartialRefundJobData } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
 import { QUEUE_NAMES } from './queue.constants.js';
 
 // REV-234: delayed jobs that expire an unpaid reservation (REV-235: and the job that re-checks the site of a paid one). The job is idempotent and the workers' startup sweep covers
 // jobs lost with Redis, so a failed enqueue is logged, not fatal.
-export const lotReservationQueue = new Queue<ILotReservationJobData>(QUEUE_NAMES.LOT_RESERVATION, {
+export const lotReservationQueue = new Queue<ILotReservationJobData | IPartialRefundJobData>(QUEUE_NAMES.LOT_RESERVATION, {
   connection: redisConnection,
   defaultJobOptions: {
     attempts: 3,
@@ -36,4 +36,16 @@ export async function addPurchaseVerificationJob(data: ILotReservationJobData) {
   const old = await lotReservationQueue.getJob(jobId);
   if (old && ((await old.isFailed()) || (await old.isCompleted()))) await old.remove();
   return lotReservationQueue.add('verify-purchase', data, { jobId, attempts: 4, backoff: { type: 'exponential', delay: 60_000 } });
+}
+
+/**
+ * REV-258: queues the Stripe call of a partial refund under the job id `partial-refund-<rightRefundId>` (the workers' sweep
+ * uses the same id, so a job that exists is not doubled): five attempts, exponential backoff from 30 s. A failed or completed
+ * job with the id is removed first or BullMQ would ignore the add.
+ */
+export async function addPartialRefundJob(data: IPartialRefundJobData) {
+  const jobId = `partial-refund-${data.rightRefundId}`;
+  const old = await lotReservationQueue.getJob(jobId);
+  if (old && ((await old.isFailed()) || (await old.isCompleted()))) await old.remove();
+  return lotReservationQueue.add('partial-refund', data, { jobId, attempts: 5, backoff: { type: 'exponential', delay: 30_000 } });
 }

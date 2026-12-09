@@ -430,6 +430,19 @@ describe('sweepOwnerPreviews (REV-256)', () => {
     expect((await stored(request._id)).preview.status).toBe('READY');
   });
 
+  it('sweep: deletes the preview of a WITHDRAWN request too, and keeps a CONSENTED one (REV-258)', async () => {
+    const { business, audit } = await setup();
+    const withdrawn = await confirmedRequest({ business, audit, now: new Date(), ttlDays: 30 });
+    await OwnerRequest.updateOne({ _id: withdrawn._id }, { $set: { status: 'WITHDRAWN', preview: ready(withdrawn._id) } });
+    const consented = await confirmedRequest({ business, audit, now: new Date(), ttlDays: 30 });
+    await OwnerRequest.updateOne({ _id: consented._id }, { $set: { status: 'CONSENTED', preview: ready(consented._id) } });
+    const storage = fakeStorage();
+    expect(await sweepOwnerPreviews({ storage })).toEqual({ expired: 0, deleted: 1, failed: 0 });
+    expect(storage.deleteObject).toHaveBeenCalledWith(keyFor(String(withdrawn._id)));
+    expect((await stored(withdrawn._id)).preview.status).toBe('DELETED');
+    expect((await stored(consented._id)).preview.status).toBe('READY');
+  });
+
   it('sweep: a failed delete is counted and retried by the next sweep', async () => {
     const { business, audit } = await setup();
     const request = await confirmedRequest({ business, audit, now: new Date(Date.now() - 3 * DAY), ttlDays: 1 });

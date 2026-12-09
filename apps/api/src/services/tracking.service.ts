@@ -3,6 +3,7 @@ import { isValidObjectId } from 'mongoose';
 import { recordBusinessOptOut } from '@revamp/db';
 import { LOT_LIVE_STATUSES, MvpTrackEventDto, canTransition, leadStatusesInto } from '@revamp/validation';
 import { bySecret, scopeFor, type TenantScope } from '../data/tenant-scope.js';
+import { queuePartialRefund } from './partial-refund-enqueue.js';
 
 export interface IRequestMetadata {
   ip?: string;
@@ -250,6 +251,8 @@ export class TrackingService {
       // REV-232: an opted-out business is not offered as a lot
       withdrawLotStatuses: [...LOT_LIVE_STATUSES],
     });
+    // REV-258: a purchased right that ended is refunded for its unused part by a worker job, queued after the commit
+    await queuePartialRefund(outcome.rightRefund);
     if (outcome.leadsUnsubscribed > 0 || outcome.campaignsClosed > 0 || outcome.newlyOptedOut) {
       console.info(
         `[tracking] Opt-out of business ${String(lead?.businessId)} from lead ${String(campaign.leadId)}: ` +

@@ -7,12 +7,14 @@ import {
   cancelLotReservation,
   markRefunded,
   markReservationPaid,
+  markRightRefundFailed,
+  markRightRefundSucceeded,
   reserveLot,
   type ILotReservationDocument,
 } from '@revamp/db';
-import { StripePaymentIntentEventSchema, StripeRefundEventSchema } from '@revamp/validation';
+import { StripePaymentIntentEventSchema, StripeRefundEventSchema, rightRefundStatusesInto, type StripeRefundEvent } from '@revamp/validation';
 import { env, inboundPlacement, lotPriceDecayPercent, purchaseSettings } from '../../config/env.js';
-import { reservationByPaymentIntent } from '../../data/payment-lookup.js';
+import { reservationByPaymentIntent, rightRefundByRefundId } from '../../data/payment-lookup.js';
 import { tenantIdOf, type TenantScope } from '../../data/tenant-scope.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { addLotReservationExpiryJob, addPurchaseVerificationJob } from '../../queues/lot-reservation.queue.js';
@@ -196,10 +198,33 @@ async function refundPayment(gateway: PaymentGateway, reservation: ILotReservati
   if (refund.status === 'succeeded') await markRefunded(reservation._id, refund.id);
 }
 
+/**
+ * REV-258: the event of a partial refund (the unused part of a purchased right). Succeeded and failed move the
+ * `RightRefund` and write their ledger entry; the reservation is never touched, it stays SUCCEEDED.
+ */
+async function handlePartialRefundEvent(event: Stripe.Event, refund: StripeRefundEvent): Promise<void> {
+  if (refund.status === 'succeeded') {
+    await markRightRefundSucceeded({ refundId: refund.id, stripeEventId: event.id, into: rightRefundStatusesInto('SUCCEEDED') });
+    return;
+  }
+  if (refund.status !== 'failed' && refund.status !== 'canceled') return;
+  const failed = await markRightRefundFailed({
+    refundId: refund.id,
+    stripeEventId: event.id,
+    failure: { code: `stripe_${refund.status}`, message: clip(refund.failure_reason) ?? `The refund was ${refund.status}` },
+    into: rightRefundStatusesInto('FAILED'),
+  });
+  if (failed) console.error(`[Payments] The partial refund ${String(failed._id)} of right ${String(failed.rightId)} ${refund.status}`);
+}
+
 /** `refund.updated` / `refund.failed`: succeeded finishes the reservation; failed or canceled is recorded and left REFUNDING */
 async function handleRefundEvent(event: Stripe.Event): Promise<void> {
   const refund = StripeRefundEventSchema.safeParse(event.data.object);
   if (!refund.success) return;
+  // REV-258: a partial refund is found by its refund id first, or its event would be taken for a full refund of the reservation
+  if (await rightRefundByRefundId(refund.data.id)) return handlePartialRefundEvent(event, refund.data);
+  // The worker made the refund but has not written CREATED yet: Stripe retries the event later
+  if (refund.data.metadata?.['rightRefundId']) throw new Error('The partial refund is not recorded yet; Stripe will retry');
   const found = await reservationByPaymentIntent(refund.data.payment_intent);
   if (!found) return;
   if (refund.data.status === 'succeeded') {

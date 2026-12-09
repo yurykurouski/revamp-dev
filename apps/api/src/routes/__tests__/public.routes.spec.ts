@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Audit, Business, Lead, Lot, OwnerRequest, PlatformEmail, grantContactRight, hashOwnerToken } from '@revamp/db';
+import { Audit, Business, Lead, Lot, LotReservation, OwnerRequest, PlatformEmail, RightRefund, SuppressedAddress, grantContactRight, hashOwnerToken } from '@revamp/db';
 import { OWNER_PREVIEW_FAILED_MESSAGE, OWNER_PREVIEW_MAX_ATTEMPTS, OWNER_PREVIEW_WAITING_MESSAGE, renderOwnerConsentText } from '@revamp/shared-types';
 import { env } from '../../config/env.js';
 import { errorHandler, AppError } from '../../middlewares/errorHandler.js';
@@ -66,7 +66,7 @@ afterAll(async () => {
 beforeEach(async () => {
   vi.mocked(requestPlatformAudit).mockReset();
   await mongoose.connection.dropDatabase();
-  await Promise.all([OwnerRequest.init(), Business.init(), Audit.init(), PlatformEmail.init(), Lot.init(), Lead.init()]);
+  await Promise.all([OwnerRequest.init(), Business.init(), Audit.init(), PlatformEmail.init(), Lot.init(), Lead.init(), RightRefund.init(), LotReservation.init()]);
 });
 
 describe('POST /public/checks (REV-254)', () => {
@@ -1030,6 +1030,248 @@ describe('POST /public/checks/:viewToken/consent (REV-257)', () => {
       expect(logged).not.toContain('info@example-clinic.test');
       expect(logged).not.toContain('127.0.0.1');
       expect(logged).toMatch(/\[OwnerConsent\] request [a-f0-9]{24} consented/);
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+});
+
+describe('owner withdrawal (REV-258)', () => {
+  const tokenOf = (text: string, path: 'confirm' | 'withdraw'): string => new RegExp(`/check/${path}#([A-Za-z0-9_-]{43})`).exec(text)![1]!;
+  const PRICED = { status: 'COMPLETED', scores: { total: 70, standards: 60 }, webVitals: { lcp: 4200, cls: 0.1 }, extractedContacts: { email: 'clinic@gmail.com', socialLinks: [] } };
+  const open = (over: Record<string, unknown> = {}) => serve({ ipLimit: 1000, domainLimit: 1000, viewLimit: 1000, confirmLimit: 1000, ...over });
+  const ADDRESS = 'info@example-clinic.test';
+
+  /** A request taken through the real routes up to CONFIRMED; its withdrawal token comes from the outbox mail */
+  const confirmedOwner = async (server: Server) => {
+    const created = await request(server).post('/public/checks').send(body());
+    const viewToken = created.body.data.viewToken as string;
+    const id = String((await OwnerRequest.findOne({ viewTokenHash: hashOwnerToken(viewToken) }))!._id);
+    await request(server).post(`/public/checks/${viewToken}/confirmations`).send({ email: ADDRESS });
+    const mail = await PlatformEmail.findOne({}).sort({ createdAt: -1 });
+    await request(server).post('/public/confirm').send({ token: tokenOf(mail!.text, 'confirm') });
+    return { viewToken, id, withdrawToken: tokenOf(mail!.text, 'withdraw') };
+  };
+  const consent = (server: Server, viewToken: string) => request(server).post(`/public/checks/${viewToken}/consent`).send({ accepted: true, textVersion: 'v1' });
+  const lookup = (server: Server, token: string) => request(server).post('/public/withdrawals/lookup').send({ token });
+  const withdraw = (server: Server, token: string) => request(server).post('/public/withdrawals').send({ token });
+  const setup = async (deps: PublicRoutesDeps = {}, consented = true) => {
+    const made = await platformAudit(PRICED);
+    const server = await open(deps);
+    const owner = await confirmedOwner(server);
+    if (consented) expect((await consent(server, owner.viewToken)).status).toBe(200);
+    return { server, ...made, ...owner };
+  };
+  /** The studio's purchased right for the business of the request, with its paid reservation */
+  const purchasedRight = async (requestId: string) => {
+    const owner = (await OwnerRequest.findById(requestId))!;
+    const tenantId = new mongoose.Types.ObjectId();
+    const lead = await Lead.create({ tenantId, businessId: owner.businessId, businessName: 'x', originalUrl: 'https://x.test', domain: 'x.test', niche: 'dental' });
+    const granted = await grantContactRight({ tenantId, businessId: owner.businessId, leadId: lead._id, source: 'PURCHASE', durations: { rightDays: 14, cooldownDays: 30 }, now: new Date(Date.now() - 86_400_000) });
+    if (!granted.granted) throw new Error('not granted');
+    await LotReservation.create({
+      tenantId, lotId: new mongoose.Types.ObjectId(), businessId: owner.businessId, auditId: owner.auditId, userId: new mongoose.Types.ObjectId(), amountCents: 14900, currency: 'EUR',
+      status: 'SUCCEEDED', paymentIntentId: 'pi_pub_1', expiresAt: new Date(), rightId: granted.right._id,
+    });
+    return granted.right;
+  };
+  const keysOf = (value: unknown): string[] =>
+    value && typeof value === 'object' ? Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => [k, ...keysOf(v)]) : [];
+
+  it('the confirmation mail carries a withdrawal link whose token differs from the confirmation token', async () => {
+    await platformAudit(PRICED);
+    const server = await open();
+    const created = await request(server).post('/public/checks').send(body());
+    await request(server).post(`/public/checks/${created.body.data.viewToken}/confirmations`).send({ email: ADDRESS });
+    const mail = await PlatformEmail.findOne({});
+    expect(tokenOf(mail!.text, 'withdraw')).not.toBe(tokenOf(mail!.text, 'confirm'));
+    expect(mail!.html).toContain('/check/withdraw#');
+  });
+
+  it('lookup answers state CONSENTED with the domain and consentedAt only', async () => {
+    const { server, withdrawToken } = await setup();
+    const res = await lookup(server, withdrawToken);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: { state: 'CONSENTED', domain: 'example-clinic.test', consentedAt: expect.any(String) } });
+  });
+
+  it('lookup answers NOT_CONSENTED for a CONFIRMED request, and WITHDRAWN with withdrawnAt after the withdrawal', async () => {
+    const before = await setup({}, false);
+    expect((await lookup(before.server, before.withdrawToken)).body.data).toEqual({ state: 'NOT_CONSENTED', domain: 'example-clinic.test' });
+    await consent(before.server, before.viewToken);
+    await withdraw(before.server, before.withdrawToken);
+    const after = await lookup(before.server, before.withdrawToken);
+    expect(after.body.data).toEqual({ state: 'WITHDRAWN', domain: 'example-clinic.test', consentedAt: expect.any(String), withdrawnAt: expect.any(String) });
+  });
+
+  it('lookup and POST answer 400 OWNER_WITHDRAWAL_INVALID for an unknown or a replaced token', async () => {
+    await platformAudit(PRICED);
+    const server = await open();
+    const created = await request(server).post('/public/checks').send(body());
+    const viewToken = created.body.data.viewToken as string;
+    await request(server).post(`/public/checks/${viewToken}/confirmations`).send({ email: ADDRESS });
+    const first = tokenOf((await PlatformEmail.findOne({}))!.text, 'withdraw');
+    await request(server).post(`/public/checks/${viewToken}/confirmations`).send({ email: 'clinic@gmail.com' });
+    const second = tokenOf((await PlatformEmail.findOne({}).sort({ createdAt: -1 }))!.text, 'withdraw');
+    expect(second).not.toBe(first);
+    for (const token of ['a'.repeat(43), first]) {
+      for (const call of [lookup, withdraw]) {
+        const res = await call(server, token);
+        expect([res.status, res.body.error.code]).toEqual([400, 'OWNER_WITHDRAWAL_INVALID']);
+      }
+    }
+    expect((await lookup(server, second)).status).toBe(200);
+  });
+
+  it.each([[{}], [{ token: 'short' }], [{ token: 'a'.repeat(43), extra: 1 }], [{ token: 'a'.repeat(42) + '!' }]])('400 VALIDATION_ERROR for the body %j; no budget used', async (payload) => {
+    const store = { hit: vi.fn() };
+    const server = await serve({ store });
+    for (const path of ['/public/withdrawals/lookup', '/public/withdrawals']) {
+      const res = await request(server).post(path).send(payload);
+      expect([res.status, res.body.error.code]).toEqual([400, 'VALIDATION_ERROR']);
+    }
+    expect(store.hit).not.toHaveBeenCalled();
+  });
+
+  it('POST /public/withdrawals withdraws and answers 200 with state WITHDRAWN; the opt-out ran', async () => {
+    const { server, id, withdrawToken } = await setup();
+    const res = await withdraw(server, withdrawToken);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: { state: 'WITHDRAWN', domain: 'example-clinic.test', consentedAt: expect.any(String), withdrawnAt: expect.any(String) } });
+    const stored = (await OwnerRequest.findById(id))!;
+    expect(stored.status).toBe('WITHDRAWN');
+    expect(stored.consent!.withdrawnAt).toBeInstanceOf(Date);
+    expect(await SuppressedAddress.countDocuments()).toBe(1);
+    expect((await Business.findById(stored.businessId).lean())?.optedOutAt).toBeInstanceOf(Date);
+    expect(await Lot.countDocuments({ origin: 'INBOUND', status: 'WITHDRAWN' })).toBe(1);
+  });
+
+  it('a repeat answers the same 200 and writes nothing', async () => {
+    const { server, id, withdrawToken } = await setup();
+    const first = await withdraw(server, withdrawToken);
+    const before = await OwnerRequest.collection.findOne({ _id: new mongoose.Types.ObjectId(id) });
+    const again = await withdraw(server, withdrawToken);
+    expect([again.status, again.body]).toEqual([200, first.body]);
+    expect(await OwnerRequest.collection.findOne({ _id: new mongoose.Types.ObjectId(id) })).toEqual(before);
+  });
+
+  it('409 OWNER_WITHDRAWAL_NOT_ALLOWED with details.status before consent; nothing written', async () => {
+    const { server, id, withdrawToken } = await setup({}, false);
+    const res = await withdraw(server, withdrawToken);
+    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'OWNER_WITHDRAWAL_NOT_ALLOWED', { status: 'CONFIRMED' }]);
+    expect((await OwnerRequest.findById(id))!.status).toBe('CONFIRMED');
+    expect(await SuppressedAddress.countDocuments()).toBe(0);
+  });
+
+  it('the answer has the same keys and status whether a right ended and a refund was written, or only a lot was withdrawn', async () => {
+    const lotOnly = await setup();
+    const lotRes = await withdraw(lotOnly.server, lotOnly.withdrawToken);
+    expect(await RightRefund.countDocuments()).toBe(0);
+
+    const sold = await setup();
+    await purchasedRight(sold.id);
+    // the studio holds the business: the consent is linked to its right, so a withdrawal ends that right
+    const soldRes = await withdraw(sold.server, sold.withdrawToken);
+    expect(await RightRefund.countDocuments()).toBe(1);
+
+    expect([soldRes.status, Object.keys(soldRes.body).sort(), Object.keys(soldRes.body.data).sort()]).toEqual([lotRes.status, Object.keys(lotRes.body).sort(), Object.keys(lotRes.body.data).sort()]);
+    expect(lotRes.status).toBe(200);
+  });
+
+  it('POST /public/checks/:viewToken/withdrawal does the same with the view token and answers the owner view', async () => {
+    const { server, id, viewToken } = await setup();
+    const res = await request(server).post(`/public/checks/${viewToken}/withdrawal`).send({});
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ status: 'WITHDRAWN', domain: 'example-clinic.test', consent: { email: ADDRESS, withdrawnAt: expect.any(String) } });
+    expect((await OwnerRequest.findById(id))!.status).toBe('WITHDRAWN');
+    const again = await request(server).post(`/public/checks/${viewToken}/withdrawal`).send({});
+    expect([again.status, again.body]).toEqual([200, res.body]);
+    const unknown = await request(server).post(`/public/checks/${'a'.repeat(43)}/withdrawal`).send({});
+    expect([unknown.status, unknown.body.error.code]).toEqual([404, 'OWNER_REQUEST_NOT_FOUND']);
+  });
+
+  it('the view-token route answers 409 OWNER_WITHDRAWAL_NOT_ALLOWED before consent', async () => {
+    const { server, viewToken } = await setup({}, false);
+    const res = await request(server).post(`/public/checks/${viewToken}/withdrawal`).send({});
+    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'OWNER_WITHDRAWAL_NOT_ALLOWED', { status: 'CONFIRMED' }]);
+  });
+
+  it('GET carries canWithdraw true while CONSENTED; after the withdrawal consent.withdrawnAt, no preview and no canWithdraw', async () => {
+    const { server, id, viewToken, withdrawToken } = await setup();
+    await OwnerRequest.updateOne({ _id: id }, { $set: { preview: { status: 'READY', attempts: 1, queuedAt: new Date(), readyAt: new Date(), url: 'https://files.test/p.html' } } });
+    const before = await request(server).get(`/public/checks/${viewToken}`);
+    expect(before.body.data.canWithdraw).toBe(true);
+    expect(before.body.data.preview).toBeDefined();
+    expect(before.body.data.consent.withdrawnAt).toBeUndefined();
+    await withdraw(server, withdrawToken);
+    const after = await request(server).get(`/public/checks/${viewToken}`);
+    expect(after.body.data.status).toBe('WITHDRAWN');
+    expect(after.body.data.canWithdraw).toBeFalsy();
+    expect(after.body.data.preview).toBeUndefined();
+    expect(after.body.data.consent.withdrawnAt).toEqual(expect.any(String));
+  });
+
+  it('no /public withdrawal response carries a right, studio, lot, refund or amount', async () => {
+    const { server, id, viewToken, withdrawToken } = await setup();
+    await purchasedRight(id);
+    const responses = [
+      await lookup(server, withdrawToken),
+      await withdraw(server, withdrawToken),
+      await withdraw(server, withdrawToken),
+      await request(server).get(`/public/checks/${viewToken}`),
+    ];
+    for (const res of responses) {
+      const keys = keysOf(res.body);
+      for (const forbidden of ['rightId', 'lotId', 'tenantId', 'reservationId', 'amountCents', 'priceCents', 'refund', 'rightRefund', 'placement', 'lotPrice']) expect(keys).not.toContain(forbidden);
+      expect(JSON.stringify(res.body)).not.toMatch(/refund|PURCHASE|INBOUND/i);
+    }
+  });
+
+  it('the refund job is queued once after a withdrawal that wrote a RightRefund, and not at all otherwise', async () => {
+    const enqueuePartialRefund = vi.fn().mockResolvedValue({});
+    const sold = await setup({ enqueuePartialRefund });
+    await purchasedRight(sold.id);
+    await withdraw(sold.server, sold.withdrawToken);
+    await withdraw(sold.server, sold.withdrawToken);
+    const row = (await RightRefund.findOne({}).lean())!;
+    expect(enqueuePartialRefund).toHaveBeenCalledTimes(1);
+    expect(enqueuePartialRefund).toHaveBeenCalledWith({ tenantId: String(row.tenantId), rightRefundId: String(row._id) });
+
+    enqueuePartialRefund.mockClear();
+    await RightRefund.deleteMany({});
+    const lotOnly = await setup({ enqueuePartialRefund });
+    await withdraw(lotOnly.server, lotOnly.withdrawToken);
+    expect(enqueuePartialRefund).not.toHaveBeenCalled();
+  });
+
+  it('a queue that is down still answers 200: the withdrawal stands, the error is logged', async () => {
+    const enqueuePartialRefund = vi.fn().mockRejectedValue(new Error('redis down'));
+    const sold = await setup({ enqueuePartialRefund });
+    await purchasedRight(sold.id);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const res = await withdraw(sold.server, sold.withdrawToken);
+      expect(res.status).toBe(200);
+      expect(res.body.data.state).toBe('WITHDRAWN');
+      expect(errorSpy.mock.calls.map((c) => c.join(' ')).join('\n')).toContain(String((await RightRefund.findOne({}))!._id));
+    } finally {
+      errorSpy.mockRestore();
+    }
+    expect((await OwnerRequest.findById(sold.id))!.status).toBe('WITHDRAWN');
+    expect(await RightRefund.countDocuments({ status: 'PENDING' })).toBe(1);
+  });
+
+  it('logs name ids only: no address and no token', async () => {
+    const { server, viewToken, withdrawToken } = await setup();
+    const spies = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+    try {
+      await lookup(server, withdrawToken);
+      await withdraw(server, withdrawToken);
+      const logged = spies.flatMap((spy) => spy.mock.calls.map((call) => call.map(String).join(' '))).join('\n');
+      expect(logged).not.toContain(ADDRESS);
+      expect(logged).not.toContain(withdrawToken);
+      expect(logged).not.toContain(viewToken);
+      expect(logged).toMatch(/\[OwnerWithdrawal\] request [a-f0-9]{24} withdrawn/);
     } finally {
       spies.forEach((spy) => spy.mockRestore());
     }

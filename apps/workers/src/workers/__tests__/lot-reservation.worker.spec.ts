@@ -8,10 +8,11 @@ import { inboundPlacement } from '../../config/env.js';
 const expireLotReservation = vi.hoisted(() => vi.fn());
 const completeLotPurchase = vi.hoisted(() => vi.fn());
 const markReservationInvalid = vi.hoisted(() => vi.fn());
+const pendingRightRefundsToRequeue = vi.hoisted(() => vi.fn());
 const findById = vi.hoisted(() => vi.fn());
 const find = vi.hoisted(() => vi.fn());
 const updateOne = vi.hoisted(() => vi.fn());
-vi.mock('@revamp/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('@revamp/db')>()), expireLotReservation, completeLotPurchase, markReservationInvalid }));
+vi.mock('@revamp/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('@revamp/db')>()), expireLotReservation, completeLotPurchase, markReservationInvalid, pendingRightRefundsToRequeue }));
 vi.mock('../../models/LotReservation.model.js', () => ({ LotReservation: { findById, find, updateOne } }));
 const auditFindById = vi.hoisted(() => vi.fn());
 const businessFindById = vi.hoisted(() => vi.fn());
@@ -29,8 +30,11 @@ const cancelStripePaymentIntent = vi.hoisted(() => vi.fn());
 vi.mock('../../services/stripe-cancel.js', () => ({ cancelStripePaymentIntent }));
 const addLotReservationExpiryJob = vi.hoisted(() => vi.fn());
 const addPurchaseVerificationJob = vi.hoisted(() => vi.fn());
+const addPartialRefundJob = vi.hoisted(() => vi.fn());
+const processPartialRefundJob = vi.hoisted(() => vi.fn());
 const registerSweepJob = vi.hoisted(() => vi.fn());
-vi.mock('../../queues/lot-reservation.queue.js', () => ({ addLotReservationExpiryJob, addPurchaseVerificationJob, registerSweepJob, SWEEP_JOB_NAME: 'sweep', VERIFY_JOB_NAME: 'verify-purchase' }));
+vi.mock('../../queues/lot-reservation.queue.js', () => ({ addLotReservationExpiryJob, addPurchaseVerificationJob, addPartialRefundJob, registerSweepJob, SWEEP_JOB_NAME: 'sweep', VERIFY_JOB_NAME: 'verify-purchase', PARTIAL_REFUND_JOB_NAME: 'partial-refund' }));
+vi.mock('../../services/stripe-partial-refund.js', () => ({ processPartialRefundJob }));
 vi.mock('../../queues/connection.js', () => ({ redisConnection: {} }));
 
 let capturedQueueName: string | null = null;
@@ -45,7 +49,7 @@ vi.mock('bullmq', () => ({
   }),
 }));
 
-const { createLotReservationWorker, processLotReservationJob, processPurchaseVerificationJob, warnWithoutStripeKey, sweepLotReservations, sweepPaidReservations, sweepStuckRefunds } = await import('../lot-reservation.worker.js');
+const { createLotReservationWorker, processLotReservationJob, processPurchaseVerificationJob, warnWithoutStripeKey, sweepLotReservations, sweepPaidReservations, sweepStuckRefunds, sweepPendingPartialRefunds } = await import('../lot-reservation.worker.js');
 
 const TENANT = '5eed00000000000000000001';
 const ID = '64f8a1234567890123456789';
@@ -55,6 +59,7 @@ const lean = <T>(value: T) => ({ lean: () => Promise.resolve(value), exec: () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  pendingRightRefundsToRequeue.mockResolvedValue([]);
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -167,7 +172,7 @@ describe('the repeating sweep (REV-234)', () => {
     createLotReservationWorker();
     find.mockReturnValue(lean([]));
     const result = await capturedProcessor!({ name: 'sweep', data: {} });
-    expect(result).toEqual({ outcome: 'swept', expired: 0, requeued: 0, reverified: 0, refundsRetried: 0 });
+    expect(result).toEqual({ outcome: 'swept', expired: 0, requeued: 0, reverified: 0, refundsRetried: 0, partialRefundsQueued: 0 });
     expect(find).toHaveBeenCalledWith({ status: 'PENDING' });
     expect(findById).not.toHaveBeenCalled();
   });
@@ -470,7 +475,7 @@ describe('the sweep job runs every sweep even when one throws (REV-235)', () => 
       return lean([]);
     });
     const result = await capturedProcessor!({ name: 'sweep', data: {} });
-    expect(result).toEqual({ outcome: 'swept', expired: 0, requeued: 0, reverified: 0, refundsRetried: 0 });
+    expect(result).toEqual({ outcome: 'swept', expired: 0, requeued: 0, reverified: 0, refundsRetried: 0, partialRefundsQueued: 0 });
     expect(find).toHaveBeenCalledWith(expect.objectContaining({ status: 'PAID' }));
     expect(find).toHaveBeenCalledWith(expect.objectContaining({ status: 'REFUNDING' }));
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('pending sweep broke'));
@@ -483,13 +488,60 @@ describe('the sweep job runs every sweep even when one throws (REV-235)', () => 
       if (q.status === 'REFUNDING') throw new Error('refund sweep broke');
       return lean([]);
     });
-    expect(await capturedProcessor!({ name: 'sweep', data: {} })).toEqual({ outcome: 'swept', expired: 0, requeued: 0, reverified: 1, refundsRetried: 0 });
+    expect(await capturedProcessor!({ name: 'sweep', data: {} })).toEqual({ outcome: 'swept', expired: 0, requeued: 0, reverified: 1, refundsRetried: 0, partialRefundsQueued: 0 });
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('refund sweep broke'));
   });
 });
 
+describe('partial refunds (REV-258)', () => {
+  const row = (id: string) => ({ _id: new Types.ObjectId(id), tenantId: new Types.ObjectId(TENANT) });
+
+  it('the worker runs a partial-refund job by its name', async () => {
+    createLotReservationWorker();
+    processPartialRefundJob.mockResolvedValueOnce({ outcome: 'created' });
+    const data = { tenantId: TENANT, rightRefundId: ID };
+    expect(await capturedProcessor!({ name: 'partial-refund', data })).toEqual({ outcome: 'created' });
+    expect(processPartialRefundJob).toHaveBeenCalledWith(data);
+    expect(findById).not.toHaveBeenCalled();
+  });
+
+  it('the sweep queues every PENDING row older than two minutes and counts them; a live job is not doubled', async () => {
+    pendingRightRefundsToRequeue.mockResolvedValueOnce([row('64f8a1234567890123456701'), row('64f8a1234567890123456702')]);
+    addPartialRefundJob.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect(await sweepPendingPartialRefunds(now)).toEqual({ partialRefundsQueued: 1 });
+    expect(pendingRightRefundsToRequeue).toHaveBeenCalledWith(new Date(now.getTime() - 2 * 60_000));
+    expect(addPartialRefundJob).toHaveBeenCalledWith({ tenantId: TENANT, rightRefundId: '64f8a1234567890123456701' });
+    expect(addPartialRefundJob).toHaveBeenCalledTimes(2);
+  });
+
+  it('one row that cannot be queued is logged and does not stop the others', async () => {
+    pendingRightRefundsToRequeue.mockResolvedValueOnce([row('64f8a1234567890123456701'), row('64f8a1234567890123456702')]);
+    addPartialRefundJob.mockRejectedValueOnce(new Error('redis down')).mockResolvedValueOnce(true);
+    expect(await sweepPendingPartialRefunds(now)).toEqual({ partialRefundsQueued: 1 });
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('64f8a1234567890123456701'));
+  });
+
+  it('the sweep job reports the count, and a failing partial sweep does not stop the other sweeps', async () => {
+    createLotReservationWorker();
+    find.mockReturnValue(lean([]));
+    pendingRightRefundsToRequeue.mockResolvedValueOnce([row('64f8a1234567890123456701')]);
+    addPartialRefundJob.mockResolvedValueOnce(true);
+    expect(await capturedProcessor!({ name: 'sweep', data: {} })).toMatchObject({ outcome: 'swept', partialRefundsQueued: 1 });
+
+    pendingRightRefundsToRequeue.mockRejectedValueOnce(new Error('partial sweep broke'));
+    expect(await capturedProcessor!({ name: 'sweep', data: {} })).toEqual({ outcome: 'swept', expired: 0, requeued: 0, reverified: 0, refundsRetried: 0, partialRefundsQueued: 0 });
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('partial sweep broke'));
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ status: 'REFUNDING' }));
+  });
+
+  it('the startup warning names partial refunds', () => {
+    warnWithoutStripeKey(undefined);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('partial refunds'));
+  });
+});
+
 describe('warnWithoutStripeKey (REV-235)', () => {
-  const MESSAGE = '[Purchase] STRIPE_SECRET_KEY is not set in the workers: invalid businesses cannot be refunded and PaymentIntents cannot be canceled';
+  const MESSAGE = '[Purchase] STRIPE_SECRET_KEY is not set in the workers: invalid businesses cannot be refunded, partial refunds cannot be made and PaymentIntents cannot be canceled';
   it('logs once when the key is absent', () => {
     warnWithoutStripeKey(undefined);
     warnWithoutStripeKey('');

@@ -820,6 +820,10 @@ const NO_TENANT_DATA = [
   'POST /public/checks/:viewToken/preview/retry',
   // REV-257: the owner's consent; the view token is the credential. The inbound lot and the holder's right are written only by @revamp/db, never read back
   'POST /public/checks/:viewToken/consent',
+  // REV-258: the owner's withdrawal; a refund row is written only by @revamp/db and queued by id, never read back
+  'POST /public/withdrawals/lookup',
+  'POST /public/withdrawals',
+  'POST /public/checks/:viewToken/withdrawal',
   'POST /public/confirm',
   'GET /mvp/providers',
   'GET /discovery/reverse-geocode',

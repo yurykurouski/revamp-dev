@@ -1,5 +1,5 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
-import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, CreateOwnerConfirmationSchema, OwnerConsentSchema, OwnerViewTokenParamsSchema, type CreateOwnerCheck, type OwnerConsent } from '@revamp/validation';
+import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, CreateOwnerConfirmationSchema, OwnerConsentSchema, OwnerViewTokenParamsSchema, OwnerWithdrawalTokenSchema, type CreateOwnerCheck, type OwnerConsent, type OwnerWithdrawalToken } from '@revamp/validation';
 import { hashOwnerToken } from '@revamp/db';
 import { env } from '../config/env.js';
 import { createKeyedRateLimiter, redisRateLimitStore, type RateLimitStore } from '../middlewares/rateLimit.js';
@@ -11,6 +11,8 @@ import { addressRateKey, confirmOwnerAddressByToken, requestOwnerConfirmation } 
 import { consentToOwnerCheck, type OwnerConsentDeps } from '../services/owner-consent.service.js';
 import { retryOwnerPreviewByToken } from '../services/owner-preview.service.js';
 import type { addOwnerPreviewJob } from '../queues/owner-preview.queue.js';
+import type { addPartialRefundJob } from '../queues/lot-reservation.queue.js';
+import { lookupOwnerWithdrawal, withdrawByToken, withdrawByViewToken } from '../services/owner-withdrawal.service.js';
 import { createOwnerCheck, domainOfUrl, getOwnerCheck, type HostLookup } from '../services/owner-check.service.js';
 
 export interface PublicRoutesDeps {
@@ -30,6 +32,8 @@ export interface PublicRoutesDeps {
   enqueuePreview?: typeof addOwnerPreviewJob;
   /** The consent service's test hooks (REV-257) */
   consentDeps?: OwnerConsentDeps;
+  /** Queues the partial refund job after a withdrawal; the queue at runtime (REV-258) */
+  enqueuePartialRefund?: typeof addPartialRefundJob;
   now?: () => number;
 }
 
@@ -162,6 +166,29 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
       );
     },
   );
+
+  // REV-258: the owner takes the consent back. The link's token (in the confirmation email) or the view token (the request
+  // page) is the credential. The answers never say whether a right ended, a refund was written or a lot was withdrawn
+  router.post('/withdrawals/lookup', validateBody(OwnerWithdrawalTokenSchema), viewLimiter, (req: Request, res: Response, next: NextFunction): void => {
+    lookupOwnerWithdrawal((req.body as OwnerWithdrawalToken).token).then(
+      (data) => void res.status(200).json({ success: true, data }),
+      next,
+    );
+  });
+
+  router.post('/withdrawals', validateBody(OwnerWithdrawalTokenSchema), ipLimiter, (req: Request, res: Response, next: NextFunction): void => {
+    withdrawByToken((req.body as OwnerWithdrawalToken).token, { enqueue: deps.enqueuePartialRefund }).then(
+      (data) => void res.status(200).json({ success: true, data }),
+      next,
+    );
+  });
+
+  router.post('/checks/:viewToken/withdrawal', validateParams(OwnerViewTokenParamsSchema), ipLimiter, (req: Request, res: Response, next: NextFunction): void => {
+    withdrawByViewToken(String(req.params['viewToken']), { enqueue: deps.enqueuePartialRefund }).then(
+      (data) => void res.status(200).json({ success: true, data }),
+      next,
+    );
+  });
 
   router.post('/confirm', validateBody(ConfirmOwnerAddressSchema), viewLimiter, (req: Request, res: Response, next: NextFunction): void => {
     confirmOwnerAddressByToken((req.body as { token: string }).token, { enqueue: deps.enqueuePreview }).then(

@@ -16,7 +16,10 @@ import { startOwnerPreview, type OwnerPreviewDeps } from './owner-preview.servic
 /** The rate-limit key of an address: an HMAC under the same key as the requester IP hash, so Redis never holds the address */
 export const addressRateKey = (email: string): string => `addr:${createHmac('sha256', ipHashKey()).update(email.trim().toLowerCase()).digest('hex')}`;
 
-const confirmLink = (token: string): string => `${env.PUBLIC_APP_URL.replace(/\/+$/, '')}/check/confirm#${token}`;
+const appUrl = (): string => env.PUBLIC_APP_URL.replace(/\/+$/, '');
+const confirmLink = (token: string): string => `${appUrl()}/check/confirm#${token}`;
+/** REV-258: the token is in the fragment, so it never reaches a server log */
+const withdrawLink = (token: string): string => `${appUrl()}/check/withdraw#${token}`;
 
 /** Records the confirmation message for an address that belongs to the business; see the file header */
 export async function requestOwnerConfirmation(
@@ -39,8 +42,10 @@ export async function requestOwnerConfirmation(
     message: {
       from: env.PLATFORM_EMAIL_FROM,
       subject: ownerConfirmationSubject(request.domain),
-      text: (token, expiresAt) => renderOwnerConfirmationEmail({ link: confirmLink(token), domain: request.domain, expiresAt }).text,
-      html: (token, expiresAt) => renderOwnerConfirmationEmail({ link: confirmLink(token), domain: request.domain, expiresAt }).html,
+      text: (token, expiresAt, withdrawToken) =>
+        renderOwnerConfirmationEmail({ link: confirmLink(token), withdrawLink: withdrawLink(withdrawToken), domain: request.domain, expiresAt }).text,
+      html: (token, expiresAt, withdrawToken) =>
+        renderOwnerConfirmationEmail({ link: confirmLink(token), withdrawLink: withdrawLink(withdrawToken), domain: request.domain, expiresAt }).html,
     },
     ttlHours: env.OWNER_CONFIRMATION_HOURS,
     into,
