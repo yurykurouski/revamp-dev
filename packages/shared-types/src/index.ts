@@ -1349,6 +1349,9 @@ export const API_ERROR_CODES = [
   'OWNER_CONSENT_NOT_ALLOWED',
   'OWNER_CONSENT_TEXT_OUTDATED',
   'OWNER_CONSENT_UNAVAILABLE',
+  // Owner withdrawal (REV-258): an unknown or replaced link; a request that has not consented
+  'OWNER_WITHDRAWAL_INVALID',
+  'OWNER_WITHDRAWAL_NOT_ALLOWED',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -1716,7 +1719,9 @@ export interface IOwnerCheckView {
   consentOffer?: { textVersion: OwnerConsentTextVersion; text: string };
   canConsent?: boolean;
   /** REV-257: CONSENTED and WITHDRAWN. Never a placement, lot, right or studio */
-  consent?: { at: string; textVersion: string; email: string };
+  consent?: { at: string; textVersion: string; email: string; withdrawnAt?: string };
+  /** REV-258: true only while CONSENTED; the request page withdraws through `POST /public/checks/:viewToken/withdrawal` */
+  canWithdraw?: boolean;
 }
 
 /** The answer of `POST /public/checks/:viewToken/confirmations`: the message was recorded in the simulated outbox, not delivered */
@@ -1935,6 +1940,10 @@ export const LEDGER_ENTRY_TYPES = [
   'REFUND_FAILED',
   /** REV-235: the re-check found the business invalid; one per reservation */
   'BUSINESS_INVALID',
+  /** REV-258: the unused part of a purchased right that ended early; one of each per reservation */
+  'PARTIAL_REFUND_CREATED',
+  'PARTIAL_REFUND_SUCCEEDED',
+  'PARTIAL_REFUND_FAILED',
 ] as const;
 export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number];
 
@@ -1943,6 +1952,28 @@ export interface ILotReservationJobData {
   /** The studio the reservation belongs to (REV-210): the worker refuses a job whose tenant differs */
   tenantId: string;
   reservationId: string;
+}
+
+// 12c. Owner withdrawal and partial refunds (REV-258)
+export const RIGHT_REFUND_STATUSES = ['PENDING', 'CREATED', 'SUCCEEDED', 'FAILED'] as const;
+export type RightRefundStatus = (typeof RIGHT_REFUND_STATUSES)[number];
+/** Why the purchased right ended: an unsubscribe click (REV-227) or the owner's withdrawal (REV-258) */
+export const RIGHT_REFUND_CAUSES = ['opt_out', 'owner_withdrawal'] as const;
+export type RightRefundCause = (typeof RIGHT_REFUND_CAUSES)[number];
+
+/** Payload of the job that makes a partial refund in Stripe */
+export interface IPartialRefundJobData {
+  /** The buyer's studio: the worker refuses a job whose tenant is not its row's */
+  tenantId: string;
+  rightRefundId: string;
+}
+
+/** `POST /public/withdrawals/lookup` and `POST /public/withdrawals`: never a right, studio, lot or refund */
+export interface IOwnerWithdrawalView {
+  state: 'CONSENTED' | 'WITHDRAWN' | 'NOT_CONSENTED';
+  domain: string;
+  consentedAt?: string;
+  withdrawnAt?: string;
 }
 
 /** `POST /lots/:id/reserve`: the client secret is returned once and never stored or logged */
