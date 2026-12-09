@@ -56,6 +56,8 @@ export const StripeRefundEventSchema = z.object({
   amount: z.number().int().min(0),
   currency: z.string().min(3).max(3),
   failure_reason: z.string().nullish(),
+  /** REV-258: a partial refund carries `rightRefundId` and `rightId` */
+  metadata: z.record(z.string(), z.string()).nullish(),
 });
 export type StripeRefundEvent = z.infer<typeof StripeRefundEventSchema>;
 

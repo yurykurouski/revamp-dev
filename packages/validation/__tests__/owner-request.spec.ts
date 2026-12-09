@@ -11,7 +11,7 @@ import {
   ownerPreviewStatusesInto,
   ownerRequestStatusesInto,
 } from '../src/owner-request';
-import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, OWNER_CONSENTABLE, OwnerConsentSchema, CreateOwnerConfirmationSchema, FREE_MAIL_DOMAINS, isOwnerAddressAllowed } from '../src/index';
+import { OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES, OWNER_PREVIEW_REQUEST_STATUSES, OWNER_WITHDRAWABLE, OwnerWithdrawalTokenSchema, ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, OWNER_CONSENTABLE, OwnerConsentSchema, CreateOwnerConfirmationSchema, FREE_MAIL_DOMAINS, isOwnerAddressAllowed } from '../src/index';
 
 describe('owner request status table', () => {
   it('has an entry for every status, and the terminal ones have no moves (a FAILED one may only expire)', () => {
@@ -215,5 +215,30 @@ describe('OwnerConsentSchema (REV-257)', () => {
   it('CONSENTED is not expirable and moves only to WITHDRAWN', () => {
     expect(OWNER_REQUEST_EXPIRABLE).not.toContain('CONSENTED');
     expect(OWNER_REQUEST_TRANSITIONS.CONSENTED).toEqual(['WITHDRAWN']);
+  });
+});
+
+describe('owner withdrawal (REV-258)', () => {
+  it('OWNER_WITHDRAWABLE is CONSENTED only', () => {
+    expect([...OWNER_WITHDRAWABLE]).toEqual(['CONSENTED']);
+  });
+
+  it('OwnerWithdrawalTokenSchema accepts a 43-character base64url token and refuses others and extra keys', () => {
+    const token = 'A'.repeat(43);
+    expect(OwnerWithdrawalTokenSchema.safeParse({ token }).success).toBe(true);
+    expect(OwnerWithdrawalTokenSchema.safeParse({ token: 'A'.repeat(42) }).success).toBe(false);
+    expect(OwnerWithdrawalTokenSchema.safeParse({ token: 'A'.repeat(44) }).success).toBe(false);
+    expect(OwnerWithdrawalTokenSchema.safeParse({ token: `${'A'.repeat(42)}+` }).success).toBe(false);
+    expect(OwnerWithdrawalTokenSchema.safeParse({}).success).toBe(false);
+    expect(OwnerWithdrawalTokenSchema.safeParse({ token, extra: 1 }).success).toBe(false);
+  });
+
+  it('OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES are EXPIRED and WITHDRAWN, both final', () => {
+    expect([...OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES]).toEqual(['EXPIRED', 'WITHDRAWN']);
+    for (const s of OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES) expect(OWNER_REQUEST_TRANSITIONS[s]).toEqual([]);
+  });
+
+  it('OWNER_PREVIEW_REQUEST_STATUSES still leaves WITHDRAWN out', () => {
+    expect(OWNER_PREVIEW_REQUEST_STATUSES).not.toContain('WITHDRAWN');
   });
 });
