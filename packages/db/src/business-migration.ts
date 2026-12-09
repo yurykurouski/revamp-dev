@@ -75,7 +75,7 @@ export async function migrateBusinesses(options: { apply: boolean }): Promise<Bu
   const orphaned = await Audit.find({ businessId: { $exists: false } }, { leadId: 1 }).lean();
   if (orphaned.length > 0) {
     const leadBusiness = new Map(
-      (await Lead.find({ _id: { $in: orphaned.map((a) => a.leadId) }, businessId: { $exists: true } }, { businessId: 1 }).lean()).map((l) => [String(l._id), l.businessId]),
+      (await Lead.find({ _id: { $in: orphaned.flatMap((a) => (a.leadId ? [a.leadId] : [])) }, businessId: { $exists: true } }, { businessId: 1 }).lean()).map((l) => [String(l._id), l.businessId]),
     );
     const ops = orphaned.flatMap((audit) => {
       const businessId = leadBusiness.get(String(audit.leadId));

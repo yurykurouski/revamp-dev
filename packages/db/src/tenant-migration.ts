@@ -64,10 +64,12 @@ async function findConflicts(organization: Types.ObjectId): Promise<TenantMigrat
 /** Plans and, with `apply`, runs the migration. Idempotent: a second run finds nothing to do */
 export async function migrateTenants(options: { apply: boolean; organizationId?: string }): Promise<TenantMigrationReport> {
   const organization = await pickOrganization(options.organizationId);
+  // One entry per child model; the closures keep each call on its own model's typed overloads
+  type Filter = Record<string, unknown>;
   const children = [
-    ['mvpsToAssign', MvpProject, missing],
-    ['campaignsToAssign', EmailCampaign, missing],
-    ['eventsToAssign', AnalyticsEvent, missingOfLead],
+    { key: 'mvpsToAssign', filter: missing as Filter, count: (f: Filter) => MvpProject.countDocuments(f), assign: (f: Filter, tenantId: Types.ObjectId) => MvpProject.updateMany(f, { $set: { tenantId } }) },
+    { key: 'campaignsToAssign', filter: missing as Filter, count: (f: Filter) => EmailCampaign.countDocuments(f), assign: (f: Filter, tenantId: Types.ObjectId) => EmailCampaign.updateMany(f, { $set: { tenantId } }) },
+    { key: 'eventsToAssign', filter: missingOfLead as Filter, count: (f: Filter) => AnalyticsEvent.countDocuments(f), assign: (f: Filter, tenantId: Types.ObjectId) => AnalyticsEvent.updateMany(f, { $set: { tenantId } }) },
   ] as const;
 
   const report: TenantMigrationReport = {
@@ -79,7 +81,7 @@ export async function migrateTenants(options: { apply: boolean; organizationId?:
     eventsToAssign: 0,
     conflicts: await findConflicts(organization),
   };
-  for (const [key, model, filter] of children) report[key] = await model.countDocuments(filter);
+  for (const child of children) report[child.key] = await child.count(child.filter);
   if (!options.apply) return report;
   if (report.conflicts.length > 0) {
     // Writing would stop halfway on the unique index: nothing is written until the duplicates are resolved
@@ -95,12 +97,10 @@ export async function migrateTenants(options: { apply: boolean; organizationId?:
   const studios = (await Lead.distinct('tenantId')) as Types.ObjectId[];
   for (const studio of studios) {
     const leadIds = await Lead.distinct('_id', { tenantId: studio });
-    for (const [, model, filter] of children) {
-      await model.updateMany({ ...filter, leadId: { $in: leadIds } }, { $set: { tenantId: studio } });
-    }
+    for (const child of children) await child.assign({ ...child.filter, leadId: { $in: leadIds } }, studio);
   }
   // What names a lead that no longer exists goes to the chosen organization, so nothing stays unowned
-  for (const [, model, filter] of children) await model.updateMany(filter, { $set: { tenantId: organization } });
+  for (const child of children) await child.assign(child.filter, organization);
   return report;
 }
 

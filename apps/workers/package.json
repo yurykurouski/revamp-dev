@@ -20,7 +20,7 @@
     "dotenv": "^16.4.7",
     "happy-dom": "^21.0.4",
     "ioredis": "^5.4.2",
-    "mongoose": "^8.24.11",
+    "mongoose": "^9.13.3",
     "playwright": "^1.63.0",
     "postcss": "^8.5.28",
     "sharp": "^0.35.6",

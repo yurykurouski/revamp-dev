@@ -1,6 +1,6 @@
 import { Worker, Job, UnrecoverableError } from 'bullmq';
 import type { Types } from 'mongoose';
-import { IEmailDispatchJobData } from '@revamp/shared-types';
+import { IEmailDispatchJobData, type EmailCampaignStatus } from '@revamp/shared-types';
 import { LeadOutreachErrorSchema, canTransition, leadStatusesInto, requiresContactRight } from '@revamp/validation';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
@@ -26,7 +26,7 @@ export interface IEmailWorkerResult {
 }
 
 /** Campaign statuses an approved email is sent from; the worker claims it by moving it to SENDING (REV-61) */
-const SENDABLE_CAMPAIGN_STATUSES = ['SCHEDULED', 'APPROVED'];
+const SENDABLE_CAMPAIGN_STATUSES: EmailCampaignStatus[] = ['SCHEDULED', 'APPROVED'];
 
 /** Finishes the lead update for a campaign that was already recorded as delivered, without recording it again */
 const markLeadSent = async (

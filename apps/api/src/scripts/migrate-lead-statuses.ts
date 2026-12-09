@@ -9,6 +9,7 @@
  */
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
+import type { LeadStatus } from '@revamp/shared-types';
 import { Lead } from '../models/Lead.model.js';
 import { REMOVED_LEAD_STATUSES } from '../services/lead-status-migration.js';
 
@@ -19,8 +20,8 @@ async function main() {
   let total = 0;
   for (const [from, to] of Object.entries(REMOVED_LEAD_STATUSES)) {
     const count = dryRun
-      ? await Lead.countDocuments({ status: from }).exec()
-      : (await Lead.updateMany({ status: from }, { $set: { status: to } }).exec()).modifiedCount;
+      ? await Lead.countDocuments({ status: from as LeadStatus }).exec()
+      : (await Lead.updateMany({ status: from as LeadStatus }, { $set: { status: to } }).exec()).modifiedCount;
     total += count;
     if (count > 0) console.log(`[Migrate] ${from} → ${to}: ${count} lead(s)`);
   }

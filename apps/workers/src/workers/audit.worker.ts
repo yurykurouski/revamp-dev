@@ -107,7 +107,7 @@ export const createAuditWorker = (): Worker => {
 
         // Only a lead this run is still auditing becomes AUDITED (GENERATING → AUDITED is a failed
         // generation, not an audit); a lead rejected mid-audit stays so (REV-62)
-        const auditedLead = await Lead.findOneAndUpdate(withTenant(tenant, { _id: leadId, status: 'AUDITING' }), leadUpdate).exec();
+        const auditedLead = await Lead.findOneAndUpdate(withTenant(tenant, { _id: leadId, status: 'AUDITING' as const }), leadUpdate).exec();
 
         // 11. Auto-chain to AI Content Generation Queue
         if (!auditedLead) {

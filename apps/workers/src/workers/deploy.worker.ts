@@ -144,7 +144,7 @@ async function deployPage(job: Job<IDeployJobData>) {
 
   // 6. The lead goes to review only if it is still waiting for this page (REV-62)
   const reviewLead = await Lead.findOneAndUpdate(
-    withTenant(tenant, { _id: lead._id, status: 'GENERATING' }),
+    withTenant(tenant, { _id: lead._id, status: 'GENERATING' as const }),
     {
       $set: { status: 'NEEDS_APPROVAL', previewUrl: fullPreviewUrl, comparisonBannerUrl, mvpGeneratedAt: generatedAt },
       $unset: { generationError: '', generationFailure: '' },

@@ -2,6 +2,8 @@ import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import { ILead, NicheType, LEAD_OUTREACH_ERROR_CODES, LEAD_STATUSES, LeadSource, OPERATOR_LOCALES, SITE_COMPLEXITY_CLASSES } from '@revamp/shared-types';
 
 export interface ILeadDocument extends Omit<ILead, '_id' | 'tenantId' | 'businessId' | 'outreachError' | 'ownerRequestId' | 'ownerConsentedAt' | 'createdAt' | 'updatedAt'>, Document {
+  /** The `id` virtual (the `_id` as a string); mongoose 9 no longer types it on `Document` */
+  id: string;
   /** The studio (organization) this lead belongs to (REV-208); absent on leads made before the split until REV-210 */
   tenantId?: Types.ObjectId;
   /** The shared business this lead pursues (REV-208); absent until the backfill */
