@@ -77,6 +77,17 @@ LedgerEntrySchema.index(
   { unique: true, partialFilterExpression: { type: { $in: ['PAYMENT_CREATED', 'PAYMENT_SUCCEEDED', 'BUSINESS_INVALID', 'REFUND_CREATED', 'REFUND_SUCCEEDED'] } } },
 );
 
+// REV-258: the partial refund of one reservation, once each. A second index with another key order, because Mongoose
+// cannot change the index above once it exists in a database
+LedgerEntrySchema.index(
+  { type: 1, reservationId: 1 },
+  {
+    name: 'partial_refund_once',
+    unique: true,
+    partialFilterExpression: { type: { $in: ['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED', 'PARTIAL_REFUND_FAILED'] } },
+  },
+);
+
 export const LedgerEntry: Model<ILedgerEntryDocument> =
   (mongoose.models.LedgerEntry as Model<ILedgerEntryDocument>) ||
   mongoose.model<ILedgerEntryDocument>('LedgerEntry', LedgerEntrySchema);

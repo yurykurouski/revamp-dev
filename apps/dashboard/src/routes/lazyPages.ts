@@ -8,6 +8,7 @@ export const loadAllLeadsPage = () => import('../pages/AllLeadsPage.js');
 export const loadSettingsPage = () => import('../pages/SettingsPage.js');
 export const loadMvpPreviewPage = () => import('../pages/MvpPreviewPage.js');
 export const loadInvitePage = () => import('../pages/InvitePage.js');
+export const loadOwnerWithdrawPage = () => import('../pages/OwnerWithdrawPage.js');
 export const loadTeamPage = () => import('../pages/TeamPage.js');
 export const loadMarketPage = () => import('../pages/MarketPage.js');
 export const loadAdminPage = () => import('../pages/AdminPage.js');

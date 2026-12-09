@@ -163,10 +163,10 @@ export async function expireOwnerRequests(opts: { expirable: readonly OwnerReque
   return result.modifiedCount;
 }
 
-/** EXPIRED requests whose files are still in storage */
-export async function ownerPreviewsToDelete(limit: number): Promise<IOwnerRequestDocument[]> {
+/** Requests in `requestStatuses` (`OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES`: EXPIRED and WITHDRAWN, REV-258) whose files are still in storage */
+export async function ownerPreviewsToDelete(limit: number, opts: { requestStatuses: readonly OwnerRequestStatus[] }): Promise<IOwnerRequestDocument[]> {
   return OwnerRequest.find({
-    status: 'EXPIRED',
+    status: { $in: [...opts.requestStatuses] },
     'preview.storagePath': { $exists: true },
     'preview.status': { $ne: 'DELETED' },
   })

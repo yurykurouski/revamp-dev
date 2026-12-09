@@ -16,6 +16,7 @@ export * from './models/PlatformScan.model.js';
 export * from './models/LotReservation.model.js';
 export * from './models/LedgerEntry.model.js';
 export * from './models/OwnerRequest.model.js';
+export * from './models/RightRefund.model.js';
 export * from './models/PlatformEmail.model.js';
 
 export * from './password.js';
@@ -37,6 +38,8 @@ export * from './lot-purchase.js';
 export * from './owner-requests.js';
 export * from './owner-previews.js';
 export * from './owner-consent.js';
+export * from './owner-withdrawal.js';
+export * from './right-refunds.js';
 export * from './audit-for-lead.js';
 export * from './create-organization-with-owner.js';
 export * from './organization-members.js';

@@ -4,7 +4,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Audit, Business, ContactRight, Lead, LedgerEntry, Lot, LotReservation, Membership, OwnerRequest, completeLotPurchase, createOrganizationWithOwner, markReservationInvalid, recordOwnerConsent, type DeriveFromAudit } from '@revamp/db';
+import { Audit, Business, ContactRight, Lead, LedgerEntry, Lot, LotReservation, Membership, OwnerRequest, RightRefund, completeLotPurchase, createOrganizationWithOwner, markReservationInvalid, recordOwnerConsent, type DeriveFromAudit } from '@revamp/db';
 import { leadFieldsFromAudit } from '@revamp/validation';
 
 // The Stripe settings are read from the environment once, so they are set before the app loads (test keys, no network)
@@ -130,7 +130,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await mongoose.connection.dropDatabase();
-  await Promise.all([Business.init(), Lot.init(), Membership.init(), LotReservation.init(), LedgerEntry.init(), ContactRight.init(), Lead.init()]);
+  await Promise.all([Business.init(), Lot.init(), Membership.init(), LotReservation.init(), LedgerEntry.init(), ContactRight.init(), Lead.init(), RightRefund.init()]);
   stripe.gateway = makeGateway();
   vi.mocked(addAiGenerationJob).mockClear();
   vi.mocked(addLotReservationExpiryJob).mockClear();
@@ -682,5 +682,102 @@ describe('an owner consent waiting for a reservation, and an inbound lot (REV-25
     expect(res.body.error.details?.expiresAt).toBeUndefined();
     expect((await Lot.findById(lot._id).lean())?.status).toBe('OPEN');
     expect(await Lead.countDocuments({ businessId: business._id })).toBe(0);
+  });
+});
+
+describe('partial refunds in the webhook (REV-258)', () => {
+  /** A SUCCEEDED reservation and its partial refund that Stripe has created (CREATED) */
+  async function partial(refundId = `re_pr_${++n}`, status = 'CREATED') {
+    const tenantId = new Types.ObjectId(A.organizationId);
+    const reservation = await LotReservation.create({
+      tenantId, lotId: new Types.ObjectId(), businessId: new Types.ObjectId(), auditId: new Types.ObjectId(), userId: new Types.ObjectId(A.userId),
+      amountCents: 14900, currency: 'EUR', status: 'SUCCEEDED', paymentIntentId: `pi_pr_${n}`, expiresAt: new Date(), rightId: new Types.ObjectId(),
+    });
+    const row = await RightRefund.create({
+      tenantId, rightId: reservation.rightId, reservationId: reservation._id, lotId: reservation.lotId, businessId: reservation.businessId,
+      paymentIntentId: reservation.paymentIntentId, amountCents: 9933, priceCents: 14900, currency: 'EUR', cause: 'opt_out', status,
+      clock: { grantedAt: new Date('2026-11-01T00:00:00Z'), expiresAt: new Date('2027-01-30T00:00:00Z'), endedAt: new Date('2026-12-01T00:00:00Z') },
+      ...(status === 'PENDING' ? {} : { refundId }),
+    });
+    return { reservation, row, refundId, pi: reservation.paymentIntentId! };
+  }
+  const refundEvent = (type: string, pi: string, refund: Record<string, unknown>, eventId = `evt_${++evtSeq}`) =>
+    JSON.stringify({ id: eventId, object: 'event', type, data: { object: { object: 'refund', amount: 9933, currency: 'eur', payment_intent: pi, ...refund } } });
+  const entries = (reservationId: unknown, type: string) => LedgerEntry.find({ reservationId, type }).lean();
+
+  it('refund.updated succeeded for a known partial refund id moves it to SUCCEEDED and appends PARTIAL_REFUND_SUCCEEDED; the reservation is untouched', async () => {
+    const { reservation, row, refundId, pi } = await partial();
+    const res = await webhook(refundEvent('refund.updated', pi, { id: refundId, status: 'succeeded' }, 'evt_pr_ok'));
+    expect(res.status).toBe(200);
+    expect(await RightRefund.findById(row._id).lean()).toMatchObject({ status: 'SUCCEEDED' });
+    expect(await entries(reservation._id, 'PARTIAL_REFUND_SUCCEEDED')).toEqual([expect.objectContaining({ refundId, stripeEventId: 'evt_pr_ok', amountCents: 9933 })]);
+    expect((await LotReservation.findById(reservation._id).lean())?.status).toBe('SUCCEEDED');
+    expect(await entries(reservation._id, 'REFUND_SUCCEEDED')).toHaveLength(0);
+  });
+
+  it.each([
+    ['refund.failed', 'failed'],
+    ['refund.updated', 'failed'],
+    ['refund.updated', 'canceled'],
+  ])('%s with status %s moves it to FAILED and appends PARTIAL_REFUND_FAILED with the failure reason; no REFUND_FAILED', async (type, status) => {
+    const { reservation, row, refundId, pi } = await partial();
+    const res = await webhook(refundEvent(type, pi, { id: refundId, status, failure_reason: 'expired_or_canceled_card' }));
+    expect(res.status).toBe(200);
+    expect(await RightRefund.findById(row._id).lean()).toMatchObject({ status: 'FAILED', failure: expect.objectContaining({ code: `stripe_${status}`, message: 'expired_or_canceled_card' }) });
+    expect(await entries(reservation._id, 'PARTIAL_REFUND_FAILED')).toEqual([expect.objectContaining({ refundId, reason: `stripe_${status}` })]);
+    expect(await entries(reservation._id, 'REFUND_FAILED')).toHaveLength(0);
+    expect((await LotReservation.findById(reservation._id).lean())?.status).toBe('SUCCEEDED');
+  });
+
+  it('a SUCCEEDED partial refund that later fails moves to FAILED with a PARTIAL_REFUND_FAILED entry and a log (item 3)', async () => {
+    const { reservation, row, refundId, pi } = await partial();
+    await webhook(refundEvent('refund.updated', pi, { id: refundId, status: 'succeeded' }, 'evt_pr_s'));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const res = await webhook(refundEvent('refund.updated', pi, { id: refundId, status: 'failed', failure_reason: 'bounced' }, 'evt_pr_f'));
+    const logged = errorSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+    errorSpy.mockRestore();
+    expect(res.status).toBe(200);
+    expect(await RightRefund.findById(row._id).lean()).toMatchObject({ status: 'FAILED' });
+    expect(await entries(reservation._id, 'PARTIAL_REFUND_FAILED')).toHaveLength(1);
+    expect(logged).toContain(String(row._id));
+  });
+
+  it('a replayed event writes nothing and answers 200', async () => {
+    const { reservation, refundId, pi } = await partial();
+    const payload = refundEvent('refund.updated', pi, { id: refundId, status: 'succeeded' }, 'evt_pr_replay');
+    expect((await webhook(payload)).status).toBe(200);
+    expect((await webhook(payload)).status).toBe(200);
+    expect(await entries(reservation._id, 'PARTIAL_REFUND_SUCCEEDED')).toHaveLength(1);
+  });
+
+  it('an unknown refund id with metadata.rightRefundId answers 500 and writes nothing (the worker has not recorded it yet)', async () => {
+    const { reservation, row, pi } = await partial(undefined, 'PENDING');
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const res = await webhook(refundEvent('refund.updated', pi, { id: 're_not_yet', status: 'succeeded', metadata: { rightRefundId: String(row._id), rightId: String(row.rightId) } }));
+    errorSpy.mockRestore();
+    expect(res.status).toBe(500);
+    expect(await RightRefund.findById(row._id).lean()).toMatchObject({ status: 'PENDING' });
+    expect(await LedgerEntry.countDocuments({ reservationId: reservation._id })).toBe(0);
+    expect((await LotReservation.findById(reservation._id).lean())?.status).toBe('SUCCEEDED');
+  });
+
+  it('a full refund event of a REFUNDING reservation still works as before (metadata of another kind is ignored)', async () => {
+    const { lot } = await openLot();
+    const { reservationId } = (await reserve(A, lot._id)).body.data;
+    const pi = (await LotReservation.findById(reservationId).lean())!.paymentIntentId!;
+    await as(A).post(`/reservations/${reservationId}/cancel`).send({});
+    stripe.gateway!['refund']!.mockResolvedValueOnce({ id: 're_full', status: 'pending' });
+    await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
+    expect((await LotReservation.findById(reservationId).lean())?.status).toBe('REFUNDING');
+    const res = await webhook(refundEvent('refund.updated', pi, { id: 're_full', status: 'succeeded', amount: 1500, metadata: { note: 'x' } }));
+    expect(res.status).toBe(200);
+    expect((await LotReservation.findById(reservationId).lean())?.status).toBe('REFUNDED');
+  });
+
+  it('refund.updated pending for a partial refund changes nothing', async () => {
+    const { reservation, row, refundId, pi } = await partial();
+    expect((await webhook(refundEvent('refund.updated', pi, { id: refundId, status: 'pending' }))).status).toBe(200);
+    expect(await RightRefund.findById(row._id).lean()).toMatchObject({ status: 'CREATED' });
+    expect(await LedgerEntry.countDocuments({ reservationId: reservation._id })).toBe(0);
   });
 });

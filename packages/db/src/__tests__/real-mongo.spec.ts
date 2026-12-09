@@ -37,7 +37,15 @@ import { hashAddress } from '../address-hash.js';
 import { ContactRightRefusedError, endContactRight, findActiveContactRight, grantContactRight } from '../contact-rights.js';
 import { contactAvailabilityByDomain } from '../contact-availability.js';
 import { MIGRATE_CONTACT_RIGHTS_COMMAND, checkContactRights, migrateContactRights } from '../contact-rights-migration.js';
-import { isAddressSuppressed, isBusinessOptedOut, recordBusinessOptOut } from '../opt-out.js';
+import { isAddressSuppressed, isBusinessOptedOut, optOutInSession, recordBusinessOptOut } from '../opt-out.js';
+import {
+  createdRightRefundsToCheck,
+  markRightRefundCreated,
+  markRightRefundFailed,
+  markRightRefundSucceeded,
+  pendingRightRefundsToRequeue,
+  proRataRefundCents,
+} from '../right-refunds.js';
 import { Lot } from '../models/Lot.model.js';
 import { Interest } from '../models/Interest.model.js';
 import { LotError, PLATFORM_AUDIT_STALE_MS, createLot, createPlatformAudit, listMaskedLots, transitionLot } from '../lots.js';
@@ -58,10 +66,12 @@ import {
   reserveLot,
 } from '../lot-purchase.js';
 import { OwnerRequest } from '../models/OwnerRequest.model.js';
+import { RightRefund } from '../models/RightRefund.model.js';
 import {
   confirmOwnerAddress,
   createOwnerRequest,
   findOwnerRequestByViewToken,
+  generateOwnerToken,
   hashOwnerToken,
   listPlatformEmails,
   recordOwnerConfirmation,
@@ -83,7 +93,8 @@ import {
 } from '../owner-previews.js';
 import { PlatformEmail } from '../models/PlatformEmail.model.js';
 import { EMAIL_GUESSED_TAG } from '@revamp/shared-types';
-import { recordOwnerConsent, type InboundPlacementSettings } from '../owner-consent.js';
+import { applyPendingOwnerConsent, recordOwnerConsent, type InboundPlacementSettings } from '../owner-consent.js';
+import { findOwnerRequestByWithdrawToken, withdrawOwnerConsent } from '../owner-withdrawal.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
 
@@ -3310,7 +3321,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-purchase-test' });
-      await Promise.all([Business.init(), Lead.init(), Audit.init(), ContactRight.init(), SuppressedAddress.init(), Lot.init(), LotReservation.init(), LedgerEntry.init()]);
+      await Promise.all([Business.init(), Lead.init(), Audit.init(), ContactRight.init(), SuppressedAddress.init(), Lot.init(), LotReservation.init(), LedgerEntry.init(), RightRefund.init()]);
     });
     afterAll(async () => {
       await mongoose.disconnect();
@@ -3318,7 +3329,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     beforeEach(async () => {
       await Promise.all([
         Business.deleteMany({}), Lead.deleteMany({}), Audit.deleteMany({}), ContactRight.deleteMany({}), SuppressedAddress.deleteMany({}),
-        Lot.deleteMany({}), LotReservation.deleteMany({}), LedgerEntry.collection.deleteMany({}), Organization.deleteMany({}),
+        Lot.deleteMany({}), LotReservation.deleteMany({}), LedgerEntry.collection.deleteMany({}), Organization.deleteMany({}), RightRefund.deleteMany({}),
       ]);
       // The studios exist: the limit check writes the studio's document to serialize its own reservations
       await Organization.create([{ _id: studioA, name: 'Studio A' }, { _id: studioB, name: 'Studio B' }]);
@@ -4144,6 +4155,44 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           expect(((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status).toBe('WITHDRAWN');
         });
 
+        // REV-258: the owner's withdrawal against the sale of the inbound lot
+        const withdrawInbound = async (requestId: Types.ObjectId) => {
+          const withdrawToken = generateOwnerToken();
+          await OwnerRequest.updateOne({ _id: requestId }, { $set: { 'confirmation.withdrawTokenHash': hashOwnerToken(withdrawToken) } });
+          return withdrawOwnerConsent({
+            withdrawToken, into: ['CONSENTED'], withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now: at('2026-11-01T00:06:30Z'),
+            unsubscribableStatuses: ['QUEUED', 'AUDITING', 'AUDITED', 'GENERATING', 'NEEDS_APPROVAL', 'SCHEDULED', 'SENT', 'OPENED', 'CLICKED', 'ENGAGED'],
+          });
+        };
+
+        it('withdrawal while the inbound lot is being paid for (PAID): completeLotPurchase refuses and refunds in full (opted_out) (REV-258)', async () => {
+          const { business, request, lot } = await inboundLot();
+          const bought = await buyInbound(lot._id);
+          expect((await withdrawInbound(request._id)).withdrawn).toBe(true);
+          expect(await grant(bought.reservation._id)).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+          expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(0);
+          expect(await RightRefund.countDocuments()).toBe(0);
+        });
+
+        it('withdrawal racing completeLotPurchase: either a full refund of the reservation or a granted right that is ended at once with a pro-rata refund, never a kept payment without a right (REV-258)', async () => {
+          for (let round = 0; round < 10; round++) {
+            const { business, request, lot } = await inboundLot();
+            const bought = await buyInbound(lot._id);
+            const [granted] = await Promise.all([grant(bought.reservation._id), withdrawInbound(request._id)]);
+            const right = await ContactRight.findOne({ businessId: business._id }).lean();
+            if (granted.outcome === 'granted') {
+              expect(right?.endedAt).toBeDefined();
+              const rows = await RightRefund.find({ businessId: business._id }).lean();
+              expect(rows).toHaveLength(1);
+              expect(rows[0]).toMatchObject({ cause: 'owner_withdrawal', priceCents: 14900 });
+            } else {
+              expect(granted).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+              expect(right).toBeNull();
+              expect(await RightRefund.countDocuments({ businessId: business._id })).toBe(0);
+            }
+          }
+        }, 120_000);
+
         it('the confirmed address suppressed again after consent: grant refused, refund opted_out', async () => {
           const { business, lot } = await inboundLot();
           const bought = await buyInbound(lot._id);
@@ -4262,6 +4311,38 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     beforeEach(async () => {
       await OwnerRequest.deleteMany({});
       await PlatformEmail.deleteMany({});
+    });
+
+    it('recordOwnerConfirmation stores the SHA-256 of a new withdrawal token and passes the raw token to the message builders only (REV-258)', async () => {
+      const seen: string[] = [];
+      const withMessage = {
+        ...message,
+        text: (token: string, _expiresAt: Date, withdrawToken: string) => `confirm #${token} withdraw #${withdrawToken}`,
+        html: (token: string, _expiresAt: Date, withdrawToken: string) => {
+          seen.push(withdrawToken);
+          return `<a>${token}</a><a>${withdrawToken}</a>`;
+        },
+      };
+      const { request } = await createOwnerRequest(base());
+      const out = await recordOwnerConfirmation({ requestId: request._id, email: 'info@example.com', message: withMessage, ttlHours: 24, into: RECORD_INTO });
+      const [, confirmToken, withdrawToken] = /confirm #([A-Za-z0-9_-]{43}) withdraw #([A-Za-z0-9_-]{43})/.exec(out!.email.text)!;
+      expect(withdrawToken).not.toBe(confirmToken);
+      expect(seen).toEqual([withdrawToken]);
+      const stored = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<string, any>;
+      expect(stored.confirmation.withdrawTokenHash).toBe(hashOwnerToken(withdrawToken!));
+      expect(JSON.stringify(stored)).not.toContain(withdrawToken!);
+    });
+
+    it('a resend replaces the withdrawal token: the old one no longer finds the request (REV-258)', async () => {
+      const withMessage = { ...message, text: (_t: string, _e: Date, w: string) => `w #${w}`, html: (_t: string, _e: Date, w: string) => `w #${w}` };
+      const { request } = await createOwnerRequest(base());
+      const first = await recordOwnerConfirmation({ requestId: request._id, email: 'a@example.com', message: withMessage, ttlHours: 24, into: RECORD_INTO });
+      const second = await recordOwnerConfirmation({ requestId: request._id, email: 'b@example.com', message: withMessage, ttlHours: 24, into: RECORD_INTO });
+      const oldToken = tokenOf(first!.email.text);
+      const newToken = tokenOf(second!.email.text);
+      expect(oldToken).not.toBe(newToken);
+      expect(await findOwnerRequestByWithdrawToken(oldToken)).toBeNull();
+      expect(String((await findOwnerRequestByWithdrawToken(newToken))?._id)).toBe(String(request._id));
     });
 
     it('records the confirmation from AUDITED: status, a hashed token, and a simulated message holding the raw token', async () => {
@@ -4552,13 +4633,27 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       for (const r of [a, b, c]) await readyAt(r._id, new Date());
       await OwnerRequest.updateMany({ _id: { $in: [a._id, b._id] } }, { $set: { status: 'EXPIRED' } });
       await OwnerRequest.updateOne({ _id: b._id }, { $set: { 'preview.status': 'DELETED' } });
-      const list = await ownerPreviewsToDelete(10);
+      const list = await ownerPreviewsToDelete(10, { requestStatuses: ['EXPIRED'] });
       expect(list.map((r) => r._id.toString())).toEqual([a._id.toString()]);
       const done = await markOwnerPreviewDeleted(a._id, { into: INTO_DELETED });
       expect(done?.preview?.status).toBe('DELETED');
       expect(done?.preview?.url).toBeUndefined();
       expect(done?.preview?.deletedAt).toBeInstanceOf(Date);
-      expect(await ownerPreviewsToDelete(10)).toHaveLength(0);
+      expect(await ownerPreviewsToDelete(10, { requestStatuses: ['EXPIRED'] })).toHaveLength(0);
+    });
+
+    it('ownerPreviewsToDelete with requestStatuses EXPIRED and WITHDRAWN returns the prototypes of both, never a CONSENTED one (REV-258)', async () => {
+      const expired = await confirmed();
+      const withdrawn = await confirmed();
+      const consented = await confirmed();
+      for (const r of [expired, withdrawn, consented]) await readyAt(r._id, new Date());
+      await OwnerRequest.updateOne({ _id: expired._id }, { $set: { status: 'EXPIRED' } });
+      await OwnerRequest.updateOne({ _id: withdrawn._id }, { $set: { status: 'WITHDRAWN' } });
+      await OwnerRequest.updateOne({ _id: consented._id }, { $set: { status: 'CONSENTED' } });
+      const both = await ownerPreviewsToDelete(10, { requestStatuses: ['EXPIRED', 'WITHDRAWN'] });
+      expect(both.map((r) => r._id.toString()).sort()).toEqual([expired._id.toString(), withdrawn._id.toString()].sort());
+      const onlyExpired = await ownerPreviewsToDelete(10, { requestStatuses: ['EXPIRED'] });
+      expect(onlyExpired.map((r) => r._id.toString())).toEqual([expired._id.toString()]);
     });
 
     it('the recovery filter matches CONFIRMED QUEUED and WAITING previews, and businessHasDemoLead finds a demo-seed lead', async () => {
@@ -4657,6 +4752,294 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           ownerPreviewRecoveryFilter(after, { previewStatuses: ['QUEUED', 'FAILED'], requestStatuses: REQUEST_OK, expirable: EXPIRABLE }),
         );
         expect(found).toHaveLength(0);
+      });
+    });
+  });
+
+  describe('partial refunds on opt-out (REV-258)', () => {
+    const day = 24 * 60 * 60 * 1000;
+    const grantedAt = at('2026-11-01T00:00:00Z');
+    const optOutAt = new Date(grantedAt.getTime() + 30 * day);
+    const durations = { rightDays: 90, cooldownDays: 30 };
+    const statuses = ['QUEUED', 'AUDITING', 'AUDITED', 'GENERATING', 'NEEDS_APPROVAL', 'SCHEDULED', 'SENT', 'OPENED', 'CLICKED', 'ENGAGED'] as const;
+    const studio = new Types.ObjectId();
+    const optOutInput = (businessId: Types.ObjectId, over: Record<string, unknown> = {}) => ({
+      businessId, recipientEmail: 'owner@example.com', unsubscribableStatuses: statuses, now: optOutAt, ...over,
+    });
+    const intoCreated = ['PENDING'] as const;
+    const intoSucceeded = ['CREATED'] as const;
+    const intoFailed = ['PENDING', 'CREATED', 'SUCCEEDED'] as const;
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-partial-refund-test' });
+      await Promise.all([Business.init(), Lead.init(), EmailCampaign.init(), ContactRight.init(), SuppressedAddress.init(), RightRefund.init(), LedgerEntry.init(), LotReservation.init()]);
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+    beforeEach(async () => {
+      await Promise.all([
+        Business.deleteMany({}), Lead.deleteMany({}), EmailCampaign.deleteMany({}), ContactRight.deleteMany({}),
+        SuppressedAddress.deleteMany({}), RightRefund.deleteMany({}), LedgerEntry.collection.deleteMany({}), LotReservation.deleteMany({}),
+      ]);
+    });
+
+    /** A business held by `source`, a SUCCEEDED reservation of `price` for a right granted at `grantedAt` */
+    const setup = async (source: 'PURCHASE' | 'INBOUND' | 'ADD_LEAD' | 'MIGRATION', opts: { reservation?: boolean; price?: number } = {}) => {
+      const n = new Types.ObjectId().toString();
+      const business = await Business.create({ domain: `pr-${n}.test`, originalUrl: `https://pr-${n}.test`, businessName: 'PR' });
+      const lead = await Lead.create({
+        businessName: 'PR', originalUrl: 'https://pr.test', domain: `pr-${n}.test`, businessId: business._id, tenantId: studio, status: 'SCHEDULED',
+      });
+      const granted = await grantContactRight({ tenantId: studio, businessId: business._id, leadId: lead._id, source, durations, now: grantedAt });
+      if (!granted.granted) throw new Error('grant refused');
+      const right = granted.right;
+      let reservation;
+      if (opts.reservation !== false) {
+        reservation = await LotReservation.create({
+          tenantId: studio, lotId: new Types.ObjectId(), businessId: business._id, auditId: new Types.ObjectId(), userId: new Types.ObjectId(),
+          amountCents: opts.price ?? 14900, currency: 'EUR', status: 'SUCCEEDED', paymentIntentId: `pi_${n}`, expiresAt: grantedAt, rightId: right._id,
+        });
+      }
+      return { business, lead, right, reservation };
+    };
+
+    describe('optOutInSession', () => {
+      it('ending an active PURCHASE right writes one PENDING RightRefund with the reservation, price, clock and cause opt_out, in the same transaction', async () => {
+        const { business, right, reservation } = await setup('PURCHASE');
+        const result = await recordBusinessOptOut(optOutInput(business._id));
+        expect(result.rightEnded).toBe(true);
+        const rows = await RightRefund.find({}).lean();
+        expect(rows).toHaveLength(1);
+        const row = rows[0]!;
+        expect(row).toMatchObject({ status: 'PENDING', cause: 'opt_out', priceCents: 14900, currency: 'EUR', paymentIntentId: reservation!.paymentIntentId });
+        expect(String(row.rightId)).toBe(String(right._id));
+        expect(String(row.reservationId)).toBe(String(reservation!._id));
+        expect(String(row.lotId)).toBe(String(reservation!.lotId));
+        expect(String(row.tenantId)).toBe(String(studio));
+        expect(String(row.businessId)).toBe(String(business._id));
+        expect(row.clock).toEqual({ grantedAt, expiresAt: right.expiresAt, endedAt: optOutAt });
+        expect(row.amountCents).toBe(proRataRefundCents({ priceCents: 14900, grantedAt, expiresAt: right.expiresAt, endedAt: optOutAt }));
+        expect(row.amountCents).toBe(9933);
+        expect(result.rightRefund).toEqual({ id: String(row._id), tenantId: String(studio) });
+      });
+
+      it('an INBOUND right is refunded the same way', async () => {
+        const { business } = await setup('INBOUND');
+        await recordBusinessOptOut(optOutInput(business._id, { cause: 'owner_withdrawal' }));
+        const rows = await RightRefund.find({}).lean();
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ cause: 'owner_withdrawal', status: 'PENDING' });
+      });
+
+      it('an ADD_LEAD or MIGRATION right writes no row', async () => {
+        for (const source of ['ADD_LEAD', 'MIGRATION'] as const) {
+          const { business } = await setup(source, { reservation: false });
+          const result = await recordBusinessOptOut(optOutInput(business._id));
+          expect(result.rightEnded).toBe(true);
+          expect(result.rightRefund).toBeUndefined();
+        }
+        expect(await RightRefund.countDocuments()).toBe(0);
+      });
+
+      it('a right with under one cent left writes no row (zero amount)', async () => {
+        const { business, right } = await setup('PURCHASE');
+        const result = await recordBusinessOptOut(optOutInput(business._id, { now: new Date(right.expiresAt.getTime() - 1) }));
+        expect(result.rightEnded).toBe(true);
+        expect(result.rightRefund).toBeUndefined();
+        expect(await RightRefund.countDocuments()).toBe(0);
+      });
+
+      it('an expired right is not ended and writes no row', async () => {
+        const { business, right } = await setup('PURCHASE');
+        const result = await recordBusinessOptOut(optOutInput(business._id, { now: new Date(right.expiresAt.getTime() + day) }));
+        expect(result.rightEnded).toBe(false);
+        expect(await RightRefund.countDocuments()).toBe(0);
+        expect((await ContactRight.findById(right._id).lean())?.endedAt).toBeUndefined();
+      });
+
+      it('a repeat opt-out writes no second row and reports no refund', async () => {
+        const { business } = await setup('PURCHASE');
+        await recordBusinessOptOut(optOutInput(business._id));
+        const again = await recordBusinessOptOut(optOutInput(business._id, { now: new Date(optOutAt.getTime() + day) }));
+        expect(again.rightRefund).toBeUndefined();
+        expect(await RightRefund.countDocuments()).toBe(1);
+      });
+
+      it('a failing write after the row aborts everything: no row, the right not ended, the business not opted out', async () => {
+        const { business, right } = await setup('PURCHASE');
+        const spy = vi.spyOn(Lead, 'updateMany').mockRejectedValueOnce(new Error('boom'));
+        try {
+          await expect(recordBusinessOptOut(optOutInput(business._id))).rejects.toThrow('boom');
+        } finally {
+          spy.mockRestore();
+        }
+        expect(await RightRefund.countDocuments()).toBe(0);
+        expect((await ContactRight.findById(right._id).lean())?.endedAt).toBeUndefined();
+        expect((await Business.findById(business._id).lean())?.optedOutAt).toBeUndefined();
+        expect(await SuppressedAddress.countDocuments()).toBe(0);
+      });
+
+      it('a purchased right without a SUCCEEDED reservation is ended, writes no row and logs the right id only', async () => {
+        const { business, right } = await setup('PURCHASE', { reservation: false });
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+          const result = await recordBusinessOptOut(optOutInput(business._id));
+          expect(result.rightEnded).toBe(true);
+          expect(result.rightRefund).toBeUndefined();
+          const logged = JSON.stringify(spy.mock.calls);
+          expect(logged).toContain(String(right._id));
+          expect(logged).not.toContain('owner@example.com');
+        } finally {
+          spy.mockRestore();
+        }
+        expect(await RightRefund.countDocuments()).toBe(0);
+      });
+
+      it('the business document is written even when it was already opted out', async () => {
+        const { business } = await setup('ADD_LEAD', { reservation: false });
+        await recordBusinessOptOut(optOutInput(business._id));
+        const later = new Date(optOutAt.getTime() + day);
+        await recordBusinessOptOut(optOutInput(business._id, { now: later }));
+        const stored = await Business.findById(business._id).lean();
+        expect(stored?.updatedAt).toEqual(later);
+        expect(stored?.optedOutAt).toEqual(optOutAt);
+      });
+
+      it('optOutInSession runs inside the caller transaction: the caller aborting undoes the row', async () => {
+        const { business, right } = await setup('PURCHASE');
+        await expect(
+          mongoose.connection.transaction(async (session) => {
+            const out = await optOutInSession(optOutInput(business._id) as never, session, optOutAt);
+            expect(out.rightRefund).toBeDefined();
+            throw new Error('abort');
+          }),
+        ).rejects.toThrow('abort');
+        expect(await RightRefund.countDocuments()).toBe(0);
+        expect((await ContactRight.findById(right._id).lean())?.endedAt).toBeUndefined();
+      });
+
+      it('an unsubscribe and a withdrawal at once: exactly one RightRefund', async () => {
+        for (let i = 0; i < 10; i++) {
+          const { business, right } = await setup('PURCHASE');
+          const [a, b] = await Promise.all([
+            recordBusinessOptOut(optOutInput(business._id)),
+            recordBusinessOptOut(optOutInput(business._id, { cause: 'owner_withdrawal' })),
+          ]);
+          expect(await RightRefund.countDocuments({ rightId: right._id })).toBe(1);
+          expect([a.rightRefund, b.rightRefund].filter(Boolean)).toHaveLength(1);
+        }
+      });
+    });
+
+    describe('refund status moves', () => {
+      const pending = async () => {
+        const { business, reservation } = await setup('PURCHASE');
+        const result = await recordBusinessOptOut(optOutInput(business._id));
+        return { id: result.rightRefund!.id, reservation: reservation! };
+      };
+      const ledger = (reservationId: unknown) => LedgerEntry.find({ reservationId }).sort({ createdAt: 1 }).lean();
+
+      it('markRightRefundCreated moves PENDING to CREATED with refundId and appends PARTIAL_REFUND_CREATED (amount, reservation, lot, studio, cause as reason)', async () => {
+        const { id, reservation } = await pending();
+        const row = await markRightRefundCreated({ id, refundId: 're_1', into: intoCreated, now: optOutAt });
+        expect(row).toMatchObject({ status: 'CREATED', refundId: 're_1' });
+        expect(row?.refundCreatedAt).toEqual(optOutAt);
+        const entries = await ledger(reservation._id);
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({ type: 'PARTIAL_REFUND_CREATED', amountCents: 9933, currency: 'EUR', refundId: 're_1', reason: 'opt_out', paymentIntentId: reservation.paymentIntentId });
+        expect(String(entries[0]!.tenantId)).toBe(String(studio));
+        expect(String(entries[0]!.lotId)).toBe(String(reservation.lotId));
+      });
+
+      it('a second markRightRefundCreated writes nothing and returns null', async () => {
+        const { id, reservation } = await pending();
+        await markRightRefundCreated({ id, refundId: 're_1', into: intoCreated });
+        expect(await markRightRefundCreated({ id, refundId: 're_2', into: intoCreated })).toBeNull();
+        expect(await ledger(reservation._id)).toHaveLength(1);
+        expect((await RightRefund.findById(id).lean())?.refundId).toBe('re_1');
+      });
+
+      it('markRightRefundSucceeded by refundId moves CREATED to SUCCEEDED with settledAt and appends PARTIAL_REFUND_SUCCEEDED with the event id', async () => {
+        const { id, reservation } = await pending();
+        await markRightRefundCreated({ id, refundId: 're_1', into: intoCreated });
+        const row = await markRightRefundSucceeded({ refundId: 're_1', stripeEventId: 'evt_1', into: intoSucceeded, now: optOutAt });
+        expect(row).toMatchObject({ status: 'SUCCEEDED' });
+        expect(row?.settledAt).toEqual(optOutAt);
+        const entries = await ledger(reservation._id);
+        expect(entries.map((e) => e.type)).toEqual(['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED']);
+        expect(entries[1]).toMatchObject({ stripeEventId: 'evt_1', amountCents: 9933, refundId: 're_1' });
+      });
+
+      it('a replayed succeeded event writes nothing', async () => {
+        const { id, reservation } = await pending();
+        await markRightRefundCreated({ id, refundId: 're_1', into: intoCreated });
+        await markRightRefundSucceeded({ refundId: 're_1', stripeEventId: 'evt_1', into: intoSucceeded });
+        expect(await markRightRefundSucceeded({ refundId: 're_1', stripeEventId: 'evt_1', into: intoSucceeded })).toBeNull();
+        expect(await ledger(reservation._id)).toHaveLength(2);
+      });
+
+      it('markRightRefundFailed from PENDING (no refund id) and from CREATED appends PARTIAL_REFUND_FAILED with the failure reason', async () => {
+        const first = await pending();
+        const failedPending = await markRightRefundFailed({ id: first.id, failure: { code: 'no_payment', message: 'no payment intent' }, into: intoFailed, now: optOutAt });
+        expect(failedPending).toMatchObject({ status: 'FAILED', failure: { code: 'no_payment', message: 'no payment intent' } });
+        expect(failedPending?.failure?.at).toEqual(optOutAt);
+        expect((await ledger(first.reservation._id)).map((e) => [e.type, e.reason])).toEqual([['PARTIAL_REFUND_FAILED', 'no_payment']]);
+
+        const second = await pending();
+        await markRightRefundCreated({ id: second.id, refundId: 're_9', into: intoCreated });
+        const failedCreated = await markRightRefundFailed({ refundId: 're_9', failure: { code: 'stripe_failed', message: 'card closed' }, stripeEventId: 'evt_9', into: intoFailed });
+        expect(failedCreated?.status).toBe('FAILED');
+        const entries = await ledger(second.reservation._id);
+        expect(entries.map((e) => e.type)).toEqual(['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_FAILED']);
+        expect(entries[1]).toMatchObject({ reason: 'stripe_failed', stripeEventId: 'evt_9' });
+      });
+
+      it('a SUCCEEDED refund that later fails moves to FAILED with a PARTIAL_REFUND_FAILED entry (item 3)', async () => {
+        const a = await pending();
+        await markRightRefundCreated({ id: a.id, refundId: 're_s', into: intoCreated });
+        await markRightRefundSucceeded({ refundId: 're_s', into: intoSucceeded });
+        const failed = await markRightRefundFailed({ refundId: 're_s', failure: { code: 'stripe_failed', message: 'bounced' }, into: intoFailed });
+        expect(failed?.status).toBe('FAILED');
+        expect((await ledger(a.reservation._id)).map((e) => e.type)).toEqual(['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED', 'PARTIAL_REFUND_FAILED']);
+      });
+
+      it('createdRightRefundsToCheck returns CREATED rows older than the cutoff only (item 4)', async () => {
+        const stuck = await pending();
+        const fresh = await pending();
+        const waiting = await pending();
+        for (const [row, refundId] of [[stuck, 're_k1'], [fresh, 're_k2']] as const) await markRightRefundCreated({ id: row.id, refundId, into: intoCreated });
+        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(stuck.id) }, { $set: { updatedAt: at('2026-12-01T00:00:00Z') } });
+        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(fresh.id) }, { $set: { updatedAt: at('2026-12-01T02:00:00Z') } });
+        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(waiting.id) }, { $set: { updatedAt: at('2026-12-01T00:00:00Z') } });
+        const rows = await createdRightRefundsToCheck(at('2026-12-01T01:00:00Z'));
+        expect(rows.map((r) => String(r._id))).toEqual([stuck.id]);
+        expect(await createdRightRefundsToCheck(at('2026-12-01T01:00:00Z'), 0)).toEqual([]);
+      });
+
+      it('FAILED never moves again, and SUCCEEDED only to FAILED', async () => {
+        const a = await pending();
+        await markRightRefundCreated({ id: a.id, refundId: 're_a', into: intoCreated });
+        await markRightRefundSucceeded({ refundId: 're_a', into: intoSucceeded });
+        const b = await pending();
+        await markRightRefundFailed({ id: b.id, failure: { code: 'x', message: 'y' }, into: intoFailed });
+        expect(await markRightRefundCreated({ id: b.id, refundId: 're_b', into: intoCreated })).toBeNull();
+        expect(await markRightRefundSucceeded({ refundId: 're_b', into: intoSucceeded })).toBeNull();
+        expect((await RightRefund.findById(b.id).lean())?.status).toBe('FAILED');
+      });
+
+      it('pendingRightRefundsToRequeue returns PENDING rows older than the cutoff only', async () => {
+        const old = await pending();
+        const fresh = await pending();
+        const created = await pending();
+        await markRightRefundCreated({ id: created.id, refundId: 're_c', into: intoCreated });
+        const cutoff = at('2026-12-01T00:10:00Z');
+        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(old.id) }, { $set: { updatedAt: at('2026-12-01T00:00:00Z') } });
+        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(fresh.id) }, { $set: { updatedAt: at('2026-12-01T00:20:00Z') } });
+        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(created.id) }, { $set: { updatedAt: at('2026-12-01T00:00:00Z') } });
+        const rows = await pendingRightRefundsToRequeue(cutoff);
+        expect(rows.map((r) => String(r._id))).toEqual([old.id]);
+        expect(await pendingRightRefundsToRequeue(cutoff, 0)).toEqual([]);
       });
     });
   });
@@ -4766,6 +5149,93 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
   });
 
+  describe('right refund models (REV-258)', () => {
+    const refundFields = (over: Record<string, unknown> = {}) => ({
+      tenantId: new Types.ObjectId(),
+      rightId: new Types.ObjectId(),
+      reservationId: new Types.ObjectId(),
+      lotId: new Types.ObjectId(),
+      businessId: new Types.ObjectId(),
+      paymentIntentId: 'pi_test_1',
+      amountCents: 7450,
+      priceCents: 14900,
+      currency: 'eur',
+      clock: { grantedAt: at('2026-12-01T00:00:00Z'), expiresAt: at('2027-03-01T00:00:00Z'), endedAt: at('2027-01-15T00:00:00Z') },
+      cause: 'opt_out',
+      ...over,
+    });
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-right-refund-models-test' });
+      await Promise.all([RightRefund.init(), LedgerEntry.init(), OwnerRequest.init()]);
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+
+    it('a RightRefund keeps tenantId, rightId, reservationId, lotId, businessId, paymentIntentId, amountCents, priceCents, currency, clock, cause, status, refundId and failure', async () => {
+      const row = await RightRefund.create(refundFields({ refundId: 're_1', failure: { code: 'x', message: 'y', at: at('2027-01-16T00:00:00Z') } }));
+      const stored = (await RightRefund.collection.findOne({ _id: row._id })) as Record<string, any>;
+      expect(stored).toMatchObject({ paymentIntentId: 'pi_test_1', amountCents: 7450, priceCents: 14900, currency: 'EUR', cause: 'opt_out', status: 'PENDING', refundId: 're_1' });
+      expect(stored.clock.endedAt).toEqual(at('2027-01-15T00:00:00Z'));
+      expect(stored.failure).toMatchObject({ code: 'x', message: 'y' });
+      for (const k of ['tenantId', 'rightId', 'reservationId', 'lotId', 'businessId']) expect(stored[k]).toBeInstanceOf(Types.ObjectId);
+    });
+
+    it('rightId is unique', async () => {
+      const rightId = new Types.ObjectId();
+      await RightRefund.create(refundFields({ rightId }));
+      await expect(RightRefund.create(refundFields({ rightId }))).rejects.toMatchObject({ code: 11000 });
+    });
+
+    it('refundId is unique when present, and many rows may have none', async () => {
+      await RightRefund.create(refundFields({ refundId: 're_dup' }));
+      await expect(RightRefund.create(refundFields({ refundId: 're_dup' }))).rejects.toMatchObject({ code: 11000 });
+      await RightRefund.create(refundFields());
+      await RightRefund.create(refundFields());
+    });
+
+    it('amountCents must be at least 1', async () => {
+      await expect(RightRefund.create(refundFields({ amountCents: 0 }))).rejects.toThrow(/amountCents/);
+    });
+
+    it('status and cause are enums', async () => {
+      await expect(RightRefund.create(refundFields({ status: 'DONE' }))).rejects.toThrow(/status/);
+      await expect(RightRefund.create(refundFields({ cause: 'because' }))).rejects.toThrow(/cause/);
+    });
+
+    it('a second PARTIAL_REFUND_CREATED / _SUCCEEDED / _FAILED of one reservation is a duplicate', async () => {
+      for (const type of ['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED', 'PARTIAL_REFUND_FAILED'] as const) {
+        const entry = { tenantId: new Types.ObjectId(), reservationId: new Types.ObjectId(), lotId: new Types.ObjectId(), type, amountCents: 100, currency: 'EUR' };
+        expect((await appendLedgerEntry(entry)).duplicate).toBe(false);
+        expect(await appendLedgerEntry(entry)).toEqual({ duplicate: true });
+      }
+    });
+
+    it('REFUND_FAILED may still repeat for one reservation', async () => {
+      const entry = { tenantId: new Types.ObjectId(), reservationId: new Types.ObjectId(), lotId: new Types.ObjectId(), type: 'REFUND_FAILED' as const, amountCents: 100, currency: 'EUR' };
+      expect((await appendLedgerEntry(entry)).duplicate).toBe(false);
+      expect((await appendLedgerEntry(entry)).duplicate).toBe(false);
+    });
+
+    it('confirmation.withdrawTokenHash is stored and unique when present', async () => {
+      const base = (over: Record<string, unknown>) => ({
+        businessId: new Types.ObjectId(), auditId: new Types.ObjectId(), domain: `wd-${new Types.ObjectId().toString()}.example`, niche: 'dental', city: 'Vilnius',
+        status: 'CONFIRMATION_SENT', viewTokenHash: new Types.ObjectId().toString().padEnd(64, '1'), requesterIpHash: 'b'.repeat(64), expiresAt: at('2027-01-01T00:00:00Z'), ...over,
+      });
+      const conf = (n: string, withdraw?: string) => ({
+        email: 'o@shop.example', tokenHash: n.repeat(64), expiresAt: at('2027-01-01T00:00:00Z'), sentAt: at('2026-12-01T00:00:00Z'),
+        ...(withdraw ? { withdrawTokenHash: withdraw.repeat(64) } : {}),
+      });
+      const first = await OwnerRequest.create(base({ confirmation: conf('1', 'a') }));
+      const stored = (await OwnerRequest.collection.findOne({ _id: first._id })) as Record<string, any>;
+      expect(stored.confirmation.withdrawTokenHash).toBe('a'.repeat(64));
+      await expect(OwnerRequest.create(base({ confirmation: conf('2', 'a') }))).rejects.toMatchObject({ code: 11000 });
+      await OwnerRequest.create(base({ confirmation: conf('3') }));
+      await OwnerRequest.create(base({ confirmation: conf('4') }));
+    });
+  });
+
   describe('owner consent (REV-257)', () => {
     const durations = { rightDays: 14, cooldownDays: 30 };
     const t0 = at('2026-12-05T10:00:00Z');
@@ -4783,7 +5253,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await Audit.updateOne({ _id: audit._id }, { status: 'COMPLETED', 'scores.total': 60 });
       return { business, audit, domain };
     };
-    const confirmedRequest = async (opts: { businessId?: Types.ObjectId; auditId?: Types.ObjectId; domain?: string; email?: string; status?: string; confirmed?: boolean; expiresAt?: Date } = {}) => {
+    const confirmedRequest = async (opts: { businessId?: Types.ObjectId; auditId?: Types.ObjectId; domain?: string; email?: string; status?: string; confirmed?: boolean; expiresAt?: Date; withdrawToken?: string; } = {}) => {
       const base = opts.businessId ? { business: { _id: opts.businessId }, audit: { _id: opts.auditId ?? new Types.ObjectId() }, domain: opts.domain ?? 'x.example' } : await businessWithAudit();
       const n = ++seq;
       return OwnerRequest.create({
@@ -4802,6 +5272,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           expiresAt: at('2027-01-01T00:00:00Z'),
           sentAt: at('2026-12-04T00:00:00Z'),
           ...(opts.confirmed === false ? {} : { confirmedAt: at('2026-12-04T01:00:00Z') }),
+          ...(opts.withdrawToken ? { withdrawTokenHash: hashOwnerToken(opts.withdrawToken) } : {}),
         },
       });
     };
@@ -5059,6 +5530,215 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           }
         }
       }, 120_000);
+    });
+
+    describe('owner withdrawal (REV-258)', () => {
+      const withdrawAt = at('2026-12-07T10:00:00Z');
+      const optStatuses = ['QUEUED', 'AUDITING', 'AUDITED', 'GENERATING', 'NEEDS_APPROVAL', 'SCHEDULED', 'SENT', 'OPENED', 'CLICKED', 'ENGAGED'] as const;
+      const withdraw = (find: { withdrawToken: string }, over: Record<string, unknown> = {}) =>
+        withdrawOwnerConsent({ ...find, into: ['CONSENTED'], unsubscribableStatuses: optStatuses, withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now: withdrawAt, ...over });
+      /** A CONFIRMED request with a known withdrawal token, then consented */
+      const consented = async (opts: { email?: string } = {}) => {
+        const withdrawToken = generateOwnerToken();
+        const request = await confirmedRequest({ withdrawToken, ...(opts.email ? { email: opts.email } : {}) });
+        return { request, withdrawToken };
+      };
+      /** A studio holding the business with a right of `source`, a SUCCEEDED reservation for a bought one */
+      const holderWith = async (businessId: Types.ObjectId, domain: string, source: 'ADD_LEAD' | 'PURCHASE' | 'INBOUND') => {
+        const lead = await Lead.create({ tenantId: studioA, businessId, businessName: 'Consent Co', originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'SCHEDULED', contactEmail: 'studio-address@shop.example' });
+        const granted = await grantContactRight({ tenantId: studioA, businessId, leadId: lead._id, source, durations, now: t0 });
+        if (!granted.granted) throw new Error('not granted');
+        let reservation;
+        if (source !== 'ADD_LEAD') {
+          reservation = await LotReservation.create({
+            tenantId: studioA, lotId: new Types.ObjectId(), businessId, auditId: new Types.ObjectId(), userId: user, amountCents: 14900, currency: 'EUR',
+            status: 'SUCCEEDED', paymentIntentId: `pi_wd_${++seq}`, expiresAt: t0, rightId: granted.right._id,
+          });
+        }
+        return { lead, right: granted.right, reservation };
+      };
+
+      beforeAll(async () => {
+        await Promise.all([RightRefund.init(), EmailCampaign.init()]);
+      });
+      beforeEach(async () => {
+        await Promise.all([RightRefund.deleteMany({}), EmailCampaign.deleteMany({})]);
+      });
+
+      describe('the withdrawal token', () => {
+        it('findOwnerRequestByWithdrawToken finds a CONSENTED request past expiresAt, and nothing for another token', async () => {
+          const withdrawToken = generateOwnerToken();
+          const request = await confirmedRequest({ withdrawToken, expiresAt: at('2026-12-06T00:00:00Z') });
+          await consent(request._id, { now: at('2026-12-05T00:00:00Z') });
+          expect(String((await findOwnerRequestByWithdrawToken(withdrawToken))?._id)).toBe(String(request._id));
+          expect(await findOwnerRequestByWithdrawToken(generateOwnerToken())).toBeNull();
+        });
+      });
+
+      describe('withdrawOwnerConsent', () => {
+        it('moves CONSENTED to WITHDRAWN with consent.withdrawnAt and runs the opt-out: right ended, leads UNSUBSCRIBED, open campaigns closed, the confirmed address suppressed, the business opted out', async () => {
+          const { request, withdrawToken } = await consented();
+          const { lead, right } = await holderWith(request.businessId, 'wd.example', 'ADD_LEAD');
+          const campaign = await EmailCampaign.create({ ...campaignFields(1), leadId: lead._id, tenantId: studioA, status: 'SCHEDULED' });
+          await consent(request._id);
+          const out = await withdraw({ withdrawToken });
+          expect(out.withdrawn).toBe(true);
+          const doc = await storedRequest(request._id);
+          expect(doc.status).toBe('WITHDRAWN');
+          expect(doc.consent.withdrawnAt).toEqual(withdrawAt);
+          expect((await ContactRight.findById(right._id).lean())?.endedAt).toEqual(withdrawAt);
+          expect((await Lead.findById(lead._id).lean())?.status).toBe('UNSUBSCRIBED');
+          expect((await EmailCampaign.findById(campaign._id).lean())?.status).toBe('UNSUBSCRIBED');
+          expect(await isAddressSuppressed('owner@shop.example')).toBe(true);
+          expect(await isBusinessOptedOut(request.businessId)).toBe(true);
+        });
+
+        it('a sold inbound lot: the INBOUND right is ended and one PENDING RightRefund with cause owner_withdrawal is written', async () => {
+          const { request, withdrawToken } = await consented();
+          await consent(request._id);
+          const lot = (await Lot.collection.findOne({ businessId: request.businessId, origin: 'INBOUND' })) as Record<string, any>;
+          const { right, reservation } = await holderWith(request.businessId, 'sold.example', 'INBOUND');
+          await Lot.updateOne({ _id: lot._id }, { $set: { status: 'SOLD' }, $unset: { live: '' } });
+          await OwnerRequest.updateOne({ _id: request._id }, { $set: { rightId: right._id } });
+          const out = await withdraw({ withdrawToken });
+          expect(out.withdrawn).toBe(true);
+          const rows = await RightRefund.find({}).lean();
+          expect(rows).toHaveLength(1);
+          expect(rows[0]).toMatchObject({ cause: 'owner_withdrawal', status: 'PENDING', priceCents: 14900 });
+          expect(String(rows[0]!.reservationId)).toBe(String(reservation!._id));
+          expect(rows[0]!.amountCents).toBe(proRataRefundCents({ priceCents: 14900, grantedAt: t0, expiresAt: right.expiresAt, endedAt: withdrawAt }));
+          if (out.withdrawn) expect(out.optOut.rightRefund).toEqual({ id: String(rows[0]!._id), tenantId: String(studioA) });
+          expect((await ContactRight.findById(right._id).lean())?.endedAt).toEqual(withdrawAt);
+          // the sold lot stays sold
+          expect(((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status).toBe('SOLD');
+        });
+
+        it('consent linked to a holder PURCHASE right: that right is refunded pro rata', async () => {
+          const { request, withdrawToken } = await consented();
+          const { right } = await holderWith(request.businessId, 'pr.example', 'PURCHASE');
+          await consent(request._id);
+          expect((await storedRequest(request._id)).consent.placement).toBe('LINKED_TO_RIGHT');
+          await withdraw({ withdrawToken });
+          const rows = await RightRefund.find({}).lean();
+          expect(rows).toHaveLength(1);
+          expect(String(rows[0]!.rightId)).toBe(String(right._id));
+        });
+
+        it('consent linked to a holder ADD_LEAD right: the right ends, no refund', async () => {
+          const { request, withdrawToken } = await consented();
+          const { right } = await holderWith(request.businessId, 'al.example', 'ADD_LEAD');
+          await consent(request._id);
+          await withdraw({ withdrawToken });
+          expect((await ContactRight.findById(right._id).lean())?.endedAt).toEqual(withdrawAt);
+          expect(await RightRefund.countDocuments()).toBe(0);
+        });
+
+        it('before any sale: the OPEN inbound lot is WITHDRAWN (opted_out), no right, no refund', async () => {
+          const { request, withdrawToken } = await consented();
+          await consent(request._id);
+          const lot = (await Lot.collection.findOne({ businessId: request.businessId, origin: 'INBOUND' })) as Record<string, any>;
+          expect(lot.status).toBe('OPEN');
+          const out = await withdraw({ withdrawToken });
+          expect(out.withdrawn).toBe(true);
+          const after = (await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>;
+          expect([after.status, after.withdrawReason]).toEqual(['WITHDRAWN', 'opted_out']);
+          expect(await ContactRight.countDocuments({ businessId: request.businessId })).toBe(0);
+          expect(await RightRefund.countDocuments()).toBe(0);
+        });
+
+        it('a consent PENDING_RESERVATION is withdrawn and the hook never places it afterwards', async () => {
+          const { request, withdrawToken } = await consented();
+          await platformLot(request.businessId, request.auditId, 'RESERVED');
+          await consent(request._id);
+          expect((await storedRequest(request._id)).consent.placement).toBe('PENDING_RESERVATION');
+          await withdraw({ withdrawToken });
+          const placed = await mongoose.connection.transaction((session) => applyPendingOwnerConsent(request.businessId, { session, now: at('2026-12-07T11:00:00Z'), settings }));
+          expect(placed).toBe(0);
+          expect(await Lot.countDocuments({ businessId: request.businessId, origin: 'INBOUND' })).toBe(0);
+          expect((await storedRequest(request._id)).status).toBe('WITHDRAWN');
+        });
+
+        it('an admin-withdrawn inbound lot (Q2): withdrawal still opts out and moves to WITHDRAWN, no refund', async () => {
+          const { request, withdrawToken } = await consented();
+          await consent(request._id);
+          await Lot.updateOne({ businessId: request.businessId, origin: 'INBOUND' }, { $set: { status: 'WITHDRAWN', withdrawReason: 'admin' }, $unset: { live: '' } });
+          const out = await withdraw({ withdrawToken });
+          expect(out.withdrawn).toBe(true);
+          expect((await storedRequest(request._id)).status).toBe('WITHDRAWN');
+          expect(await isBusinessOptedOut(request.businessId)).toBe(true);
+          expect(await RightRefund.countDocuments()).toBe(0);
+        });
+
+        it('moves every CONSENTED request of the business to WITHDRAWN, not only the one whose link was used (item 6)', async () => {
+          const first = await consented();
+          const second = await confirmedRequest({ businessId: first.request.businessId, auditId: first.request.auditId, email: 'second@shop.example' });
+          const other = await consented({ email: 'unrelated@shop.example' });
+          await consent(first.request._id);
+          await consent(second._id);
+          await consent(other.request._id);
+          expect((await storedRequest(second._id)).status).toBe('CONSENTED');
+          await withdraw({ withdrawToken: first.withdrawToken });
+          for (const id of [first.request._id, second._id]) {
+            const doc = await storedRequest(id);
+            expect([doc.status, doc.consent.withdrawnAt]).toEqual(['WITHDRAWN', withdrawAt]);
+          }
+          // another business is untouched
+          expect((await storedRequest(other.request._id)).status).toBe('CONSENTED');
+        });
+
+        it('an unknown token finds no request', async () => {
+          expect(await withdraw({ withdrawToken: generateOwnerToken() })).toEqual({ withdrawn: false, request: null });
+        });
+
+        it('a repeat writes nothing and reports withdrawn: false with the WITHDRAWN request', async () => {
+          const { request, withdrawToken } = await consented();
+          await consent(request._id);
+          await withdraw({ withdrawToken });
+          const before = [await storedRequest(request._id), await Business.collection.findOne({ _id: request.businessId })];
+          const again = await withdraw({ withdrawToken }, { now: at('2026-12-08T10:00:00Z') });
+          expect(again.withdrawn).toBe(false);
+          expect(again.request?.status).toBe('WITHDRAWN');
+          expect([await storedRequest(request._id), await Business.collection.findOne({ _id: request.businessId })]).toEqual(before);
+        });
+
+        it('two withdrawals at once: exactly one winner', async () => {
+          const { request, withdrawToken } = await consented();
+          await consent(request._id);
+          const results = await Promise.all([
+            withdraw({ withdrawToken }), withdraw({ withdrawToken }), withdraw({ withdrawToken }), withdraw({ withdrawToken }), withdraw({ withdrawToken }),
+          ]);
+          expect(results.filter((r) => r.withdrawn)).toHaveLength(1);
+          expect((await storedRequest(request._id)).status).toBe('WITHDRAWN');
+        });
+
+        it('a CONFIRMED, CONFIRMATION_SENT or EXPIRED request is not withdrawn and nothing is written', async () => {
+          for (const status of ['CONFIRMED', 'CONFIRMATION_SENT', 'EXPIRED']) {
+            const withdrawToken = generateOwnerToken();
+            const request = await confirmedRequest({ status, withdrawToken });
+            const before = await Business.collection.findOne({ _id: request.businessId });
+            const out = await withdraw({ withdrawToken });
+            expect(out.withdrawn).toBe(false);
+            expect(out.request?.status).toBe(status);
+            expect(await Business.collection.findOne({ _id: request.businessId })).toEqual(before);
+            expect(await isAddressSuppressed('owner@shop.example')).toBe(false);
+          }
+        });
+
+        it('an opt-out step that throws rolls the status back to CONSENTED', async () => {
+          const { request, withdrawToken } = await consented();
+          await consent(request._id);
+          const spy = vi.spyOn(Lead, 'updateMany').mockRejectedValueOnce(new Error('boom'));
+          try {
+            await expect(withdraw({ withdrawToken })).rejects.toThrow('boom');
+          } finally {
+            spy.mockRestore();
+          }
+          const doc = await storedRequest(request._id);
+          expect(doc.status).toBe('CONSENTED');
+          expect(doc.consent.withdrawnAt).toBeUndefined();
+          expect(await isBusinessOptedOut(request.businessId)).toBe(false);
+        });
+      });
     });
 
     describe('createLot inbound option', () => {

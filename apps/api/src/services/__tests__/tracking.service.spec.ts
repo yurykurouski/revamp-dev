@@ -6,12 +6,14 @@ import { Lead } from '../../models/Lead.model.js';
 import { EmailCampaign } from '../../models/EmailCampaign.model.js';
 import { MvpProject } from '../../models/MvpProject.model.js';
 import { AnalyticsEvent } from '../../models/AnalyticsEvent.model.js';
+import { queuePartialRefund } from '../partial-refund-enqueue.js';
 
 vi.mock('../../data/tenant-scope.js', async () => (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock());
 vi.mock('../../models/Lead.model.js');
 vi.mock('../../models/EmailCampaign.model.js');
 vi.mock('../../models/MvpProject.model.js');
 vi.mock('../../models/AnalyticsEvent.model.js');
+vi.mock('../partial-refund-enqueue.js', () => ({ queuePartialRefund: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@revamp/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('@revamp/db')>()), recordBusinessOptOut: vi.fn() }));
 
 
@@ -390,6 +392,20 @@ describe('TrackingService (REV-18 Telemetry & Tracking)', () => {
       expect(await service.recordUnsubscribe('tok-1')).toEqual({ found: true, alreadyUnsubscribed: true, leadId: 'lead-1' });
       expect(recordBusinessOptOut).toHaveBeenCalledTimes(2);
       expect(recordBusinessOptOut).toHaveBeenLastCalledWith(expected);
+    });
+
+    it('an unsubscribe that ended a purchased right queues the partial refund with the studio of the row (REV-258)', async () => {
+      const rightRefund = { id: 'rr1', tenantId: 'studio-1' };
+      vi.mocked(recordBusinessOptOut).mockResolvedValueOnce({ newlyOptedOut: true, rightEnded: true, leadsUnsubscribed: 1, campaignsClosed: 1, addressSuppressed: true, rightRefund });
+      vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValueOnce(execOf({ _id: 'camp-1', leadId: 'lead-1', recipientEmail: 'owner@example.com' }));
+      await service.recordUnsubscribe('tok-1');
+      expect(queuePartialRefund).toHaveBeenCalledWith(rightRefund);
+    });
+
+    it('an unsubscribe without a refund queues nothing (REV-258)', async () => {
+      vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValueOnce(execOf({ _id: 'camp-1', leadId: 'lead-1', recipientEmail: 'owner@example.com' }));
+      await service.recordUnsubscribe('tok-1');
+      expect(queuePartialRefund).toHaveBeenCalledWith(undefined);
     });
 
     it('an unknown token opts nothing out (REV-227)', async () => {

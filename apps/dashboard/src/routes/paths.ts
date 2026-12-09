@@ -11,6 +11,8 @@ export const ROUTES = {
   register: '/register',
   team: '/team',
   invite: '/invite/:token',
+  /** REV-258: public; the owner's withdrawal link from the confirmation email, the token is in the URL fragment */
+  ownerWithdraw: '/check/withdraw',
 } as const;
 
 /** The URL of one lead */

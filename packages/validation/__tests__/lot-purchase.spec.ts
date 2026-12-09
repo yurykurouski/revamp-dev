@@ -42,8 +42,8 @@ describe('reservation status table', () => {
 });
 
 describe('ledger entry types', () => {
-  it('lists the eight events', () => {
-    expect(LEDGER_ENTRY_TYPES).toHaveLength(8);
+  it('lists the eleven events', () => {
+    expect(LEDGER_ENTRY_TYPES).toHaveLength(11);
     expect(LEDGER_ENTRY_TYPES).toContain('BUSINESS_INVALID');
   });
 });
@@ -90,6 +90,11 @@ describe('StripeRefundEventSchema', () => {
   it('accepts a refund and an optional failure reason', () => {
     expect(StripeRefundEventSchema.parse(ok).payment_intent).toBe('pi_1');
     expect(StripeRefundEventSchema.parse({ ...ok, status: 'failed', failure_reason: 'expired_or_canceled_card' }).failure_reason).toBe('expired_or_canceled_card');
+  });
+  it('keeps metadata.rightRefundId when present and accepts a missing or null metadata (REV-258)', () => {
+    expect(StripeRefundEventSchema.parse({ ...ok, metadata: { rightRefundId: 'rr1', rightId: 'r1' } }).metadata?.['rightRefundId']).toBe('rr1');
+    expect(StripeRefundEventSchema.parse(ok).metadata).toBeUndefined();
+    expect(StripeRefundEventSchema.parse({ ...ok, metadata: null }).metadata).toBeNull();
   });
   it.each([[{ payment_intent: null }], [{ id: '' }], [{ status: undefined }], [{ amount: -1 }]])('rejects %j', (patch) => {
     expect(StripeRefundEventSchema.safeParse({ ...ok, ...patch }).success).toBe(false);

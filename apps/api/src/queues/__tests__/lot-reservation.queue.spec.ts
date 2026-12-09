@@ -4,7 +4,7 @@ const queue = vi.hoisted(() => ({ add: vi.fn(), getJob: vi.fn() }));
 vi.mock('bullmq', () => ({ Queue: vi.fn().mockImplementation(function () { return queue; }) }));
 vi.mock('../connection.js', () => ({ redisConnection: {} }));
 
-const { addLotReservationExpiryJob, addPurchaseVerificationJob } = await import('../lot-reservation.queue.js');
+const { addLotReservationExpiryJob, addPartialRefundJob, addPurchaseVerificationJob } = await import('../lot-reservation.queue.js');
 const job = (failed: boolean, completed: boolean) => ({ isFailed: vi.fn().mockResolvedValue(failed), isCompleted: vi.fn().mockResolvedValue(completed), remove: vi.fn().mockResolvedValue(undefined) });
 const data = { reservationId: 'r1', tenantId: 't1' };
 
@@ -44,6 +44,26 @@ describe('addPurchaseVerificationJob (REV-235)', () => {
     const live = job(false, false);
     queue.getJob.mockResolvedValueOnce(live);
     await addPurchaseVerificationJob(data);
+    expect(live.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('addPartialRefundJob (REV-258)', () => {
+  const refund = { tenantId: 't1', rightRefundId: 'rr1' };
+  it('queues partial-refund under the id partial-refund-<rightRefundId> with five attempts and a 30 s exponential backoff', async () => {
+    queue.getJob.mockResolvedValueOnce(undefined);
+    await addPartialRefundJob(refund);
+    expect(queue.getJob).toHaveBeenCalledWith('partial-refund-rr1');
+    expect(queue.add).toHaveBeenCalledWith('partial-refund', refund, { jobId: 'partial-refund-rr1', attempts: 5, backoff: { type: 'exponential', delay: 30_000 } });
+  });
+  it('removes a settled job first and keeps a live one', async () => {
+    const old = job(false, true);
+    queue.getJob.mockResolvedValueOnce(old);
+    await addPartialRefundJob(refund);
+    expect(old.remove).toHaveBeenCalledTimes(1);
+    const live = job(false, false);
+    queue.getJob.mockResolvedValueOnce(live);
+    await addPartialRefundJob(refund);
     expect(live.remove).not.toHaveBeenCalled();
   });
 });

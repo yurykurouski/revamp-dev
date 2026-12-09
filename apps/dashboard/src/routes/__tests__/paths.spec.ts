@@ -81,3 +81,12 @@ describe('dashboard routes (REV-76)', () => {
     expect(openedInApp({ from: 42 })).toBe(false);
   });
 });
+
+describe('the owner withdrawal route (REV-258)', () => {
+  it('ROUTES.ownerWithdraw is /check/withdraw and it is outside RequireAuth', () => {
+    expect(ROUTES.ownerWithdraw).toBe('/check/withdraw');
+    const matches = matchRoutes(APP_ROUTES, '/check/withdraw')!;
+    // Matched by a top-level route of its own, not under the pathless sign-in guard (REV-206)
+    expect(matches.map((m) => m.route.path)).toEqual([ROUTES.ownerWithdraw]);
+  });
+});

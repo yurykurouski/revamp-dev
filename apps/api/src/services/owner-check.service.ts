@@ -94,8 +94,17 @@ async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> 
       ? { canConsent: true, consentOffer: { textVersion: OWNER_CONSENT_TEXT_VERSION, text: renderOwnerConsentText(OWNER_CONSENT_TEXT_VERSION, confirmation.email) } }
       : {}),
     ...(request.consent && (request.status === 'CONSENTED' || request.status === 'WITHDRAWN')
-      ? { consent: { at: request.consent.at.toISOString(), textVersion: request.consent.textVersion, email: request.consent.email } }
+      ? {
+          consent: {
+            at: request.consent.at.toISOString(),
+            textVersion: request.consent.textVersion,
+            email: request.consent.email,
+            ...(request.consent.withdrawnAt ? { withdrawnAt: request.consent.withdrawnAt.toISOString() } : {}),
+          },
+        }
       : {}),
+    // REV-258: tells the request page to point the owner to the emailed withdrawal link (it cannot withdraw itself)
+    ...(request.status === 'CONSENTED' ? { canWithdraw: true } : {}),
   };
 }
 

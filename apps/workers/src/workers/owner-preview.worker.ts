@@ -12,7 +12,7 @@ import {
   ownerPreviewsToDelete,
 } from '@revamp/db';
 import { OWNER_PREVIEW_JOB_NAMES, QUEUE_NAMES, type IAudit, type IOwnerPreviewJobData, type OwnerPreviewFailureCode, type OwnerPreviewStatus } from '@revamp/shared-types';
-import { OWNER_PREVIEW_PENDING, OWNER_PREVIEW_REQUEST_STATUSES, OWNER_REQUEST_EXPIRABLE, ownerPreviewStatusesInto } from '@revamp/validation';
+import { OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES, OWNER_PREVIEW_PENDING, OWNER_PREVIEW_REQUEST_STATUSES, OWNER_REQUEST_EXPIRABLE, ownerPreviewStatusesInto } from '@revamp/validation';
 import { env } from '../config/env.js';
 import { Audit } from '../models/Audit.model.js';
 import { Business } from '../models/Business.model.js';
@@ -195,7 +195,7 @@ export async function sweepOwnerPreviews(deps: { storage?: Pick<PreviewStorage, 
   const counts = { expired: 0, deleted: 0, failed: 0 };
   try {
     counts.expired = await expireOwnerRequests({ expirable: OWNER_REQUEST_EXPIRABLE, now: now() });
-    for (const request of await ownerPreviewsToDelete(deps.batch ?? 100)) {
+    for (const request of await ownerPreviewsToDelete(deps.batch ?? 100, { requestStatuses: OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES })) {
       const key = request.preview?.storagePath;
       if (!key) continue;
       try {

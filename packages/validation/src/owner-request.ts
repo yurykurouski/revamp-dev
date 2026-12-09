@@ -85,8 +85,21 @@ export function ownerPreviewStatusesInto(to: OwnerPreviewStatus): OwnerPreviewSt
 /** The previews a run starts from (QUEUED or WAITING): a job that finds any other status has nothing to start, and startup recovery queues these again */
 export const OWNER_PREVIEW_PENDING: readonly OwnerPreviewStatus[] = ownerPreviewStatusesInto('GENERATING').filter((status) => status !== 'GENERATING');
 
-/** The request statuses the prototype is made and shown in: from the confirmed address on (WITHDRAWN is REV-258's decision) */
+/**
+ * The request statuses the prototype is made and shown in: from the confirmed address on. WITHDRAWN is left out on
+ * purpose (REV-258): the view stops showing the prototype and no job claims it; the hourly deletion removes it.
+ */
 export const OWNER_PREVIEW_REQUEST_STATUSES: readonly OwnerRequestStatus[] = ['CONFIRMED', 'CONSENTED'];
+
+/** REV-258: the request statuses whose prototype the hourly sweep deletes (both final) */
+export const OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES: readonly OwnerRequestStatus[] = ['EXPIRED', 'WITHDRAWN'];
+
+/** REV-258: the statuses a request may be withdrawn from (CONSENTED only) */
+export const OWNER_WITHDRAWABLE: readonly OwnerRequestStatus[] = ownerRequestStatusesInto('WITHDRAWN');
+
+/** Body of `POST /public/withdrawals` and `/lookup` (REV-258): the withdrawal token, 32 random bytes as base64url */
+export const OwnerWithdrawalTokenSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid token') }).strict();
+export type OwnerWithdrawalToken = z.infer<typeof OwnerWithdrawalTokenSchema>;
 
 /** A view token: 32 random bytes as base64url, 43 characters */
 export const OwnerViewTokenParamsSchema = z.object({

@@ -3,6 +3,8 @@
 
 export interface OwnerConfirmationEmailInput {
   link: string;
+  /** REV-258: the private link that withdraws a consent given later; it does not expire */
+  withdrawLink: string;
   domain: string;
   expiresAt: Date;
 }
@@ -16,7 +18,7 @@ const utc = (date: Date): string => `${date.toISOString().slice(0, 10)} ${date.t
 export const ownerConfirmationSubject = (domain: string): string => `Confirm your address for ${domain}`;
 
 export function renderOwnerConfirmationEmail(input: OwnerConfirmationEmailInput): { subject: string; text: string; html: string } {
-  const { link, domain, expiresAt } = input;
+  const { link, withdrawLink, domain, expiresAt } = input;
   const subject = ownerConfirmationSubject(domain);
   const lines = [
     `Revamp checked the website of ${domain}.`,
@@ -25,9 +27,12 @@ export function renderOwnerConfirmationEmail(input: OwnerConfirmationEmailInput)
     'Nothing is shared with any studio until you agree on the next page.',
     `The link works once and expires on ${utc(expiresAt)}.`,
     'If you did not ask for this, ignore this email.',
+    'If you give consent and later change your mind, open this link to withdraw it. It keeps working.',
+    withdrawLink,
   ];
   const text = lines.join('\n\n');
   const safeLink = escapeHtml(link);
+  const safeWithdrawLink = escapeHtml(withdrawLink);
   const html = [
     `<p>Revamp checked the website of ${escapeHtml(domain)}.</p>`,
     `<p>Open the link below to confirm that you speak for ${escapeHtml(domain)}. It opens your prototype.</p>`,
@@ -35,6 +40,8 @@ export function renderOwnerConfirmationEmail(input: OwnerConfirmationEmailInput)
     '<p>Nothing is shared with any studio until you agree on the next page.</p>',
     `<p>The link works once and expires on ${utc(expiresAt)}.</p>`,
     '<p>If you did not ask for this, ignore this email.</p>',
+    '<p>If you give consent and later change your mind, open this link to withdraw it. It keeps working.</p>',
+    `<p><a href="${safeWithdrawLink}">${safeWithdrawLink}</a></p>`,
   ].join('\n');
   return { subject, text, html };
 }

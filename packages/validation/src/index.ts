@@ -36,6 +36,7 @@ export * from './inbound-price.js';
 export * from './lot-price.js';
 export * from './lot-status.js';
 export * from './owner-request.js';
+export * from './right-refund-status.js';
 export * from './lot-purchase.js';
 export * from './lot-release.js';
 export * from './scans.js';

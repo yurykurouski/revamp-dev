@@ -73,7 +73,7 @@ export interface IOwnerConsent {
   lotPrice: IOwnerConsentLotPrice;
   placement: OwnerConsentPlacement;
   placedAt?: Date;
-  /** REV-258 sets it; declared now */
+  /** REV-258: when the owner took the consent back (status WITHDRAWN) */
   withdrawnAt?: Date;
 }
 
@@ -85,6 +85,11 @@ export interface IOwnerConfirmation {
   expiresAt: Date;
   sentAt: Date;
   confirmedAt?: Date;
+  /**
+   * REV-258: SHA-256 of the withdrawal token, made with each confirmation; the raw token exists only in the outbox
+   * message. A resend replaces it. Missing on requests confirmed before REV-258.
+   */
+  withdrawTokenHash?: string;
 }
 
 /** REV-256: the prototype page the platform designs for a confirmed owner; every write is an atomic compare-and-set on `status` */
@@ -140,6 +145,7 @@ const ConfirmationSchema = new Schema<IOwnerConfirmation>(
     expiresAt: { type: Date, required: true },
     sentAt: { type: Date, required: true },
     confirmedAt: { type: Date },
+    withdrawTokenHash: { type: String, match: /^[a-f0-9]{64}$/ },
   },
   { _id: false },
 );
@@ -210,6 +216,8 @@ const OwnerRequestSchema = new Schema<IOwnerRequestDocument>(
 OwnerRequestSchema.index({ businessId: 1, createdAt: -1 });
 // A confirmation token is looked up by its hash and is unique (REV-255)
 OwnerRequestSchema.index({ 'confirmation.tokenHash': 1 }, { unique: true, sparse: true });
+// The withdrawal link is looked up by the hash of its token (REV-258)
+OwnerRequestSchema.index({ 'confirmation.withdrawTokenHash': 1 }, { unique: true, sparse: true });
 // The expiry sweep finds requests by status and age
 OwnerRequestSchema.index({ status: 1, expiresAt: 1 });
 // The reuse lookup: the business's ready prototypes, newest first (REV-256)
