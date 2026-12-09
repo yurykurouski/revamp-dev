@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@revamp/shared-types": "*",
-    "mongoose": "^8.24.11"
+    "mongoose": "^9.13.3"
   },
   "devDependencies": {
     "typescript": "^5.7.2"

@@ -1,4 +1,4 @@
-import type { FilterQuery, Types } from 'mongoose';
+import type { QueryFilter, Types } from 'mongoose';
 import type { OwnerPreviewFailureCode, OwnerPreviewStatus, OwnerRequestStatus } from '@revamp/shared-types';
 import { OwnerRequest, type IOwnerRequestDocument } from './models/OwnerRequest.model.js';
 import { Lead } from './models/Lead.model.js';
@@ -196,7 +196,7 @@ export function ownerPreviewRecoveryFilter(
     requestStatuses: readonly OwnerRequestStatus[];
     expirable: readonly OwnerRequestStatus[];
   },
-): FilterQuery<IOwnerRequestDocument> {
+): QueryFilter<IOwnerRequestDocument> {
   return { status: { $in: [...opts.requestStatuses] }, 'preview.status': { $in: [...opts.previewStatuses] }, ...liveRequest(now, opts.expirable) };
 }
 

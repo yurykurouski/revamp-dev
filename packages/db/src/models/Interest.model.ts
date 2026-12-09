@@ -10,6 +10,8 @@ const NICHES: NicheType[] = ['dental', 'auto', 'legal', 'beauty', 'construction'
  * index and the demand count use.
  */
 export interface IInterestDocument extends Document {
+  /** The `id` virtual (the `_id` as a string); mongoose 9 no longer types it on `Document` */
+  id: string;
   tenantId: Types.ObjectId;
   niche: NicheType;
   city: string;

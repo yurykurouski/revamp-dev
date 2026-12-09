@@ -169,7 +169,7 @@ async function endReservation(
       result = { ended: true, paymentIntentId: reservation.paymentIntentId, status: to, expiresAt: reservation.expiresAt };
       return;
     }
-    const current = await LotReservation.findOne({ _id: filter['_id'], ...(filter['tenantId'] ? { tenantId: filter['tenantId'] } : {}) }, null, { session });
+    const current = await LotReservation.findOne({ _id: filter['_id'] as Types.ObjectId, ...(filter['tenantId'] ? { tenantId: filter['tenantId'] as Types.ObjectId } : {}) }, null, { session });
     if (current) result = { ended: false, paymentIntentId: current.paymentIntentId, status: current.status, expiresAt: current.expiresAt };
   });
   return result;
