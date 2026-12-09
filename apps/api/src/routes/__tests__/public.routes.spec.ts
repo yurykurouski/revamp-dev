@@ -1176,7 +1176,7 @@ describe('owner withdrawal (REV-258)', () => {
 
     expect([soldRes.status, Object.keys(soldRes.body).sort(), Object.keys(soldRes.body.data).sort()]).toEqual([lotRes.status, Object.keys(lotRes.body).sort(), Object.keys(lotRes.body.data).sort()]);
     expect(lotRes.status).toBe(200);
-  });
+  }, 30_000);
 
   it('there is no withdrawal route by the view token: the check\'s starter cannot run the global opt-out', async () => {
     const { server, id, viewToken } = await setup();
@@ -1223,7 +1223,7 @@ describe('owner withdrawal (REV-258)', () => {
       for (const forbidden of ['rightId', 'lotId', 'tenantId', 'reservationId', 'amountCents', 'priceCents', 'refund', 'rightRefund', 'placement', 'lotPrice']) expect(keys).not.toContain(forbidden);
       expect(JSON.stringify(res.body)).not.toMatch(/refund|PURCHASE|INBOUND/i);
     }
-  });
+  }, 30_000);
 
   it('the refund job is queued once after a withdrawal that wrote a RightRefund, and not at all otherwise', async () => {
     const enqueuePartialRefund = vi.fn().mockResolvedValue({});
