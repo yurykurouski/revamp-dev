@@ -79,6 +79,21 @@ export const lt: Translation = {
       generic: 'Kažkas nepavyko. Bandykite dar kartą.',
     },
   },
+  ownerWithdraw: {
+    title: 'Atšaukti sutikimą',
+    loading: 'Tikriname nuorodą…',
+    consentedOn: 'Sutikote būti kontaktuojami {{date}}.',
+    explain:
+      'Jei atšauksite sutikimą, jokia svetainių studija nesusisieks su jumis per Revamp. Studija, kuri jau turi šį verslą, nustos kontaktuoti, o jūsų el. pašto adresas bus įtrauktas į „nekontaktuoti“ sąrašą. Ši nuoroda toliau veikia.',
+    button: 'Atšaukti sutikimą',
+    withdrawing: 'Atšaukiama…',
+    done: 'Jūsų sutikimas atšauktas. Jokia studija nesusisieks su jumis per Revamp.',
+    withdrawnOn: 'Atšaukta {{date}}.',
+    notConsented: 'Nėra ką atšaukti: dar nesutikote būti kontaktuojami.',
+    invalid: 'Ši atšaukimo nuoroda negalioja.',
+    error: 'Kažkas nepavyko. Bandykite dar kartą.',
+    retry: 'Bandyti dar kartą',
+  },
   invite: {
     title: 'Jūs pakviesti',
     body: 'Prisijunkite prie {{studio}} kaip {{role}}.',

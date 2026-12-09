@@ -80,6 +80,21 @@ export const en = {
       generic: 'Something went wrong. Try again.',
     },
   },
+  ownerWithdraw: {
+    title: 'Withdraw your consent',
+    loading: 'Checking the link…',
+    consentedOn: 'You agreed to be contacted on {{date}}.',
+    explain:
+      'If you withdraw your consent, no web design studio will contact you through Revamp. A studio that already holds this business stops, and your email address is added to the do-not-contact list. This link keeps working.',
+    button: 'Withdraw consent',
+    withdrawing: 'Withdrawing…',
+    done: 'Your consent is withdrawn. No studio will contact you through Revamp.',
+    withdrawnOn: 'Withdrawn on {{date}}.',
+    notConsented: 'There is no consent to withdraw: you have not agreed to be contacted yet.',
+    invalid: 'This withdrawal link is not valid.',
+    error: 'Something went wrong. Try again.',
+    retry: 'Try again',
+  },
   invite: {
     title: 'You are invited',
     body: 'Join {{studio}} as {{role}}.',

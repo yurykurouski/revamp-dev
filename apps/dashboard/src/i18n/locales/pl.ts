@@ -79,6 +79,21 @@ export const pl: Translation = {
       generic: 'Coś poszło nie tak. Spróbuj ponownie.',
     },
   },
+  ownerWithdraw: {
+    title: 'Wycofaj zgodę',
+    loading: 'Sprawdzamy link…',
+    consentedOn: 'Wyraziłeś zgodę na kontakt {{date}}.',
+    explain:
+      'Jeśli wycofasz zgodę, żadne studio internetowe nie skontaktuje się z Tobą przez Revamp. Studio, które już ma tę firmę, przestanie się kontaktować, a Twój adres e-mail trafi na listę „nie kontaktować”. Ten link nadal działa.',
+    button: 'Wycofaj zgodę',
+    withdrawing: 'Wycofywanie…',
+    done: 'Twoja zgoda została wycofana. Żadne studio nie skontaktuje się z Tobą przez Revamp.',
+    withdrawnOn: 'Wycofano {{date}}.',
+    notConsented: 'Nie ma zgody do wycofania: nie wyraziłeś jeszcze zgody na kontakt.',
+    invalid: 'Ten link do wycofania zgody jest nieprawidłowy.',
+    error: 'Coś poszło nie tak. Spróbuj ponownie.',
+    retry: 'Spróbuj ponownie',
+  },
   invite: {
     title: 'Masz zaproszenie',
     body: 'Dołącz do {{studio}} jako {{role}}.',

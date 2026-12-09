@@ -14,6 +14,7 @@ import {
   loadInvitePage,
   loadMarketPage,
   loadMvpPreviewPage,
+  loadOwnerWithdrawPage,
   loadSettingsPage,
   loadTeamPage,
 } from './lazyPages.js';
@@ -24,6 +25,7 @@ const AllLeadsPage = lazy(() => loadAllLeadsPage().then((m) => ({ default: m.All
 const SettingsPage = lazy(() => loadSettingsPage().then((m) => ({ default: m.SettingsPage })));
 const MvpPreviewPage = lazy(() => loadMvpPreviewPage().then((m) => ({ default: m.MvpPreviewPage })));
 const InvitePage = lazy(() => loadInvitePage().then((m) => ({ default: m.InvitePage })));
+const OwnerWithdrawPage = lazy(() => loadOwnerWithdrawPage().then((m) => ({ default: m.OwnerWithdrawPage })));
 const TeamPage = lazy(() => loadTeamPage().then((m) => ({ default: m.TeamPage })));
 const MarketPage = lazy(() => loadMarketPage().then((m) => ({ default: m.MarketPage })));
 const AdminPage = lazy(() => loadAdminPage().then((m) => ({ default: m.AdminPage })));
@@ -37,6 +39,8 @@ export const APP_ROUTES: RouteObject[] = [
   { path: ROUTES.register, element: <AuthPage mode="register" /> },
   // The join page of an invitation link is public, and also open to a signed-in user (REV-207)
   { path: ROUTES.invite, element: <InvitePage /> },
+  // The owner's withdrawal link is public: no session, the token in the fragment is the credential (REV-258)
+  { path: ROUTES.ownerWithdraw, element: <OwnerWithdrawPage /> },
   {
     // Everything else needs a session (REV-206)
     element: <RequireAuth />,
