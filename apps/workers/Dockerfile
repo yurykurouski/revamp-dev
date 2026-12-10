@@ -1,40 +1,21 @@
 # syntax=docker/dockerfile:1
 # ==========================================
-# 1. Base Builder
+# 1. Builder and production dependencies (REV-266)
 # ==========================================
-FROM node:22-bookworm-slim AS builder
+# `base` is the shared base image (docker/base/Dockerfile, bookworm flavor): dependencies installed and the
+# shared packages built. Compose passes it as the named build context `base`; a manual build passes
+# `--build-context base=docker-image://revamp-node-base:bookworm-local` after `npm run docker:base`.
+# The production dependencies are pruned in a stage that does not read the app source, so a source change
+# leaves that layer cached.
+FROM base AS prod-deps
 
-WORKDIR /app
+RUN rm -rf apps/api apps/dashboard && npm prune --omit=dev
 
-# Copy root workspace configurations and package definitions
-COPY package*.json tsconfig.base.json ./
-COPY packages/shared-types/package*.json ./packages/shared-types/
-COPY packages/shared-types/tsconfig.json ./packages/shared-types/
-COPY packages/validation/package*.json ./packages/validation/
-COPY packages/validation/tsconfig.json ./packages/validation/
-COPY packages/db/package*.json ./packages/db/
-COPY packages/db/tsconfig.json ./packages/db/
-COPY apps/workers/package*.json ./apps/workers/
-COPY apps/workers/tsconfig.json ./apps/workers/
+FROM base AS builder
 
-# Install full dependencies for compilation
-# REV-220: BuildKit keeps npm's download cache between builds, so a changed lockfile re-downloads only what changed
-RUN --mount=type=cache,target=/root/.npm npm ci
-
-# Copy source code
-COPY packages/shared-types ./packages/shared-types
-COPY packages/validation ./packages/validation
-COPY packages/db ./packages/db
 COPY apps/workers ./apps/workers
 
-# Build shared packages (types, validation, models) and background workers
-RUN npm run build --workspace=@revamp/shared-types && \
-    npm run build --workspace=@revamp/validation && \
-    npm run build --workspace=@revamp/db && \
-    npm run build --workspace=@revamp/workers
-
-# Prune dev dependencies
-RUN npm prune --production
+RUN npm run build --workspace=@revamp/workers
 
 # ==========================================
 # 2. Production Runner with Playwright Chromium (REV-217)
@@ -50,8 +31,8 @@ ENV NODE_ENV=production \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 # Dependencies change rarely: copy them, then install the browser, before the frequently changing dist
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/node_modules ./node_modules
+COPY --from=prod-deps /app/package.json ./package.json
+COPY --from=prod-deps /app/node_modules ./node_modules
 
 # System libraries and the headless shell in one layer; the apt lists and caches are removed in it
 RUN node node_modules/playwright/cli.js install --with-deps --only-shell chromium \
@@ -59,12 +40,12 @@ RUN node node_modules/playwright/cli.js install --with-deps --only-shell chromiu
     && chmod -R a+rX /ms-playwright
 
 # Compiled distribution bundles
-COPY --from=builder /app/packages/shared-types/dist ./packages/shared-types/dist
-COPY --from=builder /app/packages/shared-types/package.json ./packages/shared-types/package.json
-COPY --from=builder /app/packages/validation/dist ./packages/validation/dist
-COPY --from=builder /app/packages/validation/package.json ./packages/validation/package.json
-COPY --from=builder /app/packages/db/dist ./packages/db/dist
-COPY --from=builder /app/packages/db/package.json ./packages/db/package.json
+COPY --from=prod-deps /app/packages/shared-types/dist ./packages/shared-types/dist
+COPY --from=prod-deps /app/packages/shared-types/package.json ./packages/shared-types/package.json
+COPY --from=prod-deps /app/packages/validation/dist ./packages/validation/dist
+COPY --from=prod-deps /app/packages/validation/package.json ./packages/validation/package.json
+COPY --from=prod-deps /app/packages/db/dist ./packages/db/dist
+COPY --from=prod-deps /app/packages/db/package.json ./packages/db/package.json
 COPY --from=builder /app/apps/workers/dist ./apps/workers/dist
 COPY --from=builder /app/apps/workers/package.json ./apps/workers/package.json
 
