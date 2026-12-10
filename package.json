@@ -38,6 +38,7 @@
     "db:dump": "tsx scripts/db-archive.ts dump",
     "db:restore": "tsx scripts/db-archive.ts restore",
     "docs:check-dictionary": "tsx scripts/check-data-dictionary.ts",
+    "docs:check-openapi": "REVAMP_OPENAPI_SPEC=../Revamp-docs/api-docs/reference/openapi.yaml vitest run --project unit apps/api/src/routes/__tests__/route-auth.spec.ts",
     "docs:index": "tsx scripts/docs-index.ts",
     "docs:check-index": "tsx scripts/docs-index.ts --check",
     "create-owner": "npm run create-owner --workspace=@revamp/api --",

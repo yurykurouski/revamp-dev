@@ -1,10 +1,14 @@
+import fs from 'node:fs';
 import type { Server } from 'node:http';
+import path from 'node:path';
 import request from 'supertest';
+import { parse } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../app.js';
 import { env } from '../../config/env.js';
 import { authedRequest, setMemberRole } from './authed-request.js';
 import { closeServer, listenOnLoopback } from './loopback-server.js';
+import { compareOperations, specOperations } from './openapi-operations.js';
 import { listApiRoutes } from './route-table.js';
 
 // Loading the routes imports the queues; none of them may connect to Redis or Mongo here
@@ -60,7 +64,7 @@ const PUBLIC_ROUTES = [
   'POST /public/checks/:viewToken/preview/retry',
   // REV-257: the owner's consent; the view token is the credential
   'POST /public/checks/:viewToken/consent',
-  // REV-258: the owner's withdrawal; the withdrawal token (link) or the view token (request page) is the credential
+  // REV-258: the owner's withdrawal; the withdrawal token of the emailed link is the credential (never the view token)
   'POST /public/withdrawals/lookup',
   'POST /public/withdrawals',
   'POST /public/confirm',
@@ -228,5 +232,14 @@ describe('every API route needs a token unless it is public (REV-206)', () => {
       expect((await call('GET /leads', true)).status).toBe(401);
       expect((await call('POST /leads', true)).status).toBe(401);
     });
+  });
+});
+
+// Opt-in (`npm run docs:check-openapi`): the reference lives in the docs repository, which CI does not check out (REV-263)
+const OPENAPI_SPEC = process.env['REVAMP_OPENAPI_SPEC'];
+describe.runIf(OPENAPI_SPEC)('the OpenAPI reference describes every API route (REV-263)', () => {
+  it('has no missing or extra operation', () => {
+    const spec = specOperations(parse(fs.readFileSync(path.resolve(OPENAPI_SPEC!), 'utf8')));
+    expect(compareOperations(listApiRoutes(createApp()), spec)).toEqual({ missing: [], extra: [] });
   });
 });

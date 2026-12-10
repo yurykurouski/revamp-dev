@@ -6,9 +6,9 @@ import type { IOwnerRequestDocument } from '../models/OwnerRequest.model.js';
 import type { addPartialRefundJob } from '../queues/lot-reservation.queue.js';
 import { queuePartialRefund } from './partial-refund-enqueue.js';
 
-// REV-258: the owner takes the consent back, from the link in the confirmation email (a withdrawal token) or from the
-// request page (the view token). Both run the same transaction in `@revamp/db` (`withdrawOwnerConsent`: CONSENTED to
-// WITHDRAWN together with the opt-out for every studio). The answer never says whether a right ended, a refund was
+// REV-258: the owner takes the consent back with the link in the confirmation email (the withdrawal token); the view
+// token cannot withdraw (REV-259). Lookup and withdrawal run the transaction in `@revamp/db` (`withdrawOwnerConsent`:
+// CONSENTED to WITHDRAWN together with the opt-out for every studio). The answer never says whether a right ended, a refund was
 // written or a lot was withdrawn: it is built from the request alone. Logs name ids only.
 
 export interface OwnerWithdrawalDeps {
