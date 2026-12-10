@@ -1,7 +1,11 @@
 # Revamp CI/CD (REV-177)
 # - gates: the same gates as the local run (AGENTS.md §4.3 step 3, the tests with the REV-179 coverage floor) on every PR, push to main and manual run.
 #   Its check name "Gates" is the required status check for branch protection on main.
-# - images (REV-211): after the gates pass on main, builds the production Docker images and pushes them to GHCR,
+# - stack-test (REV-268): builds the whole system in containers under a throw-away project (docker-compose.test.yml),
+#   runs the smoke container against it and removes it again (`npm run stack:test`), on every PR and push. It uses no
+#   secret (credentials are generated per run, no model key) and has no write access. Its check name "Stack test" is
+#   meant to become a required status check next to "Gates".
+# - images (REV-211): after the gates and the stack test pass on main, builds the production Docker images and pushes them to GHCR,
 #   tagged with the first 12 characters of the commit. They build FROM the shared base images (REV-266,
 #   docker/base/Dockerfile), which this job builds only when their content hash is new and otherwise pulls from GHCR.
 # - image-retention (REV-266): keeps the last 10 versions of each app image and 4 of the base image in GHCR. It is no
@@ -90,9 +94,26 @@ jobs:
       - name: Build
         run: npm run build
 
+  stack-test:
+    name: Stack test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      # The script is plain Node with no dependencies, so there is no `npm ci`: the images install inside Docker
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Build, smoke-test and remove the test stack
+        run: npm run stack:test
+
   images:
     name: Images
-    needs: gates
+    needs: [gates, stack-test]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 30
