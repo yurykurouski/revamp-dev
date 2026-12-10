@@ -1,5 +1,6 @@
 // Helpers for `npm run docker:base`, `docker:build` and `docker:prune` (REV-266).
 // Plain Node with no dependencies, the same style as dev-stack.mjs.
+import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -115,4 +116,109 @@ export function selectImagesToRemove(rows, inUse, repositories = PROJECT_REPOSIT
     for (const row of group) if (!keep.has(row.id)) remove.push(`${row.repository}:${row.tag}`);
   }
   return remove;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Commands (REV-266). Every function takes an injectable runner `run(cmd, args, options)` that returns
+// `{ status, stdout, stderr }`, so the tests drive them without Docker.
+// ---------------------------------------------------------------------------------------------------------
+
+/** Default runner: runs the command and captures its output. */
+export function runCaptured(cmd, args, options = {}) {
+  const result = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...options });
+  return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '', error: result.error };
+}
+
+/** Runner for long builds: the output goes to stderr, so stdout stays clean for `KEY=VALUE` lines. */
+export function runStreamed(cmd, args, options = {}) {
+  const result = spawnSync(cmd, args, { stdio: ['ignore', process.stderr, process.stderr], ...options });
+  return { status: result.status ?? 1, stdout: '', stderr: '', error: result.error };
+}
+
+const note = (message) => console.error(`  ${message}`);
+const REPOSITORY_URL = 'https://github.com/yurykurouski/Revamp-dev';
+
+/**
+ * The identity of each Node image: the registry digest, so a patched `node:22-alpine` changes the hash (R3).
+ * Without a reachable registry the image name stands in, with a warning.
+ */
+export function resolveImageIds(run = runCaptured) {
+  const ids = {};
+  for (const [variant, image] of Object.entries(BASE_VARIANTS)) {
+    const result = run('docker', ['buildx', 'imagetools', 'inspect', image, '--format', '{{json .Manifest.Digest}}']);
+    const digest = result.status === 0 ? String(result.stdout).trim().replace(/^"|"$/g, '') : '';
+    if (digest) {
+      ids[variant] = digest;
+    } else {
+      ids[variant] = image;
+      note(`! could not read the digest of ${image}; the base hash uses the image name, so a patched Node image is not noticed`);
+    }
+  }
+  return ids;
+}
+
+function runChecked(run, cmd, args, what) {
+  const result = run(cmd, args);
+  if (result.status !== 0) throw new Error(`\`${[cmd, ...args].join(' ')}\` failed (${what}).`);
+}
+
+/**
+ * Makes sure both base flavors exist and returns the refs the compose files take (REVAMP_BASE_ALPINE, ...).
+ * Locally the image is looked up and built when missing, and always tagged `<variant>-local`. With `push`
+ * the registry is asked first: a base that is already there is reused, a missing one is built and pushed.
+ */
+export function ensureBase(root, { registry, push = false } = {}, run = runStreamedOrCaptured) {
+  const hash = baseHash(root, resolveImageIds(run));
+  const refs = {};
+  for (const [variant, nodeImage] of Object.entries(BASE_VARIANTS)) {
+    const ref = baseRef(variant, hash, push ? (registry ?? DEFAULT_REGISTRY) : undefined);
+    const local = `${BASE_REPOSITORY}:${variant}-local`;
+    refs[BASE_ENV[variant]] = ref;
+    const present = push
+      ? run('docker', ['manifest', 'inspect', ref]).status === 0
+      : run('docker', ['image', 'inspect', ref]).status === 0;
+    if (present) {
+      note(push ? `${ref}: reused from the registry` : `${ref}: up to date`);
+      if (!push) runChecked(run, 'docker', ['tag', ref, local], 'tag');
+      continue;
+    }
+    note(`${ref}: building`);
+    const args = ['build', '-f', BASE_DOCKERFILE, '--build-arg', `NODE_IMAGE=${nodeImage}`];
+    if (push) args.push('--pull', '--label', `org.opencontainers.image.source=${REPOSITORY_URL}`);
+    args.push('-t', ref);
+    if (!push) args.push('-t', local);
+    args.push('.');
+    runChecked(run, 'docker', args, 'base build');
+    if (push) runChecked(run, 'docker', ['push', ref], 'base push');
+  }
+  return refs;
+}
+
+function runStreamedOrCaptured(cmd, args, options) {
+  // Build and push stream their progress; every other call needs its output.
+  return cmd === 'docker' && ['build', 'push'].includes(args[0]) ? runStreamed(cmd, args, options) : runCaptured(cmd, args, options);
+}
+
+/**
+ * Removes superseded project images (never with -f), then dangling images and old build cache.
+ * Returns the refs it removed.
+ */
+export function pruneImages({ repositories = PROJECT_REPOSITORIES } = {}, run = runCaptured) {
+  const rows = parseImageRows(run('docker', ['image', 'ls', '--format', '{{json .}}']).stdout);
+  const inUse = String(run('docker', ['ps', '-a', '--format', '{{.Image}}']).stdout)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const removed = [];
+  for (const ref of selectImagesToRemove(rows, inUse, repositories)) {
+    if (run('docker', ['image', 'rm', ref]).status === 0) {
+      removed.push(ref);
+      note(`removed ${ref}`);
+    } else {
+      note(`kept ${ref} (docker would not remove it)`);
+    }
+  }
+  run('docker', ['image', 'prune', '-f']);
+  run('docker', ['builder', 'prune', '-f', '--filter', 'until=168h']);
+  return removed;
 }

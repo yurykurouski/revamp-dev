@@ -58,7 +58,9 @@ describe('README › Containers', () => {
 
   it('has the clean-up script it documents', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as { scripts: Record<string, string> };
-    expect(pkg.scripts['docker:prune']).toContain('docker image prune');
+    expect(pkg.scripts['docker:prune']).toBe('node scripts/docker-images.mjs prune');
+    expect(pkg.scripts['docker:base']).toBe('node scripts/docker-images.mjs base');
+    expect(pkg.scripts['docker:build']).toBe('node scripts/docker-images.mjs build');
     expect(section).toContain('npm run docker:prune');
   });
 });

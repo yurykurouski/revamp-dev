@@ -17,6 +17,7 @@ import {
   runOrFail,
   writeStackSecretFiles,
 } from './lib/dev-stack.mjs';
+import { baseHash, resolveImageIds } from './lib/docker-images.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -41,6 +42,10 @@ try {
   const monitoring = flags.includes('--monitoring');
   const debug = flags.includes('--debug');
   const files = ['-f', 'docker-compose.full.yml', ...(debug ? ['-f', 'docker-compose.debug.yml'] : [])];
+  // REV-266: the base images are tagged with their content hash, so a changed lockfile or package builds a new one
+  const hash = baseHash(root, resolveImageIds());
+  process.env.REVAMP_BASE_HASH = hash;
+  log.ok(`Base images: revamp-node-base:alpine-${hash} and bookworm-${hash}`);
   log.step('Building and starting the stack (the first build takes a few minutes)');
   runOrFail('docker', ['compose', ...files, ...(monitoring ? ['--profile', 'monitoring'] : []), 'up', '-d', '--build', '--wait'], {
     cwd: root,

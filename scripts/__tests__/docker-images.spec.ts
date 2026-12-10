@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs helper without type declarations
 import * as images from '../lib/docker-images.mjs';
 
-const { BASE_DOCKERFILE, baseHash, baseInputFiles, baseRef, parseImageRows, selectImagesToRemove } = images;
+const { BASE_DOCKERFILE, baseHash, baseInputFiles, baseRef, ensureBase, parseImageRows, pruneImages, resolveImageIds, selectImagesToRemove } = images;
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 
@@ -183,5 +183,132 @@ describe('selectImagesToRemove', () => {
       row('revamp-mongo', 'z', 'sha256:5', 3),
     ];
     expect(selectImagesToRemove(rows, [])).toEqual([]);
+  });
+});
+
+type Call = { cmd: string; args: string[] };
+/** A fake runner: records every call; `answer` returns the result for a call (default: success, no output). */
+function fakeRun(answer: (line: string) => Partial<{ status: number; stdout: string }> = () => ({})) {
+  const calls: Call[] = [];
+  const run = (cmd: string, args: string[]) => {
+    calls.push({ cmd, args });
+    return { status: 0, stdout: '', stderr: '', ...answer([cmd, ...args].join(' ')) };
+  };
+  const lines = () => calls.map((call) => [call.cmd, ...call.args].join(' '));
+  return { run, calls, lines };
+}
+
+describe('resolveImageIds', () => {
+  it('uses the digest of each Node image', () => {
+    const fake = fakeRun((line) => ({ stdout: line.includes('node:22-alpine') ? '"sha256:aaa"\n' : '"sha256:bbb"\n' }));
+    expect(resolveImageIds(fake.run)).toEqual({ alpine: 'sha256:aaa', bookworm: 'sha256:bbb' });
+  });
+
+  it('falls back to the image names when the registry cannot be reached', () => {
+    const fake = fakeRun(() => ({ status: 1 }));
+    expect(resolveImageIds(fake.run)).toEqual({ alpine: 'node:22-alpine', bookworm: 'node:22-bookworm-slim' });
+  });
+});
+
+describe('ensureBase', () => {
+  const answerInspect = (present: boolean) => (line: string) => {
+    if (line.includes('imagetools')) return { status: 1 };
+    if (line.startsWith('docker image inspect') || line.startsWith('docker manifest inspect')) return { status: present ? 0 : 1 };
+    return {};
+  };
+
+  it('locally skips a base that exists and still tags it -local', () => {
+    const fake = fakeRun(answerInspect(true));
+    const refs = ensureBase(root, {}, fake.run);
+    expect(fake.lines().filter((line) => line.startsWith('docker build '))).toEqual([]);
+    expect(fake.lines().filter((line) => line.startsWith('docker tag'))).toHaveLength(2);
+    expect(refs.REVAMP_BASE_ALPINE).toMatch(/^revamp-node-base:alpine-[0-9a-f]{12}$/);
+    expect(refs.REVAMP_BASE_BOOKWORM).toMatch(/^revamp-node-base:bookworm-[0-9a-f]{12}$/);
+    expect(fake.lines().filter((line) => line.startsWith('docker tag')).join('\n')).toContain('revamp-node-base:alpine-local');
+  });
+
+  it('locally builds a missing base once per variant with the hash tag and the -local tag', () => {
+    const fake = fakeRun(answerInspect(false));
+    ensureBase(root, {}, fake.run);
+    const builds = fake.lines().filter((line) => line.startsWith('docker build '));
+    expect(builds).toHaveLength(2);
+    expect(builds[0]).toContain('NODE_IMAGE=node:22-alpine');
+    expect(builds[0]).toContain('-t revamp-node-base:alpine-local');
+    expect(builds[0]).toMatch(/-t revamp-node-base:alpine-[0-9a-f]{12} /);
+    expect(builds[1]).toContain('NODE_IMAGE=node:22-bookworm-slim');
+    expect(builds[1]).toContain('-t revamp-node-base:bookworm-local');
+    expect(builds[0]).toContain(`-f ${BASE_DOCKERFILE}`);
+  });
+
+  it('with --push reuses a base that is in the registry', () => {
+    const fake = fakeRun(answerInspect(true));
+    const refs = ensureBase(root, { push: true }, fake.run);
+    expect(fake.lines().filter((line) => /^docker (build |push )/.test(line))).toEqual([]);
+    expect(refs.REVAMP_BASE_ALPINE).toMatch(/^ghcr\.io\/yurykurouski\/revamp-node-base:alpine-[0-9a-f]{12}$/);
+  });
+
+  it('with --push builds a missing base with --pull and the source label, then pushes it', () => {
+    const fake = fakeRun(answerInspect(false));
+    ensureBase(root, { push: true, registry: 'ghcr.io/yurykurouski' }, fake.run);
+    const lines = fake.lines();
+    const builds = lines.filter((line) => line.startsWith('docker build '));
+    expect(builds).toHaveLength(2);
+    for (const build of builds) {
+      expect(build).toContain('--pull');
+      expect(build).toContain('--label org.opencontainers.image.source=https://github.com/yurykurouski/Revamp-dev');
+      expect(build).toMatch(/-t ghcr\.io\/yurykurouski\/revamp-node-base:(alpine|bookworm)-[0-9a-f]{12}/);
+    }
+    expect(lines.filter((line) => line.startsWith('docker push '))).toHaveLength(2);
+    expect(lines.findIndex((line) => line.startsWith('docker build '))).toBeLessThan(lines.findIndex((line) => line.startsWith('docker push ')));
+  });
+
+  it('throws when a build fails', () => {
+    const fake = fakeRun((line) => (line.startsWith('docker build ') ? { status: 1 } : answerInspect(false)(line)));
+    expect(() => ensureBase(root, {}, fake.run)).toThrow(/docker build/);
+  });
+});
+
+describe('pruneImages', () => {
+  const row = (repository: string, tag: string, id: string, day: number) =>
+    JSON.stringify({ Repository: repository, Tag: tag, ID: id, CreatedAt: `2026-12-0${day} 10:00:00 +0100 CET` });
+  const listing = [
+    row('revamp-api', 'a', 'sha256:111111111111aaaa', 1),
+    row('revamp-api', 'b', 'sha256:222222222222bbbb', 2),
+    row('revamp-api', 'c', 'sha256:333333333333cccc', 3),
+    row('revamp-api', 'd', 'sha256:444444444444dddd', 4),
+    row('revamp-mongo', 'x', 'sha256:555555555555eeee', 1),
+  ].join('\n');
+
+  it('removes superseded images without -f, spares the ones containers use, then prunes dangling layers and cache', () => {
+    const fake = fakeRun((line) => {
+      if (line.startsWith('docker image ls')) return { stdout: listing };
+      if (line.startsWith('docker ps')) return { stdout: 'revamp-api:a\nmongo:7.0\n' };
+      return {};
+    });
+    const removed = pruneImages({}, fake.run);
+    expect(removed).toEqual(['revamp-api:b']);
+    const lines = fake.lines();
+    expect(lines).toContain('docker image rm revamp-api:b');
+    expect(lines.filter((line) => line.startsWith('docker image rm'))).toHaveLength(1);
+    expect(lines.some((line) => /image rm .*-f/.test(line) || /image rm -f/.test(line))).toBe(false);
+    expect(lines).toContain('docker image prune -f');
+    expect(lines).toContain('docker builder prune -f --filter until=168h');
+  });
+
+  it('keeps going when one removal fails', () => {
+    const fake = fakeRun((line) => {
+      if (line.startsWith('docker image ls')) return { stdout: listing };
+      if (line === 'docker image rm revamp-api:a') return { status: 1 };
+      return {};
+    });
+    const removed = pruneImages({}, fake.run);
+    expect(removed).toEqual(['revamp-api:b']);
+    expect(fake.lines()).toContain('docker image rm revamp-api:a');
+    expect(fake.lines()).toContain('docker image prune -f');
+  });
+
+  it('limits itself to the repositories it is given', () => {
+    const fake = fakeRun((line) => (line.startsWith('docker image ls') ? { stdout: listing } : {}));
+    expect(pruneImages({ repositories: ['revamp-cleanup-test'] }, fake.run)).toEqual([]);
   });
 });
