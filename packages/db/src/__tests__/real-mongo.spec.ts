@@ -5095,6 +5095,15 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(String(lot.ownerRequestId)).toMatch(/^[a-f0-9]{24}$/);
     });
 
+    it('a request with a stored v1 consent still validates and saves (REV-259: v2 is current, v1 stays valid)', async () => {
+      const request = await OwnerRequest.create(requestFields({ consent: consent({ textVersion: 'v1' }) }));
+      const loaded = await OwnerRequest.findById(request._id);
+      loaded!.city = 'Kaunas';
+      await expect(loaded!.save()).resolves.toBeDefined();
+      expect((await OwnerRequest.findById(request._id))!.consent?.textVersion).toBe('v1');
+      await expect(OwnerRequest.create(requestFields({ consent: consent({ textVersion: 'v2' }) }))).resolves.toBeDefined();
+    });
+
     it('OwnerRequest.consent keeps at, text, textVersion, email, source, ipHash, liftedOptOutAt, lotPrice and placement', async () => {
       const request = await OwnerRequest.create(
         requestFields({ consent: consent({ liftedOptOutAt: at('2026-11-01T00:00:00Z'), placedAt: at('2026-12-05T10:00:01Z') }) }),

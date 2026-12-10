@@ -4,6 +4,8 @@ import {
   CONTACT_RIGHT_SOURCES,
   LOT_WITHDRAW_REASONS,
   OWNER_CONSENT_TEXT_V1,
+  OWNER_CONSENT_TEXT_VERSION,
+  OWNER_CONSENT_TEXT_VERSIONS,
   OWNER_CONSENT_TEXTS,
   PURCHASED_RIGHT_SOURCES,
   renderOwnerConsentText,
@@ -26,6 +28,22 @@ describe('owner consent constants (REV-257)', () => {
     const text = renderOwnerConsentText('v1', 'owner@shop.example');
     expect(text).toContain('owner@shop.example');
     expect(text).not.toContain('{email}');
+  });
+
+  it('v2 is the current version and points to the emailed withdrawal link, not the request page', () => {
+    expect(OWNER_CONSENT_TEXT_VERSION).toBe('v2');
+    const text = renderOwnerConsentText('v2', 'a@b.test');
+    expect(text.split('a@b.test')).toHaveLength(2);
+    expect(text).toContain('confirmation email');
+    expect(text).not.toContain('request page');
+    expect(OWNER_CONSENT_TEXTS.v2.draft).toBe(true);
+    expect(OWNER_CONSENT_TEXTS.v2.pendingTicket).toBe('REV-176');
+  });
+
+  it('v1 is still a known version and renders as before', () => {
+    expect(OWNER_CONSENT_TEXT_VERSIONS).toContain('v1');
+    expect(renderOwnerConsentText('v1', 'a@b.test')).toBe(OWNER_CONSENT_TEXT_V1.replace('{email}', 'a@b.test'));
+    expect(OWNER_CONSENT_TEXT_V1).toContain('withdrawal link on my request page');
   });
 
   it('PURCHASED_RIGHT_SOURCES are PURCHASE and INBOUND, both in CONTACT_RIGHT_SOURCES', () => {
