@@ -85,6 +85,23 @@ describe('README › Containers', () => {
     expect(section).toMatch(/docker:base`[^.]*--pull/);
   });
 
+  it('compares the dev, test and prod environments and names the test stack and the shared file (REV-268)', () => {
+    expect(section).not.toContain('There is no separate test file');
+    for (const text of ['docker-compose.test.yml', 'npm run stack:test', 'docker/compose/data-services.yml', '### Environments: dev, test, prod']) {
+      expect(section, text).toContain(text);
+    }
+    const header = section.split('\n').find((line) => line.startsWith('|') && /\bdev\b/.test(line) && /\btest\b/.test(line) && /\bprod\b/.test(line)) ?? '';
+    expect(header, 'a table whose header row names dev, test and prod').not.toBe('');
+    for (const row of ['Compose files', 'Project', 'Start', 'Published ports', 'Volumes', 'Secrets', 'LLM keys', 'Images']) {
+      expect(section, row).toContain(`| ${row}`);
+    }
+  });
+
+  it('documents the test stack job in CI/CD and the script in the scripts table (REV-268)', () => {
+    expect(readme.slice(end)).toContain('**Stack test**');
+    expect(readme).toMatch(/\| `npm run stack:test` \|/);
+  });
+
   it('has the clean-up script it documents', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as { scripts: Record<string, string> };
     expect(pkg.scripts['docker:prune']).toBe('node scripts/docker-images.mjs prune');

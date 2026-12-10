@@ -1,6 +1,6 @@
 services:
   mongo:
-    image: mongo:7.0
+    extends: { file: docker/compose/data-services.yml, service: mongo }
     container_name: revamp-mongo
     restart: unless-stopped
     ports:
@@ -9,16 +9,8 @@ services:
     # least-privilege user and can use transactions. The keyFile is generated once inside the
     # mongo_config volume and never leaves it. Users and rs.initiate come from
     # scripts/mongo/ensure-ready.js, which `npm run setup` / `npm run dev` / `npm run docker:up` run.
-    command:
-      - bash
-      - -c
-      - |
-        if [ ! -s /data/configdb/keyfile ]; then head -c 756 /dev/urandom | base64 > /data/configdb/keyfile; fi
-        chmod 400 /data/configdb/keyfile && chown 999:999 /data/configdb/keyfile
-        exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /data/configdb/keyfile --bind_ip_all
+    # The start-up command and the two data volumes come from docker/compose/data-services.yml (REV-268)
     volumes:
-      - mongo_data:/data/db
-      - mongo_config:/data/configdb
       - ./scripts/mongo:/revamp-scripts:ro
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
@@ -28,37 +20,25 @@ services:
       start_period: 5s
 
   redis:
-    image: redis:7.0-alpine
+    extends: { file: docker/compose/data-services.yml, service: redis }
     container_name: revamp-redis
     restart: unless-stopped
     ports:
       - "6379:6379"
-    command: redis-server --appendonly yes
-    volumes:
-      - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 2s
 
   minio-volume:
-    # REV-244: MinIO's own images (Quay, Docker Hub) can no longer be pulled, so the server is the Chainguard
-    # build (release RELEASE.2026-11-23T00-10-37Z), pinned by digest (REV-217). It runs as uid 65532, the old image as
-    # root: this one-shot root service hands an existing minio_data volume to 65532 before the server starts.
-    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    # REV-244: the image (the Chainguard MinIO, pinned by digest) and the one-shot root chown of the minio_data
+    # volume are defined in docker/compose/data-services.yml (REV-268)
+    extends: { file: docker/compose/data-services.yml, service: minio-volume }
     container_name: revamp-minio-volume
-    restart: "no"
-    user: "0:0"
-    network_mode: none
-    entrypoint: ["/bin/sh", "-c", "chown -R 65532:65532 /data"]
-    volumes:
-      - minio_data:/data
 
   minio:
-    # REV-244: same pinned image as minio-volume and minio-init (the mc inside it matches the server)
-    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    extends: { file: docker/compose/data-services.yml, service: minio }
     container_name: revamp-minio
     restart: unless-stopped
     depends_on:
@@ -73,10 +53,7 @@ services:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin}
     command: server /data --console-address ":9001"
-    volumes:
-      - minio_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -84,7 +61,7 @@ services:
 
   minio-init:
     # REV-244: the mc of the server image
-    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    extends: { file: docker/compose/data-services.yml, service: minio-init }
     container_name: revamp-minio-init
     depends_on:
       minio:

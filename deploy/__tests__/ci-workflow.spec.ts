@@ -21,6 +21,7 @@ interface Job {
   name?: string;
   env?: Record<string, string>;
   needs?: string | string[];
+  'timeout-minutes'?: number;
   if?: string;
   steps: Step[];
   permissions?: Record<string, string>;
@@ -132,11 +133,34 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     for (const name of referenced) expect(scripts, `npm run ${name}`).toHaveProperty(name);
   });
 
+  it('runs the test stack on every trigger the gates run on, with no secret and no write access (REV-268)', () => {
+    const { raw, wf } = readWorkflow();
+    const job = wf.jobs['stack-test'];
+    expect(job).toBeDefined();
+    expect(job!.name).toBe('Stack test');
+    // the same triggers as `gates`: neither job has a condition, so both run on every PR, push and dispatch
+    expect(job!.if).toBeUndefined();
+    expect(wf.jobs.gates?.if).toBeUndefined();
+    expect(job!.needs).toBeUndefined();
+    expect(job!['timeout-minutes']).toBeLessThanOrEqual(40);
+    const setup = job!.steps.find((s) => s.uses?.startsWith('actions/setup-node@'));
+    expect(setup?.with?.['node-version']).toBe(22);
+    expect(runs(job!)).toContain('npm run stack:test');
+    // the job reads the workflow's default permissions (contents: read): no packages, no registry login, no secret
+    expect(job!.permissions).toBeUndefined();
+    const text = JSON.stringify(job);
+    expect(text).not.toContain('secrets.');
+    expect(text).not.toContain('docker login');
+    expect(rootScripts()['stack:test']).toBe('node scripts/stack-test.mjs');
+    expect(raw).toContain('Stack test');
+  });
+
   it('pushes images and deploys only after the gates pass, only from main, never on a pull request', () => {
     const { wf } = readWorkflow();
     const { images, deploy } = wf.jobs;
     expect(images).toBeDefined();
-    expect(images.needs).toBe('gates');
+    // REV-268: an image is built only from a commit whose container stack passed the smoke run too
+    expect(images.needs).toEqual(['gates', 'stack-test']);
     expect(deploy).toBeDefined();
     // The deploy needs the images, which need the gates: so it needs the gates too
     expect(deploy.needs).toBe('images');
