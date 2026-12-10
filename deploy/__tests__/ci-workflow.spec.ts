@@ -150,14 +150,15 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(deploy.concurrency).toBeDefined();
   });
 
-  it('grants packages: write to the images job only (REV-211)', () => {
+  it('grants packages: write to the images job and the retention job only (REV-211, REV-266)', () => {
     const { wf, raw } = readWorkflow();
     expect(wf.permissions).toEqual({ contents: 'read' });
     expect(wf.jobs.images.permissions).toEqual({ contents: 'read', packages: 'write' });
     // The deploy job only reads packages (the token it hands to the server for the pull); the gates job has no extras
     expect(wf.jobs.deploy.permissions).toEqual({ contents: 'read', packages: 'read' });
     expect(wf.jobs.gates.permissions).toBeUndefined();
-    expect(raw.split('\n').filter((line) => !line.trim().startsWith('#') && line.includes('packages: write'))).toHaveLength(1);
+    expect(wf.jobs['image-retention'].permissions).toEqual({ contents: 'read', packages: 'write' });
+    expect(raw.split('\n').filter((line) => !line.trim().startsWith('#') && line.includes('packages: write'))).toHaveLength(2);
     expect(raw).not.toMatch(/permissions:\s*write-all/);
   });
 
@@ -169,11 +170,47 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(login?.env?.['REGISTRY_TOKEN']).toBe('${{ github.token }}');
     const commands = runs(wf.jobs.images).join('\n');
     expect(commands).toContain('IMAGE_TAG="${GITHUB_SHA::12}"');
-    expect(commands).toContain('docker compose -f docker-compose.prod.yml build --pull api workers dashboard');
+    expect(commands).toContain('docker compose -f docker-compose.prod.yml build --pull --provenance=false api workers dashboard');
     expect(commands).toContain('docker compose -f docker-compose.prod.yml push api workers dashboard');
-    expect(commands.indexOf('build')).toBeLessThan(commands.indexOf('push'));
+    expect(commands.indexOf('docker-compose.prod.yml build')).toBeLessThan(commands.indexOf('docker-compose.prod.yml push'));
     // The token never reaches a command line
     expect(commands).not.toMatch(/docker login[^\n]*(-p |--password )/);
+  });
+
+  it('builds or reuses the shared base images before it builds the apps (REV-266)', () => {
+    const { wf } = readWorkflow();
+    const steps = wf.jobs.images.steps;
+    const baseIndex = steps.findIndex((s) => s.run?.includes('scripts/docker-images.mjs base'));
+    const buildIndex = steps.findIndex((s) => s.run?.includes('docker compose -f docker-compose.prod.yml build'));
+    const loginIndex = steps.findIndex((s) => s.run?.includes('docker login ghcr.io'));
+    expect(baseIndex).toBeGreaterThan(loginIndex);
+    expect(baseIndex).toBeLessThan(buildIndex);
+    const base = steps[baseIndex]?.run ?? '';
+    expect(base).toContain('--push');
+    expect(base).toContain('--registry ghcr.io/yurykurouski');
+    expect(base).toContain('>> "$GITHUB_ENV"');
+    // The script needs Node on the runner
+    expect(steps.findIndex((s) => s.uses?.startsWith('actions/setup-node'))).toBeLessThan(baseIndex);
+  });
+
+  it('keeps the last image versions in GHCR in a job that never blocks the deploy (REV-266)', () => {
+    const { wf } = readWorkflow();
+    const retention = wf.jobs['image-retention'] as Job & {
+      'continue-on-error'?: boolean;
+      strategy?: { matrix?: { package?: string[] } };
+    };
+    expect(retention).toBeDefined();
+    expect(retention.needs).toBe('images');
+    expect(retention['continue-on-error']).toBe(true);
+    expect(retention.if).toBe(wf.jobs.images.if);
+    expect(retention.strategy?.matrix?.package).toEqual(['revamp-api', 'revamp-workers', 'revamp-dashboard', 'revamp-node-base']);
+    const step = retention.steps.find((s) => s.uses?.startsWith('actions/delete-package-versions@'));
+    expect(step?.with?.['package-name']).toBe('${{ matrix.package }}');
+    expect(step?.with?.['package-type']).toBe('container');
+    expect(String(step?.with?.['min-versions-to-keep'])).toContain('4');
+    expect(String(step?.with?.['min-versions-to-keep'])).toContain('10');
+    // A failed clean-up must never hold back a release
+    expect(wf.jobs.deploy.needs).toBe('images');
   });
 
   it('deploys with deploy/deploy.sh, which pulls and never builds, and hands the pull a token over stdin only (REV-211)', () => {
