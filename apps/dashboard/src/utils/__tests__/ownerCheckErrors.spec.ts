@@ -41,7 +41,7 @@ describe('ownerCheckErrorMessage (REV-259)', () => {
   });
 
   it('any other error keeps its message, else the generic text', () => {
-    expect(ownerCheckErrorMessage(t, new ApiError('Odd thing', 500, 'INTERNAL_ERROR'))).toBe('Odd thing');
+    expect(ownerCheckErrorMessage(t, new ApiError('Odd thing', 500, 'FORBIDDEN'))).toBe('Odd thing');
     expect(ownerCheckErrorMessage(t, new ApiError('', 500))).toBe(e.generic);
     expect(ownerCheckErrorMessage(t, 'weird')).toBe(e.generic);
   });

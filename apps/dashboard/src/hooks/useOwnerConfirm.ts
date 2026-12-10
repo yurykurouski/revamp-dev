@@ -38,7 +38,6 @@ export function useOwnerConfirm() {
     }
     run();
     // Once, on mount: the path and query are those of the first render
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return { state, retry: run };

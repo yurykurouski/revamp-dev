@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { ThemeProvider } from '@mui/material';
@@ -11,7 +11,7 @@ import { getTheme } from '../../theme/theme.js';
 
 vi.mock('../../utils/turnstile.js', () => ({ loadTurnstile: vi.fn(), TURNSTILE_SCRIPT_URL: 'x' }));
 
-import { loadTurnstile } from '../../utils/turnstile.js';
+import { loadTurnstile, type TurnstileApi } from '../../utils/turnstile.js';
 import { TurnstileWidget } from '../owner/TurnstileWidget.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -19,12 +19,12 @@ import { TurnstileWidget } from '../owner/TurnstileWidget.js';
 describe('TurnstileWidget (REV-259)', () => {
   let container: HTMLDivElement;
   let root: Root;
-  let api: { render: ReturnType<typeof vi.fn>; reset: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> };
+  let api: { render: Mock<TurnstileApi['render']>; reset: Mock<TurnstileApi['reset']>; remove: Mock<TurnstileApi['remove']> };
   const options = () => api.render.mock.calls[0]![1] as Record<string, (...args: unknown[]) => void> & Record<string, unknown>;
   const flush = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 
   beforeEach(() => {
-    api = { render: vi.fn().mockReturnValue('widget-1'), reset: vi.fn(), remove: vi.fn() };
+    api = { render: vi.fn<TurnstileApi['render']>().mockReturnValue('widget-1'), reset: vi.fn<TurnstileApi['reset']>(), remove: vi.fn<TurnstileApi['remove']>() };
     vi.mocked(loadTurnstile).mockReset().mockResolvedValue(api);
     container = document.createElement('div');
     document.body.appendChild(container);
