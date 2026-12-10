@@ -238,6 +238,7 @@ describe('ensureBase', () => {
     expect(builds[1]).toContain('NODE_IMAGE=node:22-bookworm-slim');
     expect(builds[1]).toContain('-t revamp-node-base:bookworm-local');
     expect(builds[0]).toContain(`-f ${BASE_DOCKERFILE}`);
+    for (const build of builds) expect(build).toContain('--pull');
   });
 
   it('with --push reuses a base that is in the registry', () => {

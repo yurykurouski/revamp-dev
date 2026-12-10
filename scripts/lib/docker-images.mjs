@@ -183,8 +183,9 @@ export function ensureBase(root, { registry, push = false } = {}, run = runStrea
       continue;
     }
     note(`${ref}: building`);
-    const args = ['build', '-f', BASE_DOCKERFILE, '--build-arg', `NODE_IMAGE=${nodeImage}`];
-    if (push) args.push('--pull', '--label', `org.opencontainers.image.source=${REPOSITORY_URL}`);
+    // --pull in both modes: the hash names the registry digest of the Node image, so the build must use that image
+    const args = ['build', '--pull', '-f', BASE_DOCKERFILE, '--build-arg', `NODE_IMAGE=${nodeImage}`];
+    if (push) args.push('--label', `org.opencontainers.image.source=${REPOSITORY_URL}`);
     args.push('-t', ref);
     if (!push) args.push('-t', local);
     args.push('.');

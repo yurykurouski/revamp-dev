@@ -68,6 +68,23 @@ describe('README › Containers', () => {
     expect(section).toMatch(/\| warm,/);
   });
 
+  it('quotes the outdated 22 Nov image sizes only as old figures (REV-266)', () => {
+    for (const figure of ['958 MB', '192 MB', '57.6 MB']) {
+      for (const line of readme.split('\n').filter((l) => l.includes(figure))) {
+        expect(line, `${figure} must only appear as an old figure`).toContain('the figures of 22 Nov were');
+      }
+    }
+    const images = readme.split('\n').find((l) => l.startsWith('**Images (REV-217)')) ?? '';
+    expect(images).toContain('979 MB');
+    expect(images).toContain('216 MB');
+  });
+
+  it('does not claim the base follows a new Node patch release outside the --pull paths (REV-266)', () => {
+    expect(section).not.toContain('a cached base never keeps an outdated Node');
+    expect(section).toContain('`stack:up`');
+    expect(section).toMatch(/docker:base`[^.]*--pull/);
+  });
+
   it('has the clean-up script it documents', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as { scripts: Record<string, string> };
     expect(pkg.scripts['docker:prune']).toBe('node scripts/docker-images.mjs prune');
