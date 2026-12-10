@@ -26,7 +26,8 @@ x-app-secrets: &app-secrets
 
 services:
   mongo:
-    image: mongo:7.0
+    # REV-268: the image and the data volumes are shared with dev and the container stack (docker/compose/data-services.yml)
+    extends: { file: docker/compose/data-services.yml, service: mongo }
     container_name: revamp-prod-mongo
     restart: always
     # Same start-up as docker-compose.full.yml: access control, single-node replica set rs0, keyFile in a named volume.
@@ -40,9 +41,6 @@ services:
         exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /data/configdb/keyfile --bind_ip_all --wiredTigerCacheSizeGB 0.25
     # backup.sh dumps as revamp_app (readWrite on the database), so only that password is mounted
     secrets: [mongo_app_password]
-    volumes:
-      - mongo_data:/data/db
-      - mongo_config:/data/configdb
     networks: [data]
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "db.adminCommand('ping')"]
@@ -60,13 +58,12 @@ services:
   # fresh MongoDB applies. Idempotent. The replica set member is `localhost:27017`, so the apps connect with
   # `directConnection=true` to `mongo:27017` (MONGODB_URI in .env.production.example), exactly as in the full stack.
   mongo-init:
-    image: mongo:7.0
+    extends: { file: docker/compose/data-services.yml, service: mongo-init }
     container_name: revamp-prod-mongo-init
     network_mode: "service:mongo"
     depends_on:
       mongo:
         condition: service_healthy
-    restart: "no"
     secrets: [mongo_root_password, mongo_app_password, mongo_read_password, mongo_admin_password]
     volumes:
       - ./scripts/mongo:/revamp-scripts:ro
@@ -81,7 +78,7 @@ services:
         exec mongosh --quiet --norc /revamp-scripts/ensure-ready.js
 
   redis:
-    image: redis:7.0-alpine
+    extends: { file: docker/compose/data-services.yml, service: redis }
     container_name: revamp-prod-redis
     restart: always
     # The password comes from a secret file and goes through a config file, never through the command line
@@ -93,8 +90,6 @@ services:
         umask 077
         printf 'requirepass %s\n' "$$(cat /run/secrets/redis_password)" > /tmp/redis.conf
         exec redis-server /tmp/redis.conf --appendonly yes --maxmemory 96mb --maxmemory-policy noeviction
-    volumes:
-      - redis_data:/data
     networks: [data]
     healthcheck:
       test: ["CMD-SHELL", 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -q PONG']
@@ -110,18 +105,12 @@ services:
 
   minio-volume:
     # REV-244: one-shot root service that hands the volume to uid 65532, the user of the Chainguard image
-    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    extends: { file: docker/compose/data-services.yml, service: minio-volume }
     container_name: revamp-prod-minio-volume
-    restart: "no"
-    user: "0:0"
-    network_mode: none
-    entrypoint: ["/bin/sh", "-c", "chown -R 65532:65532 /data"]
-    volumes:
-      - minio_data:/data
 
   minio:
-    # REV-244: pinned by digest (release RELEASE.2026-11-23T00-10-37Z), like docker-compose.yml
-    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    # REV-244: pinned by digest in docker/compose/data-services.yml (REV-268), like dev and the container stack
+    extends: { file: docker/compose/data-services.yml, service: minio }
     container_name: revamp-prod-minio
     restart: always
     depends_on:
@@ -137,11 +126,8 @@ services:
         export MINIO_ROOT_USER="$$(cat /run/secrets/s3_access_key)"
         export MINIO_ROOT_PASSWORD="$$(cat /run/secrets/s3_secret_key)"
         exec minio server /data
-    volumes:
-      - minio_data:/data
     networks: [data]
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -155,7 +141,7 @@ services:
   # One-shot: creates the buckets and lets anyone download an object, and nothing else: no listing, no write. nginx
   # serves the buckets read-only on the files host name (deploy/nginx/templates), and is the only way in.
   minio-init:
-    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    extends: { file: docker/compose/data-services.yml, service: minio-init }
     container_name: revamp-prod-minio-init
     restart: "no"
     depends_on:

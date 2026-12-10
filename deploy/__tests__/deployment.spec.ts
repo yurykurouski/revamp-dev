@@ -15,8 +15,41 @@ import {
   checkS3Storage,
 } from '../../scripts/verify-production-env.js';
 
+const ROOT_DIR = path.resolve(__dirname, '../..');
+const SHARED_FILE = 'docker/compose/data-services.yml';
+type ComposeService = Record<string, any>;
+type ComposeDoc = { services: Record<string, ComposeService> } & Record<string, any>;
+
+/** A parsed compose file; the `!reset` and `!override` tags of an override file read as their plain value */
+const loadCompose = (file: string): ComposeDoc =>
+  parseYaml(fs.readFileSync(path.join(ROOT_DIR, file), 'utf-8'), {
+    customTags: [
+      { tag: '!reset', resolve: (value: unknown) => ({ __reset: value }) },
+      { tag: '!override', resolve: (value: unknown) => ({ __override: value }) },
+    ],
+  }) as ComposeDoc;
+
+/** One service of an environment file with its `extends` resolved the way Compose does: lists join, mappings merge, scalars win */
+const resolvedService = (file: string, name: string): ComposeService => {
+  const own = loadCompose(file).services[name];
+  expect(own, `${file} defines ${name}`).toBeDefined();
+  const extension = own?.extends as { file: string; service: string } | undefined;
+  if (!extension) return own ?? {};
+  expect(extension.file).toBe(SHARED_FILE);
+  const base = loadCompose(SHARED_FILE).services[extension.service] ?? {};
+  const merged: ComposeService = { ...base };
+  for (const [key, value] of Object.entries(own ?? {})) {
+    if (key === 'extends') continue;
+    const before = base[key];
+    if (Array.isArray(before) && Array.isArray(value) && key === 'volumes') merged[key] = [...before, ...value];
+    else if (before && value && typeof before === 'object' && typeof value === 'object' && !Array.isArray(value)) merged[key] = { ...before, ...value };
+    else merged[key] = value;
+  }
+  return merged;
+};
+
 describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
-  const rootDir = path.resolve(__dirname, '../..');
+  const rootDir = ROOT_DIR;
 
   describe('Multi-Stage Dockerfiles Integrity', () => {
     it('apps/api/Dockerfile should implement multi-stage build, healthcheck, and non-root user', () => {
@@ -194,7 +227,8 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
   describe('Local MongoDB service (docker-compose.yml, REV-198)', () => {
     const compose = parseYaml(fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8'));
-    const mongo = compose.services.mongo;
+    // REV-268: the start-up command and the data volumes come from the shared file through `extends`
+    const mongo = resolvedService('docker-compose.yml', 'mongo');
     const command = [].concat(mongo.command ?? []).join(' ');
 
     it('runs mongod as the rs0 replica set with a keyFile, reachable from the host', () => {
@@ -233,7 +267,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
   });
 
   describe('Image versions (REV-217)', () => {
-    it.each(['docker-compose.yml', 'docker-compose.prod.yml', 'docker-compose.full.yml'])('%s uses no `latest` image tag', (file) => {
+    it.each(['docker-compose.yml', 'docker-compose.prod.yml', 'docker-compose.full.yml', SHARED_FILE])('%s uses no `latest` image tag', (file) => {
       const content = fs.readFileSync(path.join(rootDir, file), 'utf-8');
       expect(content).not.toMatch(/image:\s*\S+:latest/);
       // An image without a tag or digest is `latest` too
@@ -260,30 +294,39 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       const next = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n|\n[a-z#]/);
       return next === -1 ? rest : rest.slice(0, next + 1);
     };
-    const imageOf = (block: string): string => /^\s+image:\s*(\S+)/m.exec(block)?.[1] ?? '';
+    it('defines the image once, in the shared file: one digest-pinned image anyone can pull (REV-268)', () => {
+      const shared = loadCompose(SHARED_FILE);
+      const images = ['minio', 'minio-volume', 'minio-init'].map((name) => shared.services[name]?.image);
+      for (const image of images) expect(image).toMatch(IMAGE);
+      expect(new Set(images).size).toBe(1);
+      const text = fs.readFileSync(path.join(rootDir, SHARED_FILE), 'utf-8');
+      expect(text).not.toContain('quay.io/minio');
+      expect(text).not.toContain('minio/mc');
+    });
 
     describe.each(['docker-compose.yml', 'docker-compose.full.yml'])('%s', (file) => {
       const content = fs.readFileSync(path.join(rootDir, file), 'utf-8');
 
-      it('runs the server, the volume fix and the bucket init from one digest-pinned image anyone can pull', () => {
-        const images = ['minio', 'minio-volume', 'minio-init'].map((name) => imageOf(serviceOf(content, name)));
-        for (const image of images) expect(image).toMatch(IMAGE);
-        expect(new Set(images).size).toBe(1);
+      it('runs the server, the volume fix and the bucket init from the shared digest-pinned image', () => {
+        for (const name of ['minio', 'minio-volume', 'minio-init']) {
+          expect(resolvedService(file, name).image, name).toMatch(IMAGE);
+        }
         expect(content).not.toContain('quay.io/minio');
         expect(content).not.toContain('minio/mc');
       });
 
       it('fixes the owner of an existing volume with a one-shot root service before the server starts', () => {
-        const volume = serviceOf(content, 'minio-volume');
-        expect(volume).toContain('user: "0:0"');
-        expect(volume).toContain('chown -R 65532:65532 /data');
-        expect(volume).toContain('minio_data:/data');
-        expect(volume).toContain('restart: "no"');
-        expect(volume).toContain('network_mode: none');
+        const volume = resolvedService(file, 'minio-volume');
+        expect(volume.user).toBe('0:0');
+        expect(String(volume.entrypoint)).toContain('chown -R 65532:65532 /data');
+        expect(volume.volumes).toContain('minio_data:/data');
+        expect(volume.restart).toBe('no');
+        expect(volume.network_mode).toBe('none');
         expect(serviceOf(content, 'minio')).toMatch(/minio-volume:\n\s+condition: service_completed_successfully/);
         if (file === 'docker-compose.full.yml') {
-          expect(volume).toContain('logging: *logging');
-          expect(volume).toMatch(/limits: \{ cpus: "[\d.]+", memory: \w+ \}/);
+          const text = serviceOf(content, 'minio-volume');
+          expect(text).toContain('logging: *logging');
+          expect(text).toMatch(/limits: \{ cpus: "[\d.]+", memory: \w+ \}/);
         }
       });
 
@@ -333,6 +376,47 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(baseOf(compose, 'api')).toBe(ref('alpine'));
       expect(baseOf(compose, 'dashboard')).toBe(ref('alpine'));
       expect(baseOf(compose, 'workers')).toBe(ref('bookworm'));
+    });
+  });
+
+  describe('Shared data services (REV-268)', () => {
+    const SERVICES = ['mongo', 'mongo-init', 'redis', 'minio-volume', 'minio', 'minio-init'];
+    const ENVIRONMENTS = ['docker-compose.yml', 'docker-compose.full.yml', 'docker-compose.prod.yml'];
+    const shared = loadCompose(SHARED_FILE);
+
+    it('defines the six data services once, each with its image', () => {
+      expect(Object.keys(shared.services).sort()).toEqual([...SERVICES].sort());
+      for (const name of SERVICES) expect(shared.services[name]?.image, name).toEqual(expect.any(String));
+    });
+
+    it.each(ENVIRONMENTS)('%s extends the shared file and names no image of those services itself', (file) => {
+      const compose = loadCompose(file);
+      const present = SERVICES.filter((name) => compose.services[name]);
+      // dev has no mongo-init: scripts/mongo/ensure-ready.js runs from the host
+      expect(present.length).toBeGreaterThanOrEqual(5);
+      for (const name of present) {
+        const service = compose.services[name] as ComposeService;
+        expect(service.extends, `${file} ${name}`).toEqual({ file: SHARED_FILE, service: name });
+        expect(service, `${file} ${name} has no image of its own`).not.toHaveProperty('image');
+      }
+    });
+
+    it('holds nothing an environment must decide: no relative path, name, port, dependency, secret or service network', () => {
+      const text = fs.readFileSync(path.join(rootDir, SHARED_FILE), 'utf-8');
+      // a `./` or `../` path would resolve against docker/compose/, not against the file that extends this one
+      expect(text).not.toMatch(/(^|[\s"'=:])\.{1,2}\//m);
+      for (const [name, service] of Object.entries(shared.services)) {
+        for (const key of ['container_name', 'ports', 'expose', 'depends_on', 'secrets', 'networks', 'env_file', 'deploy', 'logging']) {
+          expect(service, `${name} has no ${key}`).not.toHaveProperty(key);
+        }
+        expect(String(service.network_mode ?? ''), name).not.toMatch(/^service:/);
+      }
+    });
+
+    it('is only ever used through extends: no environment includes it', () => {
+      for (const file of ENVIRONMENTS) {
+        expect(fs.readFileSync(path.join(rootDir, file), 'utf-8')).not.toMatch(/^include:/m);
+      }
     });
   });
 
@@ -590,7 +674,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       }
       expect(compose.networks['revamp-prod-net']).not.toHaveProperty('internal');
       // One-shot containers that never need a network
-      expect(compose.services['minio-volume']?.network_mode).toBe('none');
+      expect(resolvedService('docker-compose.prod.yml', 'minio-volume').network_mode).toBe('none');
       expect(compose.services['mongo-init']?.network_mode).toBe('service:mongo');
     });
 
@@ -636,7 +720,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(compose.volumes.minio_data?.name).toBe('revamp-prod-minio-data');
       expect(compose.volumes.mongo_data?.name).toBe('revamp-prod-mongo-data');
       expect(read('deploy/backup.sh')).toContain('revamp-prod-minio-data');
-      expect(compose.services.mongo?.image).toBe('mongo:7.0');
+      expect(resolvedService('docker-compose.prod.yml', 'mongo').image).toBe('mongo:7.0');
       expect(compose.services.certbot?.image).toBe(`certbot/certbot:v5.10.0`);
       expect(read('deploy/init-cert.sh')).toContain('certbot/certbot:v5.10.0');
     });
