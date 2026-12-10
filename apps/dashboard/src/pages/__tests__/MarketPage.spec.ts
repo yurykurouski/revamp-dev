@@ -61,6 +61,14 @@ describe('MarketPage (REV-238)', () => {
     expect(cards()[1]!.textContent).toContain(formatMoney(1900, 'EUR', 'en'));
   });
 
+  it('an inbound lot card shows Verified owner request with its hint; a platform lot card shows no marker (REV-259)', async () => {
+    vi.mocked(marketApi.listLots).mockResolvedValue(page([maskedLot({ id: id(3), verifiedOwnerRequest: true }), LOT_B]));
+    await mount();
+    expect(cards()[0]!.textContent).toContain(en.market.lot.verifiedOwner);
+    expect(cards()[0]!.innerHTML).toContain(en.market.lot.verifiedOwnerHint);
+    expect(cards()[1]!.textContent).not.toContain(en.market.lot.verifiedOwner);
+  });
+
   it('renders no identity even when a field of the business sneaks into the response', async () => {
     const leaky = { ...LOT_A, businessName: 'Secret Dental Ltd', domain: 'secret-dental.example', businessId: 'c'.repeat(24), auditId: 'd'.repeat(24), contactEmail: 'boss@secret-dental.example', phone: '+48 600 100 200' };
     vi.mocked(marketApi.listLots).mockResolvedValue(page([leaky]));
