@@ -282,6 +282,31 @@ describe('POST /public/checks (REV-254)', () => {
   });
 });
 
+describe('GET /public/captcha (REV-259)', () => {
+  it('answers 200 { siteKey } when both keys are set', async () => {
+    const res = await request(await serve({ captchaSiteKey: '1x00000000000000000000AA', captchaSecret: 'secret' })).get('/public/captcha');
+    expect([res.status, res.body]).toEqual([200, { success: true, data: { siteKey: '1x00000000000000000000AA' } }]);
+  });
+
+  it('answers 503 CAPTCHA_NOT_CONFIGURED without a site key', async () => {
+    const res = await request(await serve({ captchaSiteKey: undefined, captchaSecret: 'secret' })).get('/public/captcha');
+    expect([res.status, res.body.error.code]).toEqual([503, 'CAPTCHA_NOT_CONFIGURED']);
+    expect(res.body.data).toBeUndefined();
+  });
+
+  it('answers 503 CAPTCHA_NOT_CONFIGURED without a secret', async () => {
+    const res = await request(await serve({ captchaSiteKey: '1x00000000000000000000AA', captchaSecret: undefined })).get('/public/captcha');
+    expect([res.status, res.body.error.code]).toEqual([503, 'CAPTCHA_NOT_CONFIGURED']);
+  });
+
+  it('uses the view limiter: the second call is a 429', async () => {
+    const server = await serve({ viewLimit: 1, captchaSiteKey: 'k', captchaSecret: 's' });
+    expect((await request(server).get('/public/captcha')).status).toBe(200);
+    const second = await request(server).get('/public/captcha');
+    expect([second.status, second.body.error.code]).toEqual([429, 'RATE_LIMITED']);
+  });
+});
+
 describe('GET /public/checks/:viewToken (REV-254)', () => {
   const create = async (over: Record<string, unknown> = {}) => {
     await platformAudit(over);
@@ -922,6 +947,20 @@ describe('POST /public/checks/:viewToken/consent (REV-257)', () => {
     expect(res.body.data.consentOffer).toBeUndefined();
     expect(res.body.data.canConsent).toBeFalsy();
     expect(res.body.data.viewToken).toBeUndefined();
+  });
+
+  it('the CONSENTED and WITHDRAWN views carry consent.text equal to the stored text', async () => {
+    const { server, viewToken, id } = await setup();
+    const res = await consent(server, viewToken);
+    const stored = (await OwnerRequest.findById(id))!;
+    expect(res.body.data.consent.text).toBe(stored.consent!.text);
+    expect(res.body.data.consent.text).toBe(renderOwnerConsentText(OWNER_CONSENT_TEXT_VERSION, 'info@example-clinic.test'));
+    const view = await request(server).get(`/public/checks/${viewToken}`);
+    expect(view.body.data.consent.text).toBe(stored.consent!.text);
+    await OwnerRequest.updateOne({ _id: id }, { $set: { status: 'WITHDRAWN', 'consent.withdrawnAt': new Date() } });
+    const withdrawn = await request(server).get(`/public/checks/${viewToken}`);
+    expect(withdrawn.body.data.status).toBe('WITHDRAWN');
+    expect(withdrawn.body.data.consent.text).toBe(stored.consent!.text);
   });
 
   it('a repeat answers the same 200 and writes nothing', async () => {

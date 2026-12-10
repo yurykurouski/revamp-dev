@@ -1719,9 +1719,14 @@ export interface IOwnerCheckView {
   consentOffer?: { textVersion: OwnerConsentTextVersion; text: string };
   canConsent?: boolean;
   /** REV-257: CONSENTED and WITHDRAWN. Never a placement, lot, right or studio */
-  consent?: { at: string; textVersion: string; email: string; withdrawnAt?: string };
+  consent?: { at: string; textVersion: string; email: string; /** REV-259: the exact stored text */ text: string; withdrawnAt?: string };
   /** REV-258: true only while CONSENTED; the request page points the owner to the emailed withdrawal link (the view token cannot withdraw: its holder may not be the owner) */
   canWithdraw?: boolean;
+}
+
+/** The answer of `GET /public/captcha` (REV-259): the Turnstile site key the browser renders its widget with */
+export interface IOwnerCaptchaConfig {
+  siteKey: string;
 }
 
 /** The answer of `POST /public/checks/:viewToken/confirmations`: the message was recorded in the simulated outbox, not delivered */

@@ -57,6 +57,8 @@ const EnvSchema = z.object({
   // CAPTCHA_NOT_CONFIGURED, the captcha is never skipped); requests per IP and per domain per window; how long an
   // owner's request lives (days); proxies in front of the API whose X-Forwarded-For is trusted (0 = none)
   TURNSTILE_SECRET_KEY: optionalSecret,
+  // REV-259: the browser's key, served by GET /public/captcha (unset = 503 CAPTCHA_NOT_CONFIGURED there too)
+  TURNSTILE_SITE_KEY: z.string().trim().min(1).max(200).optional(),
   PUBLIC_CHECK_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(5),
   PUBLIC_CHECK_RATE_WINDOW_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
   PUBLIC_VIEW_RATE_LIMIT: z.coerce.number().int().min(1).max(10000).default(120),

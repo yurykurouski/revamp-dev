@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Request, type RequestHandler, type Resp
 import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, CreateOwnerConfirmationSchema, OwnerConsentSchema, OwnerViewTokenParamsSchema, OwnerWithdrawalTokenSchema, type CreateOwnerCheck, type OwnerConsent, type OwnerWithdrawalToken } from '@revamp/validation';
 import { hashOwnerToken } from '@revamp/db';
 import { env } from '../config/env.js';
+import { AppError } from '../middlewares/errorHandler.js';
 import { createKeyedRateLimiter, redisRateLimitStore, type RateLimitStore } from '../middlewares/rateLimit.js';
 import { validateBody, validateParams } from '../middlewares/validate.js';
 import { redisConnection } from '../queues/connection.js';
@@ -19,6 +20,9 @@ export interface PublicRoutesDeps {
   /** The limiters' store; Redis at runtime */
   store?: RateLimitStore;
   verifyCaptcha?: typeof verifyTurnstile;
+  /** The captcha's keys for GET /public/captcha (REV-259); the environment's at runtime */
+  captchaSiteKey?: string;
+  captchaSecret?: string;
   ipLimit?: number;
   ipWindowSeconds?: number;
   domainLimit?: number;
@@ -122,6 +126,15 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
       );
     },
   );
+
+  // REV-259: the widget's site key, at run time (the images are built in CI). Without the site key or the secret the check
+  // cannot work, so the page shows "not available"; the captcha is never skipped
+  router.get('/captcha', viewLimiter, (_req: Request, res: Response, next: NextFunction): void => {
+    const siteKey = deps.captchaSiteKey ?? env.TURNSTILE_SITE_KEY;
+    const secret = 'captchaSecret' in deps ? deps.captchaSecret : env.TURNSTILE_SECRET_KEY;
+    if (!siteKey || !secret) return next(new AppError(503, 'CAPTCHA_NOT_CONFIGURED', 'Checks are not available'));
+    res.status(200).json({ success: true, data: { siteKey } });
+  });
 
   router.get('/checks/:viewToken', validateParams(OwnerViewTokenParamsSchema), viewLimiter, (req: Request, res: Response, next: NextFunction): void => {
     getOwnerCheck(String(req.params['viewToken'])).then(

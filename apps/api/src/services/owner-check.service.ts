@@ -99,6 +99,7 @@ async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> 
             at: request.consent.at.toISOString(),
             textVersion: request.consent.textVersion,
             email: request.consent.email,
+            text: request.consent.text,
             ...(request.consent.withdrawnAt ? { withdrawnAt: request.consent.withdrawnAt.toISOString() } : {}),
           },
         }

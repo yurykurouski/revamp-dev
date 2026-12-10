@@ -51,6 +51,8 @@ const PUBLIC_ROUTES = [
   'GET /mvp/preview/:slug',
   // A business owner's check of their own site (REV-254): a Turnstile token and the private view token are the credentials
   'POST /public/checks',
+  // REV-259: the site key of the captcha widget; public configuration, no secret
+  'GET /public/captcha',
   'GET /public/checks/:viewToken',
   // REV-255: the view token and the single-use confirmation token are the credentials
   'POST /public/checks/:viewToken/confirmations',
