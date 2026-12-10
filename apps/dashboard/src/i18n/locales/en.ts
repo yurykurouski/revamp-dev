@@ -85,7 +85,7 @@ export const en = {
     loading: 'Checking the link…',
     consentedOn: 'You agreed to be contacted on {{date}}.',
     explain:
-      'If you withdraw your consent, no web design studio will contact you through Revamp. A studio that already holds this business stops, and your email address is added to the do-not-contact list. This link keeps working.',
+      'If you withdraw your consent, no web design studio will contact you through Revamp. Contact rights for this business end, and your email address is added to the do-not-contact list. This link keeps working.',
     button: 'Withdraw consent',
     withdrawing: 'Withdrawing…',
     done: 'Your consent is withdrawn. No studio will contact you through Revamp.',
@@ -175,12 +175,13 @@ export const en = {
     consented: {
       title: 'Consent recorded',
       neutral: 'Your consent is recorded. At most one web design studio may contact you, only at {{email}}. It will give its name in its first email.',
+      neutralNoEmail: 'Your consent is recorded. At most one web design studio may contact you, only at the address you confirmed. It will give its name in its first email.',
       on: 'You agreed on {{date}}.',
       storedLabel: 'The text you agreed to (version {{version}}):',
       withdrawHint: 'To withdraw, open the withdrawal link in the confirmation message to {{email}}.',
     },
     withdrawn: {
-      title: 'Consent withdrawn',
+      noDate: 'You withdrew your consent. No studio will contact you through Revamp.',
       on: 'You withdrew your consent on {{date}}. No studio will contact you through Revamp.',
     },
     confirm: {
@@ -198,6 +199,7 @@ export const en = {
       captchaUnavailable: 'The security check is not available right now. Try again later.',
       rateLimited: 'Too many tries. Try again in {{minutes}} min.',
       rateLimitedShortly: 'Too many tries. Try again in a little while.',
+      validation: 'Check the details and try again.',
       checksUnavailable: 'Checks are not available right now. Try again later.',
       addressNotAllowed: 'This address does not belong to the business.',
       wrongState: 'This request has moved on. The page is up to date now.',

@@ -18,7 +18,7 @@ export const OwnerWithdrawPage: React.FC = () => {
   const date = (iso: string) => formatDate(iso, language, DATE);
 
   const shell = (children: React.ReactNode, domain?: string) => (
-    <PublicPageShell title={t('ownerWithdraw.title')} subtitle={domain} focusKey={state.step}>
+    <PublicPageShell title={t('ownerWithdraw.title')} subtitle={domain} focusKey={state.step === 'loading' ? undefined : state.step}>
       {children}
     </PublicPageShell>
   );

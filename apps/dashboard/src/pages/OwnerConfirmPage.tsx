@@ -14,7 +14,7 @@ import { freshCheck, useOwnerCheckStore } from '../store/useOwnerCheckStore.js';
  */
 export const OwnerConfirmPage: React.FC = () => {
   const { t } = useTranslation();
-  const { state, retry } = useOwnerConfirm();
+  const { state, errorText, retry } = useOwnerConfirm();
   const lastCheck = useOwnerCheckStore((s) => s.lastCheck);
   const remembered = freshCheck(lastCheck, Date.now());
 
@@ -40,7 +40,7 @@ export const OwnerConfirmPage: React.FC = () => {
       {state === 'invalid' && <Alert severity="error">{t('ownerCheck.confirm.invalid')}</Alert>}
       {state === 'error' && (
         <>
-          <Alert severity="error">{t('ownerCheck.errors.network')}</Alert>
+          <Alert severity="error">{errorText ?? t('ownerCheck.errors.generic')}</Alert>
           <Button variant="outlined" sx={{ alignSelf: 'flex-start' }} onClick={retry}>
             {t('ownerCheck.errors.retry')}
           </Button>

@@ -90,7 +90,7 @@ export const OwnerRequestPage: React.FC = () => {
       )}
       {screen === 'error' && (
         <>
-          <Alert severity="error">{t('ownerCheck.errors.network')}</Alert>
+          <Alert severity="error">{request.loadError ?? t('ownerCheck.errors.generic')}</Alert>
           <Button variant="outlined" sx={{ alignSelf: 'flex-start' }} onClick={request.retry}>
             {t('ownerCheck.errors.retry')}
           </Button>
@@ -123,6 +123,13 @@ export const OwnerRequestPage: React.FC = () => {
           />
         </>
       )}
+      {view && screen === 'waitingConfirmation' && !view.confirmation && (
+        <>
+          {audit}
+          <Typography variant="body2">{t('ownerCheck.waiting.simulatedExplain')}</Typography>
+          {stalledNotice}
+        </>
+      )}
       {view && screen === 'waitingConfirmation' && view.confirmation && (
         <>
           {audit}
@@ -148,15 +155,17 @@ export const OwnerRequestPage: React.FC = () => {
           {stalledNotice}
         </>
       )}
-      {view && screen === 'consented' && view.consent && (
+      {view && screen === 'consented' && (
         <>
-          <OwnerConsentRecord consent={view.consent} canWithdraw={!!view.canWithdraw} />
+          {view.consent ? <OwnerConsentRecord consent={view.consent} canWithdraw={!!view.canWithdraw} /> : <Alert severity="success">{t('ownerCheck.consented.neutralNoEmail')}</Alert>}
           {view.preview && previewPanel}
           {stalledNotice}
         </>
       )}
-      {view && screen === 'withdrawn' && view.consent?.withdrawnAt && (
-        <Alert severity="info">{t('ownerCheck.withdrawn.on', { date: formatDate(view.consent.withdrawnAt, language, DATE) })}</Alert>
+      {view && screen === 'withdrawn' && (
+        <Alert severity="info">
+          {view.consent?.withdrawnAt ? t('ownerCheck.withdrawn.on', { date: formatDate(view.consent.withdrawnAt, language, DATE) }) : t('ownerCheck.withdrawn.noDate')}
+        </Alert>
       )}
     </PublicPageShell>
   );

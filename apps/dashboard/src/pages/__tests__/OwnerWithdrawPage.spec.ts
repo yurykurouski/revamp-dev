@@ -96,6 +96,19 @@ describe('OwnerWithdrawPage (REV-258)', () => {
     expect(body()).not.toMatch(/refund|studio's name/i);
   });
 
+  it('does not move the focus to the heading when the link finishes loading (REV-259)', async () => {
+    await mount();
+    expect(document.activeElement).not.toBe(container.querySelector('h1'));
+  });
+
+  it('the confirmation uses neutral words that hint at no studio holding the business (REV-259)', () => {
+    expect(en.ownerWithdraw.explain).not.toMatch(/already|holds/i);
+    expect(ru.ownerWithdraw.explain).not.toMatch(/уже есть/);
+    expect(be.ownerWithdraw.explain).not.toMatch(/ужо ёсць/);
+    expect(pl.ownerWithdraw.explain).not.toMatch(/już ma/);
+    expect(lt.ownerWithdraw.explain).not.toMatch(/jau turi/);
+  });
+
   it('Withdraw consent opens a confirmation and does not withdraw yet', async () => {
     await mount();
     expect(dialog()).toBeNull();

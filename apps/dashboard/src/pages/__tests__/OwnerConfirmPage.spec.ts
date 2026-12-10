@@ -90,6 +90,13 @@ describe('OwnerConfirmPage (REV-259)', () => {
     expect(text()).toContain(c.confirm.done);
   });
 
+  it('a 429 reads as a rate limit, not as an unreachable server (REV-259)', async () => {
+    vi.mocked(ownerCheckApi.confirm).mockRejectedValue(new ApiError('slow', 429, 'RATE_LIMITED', { retryAfterSeconds: 60 }));
+    await mount();
+    expect(text()).toContain(c.errors.rateLimited.replace('{{minutes}}', '1'));
+    expect(text()).not.toContain(c.errors.network);
+  });
+
   it('renders signed out', async () => {
     useAuthStore.setState({ session: null });
     await mount();

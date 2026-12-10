@@ -290,6 +290,21 @@ describe('OwnerRequestPage (REV-259)', () => {
     expect(container.querySelector('input[name="email"], input[type="radio"]')).toBeTruthy();
   });
 
+  it('a 429 reads as a rate limit, not as an unreachable server (REV-259)', async () => {
+    await mount(new ApiError('slow', 429, 'RATE_LIMITED', { retryAfterSeconds: 120 }));
+    expect(text()).toContain(c.errors.rateLimited.replace('{{minutes}}', '2'));
+    expect(text()).not.toContain(c.errors.network);
+  });
+
+  it.each([
+    ['waitingConfirmation', { status: 'CONFIRMATION_SENT' as const, confirmation: undefined }, c.waiting.simulatedExplain],
+    ['consented', { status: 'CONSENTED' as const, consent: undefined, canWithdraw: undefined }, c.consented.neutralNoEmail],
+    ['withdrawn', { status: 'WITHDRAWN' as const, consent: undefined }, c.withdrawn.noDate],
+  ])('%s without its detail still draws a generic body', async (_name, over, expected) => {
+    await mount(view({ ...over }));
+    expect(text()).toContain(expected);
+  });
+
   it('Copy link copies the address of the page', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });

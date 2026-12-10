@@ -84,7 +84,7 @@ export const lt: Translation = {
     loading: 'Tikriname nuorodą…',
     consentedOn: 'Sutikote būti kontaktuojami {{date}}.',
     explain:
-      'Jei atšauksite sutikimą, jokia svetainių studija nesusisieks su jumis per Revamp. Studija, kuri jau turi šį verslą, nustos kontaktuoti, o jūsų el. pašto adresas bus įtrauktas į „nekontaktuoti“ sąrašą. Ši nuoroda toliau veikia.',
+      'Jei atšauksite sutikimą, jokia svetainių studija nesusisieks su jumis per Revamp. Teisės susisiekti su šiuo verslu baigiasi, o jūsų el. pašto adresas bus įtrauktas į „nekontaktuoti“ sąrašą. Ši nuoroda toliau veikia.',
     button: 'Atšaukti sutikimą',
     withdrawing: 'Atšaukiama…',
     done: 'Jūsų sutikimas atšauktas. Jokia studija nesusisieks su jumis per Revamp.',
@@ -174,12 +174,13 @@ export const lt: Translation = {
     consented: {
       title: 'Sutikimas užfiksuotas',
       neutral: 'Jūsų sutikimas užfiksuotas. Su jumis gali susisiekti ne daugiau kaip viena interneto dizaino studija, tik adresu {{email}}. Savo pavadinimą ji nurodys pirmajame laiške.',
+      neutralNoEmail: 'Jūsų sutikimas užfiksuotas. Su jumis gali susisiekti ne daugiau kaip viena interneto dizaino studija, tik jūsų patvirtintu adresu. Savo pavadinimą ji nurodys pirmajame laiške.',
       on: 'Sutikote {{date}}.',
       storedLabel: 'Tekstas, kuriam sutikote (versija {{version}}):',
       withdrawHint: 'Norėdami atšaukti sutikimą, atidarykite atšaukimo nuorodą patvirtinimo laiške, išsiųstame adresu {{email}}.',
     },
     withdrawn: {
-      title: 'Sutikimas atšauktas',
+      noDate: 'Sutikimą atšaukėte. Jokia studija su jumis per Revamp nesusisieks.',
       on: 'Sutikimą atšaukėte {{date}}. Jokia studija su jumis per Revamp nesusisieks.',
     },
     confirm: {
@@ -197,6 +198,7 @@ export const lt: Translation = {
       captchaUnavailable: 'Saugumo patikra šiuo metu nepasiekiama. Bandykite vėliau.',
       rateLimited: 'Per daug bandymų. Bandykite dar kartą po {{minutes}} min.',
       rateLimitedShortly: 'Per daug bandymų. Bandykite dar kartą po kurio laiko.',
+      validation: 'Patikrinkite duomenis ir bandykite dar kartą.',
       checksUnavailable: 'Patikros šiuo metu nepasiekiamos. Bandykite vėliau.',
       addressNotAllowed: 'Šis adresas nepriklauso verslui.',
       wrongState: 'Užklausa jau pasistūmėjo į kitą žingsnį. Puslapis atnaujintas.',

@@ -130,7 +130,7 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
   // REV-259: the widget's site key, at run time (the images are built in CI). Without the site key or the secret the check
   // cannot work, so the page shows "not available"; the captcha is never skipped
   router.get('/captcha', viewLimiter, (_req: Request, res: Response, next: NextFunction): void => {
-    const siteKey = deps.captchaSiteKey ?? env.TURNSTILE_SITE_KEY;
+    const siteKey = 'captchaSiteKey' in deps ? deps.captchaSiteKey : env.TURNSTILE_SITE_KEY;
     const secret = 'captchaSecret' in deps ? deps.captchaSecret : env.TURNSTILE_SECRET_KEY;
     if (!siteKey || !secret) return next(new AppError(503, 'CAPTCHA_NOT_CONFIGURED', 'Checks are not available'));
     res.status(200).json({ success: true, data: { siteKey } });

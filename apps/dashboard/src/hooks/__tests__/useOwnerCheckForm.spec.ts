@@ -127,9 +127,21 @@ describe('useOwnerCheckForm (REV-259)', () => {
     fill(hook);
     await act(async () => hook.result.current.submit());
     await settle();
-    expect(hook.result.current.fieldErrors.url).toBe('The URL is not valid');
+    expect(hook.result.current.fieldErrors.url).toBe(en.ownerCheck.errors.validation);
     expect(hook.result.current.formError).toBeNull();
     expect(hook.result.current.captchaToken).toBeNull();
+  });
+
+  it('a check refused before any request keeps the captcha token and does not reset the widget', async () => {
+    vi.mocked(ownerCheckApi.create).mockRejectedValue(new Error('Invalid check'));
+    const hook = await ready();
+    fill(hook);
+    const before = hook.result.current.resetKey;
+    await act(async () => hook.result.current.submit());
+    await settle();
+    expect(hook.result.current.fieldErrors.url).toBe(en.ownerCheck.errors.validation);
+    expect(hook.result.current.captchaToken).toBe('cf-token');
+    expect(hook.result.current.resetKey).toBe(before);
   });
 
   it('a 503 CAPTCHA_NOT_CONFIGURED on submit switches to unavailable', async () => {

@@ -110,6 +110,11 @@ describe('OwnerCheckPage (REV-259)', () => {
     expect(useOwnerCheckStore.getState().lastCheck).toBeNull();
   });
 
+  it('leaves the focus on the URL field when the form appears (REV-259)', async () => {
+    await mount();
+    expect(document.activeElement).toBe(container.querySelector('input[name="url"]'));
+  });
+
   it('renders signed out and links nowhere into the studio app', async () => {
     useAuthStore.setState({ session: null });
     await mount();

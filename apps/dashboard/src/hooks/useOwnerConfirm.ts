@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { ApiError } from '../api/client.js';
 import { ownerCheckApi } from '../api/owner.js';
 import { readFragmentToken } from '../utils/ownerCheck.js';
+import { ownerCheckErrorMessage } from '../utils/ownerCheckErrors.js';
 
 export type OwnerConfirmState = 'confirming' | 'confirmed' | 'invalid' | 'error';
 
@@ -12,9 +14,11 @@ export type OwnerConfirmState = 'confirming' | 'confirmed' | 'invalid' | 'error'
  * and both runs subscribe to the same promise. A failed request did not use the token, so Retry may ask again.
  */
 export function useOwnerConfirm() {
+  const { t } = useTranslation();
   const location = useLocation();
   const [token] = useState(() => readFragmentToken(location.hash));
   const [state, setState] = useState<OwnerConfirmState>(token ? 'confirming' : 'invalid');
+  const [errorText, setErrorText] = useState<string | null>(null);
   const request = useRef<Promise<unknown> | null>(null);
 
   const run = useCallback(() => {
@@ -25,10 +29,11 @@ export function useOwnerConfirm() {
       () => setState('confirmed'),
       (error: unknown) => {
         if (request.current === current) request.current = null;
+        setErrorText(ownerCheckErrorMessage(t, error));
         setState(error instanceof ApiError && error.code === 'OWNER_CONFIRMATION_INVALID' ? 'invalid' : 'error');
       },
     );
-  }, [token]);
+  }, [token, t]);
 
   useEffect(() => {
     try {
@@ -40,5 +45,5 @@ export function useOwnerConfirm() {
     // Once, on mount: the path and query are those of the first render
   }, []);
 
-  return { state, retry: run };
+  return { state, errorText, retry: run };
 }

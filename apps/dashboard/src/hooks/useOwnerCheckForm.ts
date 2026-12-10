@@ -10,7 +10,7 @@ import { freshCheck, useOwnerCheckStore } from '../store/useOwnerCheckStore.js';
 import { normalizeSiteInput } from '../utils/ownerCheck.js';
 import { ownerCheckErrorMessage } from '../utils/ownerCheckErrors.js';
 
-export const OWNER_CAPTCHA_QUERY_KEY = ['owner-check', 'captcha'] as const;
+const OWNER_CAPTCHA_QUERY_KEY = ['owner-check', 'captcha'] as const;
 
 export interface OwnerCheckFormValues {
   url: string;
@@ -60,12 +60,16 @@ export function useOwnerCheckForm() {
       remember(created.viewToken, created.domain);
       navigate(ownerRequestPath(created.viewToken));
     } catch (error) {
-      // A captcha token works once, whatever the answer was
-      setCaptchaToken(null);
-      setResetKey((n) => n + 1);
       setSubmitting(false);
+      // The API module refuses a bad body with a plain Error before any request: the token was never sent and stays valid.
+      // Any answer from the server, or a failed request, used it: a captcha token works once
+      const sent = error instanceof ApiError || error instanceof TypeError;
+      if (sent) {
+        setCaptchaToken(null);
+        setResetKey((n) => n + 1);
+      }
       if (error instanceof ApiError && error.code === 'CAPTCHA_NOT_CONFIGURED') setClosed(true);
-      else if (error instanceof ApiError && error.code === 'VALIDATION_ERROR') setFieldErrors({ url: error.message });
+      else if (!sent || (error instanceof ApiError && error.code === 'VALIDATION_ERROR')) setFieldErrors({ url: t('ownerCheck.errors.validation') });
       else setFormError(ownerCheckErrorMessage(t, error));
     }
   }, [canSubmit, captchaToken, values, remember, navigate, t]);

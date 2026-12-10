@@ -118,6 +118,7 @@ export function useOwnerRequest() {
   return {
     token,
     screen,
+    loadError: error && !data ? ownerCheckErrorMessage(t, error) : null,
     view: data,
     stalled,
     checkAgain,

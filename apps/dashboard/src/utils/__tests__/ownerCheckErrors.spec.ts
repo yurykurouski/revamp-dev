@@ -32,16 +32,17 @@ describe('ownerCheckErrorMessage (REV-259)', () => {
     expect(ownerCheckErrorMessage(t, new ApiError('x', 429, 'RATE_LIMITED'))).toBe(e.rateLimitedShortly);
   });
 
-  it('keeps the server message of a validation error', () => {
-    expect(ownerCheckErrorMessage(t, new ApiError('City is required', 400, 'VALIDATION_ERROR'))).toBe('City is required');
+  it('maps a validation error to its own text, never the server words (REV-259)', () => {
+    expect(ownerCheckErrorMessage(t, new ApiError('City is required', 400, 'VALIDATION_ERROR'))).toBe(e.validation);
   });
 
   it('a network error (TypeError) reads "could not be reached"', () => {
     expect(ownerCheckErrorMessage(t, new TypeError('Failed to fetch'))).toBe(e.network);
   });
 
-  it('any other error keeps its message, else the generic text', () => {
-    expect(ownerCheckErrorMessage(t, new ApiError('Odd thing', 500, 'FORBIDDEN'))).toBe('Odd thing');
+  it('any other error is the generic text, never its English words', () => {
+    expect(ownerCheckErrorMessage(t, new ApiError('Odd thing', 500, 'FORBIDDEN'))).toBe(e.generic);
+    expect(ownerCheckErrorMessage(t, new Error('Invalid check'))).toBe(e.generic);
     expect(ownerCheckErrorMessage(t, new ApiError('', 500))).toBe(e.generic);
     expect(ownerCheckErrorMessage(t, 'weird')).toBe(e.generic);
   });

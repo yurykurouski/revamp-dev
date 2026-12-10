@@ -84,7 +84,7 @@ export const pl: Translation = {
     loading: 'Sprawdzamy link…',
     consentedOn: 'Wyraziłeś zgodę na kontakt {{date}}.',
     explain:
-      'Jeśli wycofasz zgodę, żadne studio internetowe nie skontaktuje się z Tobą przez Revamp. Studio, które już ma tę firmę, przestanie się kontaktować, a Twój adres e-mail trafi na listę „nie kontaktować”. Ten link nadal działa.',
+      'Jeśli wycofasz zgodę, żadne studio internetowe nie skontaktuje się z Tobą przez Revamp. Prawa do kontaktu z tą firmą wygasają, a Twój adres e-mail trafi na listę „nie kontaktować”. Ten link nadal działa.',
     button: 'Wycofaj zgodę',
     withdrawing: 'Wycofywanie…',
     done: 'Twoja zgoda została wycofana. Żadne studio nie skontaktuje się z Tobą przez Revamp.',
@@ -174,12 +174,13 @@ export const pl: Translation = {
     consented: {
       title: 'Zgoda zapisana',
       neutral: 'Twoja zgoda jest zapisana. Skontaktować się z Tobą może najwyżej jedno studio internetowe, tylko pod adresem {{email}}. Przedstawi się w pierwszym e-mailu.',
+      neutralNoEmail: 'Twoja zgoda jest zapisana. Skontaktować się z Tobą może najwyżej jedno studio internetowe, tylko pod potwierdzonym przez Ciebie adresem. Przedstawi się w pierwszym e-mailu.',
       on: 'Zgodę wyraziłeś(-aś) {{date}}.',
       storedLabel: 'Tekst, na który się zgodziłeś(-aś) (wersja {{version}}):',
       withdrawHint: 'Aby wycofać zgodę, otwórz link wycofania w wiadomości z potwierdzeniem wysłanej na {{email}}.',
     },
     withdrawn: {
-      title: 'Zgoda wycofana',
+      noDate: 'Wycofałeś(-aś) zgodę. Żadne studio nie skontaktuje się z Tobą przez Revamp.',
       on: 'Zgodę wycofałeś(-aś) {{date}}. Żadne studio nie skontaktuje się z Tobą przez Revamp.',
     },
     confirm: {
@@ -197,6 +198,7 @@ export const pl: Translation = {
       captchaUnavailable: 'Weryfikacja bezpieczeństwa jest teraz niedostępna. Spróbuj później.',
       rateLimited: 'Zbyt wiele prób. Spróbuj ponownie za {{minutes}} min.',
       rateLimitedShortly: 'Zbyt wiele prób. Spróbuj ponownie za chwilę.',
+      validation: 'Sprawdź dane i spróbuj ponownie.',
       checksUnavailable: 'Sprawdzanie jest teraz niedostępne. Spróbuj później.',
       addressNotAllowed: 'Ten adres nie należy do firmy.',
       wrongState: 'To zgłoszenie jest już na innym etapie. Strona jest aktualna.',

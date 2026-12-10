@@ -17,7 +17,7 @@ export const OwnerCheckPage: React.FC = () => {
   const form = useOwnerCheckForm();
 
   return (
-    <PublicPageShell title={t('ownerCheck.title')} subtitle={form.state === 'ready' ? t('ownerCheck.intro') : undefined} focusKey={form.state}>
+    <PublicPageShell title={t('ownerCheck.title')} subtitle={form.state === 'ready' ? t('ownerCheck.intro') : undefined} focusKey={form.state === 'loading' ? undefined : form.state}>
       {form.state === 'loading' && (
         <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <CircularProgress size={18} />

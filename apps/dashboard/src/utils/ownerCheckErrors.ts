@@ -3,8 +3,8 @@ import { ApiError } from '../api/client.js';
 import { retryAfterSeconds } from './marketErrors.js';
 
 /**
- * The text of a refusal on the public owner pages, by `error.code` (REV-259). A validation error keeps the server's own
- * words; a network failure reads "could not be reached"; nothing here names a studio, a right or a price.
+ * The text of a refusal on the public owner pages, by `error.code` (REV-259): always one of our own locale texts, never
+ * the server's English words. A network failure reads "could not be reached"; nothing here names a studio, a right or a price.
  */
 export function ownerCheckErrorMessage(t: TFunction, error: unknown): string {
   if (error instanceof ApiError) {
@@ -37,11 +37,12 @@ export function ownerCheckErrorMessage(t: TFunction, error: unknown): string {
         return t('ownerCheck.consent.textChanged');
       case 'OWNER_CONSENT_UNAVAILABLE':
         return t('ownerCheck.errors.consentUnavailable');
+      case 'VALIDATION_ERROR':
+        return t('ownerCheck.errors.validation');
       default:
-        return error.message || t('ownerCheck.errors.generic');
+        return t('ownerCheck.errors.generic');
     }
   }
   if (error instanceof TypeError) return t('ownerCheck.errors.network');
-  if (error instanceof Error && error.message) return error.message;
   return t('ownerCheck.errors.generic');
 }
