@@ -158,7 +158,7 @@ describe('OwnerWithdrawPage (REV-258)', () => {
 
   it('every ownerWithdraw key exists in all five locales', () => {
     const keys = Object.keys(en.ownerWithdraw).sort();
-    expect(keys).toEqual(['button', 'consentedOn', 'done', 'error', 'explain', 'invalid', 'loading', 'notConsented', 'retry', 'title', 'withdrawing', 'withdrawnOn']);
+    expect(keys).toEqual(['button', 'confirmCancel', 'confirmTitle', 'confirmYes', 'consentedOn', 'done', 'error', 'explain', 'invalid', 'loading', 'notConsented', 'retry', 'title', 'withdrawing', 'withdrawnOn']);
     for (const locale of [ru, be, pl, lt]) expect(Object.keys(locale.ownerWithdraw).sort()).toEqual(keys);
   });
 });

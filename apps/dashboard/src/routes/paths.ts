@@ -13,6 +13,12 @@ export const ROUTES = {
   invite: '/invite/:token',
   /** REV-258: public; the owner's withdrawal link from the confirmation email, the token is in the URL fragment */
   ownerWithdraw: '/check/withdraw',
+  /** REV-259: public; the owner's check form, no account */
+  ownerCheck: '/check',
+  /** REV-259: public; the owner's private request page, the view token is in the URL fragment and stays there */
+  ownerRequest: '/check/r',
+  /** REV-259: public; the emailed confirmation link, the token is in the URL fragment */
+  ownerConfirm: '/check/confirm',
 } as const;
 
 /** The URL of one lead */
@@ -23,6 +29,9 @@ export const leadPreviewPath = (id: string): string => `${leadPath(id)}/preview`
 
 /** The URL of an invitation, built from its one-time token (REV-207) */
 export const invitePath = (token: string): string => `/invite/${encodeURIComponent(token)}`;
+
+/** The owner's request page for a view token; the token goes in the fragment, which no server log or Referer carries (REV-259) */
+export const ownerRequestPath = (viewToken: string): string => `${ROUTES.ownerRequest}#${viewToken}`;
 
 /** Rail entries that are pages; Discovery opens its overlay instead */
 export type RailPage = 'queue' | 'leads' | 'market' | 'settings' | 'team' | 'admin';

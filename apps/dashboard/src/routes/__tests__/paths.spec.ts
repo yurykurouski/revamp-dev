@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { matchRoutes } from 'react-router-dom';
-import { ROUTES, activeRailPage, leadPath, leadPreviewPath, openedInApp } from '../paths.js';
+import { ROUTES, activeRailPage, leadPath, leadPreviewPath, openedInApp, ownerRequestPath } from '../paths.js';
 import { APP_ROUTES } from '../AppRoutes.js';
 
 describe('dashboard routes (REV-76)', () => {
@@ -88,5 +88,19 @@ describe('the owner withdrawal route (REV-258)', () => {
     const matches = matchRoutes(APP_ROUTES, '/check/withdraw')!;
     // Matched by a top-level route of its own, not under the pathless sign-in guard (REV-206)
     expect(matches.map((m) => m.route.path)).toEqual([ROUTES.ownerWithdraw]);
+  });
+});
+
+describe('public owner paths (REV-259)', () => {
+  it('has the four public pages under /check', () => {
+    expect([ROUTES.ownerCheck, ROUTES.ownerRequest, ROUTES.ownerConfirm, ROUTES.ownerWithdraw]).toEqual(['/check', '/check/r', '/check/confirm', '/check/withdraw']);
+  });
+
+  it('puts the view token in the fragment', () => {
+    expect(ownerRequestPath('t')).toBe('/check/r#t');
+  });
+
+  it('marks no rail entry on a public page', () => {
+    for (const path of ['/check', '/check/r', '/check/confirm', '/check/withdraw']) expect(activeRailPage(path)).toBeNull();
   });
 });
