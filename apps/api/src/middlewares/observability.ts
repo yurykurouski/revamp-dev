@@ -11,6 +11,9 @@ export interface Observability {
   requestLogger: RequestHandler;
 }
 
+/** An owner's token (32 random bytes, base64url) in a public path is a credential: it is logged as `:token`, never raw (REV-259) */
+export const redactTokenSegments = (path: string): string => path.replace(/\/[A-Za-z0-9_-]{43}(?=\/|$)/g, '/:token');
+
 /** The route pattern of a finished request (`/api/v1/leads/:id`), or `unmatched`: a bounded label, never a raw path with ids */
 export function routeLabel(req: Pick<Request, 'baseUrl' | 'route'>): string {
   const route = req.route as { path?: unknown } | undefined;
@@ -36,7 +39,7 @@ export function createObservability({ logger = defaultLogger, registry = new Met
       const route = routeLabel(req);
       requests.inc({ method: req.method, route, status: res.statusCode });
       duration.observe({ method: req.method, route }, seconds);
-      const path = (req.originalUrl ?? req.url).split('?')[0] ?? '';
+      const path = redactTokenSegments((req.originalUrl ?? req.url).split('?')[0] ?? '');
       if (QUIET_PATHS.has(path.replace(/^.*(?=\/(health|metrics)$)/, ''))) return;
       const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
       logger.log(level, 'request', { requestId, method: req.method, path, route, status: res.statusCode, durationMs: Math.round(seconds * 1000 * 100) / 100 });

@@ -16,6 +16,9 @@ const setup = () => {
   api.get('/leads/:id', (req, res) => {
     res.json({ id: req.params.id, requestId: res.locals.requestId });
   });
+  api.get('/public/checks/:viewToken', (_req, res) => {
+    res.json({ ok: true });
+  });
   api.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
@@ -27,6 +30,16 @@ const setup = () => {
 };
 
 describe('request logging (REV-220)', () => {
+  it('never logs a 43-character token segment of a public path (REV-259)', async () => {
+    const { app, lines } = setup();
+    const token = 'Ab1_-'.repeat(8) + 'xyz';
+    expect(token).toHaveLength(43);
+    await request(app).get(`/api/v1/public/checks/${token}`);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ path: '/api/v1/public/checks/:token', route: '/api/v1/public/checks/:viewToken' });
+    expect(JSON.stringify(lines[0])).not.toContain(token);
+  });
+
   it('writes one JSON line per request with the request id, route, status and duration', async () => {
     const { app, lines } = setup();
     const res = await request(app).get('/api/v1/leads/abc123?secret=1').set('X-Request-Id', 'trace-42');

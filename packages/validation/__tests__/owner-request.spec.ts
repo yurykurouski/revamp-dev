@@ -197,14 +197,15 @@ describe('OWNER_PREVIEW_TRANSITIONS (REV-256)', () => {
 });
 
 describe('OwnerConsentSchema (REV-257)', () => {
-  it('accepts { accepted: true, textVersion: "v1" }', () => {
+  it('accepts { accepted: true, textVersion } for every known version (v1 stays valid, v2 is current: REV-259)', () => {
     expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v1' }).success).toBe(true);
+    expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v2' }).success).toBe(true);
   });
 
   it('refuses accepted false, a missing version, an unknown version and extra keys', () => {
     expect(OwnerConsentSchema.safeParse({ accepted: false, textVersion: 'v1' }).success).toBe(false);
     expect(OwnerConsentSchema.safeParse({ accepted: true }).success).toBe(false);
-    expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v2' }).success).toBe(false);
+    expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v3' }).success).toBe(false);
     expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v1', email: 'a@b.c' }).success).toBe(false);
   });
 

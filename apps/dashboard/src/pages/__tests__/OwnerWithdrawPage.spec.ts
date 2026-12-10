@@ -65,6 +65,15 @@ describe('OwnerWithdrawPage (REV-258)', () => {
   const body = () => container.textContent ?? '';
   const button = () => [...container.querySelectorAll('button')].find((b) => b.textContent === en.ownerWithdraw.button) as HTMLButtonElement | undefined;
   const alert = () => container.querySelector('[role="alert"]')?.textContent ?? '';
+  const dialog = () => document.querySelector('[role="dialog"]');
+  const dialogButton = (label: string) => [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === label) as HTMLButtonElement | undefined;
+  /** Opens the confirmation and answers Yes */
+  const withdrawNow = async () => {
+    await act(async () => button()!.click());
+    await flush();
+    await act(async () => dialogButton(en.ownerWithdraw.confirmYes)!.click());
+    await flush();
+  };
 
   it('reads the token from the hash and removes it from the address bar', async () => {
     const replace = vi.spyOn(window.history, 'replaceState');
@@ -87,14 +96,60 @@ describe('OwnerWithdrawPage (REV-258)', () => {
     expect(body()).not.toMatch(/refund|studio's name/i);
   });
 
-  it('pressing the button withdraws and shows the withdrawn state with the date', async () => {
+  it('does not move the focus to the heading when the link finishes loading (REV-259)', async () => {
+    await mount();
+    expect(document.activeElement).not.toBe(container.querySelector('h1'));
+  });
+
+  it('the confirmation uses neutral words that hint at no studio holding the business (REV-259)', () => {
+    expect(en.ownerWithdraw.explain).not.toMatch(/already|holds/i);
+    expect(ru.ownerWithdraw.explain).not.toMatch(/уже есть/);
+    expect(be.ownerWithdraw.explain).not.toMatch(/ужо ёсць/);
+    expect(pl.ownerWithdraw.explain).not.toMatch(/już ma/);
+    expect(lt.ownerWithdraw.explain).not.toMatch(/jau turi/);
+  });
+
+  it('Withdraw consent opens a confirmation and does not withdraw yet', async () => {
+    await mount();
+    expect(dialog()).toBeNull();
+    await act(async () => button()!.click());
+    await flush();
+    expect(dialog()).not.toBeNull();
+    expect(dialog()!.textContent).toContain(en.ownerWithdraw.confirmTitle);
+    expect(dialog()!.textContent).toContain(en.ownerWithdraw.explain);
+    expect(ownerWithdrawalApi.withdraw).not.toHaveBeenCalled();
+  });
+
+  it('Cancel closes it without a request', async () => {
     await mount();
     await act(async () => button()!.click());
     await flush();
+    await act(async () => dialogButton(en.ownerWithdraw.confirmCancel)!.click());
+    await act(async () => new Promise((r) => setTimeout(r, 400)));
+    expect(dialog()).toBeNull();
+    expect(ownerWithdrawalApi.withdraw).not.toHaveBeenCalled();
+    expect(button()).toBeDefined();
+  });
+
+  it('Yes, withdraw withdraws and shows the withdrawn state with the date', async () => {
+    await mount();
+    await withdrawNow();
     expect(ownerWithdrawalApi.withdraw).toHaveBeenCalledWith(TOKEN);
     expect(body()).toContain(en.ownerWithdraw.done);
     expect(body()).toContain('2026');
     expect(button()).toBeUndefined();
+    await act(async () => new Promise((r) => setTimeout(r, 400)));
+    expect(dialog()).toBeNull();
+  });
+
+  it('has no link at all, in particular none to /check', async () => {
+    await mount();
+    expect(container.querySelectorAll('a[href]')).toHaveLength(0);
+    vi.mocked(ownerWithdrawalApi.lookup).mockResolvedValue(WITHDRAWN);
+    act(() => root.unmount());
+    root = createRoot(container);
+    await mount();
+    expect(container.querySelectorAll('a[href]')).toHaveLength(0);
   });
 
   it('shows the withdrawn state straight away for a link that was already used', async () => {
@@ -134,6 +189,20 @@ describe('OwnerWithdrawPage (REV-258)', () => {
     expect(alert()).toBe(en.ownerWithdraw.invalid);
   });
 
+  it('a 429 on the lookup and on the withdrawal reads as a rate limit (REV-259)', async () => {
+    const limited = new ApiError('slow', 429, 'RATE_LIMITED', { retryAfterSeconds: 120 });
+    const text = en.ownerCheck.errors.rateLimited.replace('{{minutes}}', '2');
+    vi.mocked(ownerWithdrawalApi.lookup).mockRejectedValueOnce(limited);
+    await mount();
+    expect(alert()).toBe(text);
+    act(() => root.unmount());
+    root = createRoot(container);
+    await mount();
+    vi.mocked(ownerWithdrawalApi.withdraw).mockRejectedValueOnce(limited);
+    await withdrawNow();
+    expect(alert()).toBe(text);
+  });
+
   it('a failed request shows an error with a retry, never a stand-in result', async () => {
     vi.mocked(ownerWithdrawalApi.lookup).mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await mount();
@@ -149,8 +218,7 @@ describe('OwnerWithdrawPage (REV-258)', () => {
   it('a withdrawal that fails shows the error and keeps the button', async () => {
     vi.mocked(ownerWithdrawalApi.withdraw).mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await mount();
-    await act(async () => button()!.click());
-    await flush();
+    await withdrawNow();
     expect(alert()).toBe(en.ownerWithdraw.error);
     expect(button()).toBeDefined();
     expect(body()).not.toContain(en.ownerWithdraw.done);
@@ -158,7 +226,7 @@ describe('OwnerWithdrawPage (REV-258)', () => {
 
   it('every ownerWithdraw key exists in all five locales', () => {
     const keys = Object.keys(en.ownerWithdraw).sort();
-    expect(keys).toEqual(['button', 'consentedOn', 'done', 'error', 'explain', 'invalid', 'loading', 'notConsented', 'retry', 'title', 'withdrawing', 'withdrawnOn']);
+    expect(keys).toEqual(['button', 'confirmCancel', 'confirmTitle', 'confirmYes', 'consentedOn', 'done', 'error', 'explain', 'invalid', 'loading', 'notConsented', 'retry', 'title', 'withdrawing', 'withdrawnOn']);
     for (const locale of [ru, be, pl, lt]) expect(Object.keys(locale.ownerWithdraw).sort()).toEqual(keys);
   });
 });

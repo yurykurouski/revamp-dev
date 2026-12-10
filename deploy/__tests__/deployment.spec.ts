@@ -103,6 +103,17 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(content).toContain('Cache-Control "public, max-age=31536000, immutable"');
     });
 
+    it('deploy/nginx/nginx.conf logs the request line with a 43-character token segment replaced (REV-259)', () => {
+      const content = fs.readFileSync(path.join(rootDir, 'deploy/nginx/nginx.conf'), 'utf-8');
+      expect(content).toMatch(/map \$request_uri \$log_uri \{/);
+      expect(content).toContain('[A-Za-z0-9_-]{43}');
+      const format = /log_format main ([^;]*);/.exec(content)![1]!;
+      expect(format).toContain('$log_uri');
+      // The raw request line (and the raw URI) would carry an owner's token on every poll
+      expect(format).not.toContain('"$request"');
+      expect(format).not.toContain('$request_uri');
+    });
+
     it('deploy/nginx/nginx.conf should configure rate limiting and worker performance', () => {
       const filePath = path.join(rootDir, 'deploy/nginx/nginx.conf');
       expect(fs.existsSync(filePath)).toBe(true);

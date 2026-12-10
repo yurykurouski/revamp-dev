@@ -6,7 +6,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Audit, Business, Lead, Lot, LotReservation, OwnerRequest, PlatformEmail, RightRefund, SuppressedAddress, grantContactRight, hashOwnerToken } from '@revamp/db';
-import { OWNER_PREVIEW_FAILED_MESSAGE, OWNER_PREVIEW_MAX_ATTEMPTS, OWNER_PREVIEW_WAITING_MESSAGE, renderOwnerConsentText } from '@revamp/shared-types';
+import { OWNER_CONSENT_TEXT_VERSION, OWNER_PREVIEW_FAILED_MESSAGE, OWNER_PREVIEW_MAX_ATTEMPTS, OWNER_PREVIEW_WAITING_MESSAGE, renderOwnerConsentText } from '@revamp/shared-types';
 import { env } from '../../config/env.js';
 import { errorHandler, AppError } from '../../middlewares/errorHandler.js';
 import type { RateLimitStore } from '../../middlewares/rateLimit.js';
@@ -279,6 +279,31 @@ describe('POST /public/checks (REV-254)', () => {
     expect(held.status).toBe(201);
     expect(keysOf(held.body).sort()).toEqual(keysOf(free.body).sort());
     for (const key of keysOf(held.body)) expect(key).not.toMatch(/hold|right|lead|lot|tenant/i);
+  });
+});
+
+describe('GET /public/captcha (REV-259)', () => {
+  it('answers 200 { siteKey } when both keys are set', async () => {
+    const res = await request(await serve({ captchaSiteKey: '1x00000000000000000000AA', captchaSecret: 'secret' })).get('/public/captcha');
+    expect([res.status, res.body]).toEqual([200, { success: true, data: { siteKey: '1x00000000000000000000AA' } }]);
+  });
+
+  it('answers 503 CAPTCHA_NOT_CONFIGURED without a site key', async () => {
+    const res = await request(await serve({ captchaSiteKey: undefined, captchaSecret: 'secret' })).get('/public/captcha');
+    expect([res.status, res.body.error.code]).toEqual([503, 'CAPTCHA_NOT_CONFIGURED']);
+    expect(res.body.data).toBeUndefined();
+  });
+
+  it('answers 503 CAPTCHA_NOT_CONFIGURED without a secret', async () => {
+    const res = await request(await serve({ captchaSiteKey: '1x00000000000000000000AA', captchaSecret: undefined })).get('/public/captcha');
+    expect([res.status, res.body.error.code]).toEqual([503, 'CAPTCHA_NOT_CONFIGURED']);
+  });
+
+  it('uses the view limiter: the second call is a 429', async () => {
+    const server = await serve({ viewLimit: 1, captchaSiteKey: 'k', captchaSecret: 's' });
+    expect((await request(server).get('/public/captcha')).status).toBe(200);
+    const second = await request(server).get('/public/captcha');
+    expect([second.status, second.body.error.code]).toEqual([429, 'RATE_LIMITED']);
   });
 });
 
@@ -849,7 +874,7 @@ describe('POST /public/checks/:viewToken/consent (REV-257)', () => {
     return { server, ...made, ...(await confirmedOwner(server)) };
   };
   const consent = (server: Server, token: string, over: Record<string, unknown> = {}) =>
-    request(server).post(`/public/checks/${token}/consent`).send({ accepted: true, textVersion: 'v1', ...over });
+    request(server).post(`/public/checks/${token}/consent`).send({ accepted: true, textVersion: OWNER_CONSENT_TEXT_VERSION, ...over });
 
   it.each([
     [{ accepted: undefined }],
@@ -891,7 +916,14 @@ describe('POST /public/checks/:viewToken/consent (REV-257)', () => {
 
   it('409 OWNER_CONSENT_TEXT_OUTDATED for an old version, with the current one in details', async () => {
     const { server, viewToken, id } = await setup(PRICED, { consentDeps: { currentTextVersion: 'v2' as never } });
-    const res = await consent(server, viewToken);
+    const res = await consent(server, viewToken, { textVersion: 'v1' });
+    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'OWNER_CONSENT_TEXT_OUTDATED', { textVersion: 'v2' }]);
+    expect((await OwnerRequest.findById(id))!.status).toBe('CONFIRMED');
+  });
+
+  it('a v1 consent POST answers 409 OWNER_CONSENT_TEXT_OUTDATED with details.textVersion v2', async () => {
+    const { server, viewToken, id } = await setup();
+    const res = await consent(server, viewToken, { textVersion: 'v1' });
     expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'OWNER_CONSENT_TEXT_OUTDATED', { textVersion: 'v2' }]);
     expect((await OwnerRequest.findById(id))!.status).toBe('CONFIRMED');
   });
@@ -910,11 +942,25 @@ describe('POST /public/checks/:viewToken/consent (REV-257)', () => {
     const res = await consent(server, viewToken);
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.data).toMatchObject({ status: 'CONSENTED', domain: 'example-clinic.test', consent: { textVersion: 'v1', email: 'info@example-clinic.test' } });
+    expect(res.body.data).toMatchObject({ status: 'CONSENTED', domain: 'example-clinic.test', consent: { textVersion: OWNER_CONSENT_TEXT_VERSION, email: 'info@example-clinic.test' } });
     expect(res.body.data.consent.at).toEqual(expect.any(String));
     expect(res.body.data.consentOffer).toBeUndefined();
     expect(res.body.data.canConsent).toBeFalsy();
     expect(res.body.data.viewToken).toBeUndefined();
+  });
+
+  it('the CONSENTED and WITHDRAWN views carry consent.text equal to the stored text', async () => {
+    const { server, viewToken, id } = await setup();
+    const res = await consent(server, viewToken);
+    const stored = (await OwnerRequest.findById(id))!;
+    expect(res.body.data.consent.text).toBe(stored.consent!.text);
+    expect(res.body.data.consent.text).toBe(renderOwnerConsentText(OWNER_CONSENT_TEXT_VERSION, 'info@example-clinic.test'));
+    const view = await request(server).get(`/public/checks/${viewToken}`);
+    expect(view.body.data.consent.text).toBe(stored.consent!.text);
+    await OwnerRequest.updateOne({ _id: id }, { $set: { status: 'WITHDRAWN', 'consent.withdrawnAt': new Date() } });
+    const withdrawn = await request(server).get(`/public/checks/${viewToken}`);
+    expect(withdrawn.body.data.status).toBe('WITHDRAWN');
+    expect(withdrawn.body.data.consent.text).toBe(stored.consent!.text);
   });
 
   it('a repeat answers the same 200 and writes nothing', async () => {
@@ -1001,8 +1047,8 @@ describe('POST /public/checks/:viewToken/consent (REV-257)', () => {
     await request(server).post('/public/confirm').send({ token: tokenIn(mail!.text) });
     const res = await request(server).get(`/public/checks/${viewToken}`);
     expect(res.body.data.canConsent).toBe(true);
-    expect(res.body.data.consentOffer.textVersion).toBe('v1');
-    expect(res.body.data.consentOffer.text).toBe(renderOwnerConsentText('v1', 'info@example-clinic.test'));
+    expect(res.body.data.consentOffer.textVersion).toBe(OWNER_CONSENT_TEXT_VERSION);
+    expect(res.body.data.consentOffer.text).toBe(renderOwnerConsentText(OWNER_CONSENT_TEXT_VERSION, 'info@example-clinic.test'));
     expect(res.body.data.consentOffer.text).not.toContain('{email}');
     expect(res.body.data.consent).toBeUndefined();
     // The stored text is exactly what was shown
@@ -1052,7 +1098,7 @@ describe('owner withdrawal (REV-258)', () => {
     await request(server).post('/public/confirm').send({ token: tokenOf(mail!.text, 'confirm') });
     return { viewToken, id, withdrawToken: tokenOf(mail!.text, 'withdraw') };
   };
-  const consent = (server: Server, viewToken: string) => request(server).post(`/public/checks/${viewToken}/consent`).send({ accepted: true, textVersion: 'v1' });
+  const consent = (server: Server, viewToken: string) => request(server).post(`/public/checks/${viewToken}/consent`).send({ accepted: true, textVersion: OWNER_CONSENT_TEXT_VERSION });
   const lookup = (server: Server, token: string) => request(server).post('/public/withdrawals/lookup').send({ token });
   const withdraw = (server: Server, token: string) => request(server).post('/public/withdrawals').send({ token });
   const setup = async (deps: PublicRoutesDeps = {}, consented = true) => {

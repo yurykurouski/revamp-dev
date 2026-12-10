@@ -14,6 +14,9 @@ import {
   loadInvitePage,
   loadMarketPage,
   loadMvpPreviewPage,
+  loadOwnerCheckPage,
+  loadOwnerConfirmPage,
+  loadOwnerRequestPage,
   loadOwnerWithdrawPage,
   loadSettingsPage,
   loadTeamPage,
@@ -26,6 +29,9 @@ const SettingsPage = lazy(() => loadSettingsPage().then((m) => ({ default: m.Set
 const MvpPreviewPage = lazy(() => loadMvpPreviewPage().then((m) => ({ default: m.MvpPreviewPage })));
 const InvitePage = lazy(() => loadInvitePage().then((m) => ({ default: m.InvitePage })));
 const OwnerWithdrawPage = lazy(() => loadOwnerWithdrawPage().then((m) => ({ default: m.OwnerWithdrawPage })));
+const OwnerCheckPage = lazy(() => loadOwnerCheckPage().then((m) => ({ default: m.OwnerCheckPage })));
+const OwnerRequestPage = lazy(() => loadOwnerRequestPage().then((m) => ({ default: m.OwnerRequestPage })));
+const OwnerConfirmPage = lazy(() => loadOwnerConfirmPage().then((m) => ({ default: m.OwnerConfirmPage })));
 const TeamPage = lazy(() => loadTeamPage().then((m) => ({ default: m.TeamPage })));
 const MarketPage = lazy(() => loadMarketPage().then((m) => ({ default: m.MarketPage })));
 const AdminPage = lazy(() => loadAdminPage().then((m) => ({ default: m.AdminPage })));
@@ -41,6 +47,10 @@ export const APP_ROUTES: RouteObject[] = [
   { path: ROUTES.invite, element: <InvitePage /> },
   // The owner's withdrawal link is public: no session, the token in the fragment is the credential (REV-258)
   { path: ROUTES.ownerWithdraw, element: <OwnerWithdrawPage /> },
+  // The owner's check, its private request page and the emailed confirmation link are public too (REV-259): no rail, no studio
+  { path: ROUTES.ownerCheck, element: <OwnerCheckPage /> },
+  { path: ROUTES.ownerRequest, element: <OwnerRequestPage /> },
+  { path: ROUTES.ownerConfirm, element: <OwnerConfirmPage /> },
   {
     // Everything else needs a session (REV-206)
     element: <RequireAuth />,

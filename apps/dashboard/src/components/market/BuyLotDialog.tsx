@@ -15,6 +15,7 @@ import { formatMoney } from '../../i18n/languages.js';
 import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { marketErrorMessage } from '../../utils/marketErrors.js';
 import { nicheLabel } from '../../utils/marketFormat.js';
+import { VerifiedOwnerChip } from './VerifiedOwnerChip.js';
 import {
   CHECK_TIMEOUT_MS,
   canPay,
@@ -248,6 +249,11 @@ export const BuyLotDialog: React.FC<BuyLotDialogProps> = ({ lot, onClose }) => {
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Box>
           <Typography variant="subtitle1">{t('market.buy.summary', { niche, city: lot.city, band: lot.band })}</Typography>
+          {lot.verifiedOwnerRequest === true && (
+            <Box sx={{ mt: 0.5 }}>
+              <VerifiedOwnerChip />
+            </Box>
+          )}
           <Typography variant="h6" component="p">
             {amountLabel}
           </Typography>

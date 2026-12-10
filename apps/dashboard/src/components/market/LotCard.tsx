@@ -6,6 +6,7 @@ import { formatDateTime, formatMoney } from '../../i18n/languages.js';
 import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { nicheLabel } from '../../utils/marketFormat.js';
 import { SignalLevels } from './SignalLevels.js';
+import { VerifiedOwnerChip } from './VerifiedOwnerChip.js';
 
 const BAND_COLOR: Record<LotBandCode, 'success' | 'info' | 'warning' | 'default'> = { A: 'success', B: 'info', C: 'warning', D: 'default' };
 
@@ -49,6 +50,7 @@ export const LotCard: React.FC<LotCardProps> = ({ lot, matchesInterest, onBuy })
         {t('market.lot.opens', { date: formatDateTime(lot.releaseAt, language) })}
       </Typography>
       <SignalLevels signals={lot.signals} />
+      {lot.verifiedOwnerRequest === true && <VerifiedOwnerChip />}
       {matchesInterest && <Chip size="small" color="primary" variant="outlined" label={t('market.lot.matchesInterest')} sx={{ alignSelf: 'flex-start' }} />}
       {onBuy && (
         <Button

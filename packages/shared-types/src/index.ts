@@ -1719,9 +1719,14 @@ export interface IOwnerCheckView {
   consentOffer?: { textVersion: OwnerConsentTextVersion; text: string };
   canConsent?: boolean;
   /** REV-257: CONSENTED and WITHDRAWN. Never a placement, lot, right or studio */
-  consent?: { at: string; textVersion: string; email: string; withdrawnAt?: string };
+  consent?: { at: string; textVersion: string; email: string; /** REV-259: the exact stored text */ text: string; withdrawnAt?: string };
   /** REV-258: true only while CONSENTED; the request page points the owner to the emailed withdrawal link (the view token cannot withdraw: its holder may not be the owner) */
   canWithdraw?: boolean;
+}
+
+/** The answer of `GET /public/captcha` (REV-259): the Turnstile site key the browser renders its widget with */
+export interface IOwnerCaptchaConfig {
+  siteKey: string;
 }
 
 /** The answer of `POST /public/checks/:viewToken/confirmations`: the message was recorded in the simulated outbox, not delivered */
@@ -1755,17 +1760,24 @@ export interface IOwnerCheckCreated extends IOwnerCheckView {
 export const LOT_ORIGINS = ['PLATFORM', 'INBOUND'] as const;
 export type LotOrigin = (typeof LOT_ORIGINS)[number];
 
-export const OWNER_CONSENT_TEXT_VERSIONS = ['v1'] as const;
+export const OWNER_CONSENT_TEXT_VERSIONS = ['v1', 'v2'] as const;
 export type OwnerConsentTextVersion = (typeof OWNER_CONSENT_TEXT_VERSIONS)[number];
-export const OWNER_CONSENT_TEXT_VERSION: OwnerConsentTextVersion = 'v1';
+export const OWNER_CONSENT_TEXT_VERSION: OwnerConsentTextVersion = 'v2';
 /** DRAFT pending REV-176 (privacy notice and DPA): not legal wording yet */
 export const OWNER_CONSENT_TEXT_V1 =
   'I speak for this business and I ask Revamp to pass my request to one web design studio. ' +
   'Exactly one studio will be able to contact me, only at {email}, about a new website. ' +
   'The studio will give its name in its first email. ' +
   'I can withdraw this consent at any time with the withdrawal link on my request page; after that no studio will contact me through Revamp.';
+/** REV-259: the withdrawal link is the one in the confirmation email, never on the request page (v1 stays for stored consents) */
+export const OWNER_CONSENT_TEXT_V2 =
+  'I speak for this business and I ask Revamp to pass my request to one web design studio. ' +
+  'Exactly one studio will be able to contact me, only at {email}, about a new website. ' +
+  'The studio will give its name in its first email. ' +
+  "I can withdraw this consent at any time with the withdrawal link in Revamp's confirmation email to that address; after that no studio will contact me through Revamp.";
 export const OWNER_CONSENT_TEXTS: Readonly<Record<OwnerConsentTextVersion, { text: string; draft: boolean; pendingTicket?: string }>> = {
   v1: { text: OWNER_CONSENT_TEXT_V1, draft: true, pendingTicket: 'REV-176' },
+  v2: { text: OWNER_CONSENT_TEXT_V2, draft: true, pendingTicket: 'REV-176' },
 };
 export const renderOwnerConsentText = (version: OwnerConsentTextVersion, email: string): string =>
   OWNER_CONSENT_TEXTS[version].text.replace('{email}', () => email);

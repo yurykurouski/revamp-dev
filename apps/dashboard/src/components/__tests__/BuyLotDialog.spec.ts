@@ -107,6 +107,16 @@ describe('BuyLotDialog (REV-238)', () => {
     expect(text()).toContain(en.niches.dental);
   });
 
+  it('shows the Verified owner request marker for an inbound lot and none for a platform lot (REV-259)', async () => {
+    app = await mountApp(React.createElement(BuyLotDialog, { lot: maskedLot({ verifiedOwnerRequest: true }), onClose }), '/market', false);
+    await tick(0);
+    await tick(0);
+    expect(text()).toContain(en.market.lot.verifiedOwner);
+    app.unmount();
+    await open();
+    expect(text()).not.toContain(en.market.lot.verifiedOwner);
+  });
+
   it('gives Stripe the client secret and an appearance built from the theme, not literals', async () => {
     await open();
     const options = stripe.elementsOptions[0] as { clientSecret: string; appearance: { variables: Record<string, string> } };

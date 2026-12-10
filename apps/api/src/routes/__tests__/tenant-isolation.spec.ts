@@ -813,6 +813,8 @@ const NO_TENANT_DATA = [
   'GET /track/revamp-tracker.js',
   // REV-254: the owner's check; platform-owned OwnerRequest and the shared audit, no tenant-owned record, no studio named
   'POST /public/checks',
+  // REV-259: the captcha site key, public configuration
+  'GET /public/captcha',
   'GET /public/checks/:viewToken',
   // REV-255: the owner's address confirmation; platform-owned OwnerRequest and PlatformEmail, no tenant-owned record
   'POST /public/checks/:viewToken/confirmations',
