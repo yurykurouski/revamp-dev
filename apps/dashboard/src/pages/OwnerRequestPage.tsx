@@ -65,7 +65,7 @@ export const OwnerRequestPage: React.FC = () => {
           <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             {t('ownerCheck.request.keepLink')}
           </Typography>
-          <Button size="small" variant="text" onClick={copyLink}>
+          <Button size="small" variant="text" onClick={copyLink} sx={{ ml: -0.625 }}>
             {copied ? t('ownerCheck.request.copied') : t('ownerCheck.request.copyLink')}
           </Button>
         </Stack>

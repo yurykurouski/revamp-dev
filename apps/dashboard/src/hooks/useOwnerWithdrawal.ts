@@ -8,8 +8,8 @@ import { readFragmentToken } from '../utils/ownerCheck.js';
 export type OwnerWithdrawalState =
   | { step: 'loading' }
   | { step: 'invalid' }
-  | { step: 'error' }
-  | { step: 'ready'; view: IOwnerWithdrawalView; busy: boolean; failed: boolean; confirming: boolean };
+  | { step: 'error'; error?: unknown }
+  | { step: 'ready'; view: IOwnerWithdrawalView; busy: boolean; failed: boolean; confirming: boolean; error?: unknown };
 
 /**
  * The flow of the public withdrawal page (REV-258). The token is in the URL fragment: it is read once, then removed from the
@@ -37,7 +37,7 @@ export function useOwnerWithdrawal() {
     setState({ step: 'loading' });
     ownerWithdrawalApi.lookup(token).then(
       (view) => current && setState({ step: 'ready', view, busy: false, failed: false, confirming: false }),
-      (error: unknown) => current && setState(error instanceof ApiError && error.code === 'OWNER_WITHDRAWAL_INVALID' ? { step: 'invalid' } : { step: 'error' }),
+      (error: unknown) => current && setState(error instanceof ApiError && error.code === 'OWNER_WITHDRAWAL_INVALID' ? { step: 'invalid' } : { step: 'error', error }),
     );
     return () => {
       current = false;
@@ -58,7 +58,7 @@ export function useOwnerWithdrawal() {
       (done) => setState({ step: 'ready', view: done, busy: false, failed: false, confirming: false }),
       (error: unknown) => {
         if (error instanceof ApiError && error.code === 'OWNER_WITHDRAWAL_INVALID') setState({ step: 'invalid' });
-        else setState({ step: 'ready', view, busy: false, failed: true, confirming: false });
+        else setState({ step: 'ready', view, busy: false, failed: true, confirming: false, error });
       },
     );
   }, [token, state]);

@@ -40,7 +40,7 @@ export const OwnerConfirmationWaiting: React.FC<OwnerConfirmationWaitingProps> =
       {again || expired ? (
         <OwnerAddressForm domain={domain} siteEmail={siteEmail} busy={busy} error={error} onSubmit={onSubmit} />
       ) : (
-        <Button variant="text" sx={{ alignSelf: 'flex-start' }} onClick={() => setAgain(true)}>
+        <Button variant="text" sx={{ alignSelf: 'flex-start', ml: -1 }} onClick={() => setAgain(true)}>
           {t('ownerCheck.waiting.again')}
         </Button>
       )}

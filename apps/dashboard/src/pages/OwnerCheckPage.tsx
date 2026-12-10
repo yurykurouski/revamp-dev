@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { PublicPageShell } from '../components/owner/PublicPageShell.js';
 import { TurnstileWidget } from '../components/owner/TurnstileWidget.js';
 import { useOwnerCheckForm } from '../hooks/useOwnerCheckForm.js';
+import { ownerCheckErrorMessage } from '../utils/ownerCheckErrors.js';
 import { NICHES } from '../i18n/niches.js';
 import { ownerRequestPath } from '../routes/paths.js';
 
@@ -27,7 +28,7 @@ export const OwnerCheckPage: React.FC = () => {
       {form.state === 'unavailable' && <Alert severity="info">{t('ownerCheck.unavailable')}</Alert>}
       {form.state === 'error' && (
         <>
-          <Alert severity="error">{t('ownerCheck.errors.network')}</Alert>
+          <Alert severity="error">{ownerCheckErrorMessage(t, form.configError)}</Alert>
           <Button variant="outlined" onClick={form.retryConfig}>
             {t('ownerCheck.errors.retry')}
           </Button>
@@ -58,14 +59,14 @@ export const OwnerCheckPage: React.FC = () => {
               void form.submit();
             }}
           >
-            {form.formError && <Alert severity="error">{form.formError}</Alert>}
+            {form.formError != null && <Alert severity="error">{ownerCheckErrorMessage(t, form.formError)}</Alert>}
             <TextField
               name="url"
               label={t('ownerCheck.fields.url')}
               value={form.values.url}
               onChange={(e) => form.setValue('url', e.target.value)}
               error={!!form.fieldErrors.url}
-              helperText={form.fieldErrors.url ?? t('ownerCheck.fields.urlHint')}
+              helperText={form.fieldErrors.url ? t('ownerCheck.errors.validation') : t('ownerCheck.fields.urlHint')}
               autoComplete="url"
               inputMode="url"
               required

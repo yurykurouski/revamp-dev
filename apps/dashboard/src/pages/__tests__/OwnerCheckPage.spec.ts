@@ -14,6 +14,8 @@ import { ownerCheckApi } from '../../api/owner.js';
 import { getTheme } from '../../theme/theme.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { useOwnerCheckStore } from '../../store/useOwnerCheckStore.js';
+import { useLanguageStore } from '../../store/useLanguageStore.js';
+import { pl } from '../../i18n/locales/pl.js';
 import { NICHES } from '../../i18n/niches.js';
 
 vi.mock('../../utils/turnstile.js', () => ({ loadTurnstile: vi.fn(), TURNSTILE_SCRIPT_URL: 'x' }));
@@ -113,6 +115,34 @@ describe('OwnerCheckPage (REV-259)', () => {
   it('leaves the focus on the URL field when the form appears (REV-259)', async () => {
     await mount();
     expect(document.activeElement).toBe(container.querySelector('input[name="url"]'));
+  });
+
+  it('a 429 on the captcha config reads as a rate limit, not as an unreachable server (REV-259)', async () => {
+    vi.mocked(ownerCheckApi.captcha).mockRejectedValue(new ApiError('slow', 429, 'RATE_LIMITED', { retryAfterSeconds: 120 }));
+    await mount();
+    expect(container.textContent).toContain(en.ownerCheck.errors.rateLimited.replace('{{minutes}}', '2'));
+    expect(container.textContent).not.toContain(en.ownerCheck.errors.network);
+  });
+
+  it('an error shown on the form follows a language switch (REV-259)', async () => {
+    vi.spyOn(ownerCheckApi, 'create').mockRejectedValue(new ApiError('slow', 429, 'RATE_LIMITED', { retryAfterSeconds: 120 }));
+    await mount();
+    const setNative = (input: HTMLInputElement, value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    await act(async () => {
+      setNative(container.querySelector('input[name="url"]') as HTMLInputElement, 'example.com');
+      setNative(container.querySelector('input[name="city"]') as HTMLInputElement, 'Vilnius');
+    });
+    await act(async () => api.render.mock.calls[0]![1].callback('tok'));
+    const submit = [...container.querySelectorAll('button')].find((b) => b.textContent === en.ownerCheck.submit)!;
+    await act(async () => submit.click());
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+    expect(container.textContent).toContain(en.ownerCheck.errors.rateLimited.replace('{{minutes}}', '2'));
+    await act(async () => useLanguageStore.getState().setLanguage('pl'));
+    expect(container.textContent).toContain(pl.ownerCheck.errors.rateLimited.replace('{{minutes}}', '2'));
+    await act(async () => useLanguageStore.getState().setLanguage('en'));
   });
 
   it('renders signed out and links nowhere into the studio app', async () => {

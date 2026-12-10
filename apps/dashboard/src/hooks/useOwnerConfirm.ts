@@ -18,7 +18,7 @@ export function useOwnerConfirm() {
   const location = useLocation();
   const [token] = useState(() => readFragmentToken(location.hash));
   const [state, setState] = useState<OwnerConfirmState>(token ? 'confirming' : 'invalid');
-  const [errorText, setErrorText] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const request = useRef<Promise<unknown> | null>(null);
 
   const run = useCallback(() => {
@@ -29,11 +29,11 @@ export function useOwnerConfirm() {
       () => setState('confirmed'),
       (error: unknown) => {
         if (request.current === current) request.current = null;
-        setErrorText(ownerCheckErrorMessage(t, error));
+        setFailure(error);
         setState(error instanceof ApiError && error.code === 'OWNER_CONFIRMATION_INVALID' ? 'invalid' : 'error');
       },
     );
-  }, [token, t]);
+  }, [token]);
 
   useEffect(() => {
     try {
@@ -45,5 +45,5 @@ export function useOwnerConfirm() {
     // Once, on mount: the path and query are those of the first render
   }, []);
 
-  return { state, errorText, retry: run };
+  return { state, errorText: failure == null ? null : ownerCheckErrorMessage(t, failure), retry: run };
 }

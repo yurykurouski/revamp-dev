@@ -1,14 +1,12 @@
 import { useCallback, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import type { NicheType } from '@revamp/shared-types';
 import { ApiError } from '../api/client.js';
 import { ownerCheckApi } from '../api/owner.js';
 import { ownerRequestPath } from '../routes/paths.js';
 import { freshCheck, useOwnerCheckStore } from '../store/useOwnerCheckStore.js';
 import { normalizeSiteInput } from '../utils/ownerCheck.js';
-import { ownerCheckErrorMessage } from '../utils/ownerCheckErrors.js';
 
 const OWNER_CAPTCHA_QUERY_KEY = ['owner-check', 'captcha'] as const;
 
@@ -24,7 +22,6 @@ export interface OwnerCheckFormValues {
  * check this browser started last.
  */
 export function useOwnerCheckForm() {
-  const { t } = useTranslation();
   const navigate = useNavigate();
   const lastCheck = useOwnerCheckStore((s) => s.lastCheck);
   const remember = useOwnerCheckStore((s) => s.remember);
@@ -33,8 +30,8 @@ export function useOwnerCheckForm() {
   const config = useQuery({ queryKey: OWNER_CAPTCHA_QUERY_KEY, queryFn: () => ownerCheckApi.captcha(), retry: false, staleTime: 5 * 60_000, refetchOnWindowFocus: false });
   const [closed, setClosed] = useState(false);
   const [values, setValues] = useState<OwnerCheckFormValues>({ url: '', niche: 'other', city: '' });
-  const [fieldErrors, setFieldErrors] = useState<{ url?: string }>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ url?: boolean }>({});
+  const [formError, setFormError] = useState<unknown>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -69,14 +66,16 @@ export function useOwnerCheckForm() {
         setResetKey((n) => n + 1);
       }
       if (error instanceof ApiError && error.code === 'CAPTCHA_NOT_CONFIGURED') setClosed(true);
-      else if (!sent || (error instanceof ApiError && error.code === 'VALIDATION_ERROR')) setFieldErrors({ url: t('ownerCheck.errors.validation') });
-      else setFormError(ownerCheckErrorMessage(t, error));
+      else if (!sent || (error instanceof ApiError && error.code === 'VALIDATION_ERROR')) setFieldErrors({ url: true });
+      else setFormError(error);
     }
-  }, [canSubmit, captchaToken, values, remember, navigate, t]);
+  }, [canSubmit, captchaToken, values, remember, navigate]);
 
   return {
     state,
     siteKey: config.data?.siteKey,
+    /** The error of the config request and of the last submit, kept as is: the page translates it when it renders, so a language switch changes it */
+    configError: config.error,
     retryConfig: () => void config.refetch(),
     values,
     setValue,

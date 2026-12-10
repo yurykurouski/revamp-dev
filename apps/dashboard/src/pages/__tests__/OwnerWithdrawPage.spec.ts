@@ -189,6 +189,20 @@ describe('OwnerWithdrawPage (REV-258)', () => {
     expect(alert()).toBe(en.ownerWithdraw.invalid);
   });
 
+  it('a 429 on the lookup and on the withdrawal reads as a rate limit (REV-259)', async () => {
+    const limited = new ApiError('slow', 429, 'RATE_LIMITED', { retryAfterSeconds: 120 });
+    const text = en.ownerCheck.errors.rateLimited.replace('{{minutes}}', '2');
+    vi.mocked(ownerWithdrawalApi.lookup).mockRejectedValueOnce(limited);
+    await mount();
+    expect(alert()).toBe(text);
+    act(() => root.unmount());
+    root = createRoot(container);
+    await mount();
+    vi.mocked(ownerWithdrawalApi.withdraw).mockRejectedValueOnce(limited);
+    await withdrawNow();
+    expect(alert()).toBe(text);
+  });
+
   it('a failed request shows an error with a retry, never a stand-in result', async () => {
     vi.mocked(ownerWithdrawalApi.lookup).mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await mount();

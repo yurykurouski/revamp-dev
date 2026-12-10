@@ -1,6 +1,8 @@
 import React from 'react';
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '../api/client.js';
+import { ownerCheckErrorMessage } from '../utils/ownerCheckErrors.js';
 import { PublicPageShell } from '../components/owner/PublicPageShell.js';
 import { useOwnerWithdrawal } from '../hooks/useOwnerWithdrawal.js';
 import { formatDate, isAppLanguage } from '../i18n/languages.js';
@@ -16,6 +18,9 @@ export const OwnerWithdrawPage: React.FC = () => {
   const { state, ask, cancel, withdraw, retry } = useOwnerWithdrawal();
   const language = isAppLanguage(i18n.language) ? i18n.language : 'en';
   const date = (iso: string) => formatDate(iso, language, DATE);
+
+  /** A rate limit has its own text; any other failure is the page's generic one */
+  const failureText = (error: unknown) => (error instanceof ApiError && error.code === 'RATE_LIMITED' ? ownerCheckErrorMessage(t, error) : t('ownerWithdraw.error'));
 
   const shell = (children: React.ReactNode, domain?: string) => (
     <PublicPageShell title={t('ownerWithdraw.title')} subtitle={domain} focusKey={state.step === 'loading' ? undefined : state.step}>
@@ -35,7 +40,7 @@ export const OwnerWithdrawPage: React.FC = () => {
   if (state.step === 'error') {
     return shell(
       <>
-        <Alert severity="error">{t('ownerWithdraw.error')}</Alert>
+        <Alert severity="error">{failureText(state.error)}</Alert>
         <Button variant="outlined" onClick={retry}>
           {t('ownerWithdraw.retry')}
         </Button>
@@ -55,7 +60,7 @@ export const OwnerWithdrawPage: React.FC = () => {
             </Typography>
           )}
           <Typography variant="body2">{t('ownerWithdraw.explain')}</Typography>
-          {failed && <Alert severity="error">{t('ownerWithdraw.error')}</Alert>}
+          {failed && <Alert severity="error">{failureText(state.error)}</Alert>}
           <Button variant="contained" disabled={busy} onClick={ask} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}>
             {busy ? t('ownerWithdraw.withdrawing') : t('ownerWithdraw.button')}
           </Button>

@@ -115,7 +115,9 @@ describe('useOwnerCheckForm (REV-259)', () => {
     const before = hook.result.current.resetKey;
     await act(async () => hook.result.current.submit());
     await settle();
-    expect(hook.result.current.formError).toBe(text);
+    // The hook keeps the error, the page translates it when it renders (a language switch must change it)
+    expect(hook.result.current.formError).toMatchObject({ code });
+    expect(text).toBeTruthy();
     expect(hook.result.current.captchaToken).toBeNull();
     expect(hook.result.current.resetKey).toBe(before + 1);
     expect(hook.result.current.submitting).toBe(false);
@@ -128,7 +130,7 @@ describe('useOwnerCheckForm (REV-259)', () => {
     fill(hook);
     await act(async () => hook.result.current.submit());
     await settle();
-    expect(hook.result.current.fieldErrors.url).toBe(en.ownerCheck.errors.validation);
+    expect(hook.result.current.fieldErrors.url).toBe(true);
     expect(hook.result.current.formError).toBeNull();
     expect(hook.result.current.captchaToken).toBeNull();
   });
@@ -140,7 +142,7 @@ describe('useOwnerCheckForm (REV-259)', () => {
     const before = hook.result.current.resetKey;
     await act(async () => hook.result.current.submit());
     await settle();
-    expect(hook.result.current.fieldErrors.url).toBe(en.ownerCheck.errors.validation);
+    expect(hook.result.current.fieldErrors.url).toBe(true);
     expect(hook.result.current.captchaToken).toBe('cf-token');
     expect(hook.result.current.resetKey).toBe(before);
   });
