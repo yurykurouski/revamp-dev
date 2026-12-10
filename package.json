@@ -30,6 +30,7 @@
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
     "stack:up": "node scripts/stack-up.mjs",
+    "stack:test": "node scripts/stack-test.mjs",
     "stack:down": "docker compose -f docker-compose.full.yml -f docker-compose.debug.yml --profile monitoring down",
     "docker:base": "node scripts/docker-images.mjs base",
     "docker:build": "node scripts/docker-images.mjs build",
