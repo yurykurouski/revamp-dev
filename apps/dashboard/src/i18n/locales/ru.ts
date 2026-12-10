@@ -134,7 +134,6 @@ export const ru: Translation = {
       standards: 'Веб-стандарты',
       lcp: 'Главный контент виден через',
       cls: 'Сдвиг макета',
-      notMeasured: 'Не измерено',
     },
     address: {
       title: 'Посмотрите свой прототип',

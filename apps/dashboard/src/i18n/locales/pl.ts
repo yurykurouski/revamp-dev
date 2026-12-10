@@ -134,7 +134,6 @@ export const pl: Translation = {
       standards: 'Standardy webowe',
       lcp: 'Największa treść widoczna po',
       cls: 'Przesunięcie układu',
-      notMeasured: 'Nie zmierzono',
     },
     address: {
       title: 'Zobacz swój prototyp',

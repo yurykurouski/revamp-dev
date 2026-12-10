@@ -134,7 +134,6 @@ export const be: Translation = {
       standards: 'Вэб-стандарты',
       lcp: 'Галоўны змест бачны праз',
       cls: 'Зрух макета',
-      notMeasured: 'Не вымерана',
     },
     address: {
       title: 'Паглядзіце свой прататып',

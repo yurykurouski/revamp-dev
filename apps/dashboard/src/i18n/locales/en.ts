@@ -135,7 +135,6 @@ export const en = {
       standards: 'Web standards',
       lcp: 'Largest content shown after',
       cls: 'Layout shift',
-      notMeasured: 'Not measured',
     },
     address: {
       title: 'See your prototype',

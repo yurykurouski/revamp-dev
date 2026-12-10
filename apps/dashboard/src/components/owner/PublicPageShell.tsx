@@ -11,7 +11,7 @@ interface PublicPageShellProps {
   subtitle?: string;
   /** A wider card, for the request page with its prototype frame */
   wide?: boolean;
-  /** Changing it moves focus to the heading, so a screen reader hears the new state (REV-259) */
+  /** Changing it moves focus to the heading, so a screen reader hears the new state; going from undefined to a value does not (REV-259) */
   focusKey?: string;
   children?: React.ReactNode;
 }
@@ -28,9 +28,11 @@ export const PublicPageShell: React.FC<PublicPageShellProps> = ({ title, subtitl
   const lastFocusKey = useRef(focusKey);
 
   useEffect(() => {
-    if (lastFocusKey.current === focusKey) return;
+    const previous = lastFocusKey.current;
+    if (previous === focusKey) return;
     lastFocusKey.current = focusKey;
-    heading.current?.focus();
+    // The first value (undefined while loading) is the page arriving, not a change of screen
+    if (previous !== undefined) heading.current?.focus();
   }, [focusKey]);
 
   return (

@@ -134,7 +134,6 @@ export const lt: Translation = {
       standards: 'Interneto standartai',
       lcp: 'Didžiausias turinys parodomas po',
       cls: 'Išdėstymo poslinkis',
-      notMeasured: 'Neišmatuota',
     },
     address: {
       title: 'Pamatykite savo prototipą',
