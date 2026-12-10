@@ -307,6 +307,12 @@ describe('pruneImages', () => {
     expect(fake.lines()).toContain('docker image prune -f');
   });
 
+  it('skips the cache prune when told to', () => {
+    const fake = fakeRun((line) => (line.startsWith('docker image ls') ? { stdout: listing } : {}));
+    pruneImages({ caches: false }, fake.run);
+    expect(fake.lines().some((line) => /prune/.test(line))).toBe(false);
+  });
+
   it('limits itself to the repositories it is given', () => {
     const fake = fakeRun((line) => (line.startsWith('docker image ls') ? { stdout: listing } : {}));
     expect(pruneImages({ repositories: ['revamp-cleanup-test'] }, fake.run)).toEqual([]);

@@ -6,7 +6,7 @@
 //   build  builds the three app images of the full stack from the base, then removes superseded images.
 //   prune  removes superseded images of this project (keeps what a container uses and the newest two per
 //          repository and flavor), dangling images and build cache older than a week.
-//          Flag: --repositories a,b (default: the project's four repositories).
+//          Flag: --repositories a,b (default: the project's four repositories; with it, nothing else is pruned).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -42,8 +42,9 @@ try {
     if (result.status !== 0) throw new Error('`docker compose -f docker-compose.full.yml build` failed.');
     pruneImages();
   } else if (command === 'prune') {
-    const repositories = flagValue('--repositories')?.split(',').filter(Boolean) ?? PROJECT_REPOSITORIES;
-    const removed = pruneImages({ repositories });
+    const custom = flagValue('--repositories')?.split(',').filter(Boolean);
+    // With --repositories only those images are touched: no dangling-image or build-cache prune
+    const removed = pruneImages({ repositories: custom ?? PROJECT_REPOSITORIES, caches: !custom });
     console.error(`Removed ${removed.length} superseded image${removed.length === 1 ? '' : 's'}.`);
   } else {
     console.error(USAGE);

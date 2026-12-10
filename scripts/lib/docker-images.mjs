@@ -200,10 +200,10 @@ function runStreamedOrCaptured(cmd, args, options) {
 }
 
 /**
- * Removes superseded project images (never with -f), then dangling images and old build cache.
+ * Removes superseded project images (never with -f), then dangling images and old build cache (unless `caches` is false).
  * Returns the refs it removed.
  */
-export function pruneImages({ repositories = PROJECT_REPOSITORIES } = {}, run = runCaptured) {
+export function pruneImages({ repositories = PROJECT_REPOSITORIES, caches = true } = {}, run = runCaptured) {
   const rows = parseImageRows(run('docker', ['image', 'ls', '--format', '{{json .}}']).stdout);
   const inUse = String(run('docker', ['ps', '-a', '--format', '{{.Image}}']).stdout)
     .split('\n')
@@ -218,7 +218,10 @@ export function pruneImages({ repositories = PROJECT_REPOSITORIES } = {}, run = 
       note(`kept ${ref} (docker would not remove it)`);
     }
   }
-  run('docker', ['image', 'prune', '-f']);
-  run('docker', ['builder', 'prune', '-f', '--filter', 'until=168h']);
+  // `caches: false` limits the run to the listed repositories (the clean-up test must not touch the shared cache)
+  if (caches) {
+    run('docker', ['image', 'prune', '-f']);
+    run('docker', ['builder', 'prune', '-f', '--filter', 'until=168h']);
+  }
   return removed;
 }
