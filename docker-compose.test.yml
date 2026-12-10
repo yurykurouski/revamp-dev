@@ -1,0 +1,88 @@
+# REV-268: the test environment. An override on top of docker-compose.full.yml:
+#
+#   npm run stack:test
+#
+# builds the stack under a throw-away project (`revamp-test-<random>`), runs the one-shot `smoke` service against it (health,
+# sign-up, demo data, sign-in, a served demo page, the dashboard) and removes everything again, also when a step fails or
+# the run is interrupted. Start it only through that command: it generates the credentials, the secret files and the free
+# ports this file reads, and it always cleans up. A bare `docker compose up` here has none of them and stops on the first
+# `${...:?}`.
+#
+# What differs from the container stack (README, "Environments: dev, test, prod"):
+#   - no .env: `env_file` is reset, so no LLM key, email provider setting or real secret can reach the apps; the smoke run
+#     adds no lead, so nothing is audited or generated either
+#   - the secret files live in a per-run temp directory (REVAMP_TEST_SECRETS_DIR), not in .stack-secrets/
+#   - the data volumes are tmpfs: every run starts empty and leaves nothing on disk
+#   - the images are tagged `:test` (IMAGE_TAG), so a run never replaces the `:local` ones of `npm run stack:up`
+#   - the API and the dashboard publish on free ports of 127.0.0.1 that the script picks (STACK_API_PORT, STACK_DASHBOARD_PORT)
+# MongoDB, Redis and MinIO still publish nothing, as in the full stack. This file publishes no port itself.
+name: revamp-test
+
+services:
+  api:
+    env_file: !reset []
+    environment:
+      # Sign-up must be open for the smoke run (it is the default; stated here so a changed default cannot break the run)
+      REGISTRATION_MODE: open
+
+  workers:
+    env_file: !reset []
+
+  # One-shot, profile `smoke`: `docker compose run --rm smoke` starts it, `up` never does. It runs on the workers image
+  # because that image ships @revamp/db and the AWS SDK (the seed needs both); the script is mounted, not built in.
+  smoke:
+    profiles: [smoke]
+    image: revamp-workers:${IMAGE_TAG:-test}
+    restart: "no"
+    entrypoint: ["node", "scripts/stack-smoke.mjs"]
+    networks: [frontend, backend]
+    secrets: [mongodb_uri, s3_secret_key]
+    environment:
+      NODE_ENV: test
+      MONGODB_URI_FILE: /run/secrets/mongodb_uri
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${STACK_S3_ACCESS_KEY:?Run `npm run stack:test`}
+      S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
+      SMOKE_API_URL: http://api:4000/api/v1
+      SMOKE_DASHBOARD_URL: http://dashboard:8080/
+    volumes:
+      - ./scripts/stack-smoke.mjs:/app/scripts/stack-smoke.mjs:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      workers:
+        condition: service_healthy
+      dashboard:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256m }
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+# The files `npm run stack:test` writes into its temp directory (mode 444 files in a 700 directory)
+secrets:
+  jwt_secret:
+    file: ${REVAMP_TEST_SECRETS_DIR:?Run `npm run stack:test`}/jwt_secret
+  mongodb_uri:
+    file: ${REVAMP_TEST_SECRETS_DIR:?Run `npm run stack:test`}/mongodb_uri
+  s3_secret_key:
+    file: ${REVAMP_TEST_SECRETS_DIR:?Run `npm run stack:test`}/s3_secret_key
+
+# Memory, not disk: a run starts empty and `down -v` frees it
+volumes:
+  mongo_data:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs }
+  mongo_config:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs }
+  redis_data:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs }
+  minio_data:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs }

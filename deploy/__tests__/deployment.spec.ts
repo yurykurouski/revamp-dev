@@ -23,10 +23,11 @@ type ComposeDoc = { services: Record<string, ComposeService> } & Record<string, 
 /** A parsed compose file; the `!reset` and `!override` tags of an override file read as their plain value */
 const loadCompose = (file: string): ComposeDoc =>
   parseYaml(fs.readFileSync(path.join(ROOT_DIR, file), 'utf-8'), {
-    customTags: [
-      { tag: '!reset', resolve: (value: unknown) => ({ __reset: value }) },
-      { tag: '!override', resolve: (value: unknown) => ({ __override: value }) },
-    ],
+    customTags: ['!reset', '!override'].flatMap((tag) => [
+      { tag, collection: 'seq' as const, resolve: (node: { toJSON(): unknown }) => ({ [tag]: node.toJSON() }) },
+      { tag, collection: 'map' as const, resolve: (node: { toJSON(): unknown }) => ({ [tag]: node.toJSON() }) },
+      { tag, resolve: (value: string) => ({ [tag]: value }) },
+    ]),
   }) as ComposeDoc;
 
 /** One service of an environment file with its `extends` resolved the way Compose does: lists join, mappings merge, scalars win */
@@ -501,6 +502,70 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       for (const name of ['STACK_S3_ACCESS_KEY=', 'STACK_S3_SECRET_KEY=', 'STACK_API_PORT=', 'STACK_DASHBOARD_PORT=']) {
         expect(env).toContain(name);
       }
+    });
+  });
+
+  describe('Test stack (docker-compose.test.yml, REV-268)', () => {
+    const FILE = 'docker-compose.test.yml';
+    const compose = loadCompose(FILE);
+    const raw = fs.readFileSync(path.join(rootDir, FILE), 'utf-8');
+    /** The file without its comments: the header names what it avoids */
+    const text = raw.replace(/^\s*#.*$/gm, '');
+    const full = loadCompose('docker-compose.full.yml');
+
+    it('is an override of the container stack with its own project name', () => {
+      expect(compose.name).toBe('revamp-test');
+      expect(raw).toContain('npm run stack:test');
+      // it adds the smoke service and changes the others only; it never redefines a service of the full file
+      for (const name of Object.keys(compose.services)) {
+        if (name !== 'smoke') expect(full.services[name], `${name} exists in the full file`).toBeDefined();
+      }
+    });
+
+    it('drops the root .env from the apps, so no LLM key can reach them', () => {
+      for (const name of ['api', 'workers']) {
+        expect(compose.services[name]?.env_file, name).toEqual({ '!reset': [] });
+      }
+      expect(text).not.toContain('_API_KEY');
+      expect(text).not.toMatch(/env_file:\s*\.env/);
+    });
+
+    it('publishes no port itself and adds no way in', () => {
+      for (const [name, service] of Object.entries(compose.services)) {
+        expect(service, `${name} publishes nothing`).not.toHaveProperty('ports');
+        expect(service, `${name} exposes nothing`).not.toHaveProperty('expose');
+      }
+    });
+
+    it('keeps the data in memory: all four data volumes are tmpfs', () => {
+      for (const name of ['mongo_data', 'mongo_config', 'redis_data', 'minio_data']) {
+        expect(compose.volumes[name]?.driver_opts, name).toEqual({ type: 'tmpfs', device: 'tmpfs' });
+      }
+    });
+
+    it('reads the three secrets from the per-run directory, never from .stack-secrets', () => {
+      for (const name of ['jwt_secret', 'mongodb_uri', 's3_secret_key']) {
+        expect(compose.secrets[name]?.file, name).toMatch(/^\$\{REVAMP_TEST_SECRETS_DIR:\?[^}]+\}\/.+$/);
+      }
+      expect(text).not.toContain('.stack-secrets');
+    });
+
+    it('adds a one-shot smoke service on the workers image that mounts its script read-only', () => {
+      const smoke = compose.services.smoke as ComposeService;
+      expect(smoke.profiles).toEqual(['smoke']);
+      expect(smoke.image).toBe('revamp-workers:${IMAGE_TAG:-test}');
+      expect(smoke.restart).toBe('no');
+      expect(smoke.volumes).toEqual(['./scripts/stack-smoke.mjs:/app/scripts/stack-smoke.mjs:ro']);
+      expect(smoke.entrypoint).toEqual(['node', 'scripts/stack-smoke.mjs']);
+      expect(smoke.secrets).toEqual(['mongodb_uri', 's3_secret_key']);
+      expect(Object.keys(smoke.depends_on)).toEqual(['api', 'workers', 'dashboard']);
+      expect(smoke.environment.NODE_ENV).toBe('test');
+      expect(fs.existsSync(path.join(rootDir, 'scripts/stack-smoke.mjs'))).toBe(true);
+    });
+
+    it('never tags or replaces the images of the container stack: the tag comes from IMAGE_TAG, defaulting to test', () => {
+      expect(compose.services.smoke?.image).toContain('${IMAGE_TAG:-test}');
+      expect(text).not.toMatch(/:local\b/);
     });
   });
 
