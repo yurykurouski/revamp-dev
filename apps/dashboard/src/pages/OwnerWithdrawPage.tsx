@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { PublicPageShell } from '../components/owner/PublicPageShell.js';
 import { useOwnerWithdrawal } from '../hooks/useOwnerWithdrawal.js';
@@ -13,7 +13,7 @@ const DATE = { day: 'numeric', month: 'long', year: 'numeric' } as const;
  */
 export const OwnerWithdrawPage: React.FC = () => {
   const { t, i18n } = useTranslation();
-  const { state, withdraw, retry } = useOwnerWithdrawal();
+  const { state, ask, cancel, withdraw, retry } = useOwnerWithdrawal();
   const language = isAppLanguage(i18n.language) ? i18n.language : 'en';
   const date = (iso: string) => formatDate(iso, language, DATE);
 
@@ -43,7 +43,7 @@ export const OwnerWithdrawPage: React.FC = () => {
     );
   }
 
-  const { view, busy, failed } = state;
+  const { view, busy, failed, confirming } = state;
   return shell(
     <>
       {view.state === 'NOT_CONSENTED' && <Typography variant="body2">{t('ownerWithdraw.notConsented')}</Typography>}
@@ -56,9 +56,21 @@ export const OwnerWithdrawPage: React.FC = () => {
           )}
           <Typography variant="body2">{t('ownerWithdraw.explain')}</Typography>
           {failed && <Alert severity="error">{t('ownerWithdraw.error')}</Alert>}
-          <Button variant="contained" disabled={busy} onClick={withdraw} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}>
+          <Button variant="contained" disabled={busy} onClick={ask} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}>
             {busy ? t('ownerWithdraw.withdrawing') : t('ownerWithdraw.button')}
           </Button>
+          <Dialog open={confirming} onClose={cancel} aria-labelledby="owner-withdraw-confirm-title">
+            <DialogTitle id="owner-withdraw-confirm-title">{t('ownerWithdraw.confirmTitle')}</DialogTitle>
+            <DialogContent>
+              <DialogContentText>{t('ownerWithdraw.explain')}</DialogContentText>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={cancel}>{t('ownerWithdraw.confirmCancel')}</Button>
+              <Button variant="contained" color="error" onClick={withdraw}>
+                {t('ownerWithdraw.confirmYes')}
+              </Button>
+            </DialogActions>
+          </Dialog>
         </>
       )}
       {view.state === 'WITHDRAWN' && (
