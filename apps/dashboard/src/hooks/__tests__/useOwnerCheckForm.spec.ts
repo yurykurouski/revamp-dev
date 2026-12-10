@@ -47,7 +47,8 @@ describe('useOwnerCheckForm (REV-259)', () => {
 
   const ready = async () => {
     const hook = renderHook(useOwnerCheckForm, undefined, wrap);
-    await settle();
+    // The query answers on a later macrotask; under load one tick is not always enough
+    for (let i = 0; i < 20 && (i === 0 || hook.result.current.state === 'loading'); i++) await settle();
     return hook;
   };
   const fill = (hook: Awaited<ReturnType<typeof ready>>, token: string | null = 'cf-token') => {
