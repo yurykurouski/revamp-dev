@@ -167,10 +167,38 @@ services:
       mc anonymous set download myminio/revamp-demos
       "
 
+  # REV-266: the shared base images (docker/base/Dockerfile): the installed workspace and the compiled shared
+  # packages, one flavor per C library (alpine for the API and dashboard, bookworm for the workers). They are
+  # built here and never started: `scale: 0` (not a profile, which would make the `service:` build context
+  # unknown) keeps `up` from creating a container, `network_mode: none` is for anything that tries anyway.
+  # The tag carries the content hash that `npm run stack:up` and `npm run docker:build` pass as REVAMP_BASE_HASH;
+  # a plain `docker compose up --build` from a fresh clone builds them as `-local`.
+  base-alpine:
+    build:
+      context: .
+      dockerfile: docker/base/Dockerfile
+      args:
+        NODE_IMAGE: node:22-alpine
+    image: revamp-node-base:alpine-${REVAMP_BASE_HASH:-local}
+    scale: 0
+    network_mode: none
+
+  base-bookworm:
+    build:
+      context: .
+      dockerfile: docker/base/Dockerfile
+      args:
+        NODE_IMAGE: node:22-bookworm-slim
+    image: revamp-node-base:bookworm-${REVAMP_BASE_HASH:-local}
+    scale: 0
+    network_mode: none
+
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+      additional_contexts:
+        base: service:base-alpine
     image: revamp-api:${IMAGE_TAG:-local}
     restart: unless-stopped
     env_file: .env
@@ -201,6 +229,8 @@ services:
     build:
       context: .
       dockerfile: apps/workers/Dockerfile
+      additional_contexts:
+        base: service:base-bookworm
     image: revamp-workers:${IMAGE_TAG:-local}
     restart: unless-stopped
     env_file: .env
@@ -222,6 +252,8 @@ services:
     build:
       context: .
       dockerfile: apps/dashboard/Dockerfile
+      additional_contexts:
+        base: service:base-alpine
       args:
         # The browser calls the API on its published host port
         VITE_API_URL: http://localhost:${STACK_API_PORT:-4000}/api/v1

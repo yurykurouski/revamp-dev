@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
+// @ts-expect-error plain .mjs helper without type declarations
+import { BASE_ENV, BASE_VARIANTS } from '../../scripts/lib/docker-images.mjs';
 import {
   checkApiKeys,
   checkJwtSecret,
@@ -22,13 +24,15 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(fs.existsSync(filePath)).toBe(true);
 
       const content = fs.readFileSync(filePath, 'utf-8');
-      expect(content).toContain('FROM node:22-alpine AS builder');
+      expect(content).toContain('FROM base AS builder');
+      expect(content).toContain('FROM base AS prod-deps');
       expect(content).toContain('FROM node:22-alpine AS runner');
       expect(content).toContain('USER node');
       expect(content).toContain('EXPOSE 4000');
       expect(content).toContain('HEALTHCHECK');
       expect(content).toContain('/api/v1/health');
-      expect(content).toContain('npm prune --production');
+      expect(content).toContain('npm prune --omit=dev');
+      expect(content).toContain('rm -rf apps/workers apps/dashboard');
     });
 
     it('apps/workers/Dockerfile should use a slim Node base with one Chromium, run as non-root and report health (REV-217)', () => {
@@ -36,7 +40,10 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(fs.existsSync(filePath)).toBe(true);
 
       const content = fs.readFileSync(filePath, 'utf-8');
-      expect(content).toContain('FROM node:22-bookworm-slim AS builder');
+      expect(content).toContain('FROM base AS builder');
+      expect(content).toContain('FROM base AS prod-deps');
+      expect(content).toContain('npm prune --omit=dev');
+      expect(content).toContain('rm -rf apps/api apps/dashboard');
       expect(content).toContain('FROM node:22-bookworm-slim AS runner');
       // The browser is installed once, by the installed Playwright version, and the apt lists are removed
       expect(content).toContain('playwright/cli.js install --with-deps --only-shell chromium');
@@ -53,18 +60,42 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       '%s should build and ship the shared @revamp/db models (REV-48)',
       (dockerfile) => {
         const content = fs.readFileSync(path.join(rootDir, dockerfile), 'utf-8');
-        expect(content).toContain('COPY packages/db ./packages/db');
-        expect(content).toContain('npm run build --workspace=@revamp/db');
-        expect(content).toMatch(/--from=builder \/app\/packages\/db\/dist \.\/packages\/db\/dist/);
+        expect(content).toMatch(/--from=prod-deps \/app\/packages\/db\/dist \.\/packages\/db\/dist/);
+        const base = fs.readFileSync(path.join(rootDir, 'docker/base/Dockerfile'), 'utf-8');
+        expect(base).toContain('COPY packages ./packages');
+        expect(base).toContain('npm run build --workspace=@revamp/db');
       },
     );
+
+    it('the app Dockerfiles install nothing themselves: the base holds the dependencies (REV-266)', () => {
+      for (const app of ['api', 'workers', 'dashboard']) {
+        expect(fs.readFileSync(path.join(rootDir, `apps/${app}/Dockerfile`), 'utf-8'), app).not.toContain('npm ci');
+      }
+    });
+
+    it('the base Dockerfile copies the manifest of every workspace, so npm ci installs the whole tree (REV-266)', () => {
+      const base = fs.readFileSync(path.join(rootDir, 'docker/base/Dockerfile'), 'utf-8');
+      for (const group of ['apps', 'packages']) {
+        for (const entry of fs.readdirSync(path.join(rootDir, group), { withFileTypes: true })) {
+          if (!entry.isDirectory() || !fs.existsSync(path.join(rootDir, group, entry.name, 'package.json'))) continue;
+          const dir = `${group}/${entry.name}`;
+          expect(base, dir).toContain(`COPY ${dir}/package.json ./${dir}/`);
+        }
+      }
+    });
+
+    it('the base Dockerfile defaults to the alpine Node image of the base variants (REV-266)', () => {
+      const base = fs.readFileSync(path.join(rootDir, 'docker/base/Dockerfile'), 'utf-8');
+      expect(base).toContain(`ARG NODE_IMAGE=${BASE_VARIANTS.alpine}`);
+      expect(base).toContain('FROM ${NODE_IMAGE}');
+    });
 
     it('apps/dashboard/Dockerfile should build Vite SPA and serve through Nginx Alpine', () => {
       const filePath = path.join(rootDir, 'apps/dashboard/Dockerfile');
       expect(fs.existsSync(filePath)).toBe(true);
 
       const content = fs.readFileSync(filePath, 'utf-8');
-      expect(content).toContain('FROM node:22-alpine AS builder');
+      expect(content).toContain('FROM base AS builder');
       expect(content).toContain('FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner');
       expect(content).toContain('/etc/nginx/conf.d/default.conf');
       expect(content).toContain('/usr/share/nginx/html');
@@ -267,6 +298,44 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
   });
 
+  describe('Shared base image in the compose files (REV-266)', () => {
+    type Build = { dockerfile?: string; args?: Record<string, string>; additional_contexts?: Record<string, string> };
+    type ComposeFile = { services: Record<string, { build?: Build; scale?: number; network_mode?: string; image?: string }> };
+    const load = (file: string): ComposeFile =>
+      parseYaml(fs.readFileSync(path.join(rootDir, file), 'utf-8')) as ComposeFile;
+    const baseOf = (compose: ComposeFile, name: string): string | undefined =>
+      compose.services[name]?.build?.additional_contexts?.base;
+
+    it('the full stack builds both base flavors, never starts them, and gives the apps the matching one', () => {
+      const compose = load('docker-compose.full.yml');
+      for (const [variant, nodeImage] of Object.entries(BASE_VARIANTS)) {
+        const base = compose.services[`base-${variant}`];
+        expect(base, `base-${variant}`).toBeDefined();
+        expect(base?.build?.dockerfile).toBe('docker/base/Dockerfile');
+        expect(base?.build?.args?.NODE_IMAGE).toBe(nodeImage);
+        expect(base?.scale).toBe(0);
+        expect(base?.network_mode).toBe('none');
+        expect(base?.image).toBe('revamp-node-base:' + variant + '-${REVAMP_BASE_HASH:-local}');
+      }
+      expect(baseOf(compose, 'api')).toBe('service:base-alpine');
+      expect(baseOf(compose, 'dashboard')).toBe('service:base-alpine');
+      expect(baseOf(compose, 'workers')).toBe('service:base-bookworm');
+    });
+
+    it('production holds no base service and takes the base image from the registry or a local tag', () => {
+      const compose = load('docker-compose.prod.yml');
+      for (const [name, service] of Object.entries(compose.services)) {
+        expect(service.build?.dockerfile, `${name} is no base build`).not.toBe('docker/base/Dockerfile');
+        expect(name.startsWith('base-'), name).toBe(false);
+      }
+      const ref = (variant: 'alpine' | 'bookworm'): string =>
+        'docker-image://${' + BASE_ENV[variant] + ':-revamp-node-base:' + variant + '-local}';
+      expect(baseOf(compose, 'api')).toBe(ref('alpine'));
+      expect(baseOf(compose, 'dashboard')).toBe(ref('alpine'));
+      expect(baseOf(compose, 'workers')).toBe(ref('bookworm'));
+    });
+  });
+
   describe('Container stack (docker-compose.full.yml, REV-218)', () => {
     const content = fs.readFileSync(path.join(rootDir, 'docker-compose.full.yml'), 'utf-8');
     const dev = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
@@ -354,12 +423,11 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
   describe('Maximum level: logs, metrics, secrets, overrides, debug (REV-220)', () => {
     const read = (file: string): string => fs.readFileSync(path.join(rootDir, file), 'utf-8');
 
-    it('builds every image with a BuildKit cache mount for npm ci', () => {
-      for (const app of ['api', 'workers', 'dashboard']) {
-        const content = read(`apps/${app}/Dockerfile`);
-        expect(content.startsWith('# syntax=docker/dockerfile:1')).toBe(true);
-        expect(content).toContain('RUN --mount=type=cache,target=/root/.npm npm ci');
+    it('builds every image with BuildKit and installs with a cache mount for npm ci (in the base image, REV-266)', () => {
+      for (const file of ['apps/api/Dockerfile', 'apps/workers/Dockerfile', 'apps/dashboard/Dockerfile', 'docker/base/Dockerfile']) {
+        expect(read(file).startsWith('# syntax=docker/dockerfile:1')).toBe(true);
       }
+      expect(read('docker/base/Dockerfile')).toContain('RUN --mount=type=cache,target=/root/.npm npm ci');
     });
 
     it('mounts the JWT secret, the MongoDB URI and the S3 secret into the API and the workers of the full stack as files', () => {

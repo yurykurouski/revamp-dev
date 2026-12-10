@@ -1,40 +1,21 @@
 # syntax=docker/dockerfile:1
 # ==========================================
-# 1. Base Builder
+# 1. Builder and production dependencies (REV-266)
 # ==========================================
-FROM node:22-alpine AS builder
+# `base` is the shared base image (docker/base/Dockerfile, alpine flavor): dependencies installed and the
+# shared packages built. Compose passes it as the named build context `base`; a manual build passes
+# `--build-context base=docker-image://revamp-node-base:alpine-local` after `npm run docker:base`.
+# The production dependencies are pruned in a stage that does not read the app source, so a source change
+# leaves that layer cached.
+FROM base AS prod-deps
 
-WORKDIR /app
+RUN rm -rf apps/workers apps/dashboard && npm prune --omit=dev
 
-# Copy root workspace configurations and package definitions
-COPY package*.json tsconfig.base.json ./
-COPY packages/shared-types/package*.json ./packages/shared-types/
-COPY packages/shared-types/tsconfig.json ./packages/shared-types/
-COPY packages/validation/package*.json ./packages/validation/
-COPY packages/validation/tsconfig.json ./packages/validation/
-COPY packages/db/package*.json ./packages/db/
-COPY packages/db/tsconfig.json ./packages/db/
-COPY apps/api/package*.json ./apps/api/
-COPY apps/api/tsconfig.json ./apps/api/
+FROM base AS builder
 
-# Install full dependencies for building
-# REV-220: BuildKit keeps npm's download cache between builds, so a changed lockfile re-downloads only what changed
-RUN --mount=type=cache,target=/root/.npm npm ci
-
-# Copy source code
-COPY packages/shared-types ./packages/shared-types
-COPY packages/validation ./packages/validation
-COPY packages/db ./packages/db
 COPY apps/api ./apps/api
 
-# Build shared packages (types, validation, models) and API service
-RUN npm run build --workspace=@revamp/shared-types && \
-    npm run build --workspace=@revamp/validation && \
-    npm run build --workspace=@revamp/db && \
-    npm run build --workspace=@revamp/api
-
-# Prune dev dependencies for lean production footprint
-RUN npm prune --production
+RUN npm run build --workspace=@revamp/api
 
 # ==========================================
 # 2. Production Runner
@@ -50,14 +31,14 @@ ENV PORT=4000
 USER node
 
 # Copy built runtime dependencies and compiled outputs
-COPY --chown=node:node --from=builder /app/package.json ./package.json
-COPY --chown=node:node --from=builder /app/node_modules ./node_modules
-COPY --chown=node:node --from=builder /app/packages/shared-types/dist ./packages/shared-types/dist
-COPY --chown=node:node --from=builder /app/packages/shared-types/package.json ./packages/shared-types/package.json
-COPY --chown=node:node --from=builder /app/packages/validation/dist ./packages/validation/dist
-COPY --chown=node:node --from=builder /app/packages/validation/package.json ./packages/validation/package.json
-COPY --chown=node:node --from=builder /app/packages/db/dist ./packages/db/dist
-COPY --chown=node:node --from=builder /app/packages/db/package.json ./packages/db/package.json
+COPY --chown=node:node --from=prod-deps /app/package.json ./package.json
+COPY --chown=node:node --from=prod-deps /app/node_modules ./node_modules
+COPY --chown=node:node --from=prod-deps /app/packages/shared-types/dist ./packages/shared-types/dist
+COPY --chown=node:node --from=prod-deps /app/packages/shared-types/package.json ./packages/shared-types/package.json
+COPY --chown=node:node --from=prod-deps /app/packages/validation/dist ./packages/validation/dist
+COPY --chown=node:node --from=prod-deps /app/packages/validation/package.json ./packages/validation/package.json
+COPY --chown=node:node --from=prod-deps /app/packages/db/dist ./packages/db/dist
+COPY --chown=node:node --from=prod-deps /app/packages/db/package.json ./packages/db/package.json
 COPY --chown=node:node --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --chown=node:node --from=builder /app/apps/api/package.json ./apps/api/package.json
 COPY --chown=node:node --from=builder /app/apps/api/src/public ./apps/api/dist/public

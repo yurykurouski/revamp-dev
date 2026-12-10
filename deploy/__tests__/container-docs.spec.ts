@@ -56,9 +56,40 @@ describe('README › Containers', () => {
     }
   });
 
+  it('documents the shared base image, its flavors, the variables and the measured build times (REV-266)', () => {
+    expect(section).not.toContain('There is no shared custom base image');
+    for (const text of ['revamp-node-base', 'docker/base/Dockerfile', 'npm run docker:base', 'npm run docker:build', 'npm run docker:prune']) {
+      expect(section, text).toContain(text);
+    }
+    for (const name of ['REVAMP_BASE_HASH', 'REVAMP_BASE_ALPINE', 'REVAMP_BASE_BOOKWORM']) {
+      expect(section, name).toContain(`\`${name}\``);
+    }
+    expect(section).toMatch(/\| cold,/);
+    expect(section).toMatch(/\| warm,/);
+  });
+
+  it('quotes the outdated 22 Nov image sizes only as old figures (REV-266)', () => {
+    for (const figure of ['958 MB', '192 MB', '57.6 MB']) {
+      for (const line of readme.split('\n').filter((l) => l.includes(figure))) {
+        expect(line, `${figure} must only appear as an old figure`).toContain('the figures of 22 Nov were');
+      }
+    }
+    const images = readme.split('\n').find((l) => l.startsWith('**Images (REV-217)')) ?? '';
+    expect(images).toContain('979 MB');
+    expect(images).toContain('216 MB');
+  });
+
+  it('does not claim the base follows a new Node patch release outside the --pull paths (REV-266)', () => {
+    expect(section).not.toContain('a cached base never keeps an outdated Node');
+    expect(section).toContain('`stack:up`');
+    expect(section).toMatch(/docker:base`[^.]*--pull/);
+  });
+
   it('has the clean-up script it documents', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as { scripts: Record<string, string> };
-    expect(pkg.scripts['docker:prune']).toContain('docker image prune');
+    expect(pkg.scripts['docker:prune']).toBe('node scripts/docker-images.mjs prune');
+    expect(pkg.scripts['docker:base']).toBe('node scripts/docker-images.mjs base');
+    expect(pkg.scripts['docker:build']).toBe('node scripts/docker-images.mjs build');
     expect(section).toContain('npm run docker:prune');
   });
 });

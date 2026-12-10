@@ -2,7 +2,10 @@
 # - gates: the same gates as the local run (AGENTS.md §4.3 step 3, the tests with the REV-179 coverage floor) on every PR, push to main and manual run.
 #   Its check name "Gates" is the required status check for branch protection on main.
 # - images (REV-211): after the gates pass on main, builds the production Docker images and pushes them to GHCR,
-#   tagged with the first 12 characters of the commit. The only job with `packages: write`.
+#   tagged with the first 12 characters of the commit. They build FROM the shared base images (REV-266,
+#   docker/base/Dockerfile), which this job builds only when their content hash is new and otherwise pulls from GHCR.
+# - image-retention (REV-266): keeps the last 10 versions of each app image and 4 of the base image in GHCR. It is no
+#   dependency of the deploy, so a failed clean-up never blocks a release. With images, one of two jobs with `packages: write`.
 # - deploy: moves the server to the gated commit over SSH and runs deploy/deploy.sh there, which pulls those images
 #   (it never builds). A short-lived GITHUB_TOKEN travels over the SSH connection's stdin for the pull and is not stored.
 #   Credentials come only from GitHub secrets of the "production" environment; .env.production stays on the server.
@@ -106,14 +109,51 @@ jobs:
         env:
           REGISTRY_TOKEN: ${{ github.token }}
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      # REV-266: the apps build FROM these. The script hashes their inputs (lockfile, manifests, packages, the
+      # Dockerfile, the Node image digests) and pulls the base from GHCR when that tag exists, else builds and pushes it.
+      # It prints REVAMP_BASE_ALPINE and REVAMP_BASE_BOOKWORM, which docker-compose.prod.yml reads.
+      - name: Build or reuse the shared base images
+        run: node scripts/docker-images.mjs base --registry ghcr.io/yurykurouski --push >> "$GITHUB_ENV"
+
       - name: Build and push the production images
         # The real env file lives on the server; the template only satisfies compose's env_file lookup.
+        # --provenance=false: each pushed tag is one manifest, so one GHCR package version, and the retention
+        # job cannot delete a child manifest of a kept image.
         env:
           ENV_FILE: .env.production.example
         run: |
           export IMAGE_TAG="${GITHUB_SHA::12}"
-          docker compose -f docker-compose.prod.yml build --pull api workers dashboard
+          docker compose -f docker-compose.prod.yml build --pull --provenance=false api workers dashboard
           docker compose -f docker-compose.prod.yml push api workers dashboard
+
+  image-retention:
+    name: Image retention
+    needs: images
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A failed clean-up leaves old versions in GHCR; it must never stop a release
+    continue-on-error: true
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [revamp-api, revamp-workers, revamp-dashboard, revamp-node-base]
+    steps:
+      - name: Delete old versions of ${{ matrix.package }}
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: ${{ matrix.package }}
+          package-type: container
+          # 10 releases of an app (the server keeps the current and the previous one); 4 base versions
+          min-versions-to-keep: ${{ matrix.package == 'revamp-node-base' && 4 || 10 }}
 
   deploy:
     name: Deploy

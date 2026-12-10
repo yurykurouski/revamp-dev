@@ -1,37 +1,19 @@
 # syntax=docker/dockerfile:1
 # ==========================================
-# 1. Base Builder
+# 1. Builder (REV-266)
 # ==========================================
-FROM node:22-alpine AS builder
-
-WORKDIR /app
+# `base` is the shared base image (docker/base/Dockerfile, alpine flavor): dependencies installed and the
+# shared packages built. Compose passes it as the named build context `base`; a manual build passes
+# `--build-context base=docker-image://revamp-node-base:alpine-local` after `npm run docker:base`.
+# Only the builder uses it; the runner stays the unprivileged nginx image.
+FROM base AS builder
 
 ARG VITE_API_URL=/api/v1
 ENV VITE_API_URL=${VITE_API_URL}
 
-# Copy root workspace configurations and package definitions
-COPY package*.json tsconfig.base.json ./
-COPY packages/shared-types/package*.json ./packages/shared-types/
-COPY packages/shared-types/tsconfig.json ./packages/shared-types/
-COPY packages/validation/package*.json ./packages/validation/
-COPY packages/validation/tsconfig.json ./packages/validation/
-COPY apps/dashboard/package*.json ./apps/dashboard/
-COPY apps/dashboard/tsconfig.json ./apps/dashboard/
-COPY apps/dashboard/vite.config.ts ./apps/dashboard/
-
-# Install full dependencies for building
-# REV-220: BuildKit keeps npm's download cache between builds, so a changed lockfile re-downloads only what changed
-RUN --mount=type=cache,target=/root/.npm npm ci
-
-# Copy source code
-COPY packages/shared-types ./packages/shared-types
-COPY packages/validation ./packages/validation
 COPY apps/dashboard ./apps/dashboard
 
-# Build shared packages and React Vite dashboard
-RUN npm run build --workspace=@revamp/shared-types && \
-    npm run build --workspace=@revamp/validation && \
-    npm run build --workspace=@revamp/dashboard
+RUN npm run build --workspace=@revamp/dashboard
 
 # ==========================================
 # 2. Production Web Server (Nginx, non-root)
