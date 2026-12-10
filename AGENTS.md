@@ -51,6 +51,7 @@ Revamp-dev/
 │   ├── shared-types/    # Shared interfaces, enums, DTOs and queue names across the monorepo
 │   ├── validation/      # Shared Zod validation schemas (API and frontend forms)
 │   └── db/              # Mongoose models shared by the API and workers (REV-48); own AGENTS.md
+├── docker/base/         # REV-266: Dockerfile of the shared base image (installed workspace + built packages) the app images build FROM
 ├── docs/agents/         # ticket-pipeline.md: the full Linear pipeline and DoD (§4)
 ├── .github/workflows/   # ci.yml: gates on every PR, images to GHCR and deploy from main (REV-177, REV-211)
 ├── scripts/             # setup.mjs / dev.mjs (REV-95, plain Node, no deps), maintenance and live-crawl scripts
@@ -67,6 +68,7 @@ Revamp-dev/
 * `npm run dev` starts the infrastructure, rebuilds stale packages, then runs API, workers and dashboard in one terminal with prefixed output; it refuses to start while port 4000 or 5173 is taken. Ctrl+C stops the apps, not the containers. Use `dev:api` / `dev:workers` / `dev:dashboard` to run one app.
 * `scripts/setup.mjs` and `scripts/dev.mjs` run before `npm install`, so they stay plain Node with no dependencies; their logic lives in `scripts/lib/dev-stack.mjs` and is tested in `scripts/__tests__/dev-stack.spec.ts`.
 * MongoDB runs with access control as replica set `rs0` under least-privilege users, and `npm run db:seed` loads demo data; read [packages/db/AGENTS.md](packages/db/AGENTS.md) before touching MongoDB users, connection strings, seed data or dumps. Always, in every area:
+  * the app images build `FROM` the shared base image `revamp-node-base` (`docker/base/Dockerfile`, REV-266: an alpine and a bookworm flavor, tagged with a content hash; `npm run docker:base` builds it only when its inputs changed); a new workspace needs its `package.json` copied there, and `npm run docker:prune` removes superseded project images but keeps the newest two per repository and flavor and every image a container uses (never `docker image prune -a` or `builder prune -a` on a shared Docker host);
   * start infrastructure only through setup, dev or `npm run docker:up`, never plain `docker compose up`; the containerized stack (`docker-compose.full.yml`, REV-218) starts through `npm run stack:up`, is its own project and never shares `revamp-mongo`; it reads secrets from Docker secret files (`*_FILE`, REV-220), and production (REV-211: one server, own MongoDB, Redis and MinIO on an internal network, `docker-compose.prod.yml`) runs through `deploy/deploy.sh`, which pulls the images CI pushed and never builds, never a bare `docker compose up`;
   * the app runs as `revamp_app`, never as root or an Atlas admin, and a MongoDB URI is logged only through `redactMongoUri` (`@revamp/db`);
   * the shared `revamp-mongo` container serves other sessions: verify Mongo changes on a separate compose project, not on it;

@@ -56,6 +56,18 @@ describe('README › Containers', () => {
     }
   });
 
+  it('documents the shared base image, its flavors, the variables and the measured build times (REV-266)', () => {
+    expect(section).not.toContain('There is no shared custom base image');
+    for (const text of ['revamp-node-base', 'docker/base/Dockerfile', 'npm run docker:base', 'npm run docker:build', 'npm run docker:prune']) {
+      expect(section, text).toContain(text);
+    }
+    for (const name of ['REVAMP_BASE_HASH', 'REVAMP_BASE_ALPINE', 'REVAMP_BASE_BOOKWORM']) {
+      expect(section, name).toContain(`\`${name}\``);
+    }
+    expect(section).toMatch(/\| cold,/);
+    expect(section).toMatch(/\| warm,/);
+  });
+
   it('has the clean-up script it documents', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as { scripts: Record<string, string> };
     expect(pkg.scripts['docker:prune']).toBe('node scripts/docker-images.mjs prune');
