@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ApiError, apiClient, authApi, invitationApi } from '../client.js';
+import { ownerCheckApi } from '../owner.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 
 const jsonRes = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -35,6 +36,17 @@ describe('request logging (REV-212)', () => {
     await vi.waitFor(() => expect(revampLogs(errorSpy)).toHaveLength(1));
     expect(revampLogs(errorSpy)[0][3]).toMatchObject({ status: 502 });
     expect(revampLogs(errorSpy)[0][3].code).toBeUndefined();
+  });
+
+  it('replaces a 43-character token segment of the path with :token, so an owner token never reaches a log (REV-259)', async () => {
+    const token = 'Ab1_-'.repeat(8) + 'xyz';
+    expect(token).toHaveLength(43);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonRes({ success: false, error: { code: 'INTERNAL_ERROR', message: 'x' } }, 500)));
+    await expect(ownerCheckApi.view(token)).rejects.toBeInstanceOf(ApiError);
+    await vi.waitFor(() => expect(revampLogs(errorSpy)).toHaveLength(1));
+    const ctx = revampLogs(errorSpy)[0][3];
+    expect(ctx.path).toBe('/api/v1/public/checks/:token');
+    expect(JSON.stringify(revampLogs(errorSpy))).not.toContain(token);
   });
 
   it('does not log 4xx answers', async () => {

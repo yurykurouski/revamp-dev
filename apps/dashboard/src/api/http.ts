@@ -25,10 +25,17 @@ const getApiBaseUrl = (): string => {
 
 export const API_BASE_URL = getApiBaseUrl();
 
-/** The request's path without origin or query string: a search text or filter must never reach a log (REV-212) */
+/**
+ * The request's path without origin or query string: a search text or filter must never reach a log (REV-212). A
+ * 43-character base64url segment is an owner's token (REV-259) and is logged as `:token`.
+ */
 function logPath(input: string): string {
   try {
-    return new URL(input, typeof window !== 'undefined' ? window.location.origin : 'http://localhost').pathname;
+    const { pathname } = new URL(input, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+    return pathname
+      .split('/')
+      .map((segment) => (/^[A-Za-z0-9_-]{43}$/.test(segment) ? ':token' : segment))
+      .join('/');
   } catch {
     return '';
   }
