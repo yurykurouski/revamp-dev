@@ -30,7 +30,11 @@ export const leadPreviewPath = (id: string): string => `${leadPath(id)}/preview`
 /** The URL of an invitation, built from its one-time token (REV-207) */
 export const invitePath = (token: string): string => `/invite/${encodeURIComponent(token)}`;
 
-/** The owner's request page for a view token; the token goes in the fragment, which no server log or Referer carries (REV-259) */
+/**
+ * The owner's request page for a view token. In the page's own address the token is in the fragment, which the browser
+ * never sends to a server or a Referer. The API calls that carry it in their path are redacted from the API and nginx
+ * logs (`redactTokenSegments`, `$log_uri`), and `logPath` does the same in the dashboard (REV-259).
+ */
 export const ownerRequestPath = (viewToken: string): string => `${ROUTES.ownerRequest}#${viewToken}`;
 
 /** Rail entries that are pages; Discovery opens its overlay instead */
