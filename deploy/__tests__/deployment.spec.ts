@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 // @ts-expect-error plain .mjs helper without type declarations
-import { BASE_VARIANTS } from '../../scripts/lib/docker-images.mjs';
+import { BASE_ENV, BASE_VARIANTS } from '../../scripts/lib/docker-images.mjs';
 import {
   checkApiKeys,
   checkJwtSecret,
@@ -295,6 +295,44 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
           expect(init).toContain(`mc anonymous set download myminio/${bucket}`);
         }
       });
+    });
+  });
+
+  describe('Shared base image in the compose files (REV-266)', () => {
+    type Build = { dockerfile?: string; args?: Record<string, string>; additional_contexts?: Record<string, string> };
+    type ComposeFile = { services: Record<string, { build?: Build; scale?: number; network_mode?: string; image?: string }> };
+    const load = (file: string): ComposeFile =>
+      parseYaml(fs.readFileSync(path.join(rootDir, file), 'utf-8')) as ComposeFile;
+    const baseOf = (compose: ComposeFile, name: string): string | undefined =>
+      compose.services[name]?.build?.additional_contexts?.base;
+
+    it('the full stack builds both base flavors, never starts them, and gives the apps the matching one', () => {
+      const compose = load('docker-compose.full.yml');
+      for (const [variant, nodeImage] of Object.entries(BASE_VARIANTS)) {
+        const base = compose.services[`base-${variant}`];
+        expect(base, `base-${variant}`).toBeDefined();
+        expect(base?.build?.dockerfile).toBe('docker/base/Dockerfile');
+        expect(base?.build?.args?.NODE_IMAGE).toBe(nodeImage);
+        expect(base?.scale).toBe(0);
+        expect(base?.network_mode).toBe('none');
+        expect(base?.image).toBe('revamp-node-base:' + variant + '-${REVAMP_BASE_HASH:-local}');
+      }
+      expect(baseOf(compose, 'api')).toBe('service:base-alpine');
+      expect(baseOf(compose, 'dashboard')).toBe('service:base-alpine');
+      expect(baseOf(compose, 'workers')).toBe('service:base-bookworm');
+    });
+
+    it('production holds no base service and takes the base image from the registry or a local tag', () => {
+      const compose = load('docker-compose.prod.yml');
+      for (const [name, service] of Object.entries(compose.services)) {
+        expect(service.build?.dockerfile, `${name} is no base build`).not.toBe('docker/base/Dockerfile');
+        expect(name.startsWith('base-'), name).toBe(false);
+      }
+      const ref = (variant: 'alpine' | 'bookworm'): string =>
+        'docker-image://${' + BASE_ENV[variant] + ':-revamp-node-base:' + variant + '-local}';
+      expect(baseOf(compose, 'api')).toBe(ref('alpine'));
+      expect(baseOf(compose, 'dashboard')).toBe(ref('alpine'));
+      expect(baseOf(compose, 'workers')).toBe(ref('bookworm'));
     });
   });
 

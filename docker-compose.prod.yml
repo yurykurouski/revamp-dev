@@ -179,6 +179,11 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+      additional_contexts:
+      # REV-266: the shared base image (docker/base/Dockerfile). CI sets REVAMP_BASE_ALPINE and REVAMP_BASE_BOOKWORM
+      # (`node scripts/docker-images.mjs base`); a local build runs `npm run docker:base` first. There is no base
+      # service here: the server only pulls, and `docker compose pull` fails on a service that is built only.
+        base: "docker-image://${REVAMP_BASE_ALPINE:-revamp-node-base:alpine-local}"
       labels:
         # Links the GHCR package to the repository (it inherits the repository's access)
         org.opencontainers.image.source: https://github.com/yurykurouski/Revamp-dev
@@ -223,6 +228,8 @@ services:
     build:
       context: .
       dockerfile: apps/workers/Dockerfile
+      additional_contexts:
+        base: "docker-image://${REVAMP_BASE_BOOKWORM:-revamp-node-base:bookworm-local}"
       labels:
         # Links the GHCR package to the repository (it inherits the repository's access)
         org.opencontainers.image.source: https://github.com/yurykurouski/Revamp-dev
@@ -251,6 +258,8 @@ services:
     build:
       context: .
       dockerfile: apps/dashboard/Dockerfile
+      additional_contexts:
+        base: "docker-image://${REVAMP_BASE_ALPINE:-revamp-node-base:alpine-local}"
       labels:
         # Links the GHCR package to the repository (it inherits the repository's access)
         org.opencontainers.image.source: https://github.com/yurykurouski/Revamp-dev
