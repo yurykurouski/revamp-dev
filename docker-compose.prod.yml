@@ -295,6 +295,14 @@ services:
       - api
       - dashboard
       - minio
+    # REV-270: the config is valid and the loopback health server of deploy/nginx/nginx.conf answers (nginx -t also
+    # catches a certificate file that went missing)
+    healthcheck:
+      test: ["CMD-SHELL", "nginx -t -q && wget -q -O /dev/null http://127.0.0.1:8081/healthz"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     deploy:
       resources:
         limits:
@@ -312,7 +320,15 @@ services:
       - revamp-prod-net
     # deploy/init-cert.sh got the certificate with the standalone method, before nginx existed; from then on nginx holds
     # port 80, so a renewal uses the webroot nginx serves. server-setup.sh reloads nginx daily to pick the new files up.
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --authenticator webroot --webroot-path /var/www/certbot; sleep 12h & wait $${!}; done;'"
+    # REV-270: the loop touches /tmp/certbot-heartbeat after every attempt, successful or not (a failed renewal shows in the
+    # logs; the container is alive). The healthcheck passes while the file is younger than 13 h (12 h sleep + the renewal).
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/certbot-heartbeat -mmin -780 | grep -q ."]
+      interval: 15m
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --authenticator webroot --webroot-path /var/www/certbot; touch /tmp/certbot-heartbeat; sleep 12h & wait $${!}; done;'"
     deploy:
       resources:
         limits:

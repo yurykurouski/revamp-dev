@@ -339,6 +339,59 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
   });
 
+  describe('Healthchecks of every long-running container (REV-270)', () => {
+    const longRunning = (file: string): string[] =>
+      Object.keys(loadCompose(file).services).filter((name) => {
+        const service = resolvedService(file, name);
+        return !name.startsWith('base-') && service.restart !== 'no' && service.scale !== 0 && !service.profiles?.includes('smoke');
+      });
+    const dockerfileCovered: Record<string, string> = { api: 'apps/api/Dockerfile', workers: 'apps/workers/Dockerfile', dashboard: 'apps/dashboard/Dockerfile' };
+
+    it.each(['docker-compose.full.yml', 'docker-compose.prod.yml'])('%s: every long-running service has a healthcheck, or a Dockerfile HEALTHCHECK', (file) => {
+      const names = longRunning(file);
+      expect(names.length).toBeGreaterThan(5);
+      for (const name of names) {
+        const dockerfile = dockerfileCovered[name];
+        if (dockerfile) {
+          expect(fs.readFileSync(path.join(rootDir, dockerfile), 'utf-8'), `${file}: ${name} Dockerfile`).toContain('HEALTHCHECK');
+          continue;
+        }
+        const check = resolvedService(file, name).healthcheck as Record<string, unknown> | undefined;
+        expect(check?.test, `${file}: ${name} test`).toBeDefined();
+        for (const key of ['interval', 'timeout', 'retries', 'start_period']) expect(check?.[key], `${file}: ${name} ${key}`).toBeDefined();
+      }
+    });
+
+    it('nginx answers /healthz on 127.0.0.1:8081 only, and its healthcheck tests the config and asks it', () => {
+      const conf = fs.readFileSync(path.join(rootDir, 'deploy/nginx/nginx.conf'), 'utf-8');
+      expect(conf).toContain('listen 127.0.0.1:8081;');
+      expect(conf).toContain('location = /healthz');
+      const test = (resolvedService('docker-compose.prod.yml', 'nginx').healthcheck as { test: string[] }).test.join(' ');
+      expect(test).toContain('nginx -t -q');
+      expect(test).toContain('http://127.0.0.1:8081/healthz');
+    });
+
+    it('no compose file publishes port 8081', () => {
+      for (const file of ['docker-compose.yml', 'docker-compose.full.yml', 'docker-compose.prod.yml', 'docker-compose.test.yml', SHARED_FILE]) {
+        const text = fs.readFileSync(path.join(rootDir, file), 'utf-8');
+        expect(text, file).not.toMatch(/["']?[\d.:]*8081:/);
+      }
+    });
+
+    it('certbot touches a heartbeat after every renewal attempt and is healthy while it is younger than 13 hours', () => {
+      const certbot = resolvedService('docker-compose.prod.yml', 'certbot');
+      expect(String(certbot.entrypoint)).toContain('touch /tmp/certbot-heartbeat');
+      const check = certbot.healthcheck as { test: string[]; start_period: string };
+      expect(check.test.join(' ')).toContain('-mmin -780');
+      expect(check.start_period).toBe('120s');
+    });
+
+    it('prometheus asks its own /-/healthy endpoint', () => {
+      const check = resolvedService('docker-compose.full.yml', 'prometheus').healthcheck as { test: string[] };
+      expect(check.test.join(' ')).toContain('http://127.0.0.1:9090/-/healthy');
+    });
+  });
+
   describe('S3 storage image (REV-244)', () => {
     const IMAGE = /^cgr\.dev\/chainguard\/minio@sha256:[0-9a-f]{64}$/;
     /** The text of one top-level service: from its `  name:` line to the next service */
