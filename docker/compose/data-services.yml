@@ -25,9 +25,16 @@ services:
     image: mongo:7.0.50
     <<: *hardening
     stop_grace_period: 30s
-    # Root at start (the entrypoint hands /data/db to mongodb, then gosu drops to it): needs CHOWN, SETUID, SETGID and
-    # DAC_OVERRIDE (to reach the files of a volume the mongodb user owns).
+    # Root at start (the entrypoint hands /data/db and /data/configdb to mongodb, then gosu drops to it). Needs CHOWN (a
+    # volume that holds a root-owned file, such as the ~/.mongodb the healthcheck's mongosh made before this hardening,
+    # crash-loops the entrypoint's chown without it), SETUID and SETGID (gosu: "failed switching to mongodb" without them)
+    # and DAC_OVERRIDE (the start command writes the keyfile into /data/configdb, a directory the mongodb user owns:
+    # "Permission denied" and no keyfile on a fresh volume; the entrypoint's `find` also reads mongodb-owned 700
+    # directories).
     cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE]
+    # mongod and the entrypoint write only to the two volumes and /tmp
+    read_only: true
+    tmpfs: [/tmp]
     # Access control, a single-node replica set (rs0) and a keyFile generated once inside the mongo_config volume
     # (REV-198). Production replaces the command: it adds a cache limit.
     command:
@@ -52,8 +59,13 @@ services:
     image: redis:7.0.15-alpine
     <<: *hardening
     stop_grace_period: 15s
-    # Root at start (the entrypoint hands /data to redis, then su-exec drops to it): needs CHOWN, SETUID and SETGID.
-    cap_add: [CHOWN, SETUID, SETGID]
+    # Root at start (the entrypoint hands /data to redis, then su-exec drops to it). Needs SETUID and SETGID (su-exec:
+    # "failed switching to redis" without them) and DAC_READ_SEARCH (its `find` cannot read the appendonlydir directory, a redis-owned
+    # 700 directory, on the second start). No CHOWN: the files are redis's own.
+    cap_add: [SETUID, SETGID, DAC_READ_SEARCH]
+    # Writes only to /data (the volume) and /tmp
+    read_only: true
+    tmpfs: [/tmp]
     command: redis-server --appendonly yes
     volumes:
       - redis_data:/data
@@ -69,9 +81,10 @@ services:
     restart: "no"
     <<: *hardening
     user: "0:0"
-    # Root on purpose: it hands the volume to uid 65532 and exits. Needs CHOWN (the chown itself) and DAC_OVERRIDE and
-    # FOWNER (to change files an earlier root or other user owns).
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    # Root on purpose: it hands the volume to uid 65532 and exits. Needs CHOWN (the chown itself: "Operation not permitted"
+    # on every file without it) and DAC_READ_SEARCH (to walk directories another user owns with mode 700: "cannot read
+    # directory" without it).
+    cap_add: [CHOWN, DAC_READ_SEARCH]
     network_mode: none
     entrypoint: ["/bin/sh", "-c", "chown -R 65532:65532 /data"]
     volumes:
@@ -81,6 +94,11 @@ services:
     image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
     <<: *hardening
     stop_grace_period: 15s
+    # The healthcheck's `mc ready` writes its config to the home directory of uid 65532
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/nonroot:uid=65532,gid=65532
     volumes:
       - minio_data:/data
     healthcheck:

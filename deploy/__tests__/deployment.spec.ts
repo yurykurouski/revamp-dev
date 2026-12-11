@@ -398,20 +398,19 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     const CAP_ADD: Record<string, Record<string, string[]>> = {
       'docker-compose.full.yml': {
         mongo: ['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE'],
-        redis: ['CHOWN', 'SETUID', 'SETGID'],
-        'minio-volume': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER'],
+        redis: ['SETUID', 'SETGID', 'DAC_READ_SEARCH'],
+        'minio-volume': ['CHOWN', 'DAC_READ_SEARCH'],
       },
       'docker-compose.prod.yml': {
         mongo: ['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE'],
-        'mongo-init': ['DAC_OVERRIDE'],
         redis: ['DAC_OVERRIDE'],
-        'minio-volume': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER'],
-        nginx: ['CHOWN', 'SETUID', 'SETGID', 'NET_BIND_SERVICE', 'DAC_OVERRIDE'],
+        'minio-volume': ['CHOWN', 'DAC_READ_SEARCH'],
+        nginx: ['CHOWN', 'SETUID', 'SETGID', 'NET_BIND_SERVICE'],
         certbot: ['DAC_OVERRIDE', 'FOWNER'],
       },
     };
     const GRACE: Record<string, string> = { workers: '60s', api: '15s', mongo: '30s', redis: '15s', minio: '15s', nginx: '15s' };
-    const READ_ONLY = ['api', 'workers', 'dashboard', 'prometheus', 'nginx'];
+    const READ_ONLY = ['api', 'workers', 'dashboard', 'prometheus', 'nginx', 'mongo', 'redis', 'minio'];
     const servicesOf = (file: string): string[] => Object.keys(loadCompose(file).services).filter((name) => !name.startsWith('base-'));
 
     describe.each(['docker-compose.full.yml', 'docker-compose.prod.yml'])('%s', (file) => {
