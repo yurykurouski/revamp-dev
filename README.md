@@ -402,7 +402,7 @@ No third-party image follows a moving tag. Each is pinned to the patch tag whose
 | `prom/prometheus` | `v3.16.0` (already) | `v3.16.0` | `sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06` | `docker-compose.full.yml` |
 | `certbot/certbot` | `v5.10.0` (already) | `v5.10.0` | `sha256:c5698da859429ccee0fcc299a8000368198222d1f9e789ab6e388b491e8ce06d` | `docker-compose.prod.yml`, `deploy/init-cert.sh` |
 | `grafana/loki` (base of `revamp-loki`) | none (new, REV-269) | `3.7.11` | `sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e` | `docker/loki/Dockerfile` |
-| `busybox` (stage of `revamp-loki`) | none (new, REV-269) | `1.37.0-musl` | see `docker buildx imagetools inspect busybox:1.37.0-musl` | `docker/loki/Dockerfile` |
+| `busybox` (stage of `revamp-loki`) | none (new, REV-269) | `1.37.0-musl` | `sha256:f6a95d611e0a8780fabdb2aec43e31275b2720dfefa3e41b16835bfc42454478` | `docker/loki/Dockerfile` |
 | `grafana/alloy` | none (new, REV-269) | `v1.22.1` | `sha256:74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9` | `docker-compose.full.yml` |
 | `ghcr.io/google/cadvisor` | none (new, REV-269) | `v0.61.1` | `sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916` | `docker-compose.full.yml` |
 | `grafana/grafana` | none (new, REV-269) | `13.3.3` | `sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64` | `docker-compose.full.yml` |
