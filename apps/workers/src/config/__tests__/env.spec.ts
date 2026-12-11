@@ -76,3 +76,16 @@ describe('worker env schema: production settings (REV-211)', () => {
     expect(() => EnvSchema.parse({ S3_PUBLIC_URL: 'files.example.test' })).toThrow();
   });
 });
+
+describe('worker env schema: shutdown deadline (REV-270)', () => {
+  it('defaults the drain deadline to 50 000 ms and accepts the range', () => {
+    expect(EnvSchema.parse({}).WORKERS_SHUTDOWN_TIMEOUT_MS).toBe(50_000);
+    expect(EnvSchema.parse({ WORKERS_SHUTDOWN_TIMEOUT_MS: '5000' }).WORKERS_SHUTDOWN_TIMEOUT_MS).toBe(5_000);
+    expect(EnvSchema.parse({ WORKERS_SHUTDOWN_TIMEOUT_MS: '600000' }).WORKERS_SHUTDOWN_TIMEOUT_MS).toBe(600_000);
+  });
+
+  it('rejects a deadline below 5 000 or above 600 000', () => {
+    expect(() => EnvSchema.parse({ WORKERS_SHUTDOWN_TIMEOUT_MS: '1000' })).toThrow();
+    expect(() => EnvSchema.parse({ WORKERS_SHUTDOWN_TIMEOUT_MS: '700000' })).toThrow();
+  });
+});

@@ -16,6 +16,8 @@ import { recoverStalledAuditedLeads } from './services/stalled-lead-recovery.js'
 import { startLlmCapabilitiesReporter } from './services/llm-capabilities.js';
 import { providerConfigWarnings } from './services/provider-config.js';
 import { startHeartbeat } from './services/heartbeat.js';
+import { QUEUE_NAMES } from './queues/queue.constants.js';
+import { closeWorkersWithin } from './shutdown.js';
 import { createWorkerMetrics, startMetricsServer } from './services/metrics.js';
 
 // REV-220: every console call of this process becomes one JSON line in production (LOG_FORMAT=json|text)
@@ -81,23 +83,32 @@ async function startWorkers(): Promise<void> {
       isHealthy: () => mongoose.connection.readyState === 1 && redisConnection.status === 'ready',
     });
 
-    // Graceful Shutdown
+    // Graceful Shutdown (REV-270): wait for the active jobs up to WORKERS_SHUTDOWN_TIMEOUT_MS, then force-close; BullMQ returns
+    // an unfinished job to the queue when its lock expires
+    const workers = [
+      { name: QUEUE_NAMES.AUDIT, worker: auditWorker },
+      { name: QUEUE_NAMES.AI_GENERATION, worker: aiWorker },
+      { name: QUEUE_NAMES.DEPLOY, worker: deployWorker },
+      { name: QUEUE_NAMES.EMAIL_DISPATCH, worker: emailWorker },
+      { name: QUEUE_NAMES.EMAIL_TEST, worker: emailTestWorker },
+      { name: QUEUE_NAMES.DISCOVERY, worker: discoveryWorker },
+      { name: QUEUE_NAMES.MVP_PAGE, worker: mvpPageWorker },
+      { name: QUEUE_NAMES.LOT_RESERVATION, worker: lotReservationWorker },
+      { name: QUEUE_NAMES.OWNER_PREVIEW, worker: ownerPreviewWorker },
+    ].map(({ name, worker }) => ({ name, close: (force?: boolean) => worker.close(force) }));
+    let shuttingDown = false;
     const shutdown = async (signal: string) => {
-      console.log(`[Workers] Received ${signal}. Closing workers gracefully...`);
+      if (shuttingDown) {
+        console.log(`[Workers] Received ${signal} while already shutting down; ignored.`);
+        return;
+      }
+      shuttingDown = true;
+      console.log(`[Workers] Received ${signal}. Waiting up to ${env.WORKERS_SHUTDOWN_TIMEOUT_MS} ms for active jobs...`);
       stopHeartbeat();
       metricsServer?.close();
       stopLlmCapabilitiesReporter();
-      await Promise.all([
-        auditWorker.close(),
-        aiWorker.close(),
-        deployWorker.close(),
-        emailWorker.close(),
-        emailTestWorker.close(),
-        discoveryWorker.close(),
-        mvpPageWorker.close(),
-        lotReservationWorker.close(),
-        ownerPreviewWorker.close(),
-      ]);
+      const forced = await closeWorkersWithin(workers, env.WORKERS_SHUTDOWN_TIMEOUT_MS);
+      if (forced.length === 0) console.log('[Workers] All active jobs finished.');
       await browserService.close();
       await redisConnection.quit();
       await mongoose.disconnect();
