@@ -9,6 +9,13 @@
 # MongoDB, Redis and MinIO publish no host ports; only the dashboard and the API do, on 127.0.0.1.
 name: revamp-stack
 
+# REV-270: every container runs with no-new-privileges and without any Linux capability. The data services get the
+# same from docker/compose/data-services.yml; an exception (`cap_add`, a missing `read_only`, root) is commented where
+# it is made and listed in the README container table.
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
 x-logging: &logging
   driver: json-file
   options:
@@ -178,6 +185,11 @@ services:
       additional_contexts:
         base: service:base-alpine
     image: revamp-api:${IMAGE_TAG:-local}
+    <<: *hardening
+    # REV-270: Node's own shutdown gives up after 8 s (apps/api/src/shutdown.ts); the rest is margin
+    stop_grace_period: 15s
+    read_only: true
+    tmpfs: [/tmp]
     restart: unless-stopped
     env_file: .env
     secrets: [jwt_secret, mongodb_uri, s3_secret_key]
@@ -210,6 +222,15 @@ services:
       additional_contexts:
         base: service:base-bookworm
     image: revamp-workers:${IMAGE_TAG:-local}
+    <<: *hardening
+    # REV-270: WORKERS_SHUTDOWN_TIMEOUT_MS (default 50 s) is how long a stop waits for the active jobs; the other 10 s
+    # close Chromium, Redis and MongoDB. Chromium writes only to /tmp and the home directory, and runs with
+    # --disable-dev-shm-usage (browser.service.ts), so /dev/shm needs no size.
+    stop_grace_period: 60s
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/node:uid=1000,gid=1000
     restart: unless-stopped
     env_file: .env
     secrets: [jwt_secret, mongodb_uri, s3_secret_key]
@@ -236,6 +257,9 @@ services:
         # The browser calls the API on its published host port
         VITE_API_URL: http://localhost:${STACK_API_PORT:-4000}/api/v1
     image: revamp-dashboard:${IMAGE_TAG:-local}
+    <<: *hardening
+    read_only: true
+    tmpfs: [/tmp]
     restart: unless-stopped
     ports:
       - "127.0.0.1:${STACK_DASHBOARD_PORT:-8080}:8080"
@@ -253,6 +277,9 @@ services:
   prometheus:
     profiles: [monitoring]
     image: prom/prometheus:v3.16.0
+    <<: *hardening
+    # Writes only to its data volume (prometheus_data)
+    read_only: true
     restart: unless-stopped
     volumes:
       - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro

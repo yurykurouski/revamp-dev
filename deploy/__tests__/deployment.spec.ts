@@ -23,6 +23,7 @@ type ComposeDoc = { services: Record<string, ComposeService> } & Record<string, 
 /** A parsed compose file; the `!reset` and `!override` tags of an override file read as their plain value */
 const loadCompose = (file: string): ComposeDoc =>
   parseYaml(fs.readFileSync(path.join(ROOT_DIR, file), 'utf-8'), {
+    merge: true,
     customTags: ['!reset', '!override'].flatMap((tag) => [
       { tag, collection: 'seq' as const, resolve: (node: { toJSON(): unknown }) => ({ [tag]: node.toJSON() }) },
       { tag, collection: 'map' as const, resolve: (node: { toJSON(): unknown }) => ({ [tag]: node.toJSON() }) },
@@ -389,6 +390,77 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     it('prometheus asks its own /-/healthy endpoint', () => {
       const check = resolvedService('docker-compose.full.yml', 'prometheus').healthcheck as { test: string[] };
       expect(check.test.join(' ')).toContain('http://127.0.0.1:9090/-/healthy');
+    });
+  });
+
+  describe('Runtime restrictions and stop grace periods (REV-270)', () => {
+    /** Every capability a service keeps, and why: see the comment next to its `cap_add` and the README container table */
+    const CAP_ADD: Record<string, Record<string, string[]>> = {
+      'docker-compose.full.yml': {
+        mongo: ['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE'],
+        redis: ['CHOWN', 'SETUID', 'SETGID'],
+        'minio-volume': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER'],
+      },
+      'docker-compose.prod.yml': {
+        mongo: ['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE'],
+        'mongo-init': ['DAC_OVERRIDE'],
+        redis: ['DAC_OVERRIDE'],
+        'minio-volume': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER'],
+        nginx: ['CHOWN', 'SETUID', 'SETGID', 'NET_BIND_SERVICE', 'DAC_OVERRIDE'],
+        certbot: ['DAC_OVERRIDE', 'FOWNER'],
+      },
+    };
+    const GRACE: Record<string, string> = { workers: '60s', api: '15s', mongo: '30s', redis: '15s', minio: '15s', nginx: '15s' };
+    const READ_ONLY = ['api', 'workers', 'dashboard', 'prometheus', 'nginx'];
+    const servicesOf = (file: string): string[] => Object.keys(loadCompose(file).services).filter((name) => !name.startsWith('base-'));
+
+    describe.each(['docker-compose.full.yml', 'docker-compose.prod.yml'])('%s', (file) => {
+      it('every service has no-new-privileges and drops every capability', () => {
+        for (const name of servicesOf(file)) {
+          const service = resolvedService(file, name);
+          expect(service.security_opt, `${name} security_opt`).toContain('no-new-privileges:true');
+          expect(service.cap_drop, `${name} cap_drop`).toContain('ALL');
+        }
+      });
+
+      it('no service is privileged and every cap_add is the listed, justified set', () => {
+        const allowed = CAP_ADD[file] ?? {};
+        for (const name of servicesOf(file)) {
+          const service = resolvedService(file, name);
+          expect(service.privileged, `${name} privileged`).toBeFalsy();
+          expect([...(service.cap_add ?? [])].sort(), `${name} cap_add`).toEqual([...(allowed[name] ?? [])].sort());
+        }
+      });
+
+      it('gives each long-running service its stop grace period (R1)', () => {
+        for (const [name, grace] of Object.entries(GRACE)) {
+          if (!servicesOf(file).includes(name)) continue;
+          expect(resolvedService(file, name).stop_grace_period, `${name} stop_grace_period`).toBe(grace);
+        }
+      });
+
+      it('runs the apps, nginx and prometheus with a read-only file system', () => {
+        for (const name of READ_ONLY) {
+          if (!servicesOf(file).includes(name)) continue;
+          expect(resolvedService(file, name).read_only, `${name} read_only`).toBe(true);
+        }
+      });
+    });
+
+    it('lets the workers stop 10 s after their own drain deadline', () => {
+      const grace = Number.parseInt(resolvedService('docker-compose.prod.yml', 'workers').stop_grace_period, 10);
+      expect(grace * 1000).toBeGreaterThanOrEqual(50_000 + 10_000);
+    });
+
+    it('gives every cap_add a comment that names what needs it', () => {
+      for (const file of ['docker-compose.full.yml', 'docker-compose.prod.yml', SHARED_FILE]) {
+        const lines = fs.readFileSync(path.join(rootDir, file), 'utf-8').split('\n');
+        lines.forEach((line, index) => {
+          if (!/^\s+cap_add:/.test(line)) return;
+          const above = lines.slice(Math.max(0, index - 6), index).join('\n');
+          expect(above, `${file}:${index + 1}`).toMatch(/#.*(needs|needed|because|for)/i);
+        });
+      }
     });
   });
 
