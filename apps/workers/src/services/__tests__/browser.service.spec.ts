@@ -101,6 +101,11 @@ describe('BrowserService', () => {
 
     expect(chromium.launch).toHaveBeenCalledWith({
       headless: true,
+      // REV-270: the workers' own shutdown drains the active jobs first; Playwright's default signal handlers would kill
+      // the browser under a running job the moment SIGTERM arrives
+      handleSIGINT: false,
+      handleSIGTERM: false,
+      handleSIGHUP: false,
       args: [
         '--no-sandbox',
         '--disable-setuid-sandbox',

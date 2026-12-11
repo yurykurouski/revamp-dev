@@ -95,7 +95,7 @@ async function startWorkers(): Promise<void> {
       { name: QUEUE_NAMES.MVP_PAGE, worker: mvpPageWorker },
       { name: QUEUE_NAMES.LOT_RESERVATION, worker: lotReservationWorker },
       { name: QUEUE_NAMES.OWNER_PREVIEW, worker: ownerPreviewWorker },
-    ].map(({ name, worker }) => ({ name, close: (force?: boolean) => worker.close(force) }));
+    ].map(({ name, worker }) => ({ name, pause: () => worker.pause(), close: (force?: boolean) => worker.close(force) }));
     let shuttingDown = false;
     const shutdown = async (signal: string) => {
       if (shuttingDown) {
@@ -108,7 +108,14 @@ async function startWorkers(): Promise<void> {
       metricsServer?.close();
       stopLlmCapabilitiesReporter();
       const forced = await closeWorkersWithin(workers, env.WORKERS_SHUTDOWN_TIMEOUT_MS);
-      if (forced.length === 0) console.log('[Workers] All active jobs finished.');
+      if (forced.length > 0) {
+        // Not closing the browser, Redis or MongoDB here: under a still-running job that would make its processor fail,
+        // and on its last attempt mark the lead failed, instead of leaving the job for BullMQ's stalled check to return
+        // to the queue. The process ends now; the browser and the connections go with it.
+        console.warn(`[Workers] Exiting with ${forced.join(', ')} still running; BullMQ returns their jobs to the queue once their lock expires.`);
+        process.exit(0);
+      }
+      console.log('[Workers] All active jobs finished.');
       await browserService.close();
       await redisConnection.quit();
       await mongoose.disconnect();

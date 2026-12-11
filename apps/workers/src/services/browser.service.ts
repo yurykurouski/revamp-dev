@@ -126,6 +126,11 @@ export class BrowserService {
       try {
         const launched = await chromium.launch({
           headless: true,
+          // REV-270: Playwright closes the browser on SIGTERM/SIGINT/SIGHUP by default, which fails the running job before
+          // the workers' own shutdown (index.ts) can drain it; that shutdown closes the browser itself, after the jobs
+          handleSIGINT: false,
+          handleSIGTERM: false,
+          handleSIGHUP: false,
           args: [
             '--no-sandbox',
             '--disable-setuid-sandbox',
