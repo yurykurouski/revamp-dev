@@ -200,13 +200,13 @@ function fakeRun(answer: (line: string) => Partial<{ status: number; stdout: str
 
 describe('resolveImageIds', () => {
   it('uses the digest of each Node image', () => {
-    const fake = fakeRun((line) => ({ stdout: line.includes('node:22-alpine') ? '"sha256:aaa"\n' : '"sha256:bbb"\n' }));
+    const fake = fakeRun((line) => ({ stdout: line.includes(images.BASE_VARIANTS.alpine) ? '"sha256:aaa"\n' : '"sha256:bbb"\n' }));
     expect(resolveImageIds(fake.run)).toEqual({ alpine: 'sha256:aaa', bookworm: 'sha256:bbb' });
   });
 
   it('falls back to the image names when the registry cannot be reached', () => {
     const fake = fakeRun(() => ({ status: 1 }));
-    expect(resolveImageIds(fake.run)).toEqual({ alpine: 'node:22-alpine', bookworm: 'node:22-bookworm-slim' });
+    expect(resolveImageIds(fake.run)).toEqual({ alpine: images.BASE_VARIANTS.alpine, bookworm: images.BASE_VARIANTS.bookworm });
   });
 });
 
@@ -232,10 +232,10 @@ describe('ensureBase', () => {
     ensureBase(root, {}, fake.run);
     const builds = fake.lines().filter((line) => line.startsWith('docker build '));
     expect(builds).toHaveLength(2);
-    expect(builds[0]).toContain('NODE_IMAGE=node:22-alpine');
+    expect(builds[0]).toContain(`NODE_IMAGE=${images.BASE_VARIANTS.alpine}`);
     expect(builds[0]).toContain('-t revamp-node-base:alpine-local');
     expect(builds[0]).toMatch(/-t revamp-node-base:alpine-[0-9a-f]{12} /);
-    expect(builds[1]).toContain('NODE_IMAGE=node:22-bookworm-slim');
+    expect(builds[1]).toContain(`NODE_IMAGE=${images.BASE_VARIANTS.bookworm}`);
     expect(builds[1]).toContain('-t revamp-node-base:bookworm-local');
     expect(builds[0]).toContain(`-f ${BASE_DOCKERFILE}`);
     for (const build of builds) {

@@ -60,7 +60,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       const content = fs.readFileSync(filePath, 'utf-8');
       expect(content).toContain('FROM base AS builder');
       expect(content).toContain('FROM base AS prod-deps');
-      expect(content).toContain('FROM node:22-alpine AS runner');
+      expect(content).toContain(`FROM ${BASE_VARIANTS.alpine} AS runner`);
       expect(content).toContain('USER node');
       expect(content).toContain('EXPOSE 4000');
       expect(content).toContain('HEALTHCHECK');
@@ -78,7 +78,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(content).toContain('FROM base AS prod-deps');
       expect(content).toContain('npm prune --omit=dev');
       expect(content).toContain('rm -rf apps/api apps/dashboard');
-      expect(content).toContain('FROM node:22-bookworm-slim AS runner');
+      expect(content).toContain(`FROM ${BASE_VARIANTS.bookworm} AS runner`);
       // The browser is installed once, by the installed Playwright version, and the apt lists are removed
       expect(content).toContain('playwright/cli.js install --with-deps --only-shell chromium');
       expect(content.match(/playwright[^\n]*install/g)).toHaveLength(1);
@@ -130,7 +130,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
       const content = fs.readFileSync(filePath, 'utf-8');
       expect(content).toContain('FROM base AS builder');
-      expect(content).toContain('FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner');
+      expect(content).toContain('FROM nginxinc/nginx-unprivileged:1.27.5-alpine AS runner');
       expect(content).toContain('/etc/nginx/conf.d/default.conf');
       expect(content).toContain('/usr/share/nginx/html');
       expect(content).toContain('USER nginx');
@@ -282,6 +282,60 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         expect(compose).toContain('image: ${IMAGE_REGISTRY:-ghcr.io/yurykurouski}/' + `revamp-${name}:` + '${IMAGE_TAG:-local}');
       }
       expect(fs.readFileSync(path.join(rootDir, 'deploy/deploy.sh'), 'utf-8')).toContain('export IMAGE_TAG');
+    });
+  });
+
+  describe('Pinned third-party images (REV-270)', () => {
+    /** A patch tag (1.27.5-alpine, v3.16.0, 7.0.50), or a digest */
+    const PINNED = [/:v?\d+\.\d+\.\d+([-.][\w.-]+)?$/, /@sha256:[0-9a-f]{64}$/];
+    const isPinned = (ref: string): boolean => PINNED.some((pattern) => pattern.test(ref));
+    /** Our own images, and the build stages and build arguments a Dockerfile refers to by name */
+    const isOwn = (ref: string): boolean => /^(revamp-|\$\{IMAGE_REGISTRY|ghcr\.io\/yurykurouski\/)/.test(ref) || ref.startsWith('${') || ref === 'base';
+
+    const composeImages = ['docker-compose.yml', 'docker-compose.prod.yml', 'docker-compose.full.yml', 'docker-compose.test.yml', SHARED_FILE].flatMap((file) => {
+      const content = fs.readFileSync(path.join(rootDir, file), 'utf-8');
+      return [...content.matchAll(/^\s*image:\s*(\S+)/gm)].map((match) => ({ where: file, ref: match[1] ?? '' }));
+    });
+    const dockerfiles = ['apps/api/Dockerfile', 'apps/workers/Dockerfile', 'apps/dashboard/Dockerfile', 'docker/base/Dockerfile'];
+    const fromImages = dockerfiles.flatMap((file) => {
+      const content = fs.readFileSync(path.join(rootDir, file), 'utf-8');
+      return [...content.matchAll(/^FROM\s+(\S+)/gm)].map((match) => ({ where: file, ref: match[1] ?? '' }));
+    });
+
+    it('pins every third-party image in the compose files to a patch tag or a digest', () => {
+      const third = composeImages.filter(({ ref }) => !isOwn(ref));
+      expect(third.length).toBeGreaterThan(4);
+      for (const { where, ref } of third) expect(isPinned(ref), `${where}: ${ref}`).toBe(true);
+    });
+
+    it('pins every FROM of the Dockerfiles that is not our base or a build stage', () => {
+      const stages = new Set<string>();
+      for (const file of dockerfiles) {
+        for (const match of fs.readFileSync(path.join(rootDir, file), 'utf-8').matchAll(/^FROM\s+\S+\s+AS\s+(\S+)/gim)) stages.add(match[1] ?? '');
+      }
+      const third = fromImages.filter(({ ref }) => !isOwn(ref) && !stages.has(ref));
+      expect(third.length).toBeGreaterThanOrEqual(2);
+      for (const { where, ref } of third) expect(isPinned(ref), `${where}: ${ref}`).toBe(true);
+    });
+
+    it('pins the NODE_IMAGE default, the full stack base args and BASE_VARIANTS', () => {
+      const base = fs.readFileSync(path.join(rootDir, 'docker/base/Dockerfile'), 'utf-8');
+      expect(base.match(/^ARG NODE_IMAGE=(\S+)/m)?.[1]).toSatisfy((ref: string) => isPinned(ref));
+      const full = fs.readFileSync(path.join(rootDir, 'docker-compose.full.yml'), 'utf-8');
+      const args = [...full.matchAll(/NODE_IMAGE:\s*(\S+)/g)].map((match) => match[1] ?? '');
+      expect(args).toHaveLength(2);
+      for (const ref of [...args, ...Object.values(BASE_VARIANTS) as string[]]) expect(isPinned(ref), ref).toBe(true);
+    });
+
+    it('pins the image deploy/backup.sh archives the uploads with', () => {
+      const script = fs.readFileSync(path.join(rootDir, 'deploy/backup.sh'), 'utf-8');
+      const ref = script.match(/TAR_IMAGE="\$\{TAR_IMAGE:-([^}]+)\}"/)?.[1] ?? '';
+      expect(isPinned(ref), ref).toBe(true);
+    });
+
+    it('keeps the runner images of the apps on the same Node release as BASE_VARIANTS', () => {
+      expect(fs.readFileSync(path.join(rootDir, 'apps/api/Dockerfile'), 'utf-8')).toContain(`FROM ${BASE_VARIANTS.alpine} AS runner`);
+      expect(fs.readFileSync(path.join(rootDir, 'apps/workers/Dockerfile'), 'utf-8')).toContain(`FROM ${BASE_VARIANTS.bookworm} AS runner`);
     });
   });
 
@@ -785,7 +839,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(compose.volumes.minio_data?.name).toBe('revamp-prod-minio-data');
       expect(compose.volumes.mongo_data?.name).toBe('revamp-prod-mongo-data');
       expect(read('deploy/backup.sh')).toContain('revamp-prod-minio-data');
-      expect(resolvedService('docker-compose.prod.yml', 'mongo').image).toBe('mongo:7.0');
+      expect(resolvedService('docker-compose.prod.yml', 'mongo').image).toBe('mongo:7.0.50');
       expect(compose.services.certbot?.image).toBe(`certbot/certbot:v5.10.0`);
       expect(read('deploy/init-cert.sh')).toContain('certbot/certbot:v5.10.0');
     });

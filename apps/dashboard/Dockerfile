@@ -19,7 +19,7 @@ RUN npm run build --workspace=@revamp/dashboard
 # 2. Production Web Server (Nginx, non-root)
 # ==========================================
 # REV-217: the unprivileged build runs as user `nginx` (101) and listens on 8080
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner
+FROM nginxinc/nginx-unprivileged:1.27.5-alpine AS runner
 
 COPY --from=builder --chown=nginx:nginx /app/apps/dashboard/dist /usr/share/nginx/html
 COPY --chown=nginx:nginx apps/dashboard/nginx.conf /etc/nginx/conf.d/default.conf

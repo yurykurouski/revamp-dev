@@ -20,7 +20,7 @@ RUN npm run build --workspace=@revamp/api
 # ==========================================
 # 2. Production Runner
 # ==========================================
-FROM node:22-alpine AS runner
+FROM node:22.24.0-alpine AS runner
 
 WORKDIR /app
 

@@ -156,7 +156,7 @@ services:
       context: .
       dockerfile: docker/base/Dockerfile
       args:
-        NODE_IMAGE: node:22-alpine
+        NODE_IMAGE: node:22.24.0-alpine
     image: revamp-node-base:alpine-${REVAMP_BASE_HASH:-local}
     scale: 0
     network_mode: none
@@ -166,7 +166,7 @@ services:
       context: .
       dockerfile: docker/base/Dockerfile
       args:
-        NODE_IMAGE: node:22-bookworm-slim
+        NODE_IMAGE: node:22.24.0-bookworm-slim
     image: revamp-node-base:bookworm-${REVAMP_BASE_HASH:-local}
     scale: 0
     network_mode: none

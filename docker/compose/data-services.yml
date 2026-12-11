@@ -12,7 +12,7 @@
 # environment file names an image of these services again.
 services:
   mongo:
-    image: mongo:7.0
+    image: mongo:7.0.50
     # Access control, a single-node replica set (rs0) and a keyFile generated once inside the mongo_config volume
     # (REV-198). Production replaces the command: it adds a cache limit.
     command:
@@ -29,11 +29,11 @@ services:
   # One-shot: scripts/mongo/ensure-ready.js creates the users and initiates rs0 (the script mount and the
   # entrypoint differ per environment)
   mongo-init:
-    image: mongo:7.0
+    image: mongo:7.0.50
     restart: "no"
 
   redis:
-    image: redis:7.0-alpine
+    image: redis:7.0.15-alpine
     command: redis-server --appendonly yes
     volumes:
       - redis_data:/data

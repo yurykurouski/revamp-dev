@@ -9,8 +9,8 @@
 #
 # Two flavors, one per C library, because `sharp` (workers) and `msgpackr-extract` (bullmq) install native
 # builds per libc and one node_modules cannot serve both:
-#   alpine   (node:22-alpine, musl)           -> API and dashboard
-#   bookworm (node:22-bookworm-slim, glibc)   -> workers (Playwright's Chromium needs glibc)
+#   alpine   (node:22.24.0-alpine, musl)           -> API and dashboard
+#   bookworm (node:22.24.0-bookworm-slim, glibc)   -> workers (Playwright's Chromium needs glibc)
 #
 # It is a build stage only: it is never run and never ships. The tag is `<variant>-<hash12>`, a hash of the
 # lockfile, the manifests, the packages and this file (scripts/lib/docker-images.mjs), so it is rebuilt exactly
@@ -19,7 +19,7 @@
 #   * docker-compose.prod.yml and CI: `additional_contexts: base: docker-image://${REVAMP_BASE_<VARIANT>}`
 #     (set by `node scripts/docker-images.mjs base`, pulled from GHCR when already pushed)
 #   * a manual build: `npm run docker:base`, then `--build-context base=docker-image://revamp-node-base:<variant>-local`
-ARG NODE_IMAGE=node:22-alpine
+ARG NODE_IMAGE=node:22.24.0-alpine
 FROM ${NODE_IMAGE}
 
 WORKDIR /app

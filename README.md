@@ -462,6 +462,7 @@ Settings reach every container as environment variables: `npm run dev` reads the
 | `REDIS_URL`, `REDIS_TLS` | api, workers | Redis URI (production: `redis://:<REDIS_PASSWORD>@redis:6379`; a `rediss://` URI of a managed Redis also works) and the TLS switch |
 | `LOG_FORMAT` | api, workers | `json` or `text`; empty means JSON when `NODE_ENV=production`, text otherwise |
 | `METRICS_PORT` | workers | Port of the workers' `GET /metrics` (9101); `0` switches it off |
+| `WORKERS_SHUTDOWN_TIMEOUT_MS` | workers | How long a stop (SIGTERM) waits for active jobs before force-closing the workers (50000, range 5000-600000); the unfinished jobs go back to the queue (REV-270). Keep it 10 s below the container's `stop_grace_period` (60s) |
 | `STACK_PROMETHEUS_PORT` | stack | Host port of Prometheus in the `monitoring` profile (9090) |
 | `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_ACCESS_KEY_FILE`, `S3_SECRET_KEY_FILE`, `REDIS_URL_FILE`, `REDIS_PASSWORD_FILE` | api, workers | Path of a Docker secret file that fills the variable without the `_FILE` suffix when that is empty (set by the compose files) |
 | `SECRETS_DIR` | prod | Directory of the Docker secret files that `deploy.sh` writes (`./.secrets`) |
