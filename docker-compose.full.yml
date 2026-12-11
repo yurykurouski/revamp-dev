@@ -90,6 +90,10 @@ services:
   redis:
     extends: { file: docker/compose/data-services.yml, service: redis }
     restart: unless-stopped
+    # Root at start (the entrypoint hands /data to redis, then su-exec drops to it). Needs SETUID and SETGID (su-exec:
+    # "failed switching to redis" without them) and DAC_READ_SEARCH (its `find` cannot read the appendonlydir directory, a
+    # redis-owned 700 directory, on the second start). No CHOWN: the files are redis's own.
+    cap_add: [SETUID, SETGID, DAC_READ_SEARCH]
     networks: [backend]
     healthcheck:
       interval: 5s

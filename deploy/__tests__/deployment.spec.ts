@@ -44,6 +44,8 @@ const resolvedService = (file: string, name: string): ComposeService => {
     if (key === 'extends') continue;
     const before = base[key];
     if (Array.isArray(before) && Array.isArray(value) && key === 'volumes') merged[key] = [...before, ...value];
+    // Compose adds the string lists of an extended service together (REV-270: a prod `cap_add` came out as the union)
+    else if (Array.isArray(before) && Array.isArray(value) && ['cap_add', 'cap_drop', 'security_opt', 'tmpfs'].includes(key)) merged[key] = [...new Set([...before, ...value])];
     else if (before && value && typeof before === 'object' && typeof value === 'object' && !Array.isArray(value)) merged[key] = { ...before, ...value };
     else merged[key] = value;
   }
@@ -444,6 +446,16 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
           expect(resolvedService(file, name).read_only, `${name} read_only`).toBe(true);
         }
       });
+    });
+
+    it('gives the dev redis the same capabilities as the container stack, and the shared file none (Compose would add them up)', () => {
+      expect(loadCompose(SHARED_FILE).services.redis?.cap_add).toBeUndefined();
+      expect([...(resolvedService('docker-compose.yml', 'redis').cap_add ?? [])].sort()).toEqual(['DAC_READ_SEARCH', 'SETGID', 'SETUID']);
+      for (const name of ['mongo', 'redis', 'minio', 'minio-volume', 'minio-init']) {
+        const service = resolvedService('docker-compose.yml', name);
+        expect(service.security_opt, `${name} security_opt`).toContain('no-new-privileges:true');
+        expect(service.cap_drop, `${name} cap_drop`).toContain('ALL');
+      }
     });
 
     it('lets the workers stop 10 s after their own drain deadline', () => {

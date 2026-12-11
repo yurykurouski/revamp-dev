@@ -59,10 +59,9 @@ services:
     image: redis:7.0.15-alpine
     <<: *hardening
     stop_grace_period: 15s
-    # Root at start (the entrypoint hands /data to redis, then su-exec drops to it). Needs SETUID and SETGID (su-exec:
-    # "failed switching to redis" without them) and DAC_READ_SEARCH (its `find` cannot read the appendonlydir directory, a redis-owned
-    # 700 directory, on the second start). No CHOWN: the files are redis's own.
-    cap_add: [SETUID, SETGID, DAC_READ_SEARCH]
+    # No `cap_add` here, on purpose: Compose adds the lists of an extended service together, and production runs its own
+    # wrapper as root with a different set. Dev and the container stack add [SETUID, SETGID, DAC_READ_SEARCH] themselves
+    # (docker-compose.yml, docker-compose.full.yml); production adds [DAC_OVERRIDE] (docker-compose.prod.yml).
     # Writes only to /data (the volume) and /tmp
     read_only: true
     tmpfs: [/tmp]
