@@ -400,7 +400,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     const CAP_ADD: Record<string, Record<string, string[]>> = {
       'docker-compose.full.yml': {
         mongo: ['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE'],
-        redis: ['SETUID', 'SETGID', 'DAC_READ_SEARCH'],
+        redis: ['CHOWN', 'SETUID', 'SETGID', 'DAC_READ_SEARCH'],
         'minio-volume': ['CHOWN', 'DAC_READ_SEARCH'],
       },
       'docker-compose.prod.yml': {
@@ -450,7 +450,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
     it('gives the dev redis the same capabilities as the container stack, and the shared file none (Compose would add them up)', () => {
       expect(loadCompose(SHARED_FILE).services.redis?.cap_add).toBeUndefined();
-      expect([...(resolvedService('docker-compose.yml', 'redis').cap_add ?? [])].sort()).toEqual(['DAC_READ_SEARCH', 'SETGID', 'SETUID']);
+      expect([...(resolvedService('docker-compose.yml', 'redis').cap_add ?? [])].sort()).toEqual(['CHOWN', 'DAC_READ_SEARCH', 'SETGID', 'SETUID']);
       for (const name of ['mongo', 'redis', 'minio', 'minio-volume', 'minio-init']) {
         const service = resolvedService('docker-compose.yml', name);
         expect(service.security_opt, `${name} security_opt`).toContain('no-new-privileges:true');

@@ -60,7 +60,7 @@ services:
     <<: *hardening
     stop_grace_period: 15s
     # No `cap_add` here, on purpose: Compose adds the lists of an extended service together, and production runs its own
-    # wrapper as root with a different set. Dev and the container stack add [SETUID, SETGID, DAC_READ_SEARCH] themselves
+    # wrapper as root with a different set. Dev and the container stack add [CHOWN, SETUID, SETGID, DAC_READ_SEARCH] themselves
     # (docker-compose.yml, docker-compose.full.yml); production adds [DAC_OVERRIDE] (docker-compose.prod.yml).
     # Writes only to /data (the volume) and /tmp
     read_only: true

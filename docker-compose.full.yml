@@ -90,10 +90,11 @@ services:
   redis:
     extends: { file: docker/compose/data-services.yml, service: redis }
     restart: unless-stopped
-    # Root at start (the entrypoint hands /data to redis, then su-exec drops to it). Needs SETUID and SETGID (su-exec:
-    # "failed switching to redis" without them) and DAC_READ_SEARCH (its `find` cannot read the appendonlydir directory, a
-    # redis-owned 700 directory, on the second start). No CHOWN: the files are redis's own.
-    cap_add: [SETUID, SETGID, DAC_READ_SEARCH]
+    # Root at start (the entrypoint hands /data to redis, then su-exec drops to it). Needs CHOWN (a volume whose mount
+    # point is root-owned, such as the tmpfs volumes of `npm run stack:test`: "chown: .: Operation not permitted" and a
+    # crash loop without it), SETUID and SETGID (su-exec: "failed switching to redis") and DAC_READ_SEARCH (its `find`
+    # cannot read the appendonlydir directory, a redis-owned 700 directory, on the second start).
+    cap_add: [CHOWN, SETUID, SETGID, DAC_READ_SEARCH]
     networks: [backend]
     healthcheck:
       interval: 5s
