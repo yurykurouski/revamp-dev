@@ -85,6 +85,14 @@ describe('buildTestEnv (REV-268)', () => {
   });
 });
 
+describe('the test stack and the monitoring secret (REV-269)', () => {
+  it('needs no Grafana password: the monitoring profile is never started, so its secret file is not written', () => {
+    const env = buildTestEnv({ dir: '/tmp/secrets', apiPort: 1, dashboardPort: 2 });
+    expect(env).not.toHaveProperty('STACK_GRAFANA_ADMIN_PASSWORD');
+    expect(TEST_COMPOSE_FILES.join(' ')).not.toMatch(/monitoring/);
+  });
+});
+
 describe('composeArgs (REV-268)', () => {
   it('names the project, the env file and both compose files, in that order', () => {
     expect(TEST_COMPOSE_FILES).toEqual(['docker-compose.full.yml', 'docker-compose.test.yml']);

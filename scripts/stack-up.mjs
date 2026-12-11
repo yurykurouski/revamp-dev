@@ -37,7 +37,7 @@ try {
   const secretFiles = writeStackSecretFiles(root, parseEnv(fs.readFileSync(path.join(root, '.env'), 'utf8')));
   log.ok(`Wrote the Docker secret files ${secretFiles.join(', ')} to .stack-secrets/`);
 
-  // `npm run stack:up -- --monitoring` also starts Prometheus; `-- --debug` adds docker-compose.debug.yml
+  // `npm run stack:up -- --monitoring` also starts Prometheus, Loki, Alloy, cAdvisor and Grafana (REV-269); `-- --debug` adds docker-compose.debug.yml
   const flags = process.argv.slice(2);
   const monitoring = flags.includes('--monitoring');
   const debug = flags.includes('--debug');
@@ -55,7 +55,10 @@ try {
   const env = parseEnv(fs.readFileSync(path.join(root, '.env'), 'utf8'));
   log.ok(`Dashboard: http://localhost:${env.STACK_DASHBOARD_PORT || 8080}`);
   log.ok(`API:       http://localhost:${env.STACK_API_PORT || 4000}/api/v1/health`);
-  if (monitoring) log.ok(`Prometheus: http://localhost:${env.STACK_PROMETHEUS_PORT || 9090}`);
+  if (monitoring) {
+    log.ok(`Prometheus: http://localhost:${env.STACK_PROMETHEUS_PORT || 9090}`);
+    log.ok(`Grafana:    http://localhost:${env.STACK_GRAFANA_PORT || 3000} (user admin, password: STACK_GRAFANA_ADMIN_PASSWORD in .env)`);
+  }
   if (debug) log.ok('Debugger: api 127.0.0.1:9229, workers 127.0.0.1:9230 (docker-compose.debug.yml)');
   log.ok('Stop it with `npm run stack:down` (data stays in Docker volumes)');
 } catch (error) {
