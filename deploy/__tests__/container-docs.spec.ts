@@ -110,3 +110,34 @@ describe('README › Containers', () => {
     expect(section).toContain('npm run docker:prune');
   });
 });
+
+/** REV-270: the README says what every container runs as, what it keeps, how it stops, and which versions are pinned */
+describe('README › Hardening, shutdown and image versions (REV-270)', () => {
+  const rootDir = path.resolve(__dirname, '../..');
+  const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf-8');
+
+  it('has the restrictions table, the shutdown deadline and the bump procedure', () => {
+    for (const text of ['Runs as / why', 'WORKERS_SHUTDOWN_TIMEOUT_MS', 'Image versions and bumping', 'no-new-privileges', 'Stop grace period']) {
+      expect(readme, text).toContain(text);
+    }
+  });
+
+  it('names every third-party image of the compose files and Dockerfiles with its pinned tag and a digest', () => {
+    const files = ['docker-compose.full.yml', 'docker-compose.prod.yml', 'docker/compose/data-services.yml', 'apps/dashboard/Dockerfile', 'apps/api/Dockerfile', 'apps/workers/Dockerfile', 'docker/base/Dockerfile'];
+    const refs = new Set<string>();
+    for (const file of files) {
+      const text = fs.readFileSync(path.join(rootDir, file), 'utf-8');
+      for (const match of text.matchAll(/^\s*image:\s*(\S+)/gm)) refs.add(match[1] ?? '');
+      for (const match of text.matchAll(/^FROM\s+(\S+)(?:\s+AS\s+\S+)?/gim)) refs.add(match[1] ?? '');
+      for (const match of text.matchAll(/NODE_IMAGE[:=]\s*(\S+)/g)) refs.add(match[1] ?? '');
+    }
+    const third = [...refs].filter((ref) => /^[\w./-]+[:@]/.test(ref) && !/^(revamp-|ghcr\.io|\$\{)/.test(ref) && ref !== 'base' && !ref.includes('${'));
+    expect(third.length).toBeGreaterThan(5);
+    for (const ref of third) {
+      const [name, tag] = ref.includes('@') ? [ref.split('@')[0] ?? '', ref.split('@')[1] ?? ''] : (ref.split(':') as [string, string]);
+      expect(readme, ref).toContain(ref.includes('@') ? tag : `\`${tag}\``);
+      expect(readme, `${name} row`).toContain(name.replace(/^library\//, ''));
+    }
+    expect(readme).toMatch(/\| `mongo` \| `7\.0` \| `7\.0\.50` \| `sha256:[0-9a-f]{64}`/);
+  });
+});
