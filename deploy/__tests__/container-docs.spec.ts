@@ -123,7 +123,7 @@ describe('README › Hardening, shutdown and image versions (REV-270)', () => {
   });
 
   it('names every third-party image of the compose files and Dockerfiles with its pinned tag and a digest', () => {
-    const files = ['docker-compose.full.yml', 'docker-compose.prod.yml', 'docker/compose/data-services.yml', 'apps/dashboard/Dockerfile', 'apps/api/Dockerfile', 'apps/workers/Dockerfile', 'docker/base/Dockerfile'];
+    const files = ['docker-compose.full.yml', 'docker-compose.prod.yml', 'docker/compose/data-services.yml', 'apps/dashboard/Dockerfile', 'apps/api/Dockerfile', 'apps/workers/Dockerfile', 'docker/base/Dockerfile', 'docker/loki/Dockerfile'];
     const refs = new Set<string>();
     for (const file of files) {
       const text = fs.readFileSync(path.join(rootDir, file), 'utf-8');
@@ -131,7 +131,7 @@ describe('README › Hardening, shutdown and image versions (REV-270)', () => {
       for (const match of text.matchAll(/^FROM\s+(\S+)(?:\s+AS\s+\S+)?/gim)) refs.add(match[1] ?? '');
       for (const match of text.matchAll(/NODE_IMAGE[:=]\s*(\S+)/g)) refs.add(match[1] ?? '');
     }
-    const third = [...refs].filter((ref) => /^[\w./-]+[:@]/.test(ref) && !/^(revamp-|ghcr\.io|\$\{)/.test(ref) && ref !== 'base' && !ref.includes('${'));
+    const third = [...refs].filter((ref) => /^[\w./-]+[:@]/.test(ref) && !/^(revamp-|ghcr\.io\/yurykurouski|\$\{)/.test(ref) && ref !== 'base' && !ref.includes('${'));
     expect(third.length).toBeGreaterThan(5);
     for (const ref of third) {
       const [name, tag] = ref.includes('@') ? [ref.split('@')[0] ?? '', ref.split('@')[1] ?? ''] : (ref.split(':') as [string, string]);
@@ -139,5 +139,30 @@ describe('README › Hardening, shutdown and image versions (REV-270)', () => {
       expect(readme, `${name} row`).toContain(name.replace(/^library\//, ''));
     }
     expect(readme).toMatch(/\| `mongo` \| `7\.0` \| `7\.0\.50` \| `sha256:[0-9a-f]{64}`/);
+  });
+});
+
+/** REV-269: the README documents the monitoring profile */
+describe('README › Monitoring profile (REV-269)', () => {
+  const rootDir = path.resolve(__dirname, '../..');
+  const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf-8');
+
+  it('has a container-table row for every new service and names the Grafana variables', () => {
+    for (const service of ['docker-socket-proxy', 'cadvisor', 'loki', 'alloy', 'grafana']) {
+      expect(readme, `${service} row`).toContain(`| \`${service}\` (\`monitoring\``);
+      expect(readme, `${service} restrictions row`).toMatch(new RegExp(`\\| \`${service}\` \\| `));
+    }
+    for (const name of ['STACK_GRAFANA_PORT', 'STACK_GRAFANA_ADMIN_PASSWORD']) expect(readme).toContain(`\`${name}\``);
+  });
+
+  it('shows the three LogQL examples, a PromQL query and why production stays without the profile', () => {
+    for (const query of ['{service="api"}', '{service="api", level="error"}', '{component="audit"}', 'container_memory_working_set_bytes', 'Production does not run this profile']) {
+      expect(readme, query).toContain(query);
+    }
+  });
+
+  it('warns against mounting docker.sock anywhere but the proxy, in the README and the root AGENTS.md', () => {
+    expect(readme).toContain('Only `docker-socket-proxy` mounts `/var/run/docker.sock`');
+    expect(fs.readFileSync(path.join(rootDir, 'AGENTS.md'), 'utf-8')).toContain('never mount `/var/run/docker.sock` in any other service');
   });
 });

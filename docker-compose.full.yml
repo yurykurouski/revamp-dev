@@ -359,7 +359,7 @@ services:
       start_period: 5s
     deploy:
       resources:
-        limits: { cpus: "0.1", memory: 32m }
+        limits: { cpus: "0.1", memory: 64m }
     logging: *logging
 
   # Per-container CPU, memory against the limit, network and start time. It reads the cgroup files of the host (mounted
@@ -508,7 +508,7 @@ services:
       start_period: 30s
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 256m }
+        limits: { cpus: "0.5", memory: 512m }
     logging: *logging
 
 # Docker secrets: files that `npm run stack:up` writes (mode 600, git-ignored) and Docker mounts read-only

@@ -299,9 +299,27 @@ flowchart LR
   workers --- minio
   mongo_init["mongo-init (one-shot)"] -.->|users and rs0| mongo
   minio_init["minio-init (one-shot)"] -.->|buckets| minio
+  subgraph monitoring [profile: monitoring, REV-269]
+    prometheus["prometheus"]
+    grafana["grafana<br/>127.0.0.1:3000"]
+    loki[("loki")]
+    alloy["alloy"]
+    cadvisor["cadvisor"]
+    proxy["docker-socket-proxy<br/>GET only"]
+  end
+  browser -->|127.0.0.1:3000| grafana
+  grafana --- prometheus
+  grafana --- loki
+  prometheus -->|scrapes| api
+  prometheus -->|scrapes| workers
+  prometheus -->|scrapes| cadvisor
+  alloy -->|logs| loki
+  alloy -->|containers, logs| proxy
+  cadvisor -->|container names| proxy
+  proxy -.->|"/var/run/docker.sock (read-only API)"| docker[(Docker)]
 ```
 
-Volumes: `mongo_data`, `mongo_config` (the replica set keyFile), `redis_data`, `minio_data`. Production (REV-211, [Production stack](#production-stack-rev-211)) runs the same data services on one server, on an internal network, with nginx and certbot in front of the apps.
+Volumes: `mongo_data`, `mongo_config` (the replica set keyFile), `redis_data`, `minio_data`, and in the `monitoring` profile `prometheus_data`, `loki_data`, `grafana_data`. Production (REV-211, [Production stack](#production-stack-rev-211)) runs the same data services on one server, on an internal network, with nginx and certbot in front of the apps.
 
 ### Images
 
@@ -313,6 +331,11 @@ Volumes: `mongo_data`, `mongo_config` (the replica set keyFile), `redis_data`, `
 | `revamp-dashboard` (`apps/dashboard/Dockerfile`) | Static React app | `nginxinc/nginx-unprivileged:1.27.5-alpine`, Vite build in a Node stage `FROM` the base | 59.8 MB | `nginx` (101), 8080 | `wget` on `/` |
 | `mongo` | Data (replica set `rs0`, access control) | official `mongo:7.0.50` | n/a | | `mongosh` ping |
 | `redis` | BullMQ queues and tokens | official `redis:7.0.15-alpine` | n/a | | `redis-cli ping` |
+| `revamp-loki` (`docker/loki/Dockerfile`, profile `monitoring`, REV-269) | Log storage and query | `grafana/loki:3.7.11` plus a static `busybox:1.37.0-musl` binary: the Loki image holds only the `loki` binary, no shell and no `wget`, so a healthcheck had nothing to run | 153 MB | `10001`, 3100 | `busybox wget` on `/ready` |
+| `grafana/alloy` (profile `monitoring`) | Log shipper: Docker API to Loki (Promtail is end of life, Alloy is its successor) | official `grafana/alloy:v1.22.1` (Ubuntu 24.04, has `bash` for the healthcheck) | 721 MB | `alloy` (473), 12345 inside | `bash` `/dev/tcp` request to `/-/ready` |
+| `ghcr.io/google/cadvisor` (profile `monitoring`) | Per-container CPU, memory, network, start time | official `cadvisor:v0.61.1`, the reference exporter for container cgroups | 63.5 MB | root, 8080 | `wget` on `/healthz` |
+| `grafana/grafana` (profile `monitoring`) | Dashboards over Prometheus and Loki | official `grafana/grafana:13.3.3` | 1.38 GB | `grafana` (472), 3000 | `wget` on `/api/health` |
+| `tecnativa/docker-socket-proxy` (profile `monitoring`) | The only reader of `docker.sock`: a read-only Docker API for Alloy and cAdvisor | official `v0.5.0` (HAProxy on Alpine, 44 MB) | 44.2 MB | root, 2375 inside | `wget` on `/version` |
 | `minio`, `minio-volume`, `minio-init` | S3 storage, volume ownership, bucket creation | `cgr.dev/chainguard/minio` pinned by digest (MinIO's own images are no longer published, REV-244) | n/a | | `mc ready` |
 
 Sizes are `docker images` output on 10 Dec 2026 (the same on `main` and on the REV-266 branch: the base adds nothing to an app image; the figures of 22 Nov were 192 MB, 958 MB and 57.6 MB, the difference is dependency updates since); before REV-217 the workers image was 3.27 GB. Every app image is built in two stages (compile with dev dependencies, copy only `dist` and production `node_modules` into the runner), runs as a non-root user, holds no secret (settings arrive as environment variables at run time) and logs to stdout and stderr.
@@ -327,7 +350,12 @@ Sizes are `docker images` output on 10 Dec 2026 (the same on `main` and on the R
 | `mongo` | Database | none | `mongo_data`, `mongo_config` | 1 GB / 1 | unless-stopped |
 | `redis` | Queues | none | `redis_data` | 256 MB / 0.5 | unless-stopped |
 | `minio` | Object storage | none | `minio_data` | 512 MB / 0.5 | unless-stopped |
-| `prometheus` (profile `monitoring`) | Scrapes `/metrics` of the API and workers | 127.0.0.1:9090 | `prometheus_data` | 256 MB / 0.5 | unless-stopped |
+| `prometheus` (profile `monitoring`) | Scrapes `/metrics` of the API, the workers and cAdvisor | 127.0.0.1:9090 | `prometheus_data` | 256 MB / 0.5 | unless-stopped |
+| `docker-socket-proxy` (`monitoring`, REV-269) | Read-only Docker API (`GET` containers, info, version, events, networks; `POST=0`); the only container that mounts `docker.sock` | none | the socket, read-only | 64 MB / 0.1 | unless-stopped |
+| `cadvisor` (`monitoring`) | CPU, memory against the limit, network and start time per container | none | `/`, `/sys`, `/var/lib/docker`, all read-only | 192 MiB / 0.25 | unless-stopped |
+| `loki` (`monitoring`) | Logs of this project's containers, 72 h retention | none | `loki_data` | 256 MB / 0.5 | unless-stopped |
+| `alloy` (`monitoring`) | Reads the logs through the proxy and pushes them to Loki | none | none (config read-only; storage path is a tmpfs) | 192 MiB / 0.25 | unless-stopped |
+| `grafana` (`monitoring`) | Dashboards `Containers` and `Logs`; data sources Prometheus and Loki | 127.0.0.1:3000 (`STACK_GRAFANA_PORT`) | `grafana_data` | 512 MB / 0.5 | unless-stopped |
 | `nginx`, `certbot` (production only) | TLS and reverse proxy, certificate renewal | 80, 443 (nginx) | `certs`, `certbot-challenge` | none | nginx always; certbot loops `renew` every 12 h itself |
 
 Production is described in [Production stack](#production-stack-rev-211); it also rotates `json-file` logs (10 to 20 MB, 3 to 5 files) on every container.
@@ -346,11 +374,16 @@ Every container, one-shots included, runs with `security_opt: no-new-privileges:
 | `minio` | `65532` | none | read-only, `/tmp` and `/home/nonroot` tmpfs | 15 s |
 | `minio-volume` (one-shot) | root: hands the volume to `65532` and exits | `CHOWN` (the chown), `DAC_READ_SEARCH` (walk directories another user owns) | writable | n/a |
 | `mongo-init`, `minio-init` (one-shots) | root, `mc` as `65532` | none | writable | n/a |
-| `prometheus` | image user (`nobody`) | none | read-only (data in `prometheus_data`) | default |
+| `prometheus` | image user (`nobody`) | none | read-only (data in `prometheus_data`, the rendered config in a `/tmp` tmpfs) | default |
+| `docker-socket-proxy` | root: the image has no other user and the socket belongs to root; root owns it, so `cap_drop: ALL` still works | none (it starts without any) | read-only, `/tmp` and `/run` tmpfs (HAProxy's config and pid file) | default |
+| `cadvisor` | root: it reads `/var/lib/docker`, which only root may open; as `65534` it answers "failed to identify the read-write layer" for every container and reports none of them | none; not `privileged` | read-only | default |
+| `loki` | `10001` | none | read-only, `/tmp` tmpfs, data in `loki_data` | default |
+| `alloy` | `alloy` (473): `/var/lib/alloy` is `alloy`-only (770), so root without `DAC_OVERRIDE` cannot open it | none | read-only, `/tmp` and `/var/lib/alloy/data` tmpfs | default |
+| `grafana` | `grafana` (472) | none | read-only, `/tmp` tmpfs, data in `grafana_data` | default |
 | `nginx` (production) | root master (binds 80 and 443, reads the certificates), workers as `nginx` | `CHOWN` (cache directories), `SETUID` and `SETGID` (workers), `NET_BIND_SERVICE` (kept for engines older than Docker 20.10; newer ones let a container bind ports below 1024, and it was not needed in the check) | read-only, `/var/cache/nginx`, `/var/run`, `/etc/nginx/conf.d` tmpfs | 15 s |
 | `certbot` (production) | root: owns the certificate volume | `DAC_OVERRIDE`, `FOWNER` (kept for rewriting the certificate files in place; a renewal needs a real CA, so it cannot be run in a check) | writable (`/var/log/letsencrypt`) | default |
 
-Healthchecks: the API, workers and dashboard have theirs in their Dockerfiles; `mongo`, `redis`, `minio` as in the image table; `prometheus` asks `/-/healthy`; production `nginx` runs `nginx -t -q` and asks a health server that listens only on `127.0.0.1:8081` (`GET /healthz`, no compose file publishes it); `certbot` is healthy while `/tmp/certbot-heartbeat`, which its loop touches after every renewal attempt (successful or not: a failed renewal shows in the logs), is younger than 13 h.
+Healthchecks: the API, workers and dashboard have theirs in their Dockerfiles; `mongo`, `redis`, `minio` as in the image table; `prometheus` asks `/-/healthy`; the `monitoring` services have theirs in the image table (REV-269); production `nginx` runs `nginx -t -q` and asks a health server that listens only on `127.0.0.1:8081` (`GET /healthz`, no compose file publishes it); `certbot` is healthy while `/tmp/certbot-heartbeat`, which its loop touches after every renewal attempt (successful or not: a failed renewal shows in the logs), is younger than 13 h.
 
 **Graceful shutdown.** On SIGTERM the workers stop taking jobs and wait for the active ones for at most `WORKERS_SHUTDOWN_TIMEOUT_MS` (default 50000). A job still running then is force-closed and the process exits 0 at once, without closing Chromium or the connections under it: BullMQ's stalled check returns the job to the queue after its lock expires (about a minute, `owner-preview` fails it as `stalled` by design). A deploy therefore never kills a job half-way unless it runs longer than the deadline. Playwright's own SIGTERM handler is switched off (`handleSIGTERM: false`), because it closed the browser under a running job and failed it. Measured on a check project: an audit with a 20 s page load, `docker stop` 5 s in, stopped after 22.4 s with exit code 0 and the job finished by its normal path; with `WORKERS_SHUTDOWN_TIMEOUT_MS=5000` it stopped after 5.2 s, logged the forced queue, exited 0, and after `docker start` the job ran again about 75 s later and ended by its normal path.
 
@@ -368,6 +401,12 @@ No third-party image follows a moving tag. Each is pinned to the patch tag whose
 | `node` (bookworm) | `22-bookworm-slim` | `22.24.0-bookworm-slim` | `sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070` | `BASE_VARIANTS`, `docker-compose.full.yml`, `apps/workers/Dockerfile` |
 | `prom/prometheus` | `v3.16.0` (already) | `v3.16.0` | `sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06` | `docker-compose.full.yml` |
 | `certbot/certbot` | `v5.10.0` (already) | `v5.10.0` | `sha256:c5698da859429ccee0fcc299a8000368198222d1f9e789ab6e388b491e8ce06d` | `docker-compose.prod.yml`, `deploy/init-cert.sh` |
+| `grafana/loki` (base of `revamp-loki`) | none (new, REV-269) | `3.7.11` | `sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e` | `docker/loki/Dockerfile` |
+| `busybox` (stage of `revamp-loki`) | none (new, REV-269) | `1.37.0-musl` | see `docker buildx imagetools inspect busybox:1.37.0-musl` | `docker/loki/Dockerfile` |
+| `grafana/alloy` | none (new, REV-269) | `v1.22.1` | `sha256:74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9` | `docker-compose.full.yml` |
+| `ghcr.io/google/cadvisor` | none (new, REV-269) | `v0.61.1` | `sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916` | `docker-compose.full.yml` |
+| `grafana/grafana` | none (new, REV-269) | `13.3.3` | `sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64` | `docker-compose.full.yml` |
+| `tecnativa/docker-socket-proxy` | none (new, REV-269) | `v0.5.0` | `sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459` | `docker-compose.full.yml` |
 | `cgr.dev/chainguard/minio` | digest (already) | digest | `sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4` | `docker/compose/data-services.yml` |
 
 To bump one: look up the new patch tag, compare `docker buildx imagetools inspect <tag>` with the digest you expect, change it in the one place named above (the Node image in `BASE_VARIANTS` in `scripts/lib/docker-images.mjs` and its three mirrors, which a test keeps in step), add the new digest to this table, then run `npm run stack:test` and a production check on a separate project (`deploy/deploy.sh` is never the first place a new image runs). A Node bump changes the base image hash once: CI rebuilds the base. `deploy/__tests__/deployment.spec.ts` fails on a third-party image without a patch tag or a digest.
@@ -400,6 +439,29 @@ To bump one: look up the new patch tag, compare `docker buildx imagetools inspec
 * **Compose files.** `docker-compose.yml` (development infrastructure for `npm run dev`), `docker-compose.full.yml` (the whole system, `npm run stack:up`), `docker-compose.debug.yml` (override for the full stack), `docker-compose.test.yml` (REV-268: override for the full stack that makes it the throw-away test environment, `npm run stack:test`) and `docker-compose.prod.yml` (production). `docker/compose/data-services.yml` is not run by itself: dev, full and prod each `extend` it for MongoDB, Redis and MinIO. See [Environments: dev, test, prod](#environments-dev-test-prod). The unit tests (`npm test`) need no containers.
 * **Debug mode.** `npm run stack:up -- --debug`, or `docker compose -f docker-compose.full.yml -f docker-compose.debug.yml up -d`, starts the API and the workers with the Node inspector (`127.0.0.1:9229` and `127.0.0.1:9230`, attach from VS Code or `chrome://inspect`), switches logs to text and publishes MongoDB, Redis and MinIO on 127.0.0.1 (ports 27018, 6380, 9100) for a GUI client. Everything binds to the loopback interface.
 
+### Logs and metrics in Grafana (REV-269)
+
+`npm run stack:up -- --monitoring` starts Prometheus, Loki, Alloy, cAdvisor, Grafana and the Docker API proxy (profile `monitoring`; `stack:down` stops them too).
+
+* **Open Grafana:** `http://localhost:3000` (`STACK_GRAFANA_PORT`), user `admin`, password `STACK_GRAFANA_ADMIN_PASSWORD` from `.env` (generated by `stack:up`, written to `.stack-secrets/grafana_admin_password` and read by Grafana as a Docker secret; no password is in the repo or in a provisioning file). Anonymous access and sign-up are off. Both data sources (Prometheus, Loki) and both dashboards are provisioned from `deploy/grafana`.
+* **Dashboard `Containers`:** per service CPU (cores), memory working set with the limit as a dashed line, memory used of the limit, network rx/tx, and restarts in the last hour (`changes(container_start_time_seconds[1h])`: cAdvisor has no restart counter, a new start time is a restart).
+* **Dashboard `Logs`:** errors by service over 5 minutes, API requests by status, and the log lines filtered by `service` and `level`.
+* **Only this project's containers.** The machine may also run `revamp-mongo`, other stacks and other applications. Alloy collects only containers that carry this compose project's label (`COMPOSE_PROJECT_NAME`, passed from Compose, so `stack:test` and check projects use their own name), and Prometheus keeps only cAdvisor series with that project label (`metric_relabel_configs`, the project name is substituted into the config before Prometheus starts). Through the proxy Alloy and cAdvisor can still list every container of the host; they only read.
+* **Docker API access.** Only `docker-socket-proxy` mounts `/var/run/docker.sock` (a read-only mount does not limit the API, which is why the proxy exists). It answers `GET` on containers, info, version, events and networks and `403` on everything else, and every `POST` (create, exec, start, delete) is refused (`POST=0`). It sits alone with Alloy and cAdvisor on the `internal` network `monitoring-docker`. Never mount the socket in another service. cAdvisor additionally mounts `/`, `/sys` and `/var/lib/docker` read-only, runs as root without `privileged` and without any capability.
+* **Labels in Loki:** `project`, `service` (the compose service), `container`, and for the JSON lines of the API and workers `level` and `component`. Redis and MinIO write plain text: they have `service` and `container` and no `level`. Retention is 72 hours.
+
+LogQL examples (Explore, data source Loki):
+
+```
+{service="api"}
+{service="api", level="error"}
+{component="audit"}
+```
+
+PromQL example (memory against the limit, Prometheus or Explore): `sum by (container_label_com_docker_compose_service) (container_memory_working_set_bytes{container_label_com_docker_compose_project="revamp-stack"}) / sum by (container_label_com_docker_compose_service) (container_spec_memory_limit_bytes{container_label_com_docker_compose_project="revamp-stack"} > 0)`.
+
+On Docker Desktop (macOS, Windows) cAdvisor sees the cgroups of the Linux VM; the container metrics above were measured there. Linux is the reference. **Production does not run this profile** (REV-211): the 4 GB server has no room for it (the five services add about 0.6 GB in use and 1.2 GB of limits on top of the 3.2 GB the production limits already add up to). To try it there anyway, copy the five services and `monitoring-docker` from `docker-compose.full.yml` into a compose override and raise the swap; it is not part of `deploy/deploy.sh`.
+
 ### Environments: dev, test, prod
 
 REV-268. Three environments, each with its own compose file or files, project and start command. The container stack (`docker-compose.full.yml`, `npm run stack:up`) is what a developer runs to try the whole system; the **test** environment is that file plus an override, never a copy.
@@ -425,7 +487,7 @@ REV-268. Three environments, each with its own compose file or files, project an
 
 ### Resource requirements
 
-* Idle, the whole stack uses about 390 MB of memory (measured with `docker stats`: workers 125 MB, MongoDB 125 MB, MinIO 73 MB, API 41 MB, dashboard 12 MB, Redis 10 MB). A running audit adds a Chromium process inside the workers' 2 GB limit; that figure has not been measured under load.
+* Idle, the whole stack uses about 390 MB of memory (measured with `docker stats`: workers 125 MB, MongoDB 125 MB, MinIO 73 MB, API 41 MB, dashboard 12 MB, Redis 10 MB). With `--monitoring` (REV-269) the figure is about 1.0 GB: Prometheus 45 MB, Grafana 240 to 320 MB (grows with open dashboards), Loki 85 to 120 MB, Alloy 75 to 90 MB, cAdvisor 17 to 22 MB, the proxy 22 MB (`docker stats`, limits 512, 256, 192, 192 and 64 MB), and the profile's limits add 1.5 GB to the 4.4 GB below. A running audit adds a Chromium process inside the workers' 2 GB limit; that figure has not been measured under load.
 * Minimum for the full stack: 2 CPUs and 4 GB of RAM given to Docker (the limits add up to about 4.4 GB when every service peaks at once, which a normal run does not), and roughly 3 GB of disk for the images and empty volumes.
 * Time: with the images built, the stack starts from empty volumes in about 31 s; the first `stack:up` with three builds took about 2 min on a warm layer cache. A cold build of the three app images (empty builder cache) takes about 3 min on Docker Desktop (see the table under [Layer caching and clean-up](#layer-caching-and-clean-up)).
 
@@ -504,6 +566,8 @@ Settings reach every container as environment variables: `npm run dev` reads the
 | `METRICS_PORT` | workers | Port of the workers' `GET /metrics` (9101); `0` switches it off |
 | `WORKERS_SHUTDOWN_TIMEOUT_MS` | workers | How long a stop (SIGTERM) waits for active jobs before force-closing the workers (50000, range 5000-600000); the unfinished jobs go back to the queue (REV-270). Keep it 10 s below the container's `stop_grace_period` (60s) |
 | `STACK_PROMETHEUS_PORT` | stack | Host port of Prometheus in the `monitoring` profile (9090) |
+| `STACK_GRAFANA_PORT` | stack | Host port of Grafana in the `monitoring` profile (3000) |
+| `STACK_GRAFANA_ADMIN_PASSWORD` | stack | Grafana admin password; generated by `stack:up`, handed to Grafana as the Docker secret `grafana_admin_password` |
 | `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_ACCESS_KEY_FILE`, `S3_SECRET_KEY_FILE`, `REDIS_URL_FILE`, `REDIS_PASSWORD_FILE` | api, workers | Path of a Docker secret file that fills the variable without the `_FILE` suffix when that is empty (set by the compose files) |
 | `SECRETS_DIR` | prod | Directory of the Docker secret files that `deploy.sh` writes (`./.secrets`) |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE` | api, workers | S3 or MinIO endpoint, region, path-style addressing |
