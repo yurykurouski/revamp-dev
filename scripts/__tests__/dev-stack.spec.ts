@@ -445,10 +445,10 @@ describe('ensureStackSecrets (REV-218)', () => {
   it('fills the empty lines copied from .env.example, without a second line', () => {
     fs.writeFileSync(envFile(), 'STACK_S3_ACCESS_KEY=\nSTACK_S3_SECRET_KEY=\nPORT=4000\n');
     let n = 0;
-    expect(stack.ensureStackSecrets(root, () => `v${++n}`)).toEqual(['STACK_S3_ACCESS_KEY', 'STACK_S3_SECRET_KEY']);
+    expect(stack.ensureStackSecrets(root, () => `v${++n}`)).toEqual(['STACK_S3_ACCESS_KEY', 'STACK_S3_SECRET_KEY', 'STACK_GRAFANA_ADMIN_PASSWORD']);
     const text = fs.readFileSync(envFile(), 'utf8');
     expect(text.match(/^STACK_S3_ACCESS_KEY=/gm)).toHaveLength(1);
-    expect(stack.parseEnv(text)).toMatchObject({ STACK_S3_ACCESS_KEY: 'v1', STACK_S3_SECRET_KEY: 'v2', PORT: '4000' });
+    expect(stack.parseEnv(text)).toMatchObject({ STACK_S3_ACCESS_KEY: 'v1', STACK_S3_SECRET_KEY: 'v2', STACK_GRAFANA_ADMIN_PASSWORD: 'v3', PORT: '4000' });
   });
 
   it('appends the values when .env has no such lines', () => {
@@ -460,7 +460,7 @@ describe('ensureStackSecrets (REV-218)', () => {
   });
 
   it('keeps existing values and leaves the file untouched', () => {
-    fs.writeFileSync(envFile(), 'STACK_S3_ACCESS_KEY=keep1\nSTACK_S3_SECRET_KEY=keep2\n');
+    fs.writeFileSync(envFile(), 'STACK_S3_ACCESS_KEY=keep1\nSTACK_S3_SECRET_KEY=keep2\nSTACK_GRAFANA_ADMIN_PASSWORD=keep3\n');
     const before = fs.readFileSync(envFile(), 'utf8');
     expect(stack.ensureStackSecrets(root, () => 'never')).toEqual([]);
     expect(fs.readFileSync(envFile(), 'utf8')).toBe(before);
@@ -472,6 +472,20 @@ describe('ensureStackSecrets (REV-218)', () => {
     const env = stack.parseEnv(fs.readFileSync(envFile(), 'utf8'));
     expect(env.S3_ACCESS_KEY).toBe('minioadmin');
     expect(env.S3_SECRET_KEY).toBe('minioadmin');
+  });
+
+  it('adds the Grafana admin password (REV-269) to an .env that has the MinIO values, and keeps those', () => {
+    fs.writeFileSync(envFile(), 'STACK_S3_ACCESS_KEY=a1\nSTACK_S3_SECRET_KEY=b2\n');
+    expect(stack.ensureStackSecrets(root, () => 'gen')).toEqual(['STACK_GRAFANA_ADMIN_PASSWORD']);
+    expect(stack.parseEnv(fs.readFileSync(envFile(), 'utf8'))).toMatchObject({ STACK_S3_ACCESS_KEY: 'a1', STACK_S3_SECRET_KEY: 'b2', STACK_GRAFANA_ADMIN_PASSWORD: 'gen' });
+  });
+
+  it('generates a Grafana admin password of 24 random bytes (32 base64url characters)', () => {
+    fs.writeFileSync(envFile(), '');
+    stack.ensureStackSecrets(root);
+    const env = stack.parseEnv(fs.readFileSync(envFile(), 'utf8'));
+    expect(env.STACK_GRAFANA_ADMIN_PASSWORD).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    expect(env.STACK_GRAFANA_ADMIN_PASSWORD).not.toBe(env.STACK_S3_SECRET_KEY);
   });
 
   it('generates different, non-default values on its own', () => {
@@ -501,6 +515,15 @@ describe('writeStackSecretFiles (REV-220)', () => {
     expect(read('s3_secret_key')).toBe('s3-secret\n');
     // The password is URL-encoded and the URI points at the mongo container with the replica set options
     expect(read('mongodb_uri')).toBe('mongodb://revamp_app:p%40ss%2Fword%2B1@mongo:27017/revamp?authSource=admin&replicaSet=rs0&directConnection=true\n');
+  });
+
+  it('writes grafana_admin_password (REV-269) when .env has the password, with the same content', () => {
+    const withGrafana = { ...env, STACK_GRAFANA_ADMIN_PASSWORD: 'graf-pass' };
+    expect(stack.writeStackSecretFiles(root, withGrafana)).toEqual(['jwt_secret', 'mongodb_uri', 's3_secret_key', 'grafana_admin_password']);
+    const file = path.join(root, '.stack-secrets', 'grafana_admin_password');
+    expect(fs.readFileSync(file, 'utf8')).toBe('graf-pass\n');
+    // Same mode as the other secret files: the Grafana user (472) reads the bind mount as it is
+    expect(fs.statSync(file).mode & 0o777).toBe(0o444);
   });
 
   it('keeps the directory private to the owner and rewrites the files on every run', () => {

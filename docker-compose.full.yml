@@ -289,11 +289,28 @@ services:
     volumes:
       - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
+    # REV-269: Prometheus does not read environment variables, so the shell renders the cAdvisor job's project filter
+    # (__COMPOSE_PROJECT_NAME__ in deploy/prometheus/prometheus.yml) into /tmp before it starts Prometheus. cAdvisor sees every
+    # container of the host (other stacks, revamp-mongo, other applications); Prometheus keeps the series of this
+    # project's containers only. Compose project names hold letters, digits, `-` and `_`, so sed needs no escaping.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - sed "s/__COMPOSE_PROJECT_NAME__/$$COMPOSE_PROJECT_NAME/" /etc/prometheus/prometheus.yml > /tmp/prometheus.yml && exec /bin/prometheus "$$@"
+      - prometheus
+    command:
+      - --config.file=/tmp/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    environment:
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+    tmpfs: [/tmp]
     ports:
       - "127.0.0.1:${STACK_PROMETHEUS_PORT:-9090}:9090"
     networks: [backend]
     depends_on:
       api:
+        condition: service_healthy
+      cadvisor:
         condition: service_healthy
     # REV-270
     healthcheck:
@@ -307,6 +324,193 @@ services:
         limits: { cpus: "0.5", memory: 256m }
     logging: *logging
 
+  # REV-269: logs (Loki, Alloy), per-container metrics (cAdvisor) and dashboards (Grafana) join Prometheus in the
+  # `monitoring` profile. Production (docker-compose.prod.yml) does not run them: its 4 GB server has no room (README).
+  #
+  # The one place that touches the Docker API. Alloy and cAdvisor read container names, labels and logs through it, on
+  # the `monitoring-docker` network that has no way out (`internal`). It allows read-only GET on containers, info and
+  # version; every POST (create, exec, start, delete) is refused. No other service mounts docker.sock.
+  docker-socket-proxy:
+    profiles: [monitoring]
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    <<: *hardening
+    # haproxy writes its generated configuration to /tmp and its pid file to /run
+    read_only: true
+    tmpfs: [/tmp, /run]
+    restart: unless-stopped
+    # Root, because the socket belongs to root: the image has no user to switch to, and the socket is the one thing it is
+    # for. cap_drop ALL still holds: root owns the socket, so opening it needs no capability.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      CONTAINERS: "1"
+      INFO: "1"
+      VERSION: "1"
+      EVENTS: "1"
+      # Alloy's discovery reads the networks of a container to label its address (GET /networks)
+      NETWORKS: "1"
+      POST: "0"
+    networks: [monitoring-docker]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2375/version"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits: { cpus: "0.1", memory: 64m }
+    logging: *logging
+
+  # Per-container CPU, memory against the limit, network and start time. It reads the cgroup files of the host (mounted
+  # read-only) and asks the Docker API, through the proxy, which container each cgroup is.
+  cadvisor:
+    profiles: [monitoring]
+    image: ghcr.io/google/cadvisor:v0.61.1
+    <<: *hardening
+    read_only: true
+    restart: unless-stopped
+    command:
+      - --docker=tcp://docker-socket-proxy:2375
+      - --docker_only=true
+      - --housekeeping_interval=15s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service
+      - --disable_metrics=disk,diskIO,tcp,udp,percpu,sched,process,hugetlb,referenced_memory,resctrl,advtcp,memory_numa,cpuset
+    volumes:
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    networks: [monitoring-docker, backend]
+    depends_on:
+      docker-socket-proxy:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 192m }
+    logging: *logging
+
+  # One process, filesystem storage in loki_data, 72 hours of retention (deploy/loki/loki.yml). It is the same image as
+  # grafana/loki plus the one static tool its healthcheck needs (docker/loki/Dockerfile).
+  loki:
+    profiles: [monitoring]
+    build:
+      context: .
+      dockerfile: docker/loki/Dockerfile
+    image: revamp-loki:${IMAGE_TAG:-local}
+    <<: *hardening
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./deploy/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki_data:/loki
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256m }
+    logging: *logging
+
+  # The log shipper (Promtail reached end of life; Alloy is its successor): reads the logs of this project's containers
+  # through the proxy (deploy/alloy/config.alloy) and pushes them to Loki.
+  alloy:
+    profiles: [monitoring]
+    image: grafana/alloy:v1.22.1
+    <<: *hardening
+    # The image's own user (alloy, 473): /var/lib/alloy is alloy-only (770), so root without DAC_OVERRIDE could not even
+    # open it. Its storage path is a tmpfs: the read positions are lost on a restart, and Loki drops the lines it already has
+    user: "473:473"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/lib/alloy/data:uid=473,gid=473
+    restart: unless-stopped
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+    environment:
+      # The project this stack runs under: Alloy collects only the containers that carry this compose project label
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - ./deploy/alloy/config.alloy:/etc/alloy/config.alloy:ro
+    networks: [backend, monitoring-docker]
+    depends_on:
+      docker-socket-proxy:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+    healthcheck:
+      # The image has bash but no curl or wget; /-/ready answers 200 once the components have started
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/12345 && printf 'GET /-/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 192m }
+    logging: *logging
+
+  # Both data sources and the two dashboards are provisioned from files (deploy/grafana); the admin password is a Docker
+  # secret. No anonymous access, no sign-up.
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:13.3.3
+    <<: *hardening
+    # Writes only to its data volume and /tmp
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    secrets: [grafana_admin_password]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Grafana 12 and later download "preinstalled" plugins at start; the two data sources here are built in
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_LOG_MODE: console
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${STACK_GRAFANA_PORT:-3000}:3000"
+    networks: [backend]
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512m }
+    logging: *logging
+
 # Docker secrets: files that `npm run stack:up` writes (mode 600, git-ignored) and Docker mounts read-only
 # under /run/secrets in the containers that list them
 secrets:
@@ -316,12 +520,20 @@ secrets:
     file: ./.stack-secrets/mongodb_uri
   s3_secret_key:
     file: ./.stack-secrets/s3_secret_key
+  # REV-269: only the `monitoring` profile (Grafana) mounts it; `npm run stack:up` writes it
+  grafana_admin_password:
+    file: ./.stack-secrets/grafana_admin_password
 
 # `frontend` joins the dashboard and the API; `backend` joins the API, workers and the data services.
 # Neither publishes anything: only the ports above reach the host.
+#
+# REV-269: `monitoring-docker` (monitoring profile) joins the Docker API proxy with Alloy and cAdvisor, the only two
+# clients. It is `internal`: nothing on it can reach the internet or the host's ports.
 networks:
   frontend:
   backend:
+  monitoring-docker:
+    internal: true
 
 volumes:
   mongo_data:
@@ -329,3 +541,5 @@ volumes:
   redis_data:
   minio_data:
   prometheus_data:
+  loki_data:
+  grafana_data:

@@ -1,0 +1,49 @@
+# REV-269: Loki of the optional `monitoring` profile (docker-compose.full.yml): one process, chunks and index on the
+# loki_data volume, nothing published. Only Alloy writes to it and only Grafana reads it, both on the `backend` network,
+# so there is no authentication (`auth_enabled: false`); never publish port 3100.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_format: json
+  log_level: warn
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+
+schema_config:
+  configs:
+    - from: "2024-04-01"
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  # 72 hours of logs are enough to debug a run of the stack; the compactor below deletes older chunks
+  retention_period: 72h
+  allow_structured_metadata: true
+  reject_old_samples: true
+  reject_old_samples_max_age: 72h
+
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+  compaction_interval: 10m
+  retention_delete_delay: 2h
+
+analytics:
+  reporting_enabled: false
