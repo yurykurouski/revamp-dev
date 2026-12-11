@@ -25,6 +25,9 @@ export const EnvSchema = z.object({
   REDIS_PASSWORD: z.string().optional(),
   // REV-220: port of `GET /metrics` (Prometheus); 0 switches the endpoint off
   METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(9101),
+  // REV-270: how long a stop (SIGTERM) waits for the active jobs before force-closing the workers; their jobs then go back to
+  // the queue. The container's stop_grace_period must be about 10 s longer (docker-compose: 60s)
+  WORKERS_SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(600_000).default(50_000),
   REDIS_URL: z.string().optional(),
   REDIS_TLS: z.coerce.boolean().default(false),
   S3_ENDPOINT: z.string().default('http://localhost:9000'),

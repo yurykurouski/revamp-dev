@@ -23,7 +23,7 @@ RUN npm run build --workspace=@revamp/workers
 # A slim Node base plus the one browser the audits launch. The headless shell is enough:
 # browser.service.ts always starts Chromium with `headless: true`. The browser build comes from the
 # installed Playwright version (node_modules), so the library and the browser cannot drift apart.
-FROM node:22-bookworm-slim AS runner
+FROM node:22.24.0-bookworm-slim AS runner
 
 WORKDIR /app
 

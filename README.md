@@ -307,12 +307,12 @@ Volumes: `mongo_data`, `mongo_config` (the replica set keyFile), `redis_data`, `
 
 | Image | Purpose | Base and why | Size | User, port | Healthcheck |
 | --- | --- | --- | --- | --- | --- |
-| `revamp-node-base` (`docker/base/Dockerfile`) | Shared build stage: installed workspace and compiled shared packages (REV-266) | `node:22-alpine` and `node:22-bookworm-slim` flavors, tagged `<flavor>-<content hash>`; build stage only, never run | 518 MB (alpine), 601 MB (bookworm) | none | none |
-| `revamp-api` (`apps/api/Dockerfile`) | REST API, validation, queue producer | `node:22-alpine`, built `FROM` the base, `npm prune --omit=dev` in a `prod-deps` stage: small, no compiler in the runner | 216 MB | `node`, 4000 | `GET /api/v1/health` through Node; 503 while MongoDB or Redis is down |
-| `revamp-workers` (`apps/workers/Dockerfile`) | Audit (Playwright), AI generation, publishing, email | `node:22-bookworm-slim` plus one headless-shell Chromium of the installed Playwright version: Chromium needs glibc, so not Alpine | 979 MB | `node`, none | heartbeat file refreshed every 15 s while MongoDB and Redis are connected |
-| `revamp-dashboard` (`apps/dashboard/Dockerfile`) | Static React app | `nginxinc/nginx-unprivileged:1.27-alpine`, Vite build in a Node stage `FROM` the base | 59.8 MB | `nginx` (101), 8080 | `wget` on `/` |
-| `mongo` | Data (replica set `rs0`, access control) | official `mongo:7.0` | n/a | | `mongosh` ping |
-| `redis` | BullMQ queues and tokens | official `redis:7.0-alpine` | n/a | | `redis-cli ping` |
+| `revamp-node-base` (`docker/base/Dockerfile`) | Shared build stage: installed workspace and compiled shared packages (REV-266) | `node:22.24.0-alpine` and `node:22.24.0-bookworm-slim` flavors, tagged `<flavor>-<content hash>`; build stage only, never run | 518 MB (alpine), 601 MB (bookworm) | none | none |
+| `revamp-api` (`apps/api/Dockerfile`) | REST API, validation, queue producer | `node:22.24.0-alpine`, built `FROM` the base, `npm prune --omit=dev` in a `prod-deps` stage: small, no compiler in the runner | 216 MB | `node`, 4000 | `GET /api/v1/health` through Node; 503 while MongoDB or Redis is down |
+| `revamp-workers` (`apps/workers/Dockerfile`) | Audit (Playwright), AI generation, publishing, email | `node:22.24.0-bookworm-slim` plus one headless-shell Chromium of the installed Playwright version: Chromium needs glibc, so not Alpine | 979 MB | `node`, none | heartbeat file refreshed every 15 s while MongoDB and Redis are connected |
+| `revamp-dashboard` (`apps/dashboard/Dockerfile`) | Static React app | `nginxinc/nginx-unprivileged:1.27.5-alpine`, Vite build in a Node stage `FROM` the base | 59.8 MB | `nginx` (101), 8080 | `wget` on `/` |
+| `mongo` | Data (replica set `rs0`, access control) | official `mongo:7.0.50` | n/a | | `mongosh` ping |
+| `redis` | BullMQ queues and tokens | official `redis:7.0.15-alpine` | n/a | | `redis-cli ping` |
 | `minio`, `minio-volume`, `minio-init` | S3 storage, volume ownership, bucket creation | `cgr.dev/chainguard/minio` pinned by digest (MinIO's own images are no longer published, REV-244) | n/a | | `mc ready` |
 
 Sizes are `docker images` output on 10 Dec 2026 (the same on `main` and on the REV-266 branch: the base adds nothing to an app image; the figures of 22 Nov were 192 MB, 958 MB and 57.6 MB, the difference is dependency updates since); before REV-217 the workers image was 3.27 GB. Every app image is built in two stages (compile with dev dependencies, copy only `dist` and production `node_modules` into the runner), runs as a non-root user, holds no secret (settings arrive as environment variables at run time) and logs to stdout and stderr.
@@ -331,6 +331,46 @@ Sizes are `docker images` output on 10 Dec 2026 (the same on `main` and on the R
 | `nginx`, `certbot` (production only) | TLS and reverse proxy, certificate renewal | 80, 443 (nginx) | `certs`, `certbot-challenge` | none | nginx always; certbot loops `renew` every 12 h itself |
 
 Production is described in [Production stack](#production-stack-rev-211); it also rotates `json-file` logs (10 to 20 MB, 3 to 5 files) on every container.
+
+#### Runtime restrictions and shutdown (REV-270)
+
+Every container, one-shots included, runs with `security_opt: no-new-privileges:true` and `cap_drop: [ALL]`; none is `privileged`. The data services get this from `docker/compose/data-services.yml`, the others from an `x-hardening` anchor in their compose file. A capability is added back only where removing it broke a start (found by taking each one away on a fresh volume and on a volume an older start had written); the reason sits next to the `cap_add` in the compose file.
+
+| Container | Runs as / why | Added capabilities (what breaks without them) | File system | Stop grace period |
+| --- | --- | --- | --- | --- |
+| `api` | `node` | none | read-only, `/tmp` tmpfs | 15 s (Node's own shutdown gives up after 8 s) |
+| `workers` | `node` | none | read-only, `/tmp` and `/home/node` tmpfs | 60 s: `WORKERS_SHUTDOWN_TIMEOUT_MS` (50 s) plus 10 s to close Chromium, Redis and MongoDB |
+| `dashboard` | `nginx` (101) | none | read-only, `/tmp` tmpfs | default (10 s) |
+| `mongo` | root at start, then `mongodb` (the entrypoint hands the volumes over and `gosu` drops) | `CHOWN` (a root-owned file in the volume crash-loops the entrypoint), `SETUID` and `SETGID` (`gosu`), `DAC_OVERRIDE` (writes the keyFile into the `mongodb`-owned `/data/configdb` on a fresh volume) | read-only, `/tmp` tmpfs | 30 s |
+| `redis` | root at start, then `redis` (`su-exec`); production runs its wrapper as root | dev and full: `CHOWN` (a volume whose mount point is root-owned, as in the tmpfs volumes of `npm run stack:test`: "chown: .: Operation not permitted"), `SETUID`, `SETGID` (`su-exec`), `DAC_READ_SEARCH` (the entrypoint's `find` cannot read `appendonlydir` otherwise); production: `DAC_OVERRIDE` (root creates `appendonlydir` in the `redis`-owned `/data`) | read-only, `/tmp` tmpfs | 15 s |
+| `minio` | `65532` | none | read-only, `/tmp` and `/home/nonroot` tmpfs | 15 s |
+| `minio-volume` (one-shot) | root: hands the volume to `65532` and exits | `CHOWN` (the chown), `DAC_READ_SEARCH` (walk directories another user owns) | writable | n/a |
+| `mongo-init`, `minio-init` (one-shots) | root, `mc` as `65532` | none | writable | n/a |
+| `prometheus` | image user (`nobody`) | none | read-only (data in `prometheus_data`) | default |
+| `nginx` (production) | root master (binds 80 and 443, reads the certificates), workers as `nginx` | `CHOWN` (cache directories), `SETUID` and `SETGID` (workers), `NET_BIND_SERVICE` (kept for engines older than Docker 20.10; newer ones let a container bind ports below 1024, and it was not needed in the check) | read-only, `/var/cache/nginx`, `/var/run`, `/etc/nginx/conf.d` tmpfs | 15 s |
+| `certbot` (production) | root: owns the certificate volume | `DAC_OVERRIDE`, `FOWNER` (kept for rewriting the certificate files in place; a renewal needs a real CA, so it cannot be run in a check) | writable (`/var/log/letsencrypt`) | default |
+
+Healthchecks: the API, workers and dashboard have theirs in their Dockerfiles; `mongo`, `redis`, `minio` as in the image table; `prometheus` asks `/-/healthy`; production `nginx` runs `nginx -t -q` and asks a health server that listens only on `127.0.0.1:8081` (`GET /healthz`, no compose file publishes it); `certbot` is healthy while `/tmp/certbot-heartbeat`, which its loop touches after every renewal attempt (successful or not: a failed renewal shows in the logs), is younger than 13 h.
+
+**Graceful shutdown.** On SIGTERM the workers stop taking jobs and wait for the active ones for at most `WORKERS_SHUTDOWN_TIMEOUT_MS` (default 50000). A job still running then is force-closed and the process exits 0 at once, without closing Chromium or the connections under it: BullMQ's stalled check returns the job to the queue after its lock expires (about a minute, `owner-preview` fails it as `stalled` by design). A deploy therefore never kills a job half-way unless it runs longer than the deadline. Playwright's own SIGTERM handler is switched off (`handleSIGTERM: false`), because it closed the browser under a running job and failed it. Measured on a check project: an audit with a 20 s page load, `docker stop` 5 s in, stopped after 22.4 s with exit code 0 and the job finished by its normal path; with `WORKERS_SHUTDOWN_TIMEOUT_MS=5000` it stopped after 5.2 s, logged the forced queue, exited 0, and after `docker start` the job ran again about 75 s later and ended by its normal path.
+
+#### Image versions and bumping (REV-270)
+
+No third-party image follows a moving tag. Each is pinned to the patch tag whose digest was the digest of the floating tag it replaced on 11 Dec 2026, so pinning changed nothing at run time.
+
+| Image | Was | Pinned tag | Digest | Where |
+| --- | --- | --- | --- | --- |
+| `mongo` | `7.0` | `7.0.50` | `sha256:3210401160ca092340cc794e2c26a428032b9b7b17cefc96a7e347d894bb1e02` | `docker/compose/data-services.yml`, `deploy/backup.sh` |
+| `redis` | `7.0-alpine` | `7.0.15-alpine` | `sha256:c9d92d840fd011c908f040592857c724ae6d877f2aba5c40ad963276507386b2` | `docker/compose/data-services.yml` |
+| `nginx` | `1.27-alpine` | `1.27.5-alpine` | `sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10` | `docker-compose.prod.yml` |
+| `nginxinc/nginx-unprivileged` | `1.27-alpine` | `1.27.5-alpine` | `sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0` | `apps/dashboard/Dockerfile` |
+| `node` (alpine) | `22-alpine` | `22.24.0-alpine` | `sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498` | `BASE_VARIANTS`, `docker/base/Dockerfile`, `docker-compose.full.yml`, `apps/api/Dockerfile` |
+| `node` (bookworm) | `22-bookworm-slim` | `22.24.0-bookworm-slim` | `sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070` | `BASE_VARIANTS`, `docker-compose.full.yml`, `apps/workers/Dockerfile` |
+| `prom/prometheus` | `v3.16.0` (already) | `v3.16.0` | `sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06` | `docker-compose.full.yml` |
+| `certbot/certbot` | `v5.10.0` (already) | `v5.10.0` | `sha256:c5698da859429ccee0fcc299a8000368198222d1f9e789ab6e388b491e8ce06d` | `docker-compose.prod.yml`, `deploy/init-cert.sh` |
+| `cgr.dev/chainguard/minio` | digest (already) | digest | `sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4` | `docker/compose/data-services.yml` |
+
+To bump one: look up the new patch tag, compare `docker buildx imagetools inspect <tag>` with the digest you expect, change it in the one place named above (the Node image in `BASE_VARIANTS` in `scripts/lib/docker-images.mjs` and its three mirrors, which a test keeps in step), add the new digest to this table, then run `npm run stack:test` and a production check on a separate project (`deploy/deploy.sh` is never the first place a new image runs). A Node bump changes the base image hash once: CI rebuilds the base. `deploy/__tests__/deployment.spec.ts` fails on a third-party image without a patch tag or a digest.
 
 ### Production stack (REV-211)
 
@@ -462,6 +502,7 @@ Settings reach every container as environment variables: `npm run dev` reads the
 | `REDIS_URL`, `REDIS_TLS` | api, workers | Redis URI (production: `redis://:<REDIS_PASSWORD>@redis:6379`; a `rediss://` URI of a managed Redis also works) and the TLS switch |
 | `LOG_FORMAT` | api, workers | `json` or `text`; empty means JSON when `NODE_ENV=production`, text otherwise |
 | `METRICS_PORT` | workers | Port of the workers' `GET /metrics` (9101); `0` switches it off |
+| `WORKERS_SHUTDOWN_TIMEOUT_MS` | workers | How long a stop (SIGTERM) waits for active jobs before force-closing the workers (50000, range 5000-600000); the unfinished jobs go back to the queue (REV-270). Keep it 10 s below the container's `stop_grace_period` (60s) |
 | `STACK_PROMETHEUS_PORT` | stack | Host port of Prometheus in the `monitoring` profile (9090) |
 | `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_ACCESS_KEY_FILE`, `S3_SECRET_KEY_FILE`, `REDIS_URL_FILE`, `REDIS_PASSWORD_FILE` | api, workers | Path of a Docker secret file that fills the variable without the `_FILE` suffix when that is empty (set by the compose files) |
 | `SECRETS_DIR` | prod | Directory of the Docker secret files that `deploy.sh` writes (`./.secrets`) |

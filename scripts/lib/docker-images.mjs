@@ -7,7 +7,7 @@ import path from 'node:path';
 
 export const BASE_REPOSITORY = 'revamp-node-base';
 /** One base flavor per C library: sharp and msgpackr-extract ship native builds per libc. */
-export const BASE_VARIANTS = { alpine: 'node:22-alpine', bookworm: 'node:22-bookworm-slim' };
+export const BASE_VARIANTS = { alpine: 'node:22.24.0-alpine', bookworm: 'node:22.24.0-bookworm-slim' };
 export const BASE_ENV = { alpine: 'REVAMP_BASE_ALPINE', bookworm: 'REVAMP_BASE_BOOKWORM' };
 export const DEFAULT_REGISTRY = 'ghcr.io/yurykurouski';
 export const PROJECT_REPOSITORIES = ['revamp-node-base', 'revamp-api', 'revamp-workers', 'revamp-dashboard'];
@@ -139,7 +139,7 @@ const note = (message) => console.error(`  ${message}`);
 const REPOSITORY_URL = 'https://github.com/yurykurouski/Revamp-dev';
 
 /**
- * The identity of each Node image: the registry digest, so a patched `node:22-alpine` changes the hash (R3).
+ * The identity of each Node image: the registry digest, so a patched `node:22.24.0-alpine` changes the hash (R3).
  * Without a reachable registry the image name stands in, with a warning.
  */
 export function resolveImageIds(run = runCaptured) {

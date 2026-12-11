@@ -23,6 +23,7 @@ type ComposeDoc = { services: Record<string, ComposeService> } & Record<string, 
 /** A parsed compose file; the `!reset` and `!override` tags of an override file read as their plain value */
 const loadCompose = (file: string): ComposeDoc =>
   parseYaml(fs.readFileSync(path.join(ROOT_DIR, file), 'utf-8'), {
+    merge: true,
     customTags: ['!reset', '!override'].flatMap((tag) => [
       { tag, collection: 'seq' as const, resolve: (node: { toJSON(): unknown }) => ({ [tag]: node.toJSON() }) },
       { tag, collection: 'map' as const, resolve: (node: { toJSON(): unknown }) => ({ [tag]: node.toJSON() }) },
@@ -43,6 +44,8 @@ const resolvedService = (file: string, name: string): ComposeService => {
     if (key === 'extends') continue;
     const before = base[key];
     if (Array.isArray(before) && Array.isArray(value) && key === 'volumes') merged[key] = [...before, ...value];
+    // Compose adds the string lists of an extended service together (REV-270: a prod `cap_add` came out as the union)
+    else if (Array.isArray(before) && Array.isArray(value) && ['cap_add', 'cap_drop', 'security_opt', 'tmpfs'].includes(key)) merged[key] = [...new Set([...before, ...value])];
     else if (before && value && typeof before === 'object' && typeof value === 'object' && !Array.isArray(value)) merged[key] = { ...before, ...value };
     else merged[key] = value;
   }
@@ -60,7 +63,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       const content = fs.readFileSync(filePath, 'utf-8');
       expect(content).toContain('FROM base AS builder');
       expect(content).toContain('FROM base AS prod-deps');
-      expect(content).toContain('FROM node:22-alpine AS runner');
+      expect(content).toContain(`FROM ${BASE_VARIANTS.alpine} AS runner`);
       expect(content).toContain('USER node');
       expect(content).toContain('EXPOSE 4000');
       expect(content).toContain('HEALTHCHECK');
@@ -78,7 +81,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(content).toContain('FROM base AS prod-deps');
       expect(content).toContain('npm prune --omit=dev');
       expect(content).toContain('rm -rf apps/api apps/dashboard');
-      expect(content).toContain('FROM node:22-bookworm-slim AS runner');
+      expect(content).toContain(`FROM ${BASE_VARIANTS.bookworm} AS runner`);
       // The browser is installed once, by the installed Playwright version, and the apt lists are removed
       expect(content).toContain('playwright/cli.js install --with-deps --only-shell chromium');
       expect(content.match(/playwright[^\n]*install/g)).toHaveLength(1);
@@ -130,7 +133,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
       const content = fs.readFileSync(filePath, 'utf-8');
       expect(content).toContain('FROM base AS builder');
-      expect(content).toContain('FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner');
+      expect(content).toContain('FROM nginxinc/nginx-unprivileged:1.27.5-alpine AS runner');
       expect(content).toContain('/etc/nginx/conf.d/default.conf');
       expect(content).toContain('/usr/share/nginx/html');
       expect(content).toContain('USER nginx');
@@ -282,6 +285,193 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         expect(compose).toContain('image: ${IMAGE_REGISTRY:-ghcr.io/yurykurouski}/' + `revamp-${name}:` + '${IMAGE_TAG:-local}');
       }
       expect(fs.readFileSync(path.join(rootDir, 'deploy/deploy.sh'), 'utf-8')).toContain('export IMAGE_TAG');
+    });
+  });
+
+  describe('Pinned third-party images (REV-270)', () => {
+    /** A patch tag (1.27.5-alpine, v3.16.0, 7.0.50), or a digest */
+    const PINNED = [/:v?\d+\.\d+\.\d+([-.][\w.-]+)?$/, /@sha256:[0-9a-f]{64}$/];
+    const isPinned = (ref: string): boolean => PINNED.some((pattern) => pattern.test(ref));
+    /** Our own images, and the build stages and build arguments a Dockerfile refers to by name */
+    const isOwn = (ref: string): boolean => /^(revamp-|\$\{IMAGE_REGISTRY|ghcr\.io\/yurykurouski\/)/.test(ref) || ref.startsWith('${') || ref === 'base';
+
+    const composeImages = ['docker-compose.yml', 'docker-compose.prod.yml', 'docker-compose.full.yml', 'docker-compose.test.yml', SHARED_FILE].flatMap((file) => {
+      const content = fs.readFileSync(path.join(rootDir, file), 'utf-8');
+      return [...content.matchAll(/^\s*image:\s*(\S+)/gm)].map((match) => ({ where: file, ref: match[1] ?? '' }));
+    });
+    const dockerfiles = ['apps/api/Dockerfile', 'apps/workers/Dockerfile', 'apps/dashboard/Dockerfile', 'docker/base/Dockerfile'];
+    const fromImages = dockerfiles.flatMap((file) => {
+      const content = fs.readFileSync(path.join(rootDir, file), 'utf-8');
+      return [...content.matchAll(/^FROM\s+(\S+)/gm)].map((match) => ({ where: file, ref: match[1] ?? '' }));
+    });
+
+    it('pins every third-party image in the compose files to a patch tag or a digest', () => {
+      const third = composeImages.filter(({ ref }) => !isOwn(ref));
+      expect(third.length).toBeGreaterThan(4);
+      for (const { where, ref } of third) expect(isPinned(ref), `${where}: ${ref}`).toBe(true);
+    });
+
+    it('pins every FROM of the Dockerfiles that is not our base or a build stage', () => {
+      const stages = new Set<string>();
+      for (const file of dockerfiles) {
+        for (const match of fs.readFileSync(path.join(rootDir, file), 'utf-8').matchAll(/^FROM\s+\S+\s+AS\s+(\S+)/gim)) stages.add(match[1] ?? '');
+      }
+      const third = fromImages.filter(({ ref }) => !isOwn(ref) && !stages.has(ref));
+      expect(third.length).toBeGreaterThanOrEqual(2);
+      for (const { where, ref } of third) expect(isPinned(ref), `${where}: ${ref}`).toBe(true);
+    });
+
+    it('pins the NODE_IMAGE default, the full stack base args and BASE_VARIANTS', () => {
+      const base = fs.readFileSync(path.join(rootDir, 'docker/base/Dockerfile'), 'utf-8');
+      expect(base.match(/^ARG NODE_IMAGE=(\S+)/m)?.[1]).toSatisfy((ref: string) => isPinned(ref));
+      const full = fs.readFileSync(path.join(rootDir, 'docker-compose.full.yml'), 'utf-8');
+      const args = [...full.matchAll(/NODE_IMAGE:\s*(\S+)/g)].map((match) => match[1] ?? '');
+      expect(args).toHaveLength(2);
+      for (const ref of [...args, ...Object.values(BASE_VARIANTS) as string[]]) expect(isPinned(ref), ref).toBe(true);
+    });
+
+    it('pins the image deploy/backup.sh archives the uploads with', () => {
+      const script = fs.readFileSync(path.join(rootDir, 'deploy/backup.sh'), 'utf-8');
+      const ref = script.match(/TAR_IMAGE="\$\{TAR_IMAGE:-([^}]+)\}"/)?.[1] ?? '';
+      expect(isPinned(ref), ref).toBe(true);
+    });
+
+    it('keeps the runner images of the apps on the same Node release as BASE_VARIANTS', () => {
+      expect(fs.readFileSync(path.join(rootDir, 'apps/api/Dockerfile'), 'utf-8')).toContain(`FROM ${BASE_VARIANTS.alpine} AS runner`);
+      expect(fs.readFileSync(path.join(rootDir, 'apps/workers/Dockerfile'), 'utf-8')).toContain(`FROM ${BASE_VARIANTS.bookworm} AS runner`);
+    });
+  });
+
+  describe('Healthchecks of every long-running container (REV-270)', () => {
+    const longRunning = (file: string): string[] =>
+      Object.keys(loadCompose(file).services).filter((name) => {
+        const service = resolvedService(file, name);
+        return !name.startsWith('base-') && service.restart !== 'no' && service.scale !== 0 && !service.profiles?.includes('smoke');
+      });
+    const dockerfileCovered: Record<string, string> = { api: 'apps/api/Dockerfile', workers: 'apps/workers/Dockerfile', dashboard: 'apps/dashboard/Dockerfile' };
+
+    it.each(['docker-compose.full.yml', 'docker-compose.prod.yml'])('%s: every long-running service has a healthcheck, or a Dockerfile HEALTHCHECK', (file) => {
+      const names = longRunning(file);
+      expect(names.length).toBeGreaterThan(5);
+      for (const name of names) {
+        const dockerfile = dockerfileCovered[name];
+        if (dockerfile) {
+          expect(fs.readFileSync(path.join(rootDir, dockerfile), 'utf-8'), `${file}: ${name} Dockerfile`).toContain('HEALTHCHECK');
+          continue;
+        }
+        const check = resolvedService(file, name).healthcheck as Record<string, unknown> | undefined;
+        expect(check?.test, `${file}: ${name} test`).toBeDefined();
+        for (const key of ['interval', 'timeout', 'retries', 'start_period']) expect(check?.[key], `${file}: ${name} ${key}`).toBeDefined();
+      }
+    });
+
+    it('nginx answers /healthz on 127.0.0.1:8081 only, and its healthcheck tests the config and asks it', () => {
+      const conf = fs.readFileSync(path.join(rootDir, 'deploy/nginx/nginx.conf'), 'utf-8');
+      expect(conf).toContain('listen 127.0.0.1:8081;');
+      expect(conf).toContain('location = /healthz');
+      const test = (resolvedService('docker-compose.prod.yml', 'nginx').healthcheck as { test: string[] }).test.join(' ');
+      expect(test).toContain('nginx -t -q');
+      expect(test).toContain('http://127.0.0.1:8081/healthz');
+    });
+
+    it('no compose file publishes port 8081', () => {
+      for (const file of ['docker-compose.yml', 'docker-compose.full.yml', 'docker-compose.prod.yml', 'docker-compose.test.yml', SHARED_FILE]) {
+        const text = fs.readFileSync(path.join(rootDir, file), 'utf-8');
+        expect(text, file).not.toMatch(/["']?[\d.:]*8081:/);
+      }
+    });
+
+    it('certbot touches a heartbeat after every renewal attempt and is healthy while it is younger than 13 hours', () => {
+      const certbot = resolvedService('docker-compose.prod.yml', 'certbot');
+      expect(String(certbot.entrypoint)).toContain('touch /tmp/certbot-heartbeat');
+      const check = certbot.healthcheck as { test: string[]; start_period: string };
+      expect(check.test.join(' ')).toContain('-mmin -780');
+      expect(check.start_period).toBe('120s');
+    });
+
+    it('prometheus asks its own /-/healthy endpoint', () => {
+      const check = resolvedService('docker-compose.full.yml', 'prometheus').healthcheck as { test: string[] };
+      expect(check.test.join(' ')).toContain('http://127.0.0.1:9090/-/healthy');
+    });
+  });
+
+  describe('Runtime restrictions and stop grace periods (REV-270)', () => {
+    /** Every capability a service keeps, and why: see the comment next to its `cap_add` and the README container table */
+    const CAP_ADD: Record<string, Record<string, string[]>> = {
+      'docker-compose.full.yml': {
+        mongo: ['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE'],
+        redis: ['CHOWN', 'SETUID', 'SETGID', 'DAC_READ_SEARCH'],
+        'minio-volume': ['CHOWN', 'DAC_READ_SEARCH'],
+      },
+      'docker-compose.prod.yml': {
+        mongo: ['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE'],
+        redis: ['DAC_OVERRIDE'],
+        'minio-volume': ['CHOWN', 'DAC_READ_SEARCH'],
+        nginx: ['CHOWN', 'SETUID', 'SETGID', 'NET_BIND_SERVICE'],
+        certbot: ['DAC_OVERRIDE', 'FOWNER'],
+      },
+    };
+    const GRACE: Record<string, string> = { workers: '60s', api: '15s', mongo: '30s', redis: '15s', minio: '15s', nginx: '15s' };
+    const READ_ONLY = ['api', 'workers', 'dashboard', 'prometheus', 'nginx', 'mongo', 'redis', 'minio'];
+    const servicesOf = (file: string): string[] => Object.keys(loadCompose(file).services).filter((name) => !name.startsWith('base-'));
+
+    describe.each(['docker-compose.full.yml', 'docker-compose.prod.yml'])('%s', (file) => {
+      it('every service has no-new-privileges and drops every capability', () => {
+        for (const name of servicesOf(file)) {
+          const service = resolvedService(file, name);
+          expect(service.security_opt, `${name} security_opt`).toContain('no-new-privileges:true');
+          expect(service.cap_drop, `${name} cap_drop`).toContain('ALL');
+        }
+      });
+
+      it('no service is privileged and every cap_add is the listed, justified set', () => {
+        const allowed = CAP_ADD[file] ?? {};
+        for (const name of servicesOf(file)) {
+          const service = resolvedService(file, name);
+          expect(service.privileged, `${name} privileged`).toBeFalsy();
+          expect([...(service.cap_add ?? [])].sort(), `${name} cap_add`).toEqual([...(allowed[name] ?? [])].sort());
+        }
+      });
+
+      it('gives each long-running service its stop grace period (R1)', () => {
+        for (const [name, grace] of Object.entries(GRACE)) {
+          if (!servicesOf(file).includes(name)) continue;
+          expect(resolvedService(file, name).stop_grace_period, `${name} stop_grace_period`).toBe(grace);
+        }
+      });
+
+      it('runs the apps, nginx and prometheus with a read-only file system', () => {
+        for (const name of READ_ONLY) {
+          if (!servicesOf(file).includes(name)) continue;
+          expect(resolvedService(file, name).read_only, `${name} read_only`).toBe(true);
+        }
+      });
+    });
+
+    it('gives the dev redis the same capabilities as the container stack, and the shared file none (Compose would add them up)', () => {
+      expect(loadCompose(SHARED_FILE).services.redis?.cap_add).toBeUndefined();
+      expect([...(resolvedService('docker-compose.yml', 'redis').cap_add ?? [])].sort()).toEqual(['CHOWN', 'DAC_READ_SEARCH', 'SETGID', 'SETUID']);
+      for (const name of ['mongo', 'redis', 'minio', 'minio-volume', 'minio-init']) {
+        const service = resolvedService('docker-compose.yml', name);
+        expect(service.security_opt, `${name} security_opt`).toContain('no-new-privileges:true');
+        expect(service.cap_drop, `${name} cap_drop`).toContain('ALL');
+      }
+    });
+
+    it('lets the workers stop 10 s after their own drain deadline', () => {
+      const grace = Number.parseInt(resolvedService('docker-compose.prod.yml', 'workers').stop_grace_period, 10);
+      expect(grace * 1000).toBeGreaterThanOrEqual(50_000 + 10_000);
+    });
+
+    it('gives every cap_add a comment that names what needs it', () => {
+      for (const file of ['docker-compose.full.yml', 'docker-compose.prod.yml', SHARED_FILE]) {
+        const lines = fs.readFileSync(path.join(rootDir, file), 'utf-8').split('\n');
+        lines.forEach((line, index) => {
+          if (!/^\s+cap_add:/.test(line)) return;
+          const above = lines.slice(Math.max(0, index - 6), index).join('\n');
+          expect(above, `${file}:${index + 1}`).toMatch(/#.*(needs|needed|because|for)/i);
+        });
+      }
     });
   });
 
@@ -785,7 +975,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(compose.volumes.minio_data?.name).toBe('revamp-prod-minio-data');
       expect(compose.volumes.mongo_data?.name).toBe('revamp-prod-mongo-data');
       expect(read('deploy/backup.sh')).toContain('revamp-prod-minio-data');
-      expect(resolvedService('docker-compose.prod.yml', 'mongo').image).toBe('mongo:7.0');
+      expect(resolvedService('docker-compose.prod.yml', 'mongo').image).toBe('mongo:7.0.50');
       expect(compose.services.certbot?.image).toBe(`certbot/certbot:v5.10.0`);
       expect(read('deploy/init-cert.sh')).toContain('certbot/certbot:v5.10.0');
     });

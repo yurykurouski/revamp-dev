@@ -16,7 +16,7 @@ BACKUP_KEEP="${BACKUP_KEEP:-7}"
 MONGO_CONTAINER="${MONGO_CONTAINER:-revamp-prod-mongo}"
 STORAGE_VOLUME="${STORAGE_VOLUME:-revamp-prod-minio-data}"
 # Any image that has tar works; the MongoDB image is already on the server
-TAR_IMAGE="${TAR_IMAGE:-mongo:7.0}"
+TAR_IMAGE="${TAR_IMAGE:-mongo:7.0.50}"
 
 if ! [[ "${BACKUP_KEEP}" =~ ^[1-9][0-9]*$ ]]; then
     echo "BACKUP_KEEP must be a positive number." >&2

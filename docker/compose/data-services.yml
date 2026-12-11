@@ -10,9 +10,31 @@
 # one place to pin a patch release or a new digest). `npm run stack:test` renders them too, through the full file.
 # A test (deploy/__tests__/deployment.spec.ts) fails when this file gains a path, a port or a secret, or when an
 # environment file names an image of these services again.
+#
+# REV-270: runtime restrictions. Every service runs with no-new-privileges and drops every Linux capability; the
+# few it keeps are named next to its `cap_add`, with what breaks without them. The images start as root only to
+# hand their data directory to the service user and drop to it (mongo: gosu, redis: su-exec), so the capabilities
+# are those of that start-up step; the server process itself runs unprivileged. `stop_grace_period` is how long
+# Docker waits after SIGTERM before SIGKILL: long enough for MongoDB to flush its journal.
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
 services:
   mongo:
-    image: mongo:7.0
+    image: mongo:7.0.50
+    <<: *hardening
+    stop_grace_period: 30s
+    # Root at start (the entrypoint hands /data/db and /data/configdb to mongodb, then gosu drops to it). Needs CHOWN (a
+    # volume that holds a root-owned file, such as the ~/.mongodb the healthcheck's mongosh made before this hardening,
+    # crash-loops the entrypoint's chown without it), SETUID and SETGID (gosu: "failed switching to mongodb" without them)
+    # and DAC_OVERRIDE (the start command writes the keyfile into /data/configdb, a directory the mongodb user owns:
+    # "Permission denied" and no keyfile on a fresh volume; the entrypoint's `find` also reads mongodb-owned 700
+    # directories).
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE]
+    # mongod and the entrypoint write only to the two volumes and /tmp
+    read_only: true
+    tmpfs: [/tmp]
     # Access control, a single-node replica set (rs0) and a keyFile generated once inside the mongo_config volume
     # (REV-198). Production replaces the command: it adds a cache limit.
     command:
@@ -29,11 +51,20 @@ services:
   # One-shot: scripts/mongo/ensure-ready.js creates the users and initiates rs0 (the script mount and the
   # entrypoint differ per environment)
   mongo-init:
-    image: mongo:7.0
+    image: mongo:7.0.50
+    <<: *hardening
     restart: "no"
 
   redis:
-    image: redis:7.0-alpine
+    image: redis:7.0.15-alpine
+    <<: *hardening
+    stop_grace_period: 15s
+    # No `cap_add` here, on purpose: Compose adds the lists of an extended service together, and production runs its own
+    # wrapper as root with a different set. Dev and the container stack add [CHOWN, SETUID, SETGID, DAC_READ_SEARCH] themselves
+    # (docker-compose.yml, docker-compose.full.yml); production adds [DAC_OVERRIDE] (docker-compose.prod.yml).
+    # Writes only to /data (the volume) and /tmp
+    read_only: true
+    tmpfs: [/tmp]
     command: redis-server --appendonly yes
     volumes:
       - redis_data:/data
@@ -47,7 +78,12 @@ services:
   minio-volume:
     image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
     restart: "no"
+    <<: *hardening
     user: "0:0"
+    # Root on purpose: it hands the volume to uid 65532 and exits. Needs CHOWN (the chown itself: "Operation not permitted"
+    # on every file without it) and DAC_READ_SEARCH (to walk directories another user owns with mode 700: "cannot read
+    # directory" without it).
+    cap_add: [CHOWN, DAC_READ_SEARCH]
     network_mode: none
     entrypoint: ["/bin/sh", "-c", "chown -R 65532:65532 /data"]
     volumes:
@@ -55,6 +91,13 @@ services:
 
   minio:
     image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    <<: *hardening
+    stop_grace_period: 15s
+    # The healthcheck's `mc ready` writes its config to the home directory of uid 65532
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/nonroot:uid=65532,gid=65532
     volumes:
       - minio_data:/data
     healthcheck:
@@ -63,3 +106,4 @@ services:
   # One-shot: creates the buckets (the entrypoint differs: production opens them with a read-only policy)
   minio-init:
     image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    <<: *hardening
