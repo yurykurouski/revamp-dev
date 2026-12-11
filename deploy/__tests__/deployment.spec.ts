@@ -299,7 +299,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       const content = fs.readFileSync(path.join(rootDir, file), 'utf-8');
       return [...content.matchAll(/^\s*image:\s*(\S+)/gm)].map((match) => ({ where: file, ref: match[1] ?? '' }));
     });
-    const dockerfiles = ['apps/api/Dockerfile', 'apps/workers/Dockerfile', 'apps/dashboard/Dockerfile', 'docker/base/Dockerfile'];
+    const dockerfiles = ['apps/api/Dockerfile', 'apps/workers/Dockerfile', 'apps/dashboard/Dockerfile', 'docker/base/Dockerfile', 'docker/loki/Dockerfile'];
     const fromImages = dockerfiles.flatMap((file) => {
       const content = fs.readFileSync(path.join(rootDir, file), 'utf-8');
       return [...content.matchAll(/^FROM\s+(\S+)/gm)].map((match) => ({ where: file, ref: match[1] ?? '' }));
@@ -412,7 +412,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       },
     };
     const GRACE: Record<string, string> = { workers: '60s', api: '15s', mongo: '30s', redis: '15s', minio: '15s', nginx: '15s' };
-    const READ_ONLY = ['api', 'workers', 'dashboard', 'prometheus', 'nginx', 'mongo', 'redis', 'minio'];
+    const READ_ONLY = ['api', 'workers', 'dashboard', 'prometheus', 'nginx', 'mongo', 'redis', 'minio', 'docker-socket-proxy', 'cadvisor', 'loki', 'alloy', 'grafana'];
     const servicesOf = (file: string): string[] => Object.keys(loadCompose(file).services).filter((name) => !name.startsWith('base-'));
 
     describe.each(['docker-compose.full.yml', 'docker-compose.prod.yml'])('%s', (file) => {
@@ -630,13 +630,13 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(content).toContain('name: revamp-stack');
     });
 
-    it('publishes only the API, the dashboard and Prometheus, and only on 127.0.0.1', () => {
+    it('publishes only the API, the dashboard, Prometheus and Grafana, and only on 127.0.0.1', () => {
       for (const name of ['mongo', 'mongo-init', 'redis', 'minio', 'minio-init', 'workers']) {
         expect(service(name), `${name} publishes no port`).not.toMatch(/^\s+ports:/m);
       }
       const published = [...content.matchAll(/^\s+- "([^"]*:\d+)"$/gm)].map((match) => match[1] ?? '');
-      // The API, the dashboard and, in the optional `monitoring` profile, Prometheus (REV-220)
-      expect(published).toHaveLength(3);
+      // The API, the dashboard and, in the optional `monitoring` profile, Prometheus (REV-220) and Grafana (REV-269)
+      expect(published).toHaveLength(4);
       for (const port of published) expect(port).toMatch(/^127\.0\.0\.1:/);
     });
 
@@ -675,7 +675,8 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       // The JWT secret, the MongoDB URI and the S3 secret are Docker secret files, not environment values (REV-220)
       expect(content).not.toContain('${JWT_SECRET');
       expect(content).toContain('JWT_SECRET_FILE: /run/secrets/jwt_secret');
-      expect(content).not.toMatch(/password:?\s*["']?[^$\s"'][\w-]{5,}/i);
+      // (`..._PASSWORD__FILE: /run/secrets/...` is a path to a secret file, REV-269)
+      expect(content.replace(/PASSWORD__FILE: \/run\/secrets\/\w+/g, '')).not.toMatch(/password:?\s*["']?[^$\s"'][\w-]{5,}/i);
     });
 
     it('keeps the dev infrastructure file from hardcoding the MinIO root credentials (REV-218)', () => {
@@ -759,6 +760,177 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
   });
 
+  describe('Monitoring profile: Loki, Alloy, cAdvisor, Grafana (REV-269)', () => {
+    const FILE = 'docker-compose.full.yml';
+    const compose = loadCompose(FILE);
+    const SERVICES = ['docker-socket-proxy', 'cadvisor', 'loki', 'alloy', 'grafana'];
+    const read = (file: string): string => fs.readFileSync(path.join(rootDir, file), 'utf-8');
+    const asList = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : Object.keys((value as object) ?? {}));
+
+    it('defines the five services and puts every one of them, and Prometheus, in the profile `monitoring`', () => {
+      for (const name of [...SERVICES, 'prometheus']) expect(compose.services[name]?.profiles, name).toEqual(['monitoring']);
+    });
+
+    it('gives each of them a limit, restart, logging, a full healthcheck, no-new-privileges and no capability', () => {
+      for (const name of SERVICES) {
+        const service = resolvedService(FILE, name);
+        expect(service.deploy?.resources?.limits?.memory, `${name} memory`).toBeDefined();
+        expect(service.deploy?.resources?.limits?.cpus, `${name} cpus`).toBeDefined();
+        expect(service.restart, `${name} restart`).toBe('unless-stopped');
+        expect(service.logging?.driver, `${name} logging`).toBe('json-file');
+        for (const key of ['test', 'interval', 'timeout', 'retries', 'start_period']) expect(service.healthcheck?.[key], `${name} healthcheck ${key}`).toBeDefined();
+        expect(service.security_opt, `${name} security_opt`).toContain('no-new-privileges:true');
+        expect(service.cap_drop, `${name} cap_drop`).toContain('ALL');
+        expect(service.privileged, `${name} privileged`).toBeFalsy();
+      }
+    });
+
+    it('pins the four registry images to a patch tag and builds Loki from a pinned base', () => {
+      expect(compose.services.cadvisor?.image).toMatch(/^ghcr\.io\/google\/cadvisor:v\d+\.\d+\.\d+$/);
+      expect(compose.services.alloy?.image).toMatch(/^grafana\/alloy:v\d+\.\d+\.\d+$/);
+      expect(compose.services.grafana?.image).toMatch(/^grafana\/grafana:\d+\.\d+\.\d+$/);
+      expect(compose.services['docker-socket-proxy']?.image).toMatch(/^tecnativa\/docker-socket-proxy:v\d+\.\d+\.\d+$/);
+      const dockerfile = read('docker/loki/Dockerfile');
+      expect(dockerfile).toMatch(/^FROM grafana\/loki:\d+\.\d+\.\d+$/m);
+      expect(dockerfile).toMatch(/^FROM busybox:\d+\.\d+\.\d+-musl AS tools$/m);
+      expect(compose.services.loki?.build?.dockerfile).toBe('docker/loki/Dockerfile');
+    });
+
+    it('lets only docker-socket-proxy mount docker.sock, read-only API: POST is off and only containers, info, version, events and networks are on', () => {
+      for (const name of Object.keys(compose.services)) {
+        const mounts = asList(resolvedService(FILE, name).volumes).filter((volume) => /docker\.sock/.test(typeof volume === 'string' ? volume : JSON.stringify(volume)));
+        if (name === 'docker-socket-proxy') expect(mounts, name).toEqual(['/var/run/docker.sock:/var/run/docker.sock:ro']);
+        else expect(mounts, `${name} must not mount docker.sock`).toEqual([]);
+      }
+      const environment = compose.services['docker-socket-proxy']?.environment as Record<string, string>;
+      expect(environment.POST).toBe('0');
+      const on = Object.entries(environment).filter(([, value]) => value === '1').map(([key]) => key).sort();
+      expect(on).toEqual(['CONTAINERS', 'EVENTS', 'INFO', 'NETWORKS', 'VERSION']);
+      // The text of the compose file names the socket only once, for the proxy
+      expect(read(FILE).match(/^\s+- .*docker\.sock/gm)).toHaveLength(1);
+    });
+
+    it('joins only the proxy, Alloy and cAdvisor to the internal network monitoring-docker', () => {
+      expect(compose.networks?.['monitoring-docker']).toEqual({ internal: true });
+      const members = Object.keys(compose.services).filter((name) => asList(compose.services[name]?.networks).includes('monitoring-docker')).sort();
+      expect(members).toEqual(['alloy', 'cadvisor', 'docker-socket-proxy']);
+      expect(asList(compose.services['docker-socket-proxy']?.networks)).toEqual(['monitoring-docker']);
+      // Loki and Grafana, which have no business with the Docker API, are on the backend only
+      for (const name of ['loki', 'grafana']) expect(asList(compose.services[name]?.networks), name).toEqual(['backend']);
+    });
+
+    it('points Alloy and cAdvisor at the proxy and at nothing else for the Docker API', () => {
+      expect(compose.services.cadvisor?.command).toContain('--docker=tcp://docker-socket-proxy:2375');
+      expect(compose.services.cadvisor?.command).toContain('--docker_only=true');
+      // Both Alloy components that talk to the Docker API name the proxy, and the file names no other host
+      const hosts = [...read('deploy/alloy/config.alloy').matchAll(/^\s*host\s*=\s*"([^"]+)"/gm)].map((match) => match[1]);
+      expect(hosts).toEqual(['tcp://docker-socket-proxy:2375', 'tcp://docker-socket-proxy:2375']);
+      expect(read('deploy/alloy/config.alloy')).not.toContain('docker.sock');
+    });
+
+    it('publishes only Grafana, on 127.0.0.1', () => {
+      for (const name of ['docker-socket-proxy', 'cadvisor', 'loki', 'alloy']) expect(compose.services[name]?.ports, `${name} publishes nothing`).toBeUndefined();
+      expect(compose.services.grafana?.ports).toEqual(['127.0.0.1:${STACK_GRAFANA_PORT:-3000}:3000']);
+    });
+
+    it('closes Grafana to anonymous visitors and sign-up and reads the admin password from a Docker secret file', () => {
+      const environment = compose.services.grafana?.environment as Record<string, string>;
+      expect(environment.GF_AUTH_ANONYMOUS_ENABLED).toBe('false');
+      expect(environment.GF_USERS_ALLOW_SIGN_UP).toBe('false');
+      expect(environment.GF_SECURITY_ADMIN_PASSWORD__FILE).toBe('/run/secrets/grafana_admin_password');
+      expect(environment).not.toHaveProperty('GF_SECURITY_ADMIN_PASSWORD');
+      expect(compose.services.grafana?.secrets).toEqual(['grafana_admin_password']);
+      expect(compose.secrets?.grafana_admin_password).toEqual({ file: './.stack-secrets/grafana_admin_password' });
+      // No other service gets the password
+      for (const name of Object.keys(compose.services)) if (name !== 'grafana') expect(JSON.stringify(compose.services[name]?.secrets ?? []), name).not.toContain('grafana');
+    });
+
+    it('keeps a password or key out of every provisioning and dashboard file', () => {
+      const files = ['deploy/loki/loki.yml', 'deploy/alloy/config.alloy', 'deploy/grafana/provisioning/datasources/datasources.yml', 'deploy/grafana/provisioning/dashboards/dashboards.yml', 'deploy/grafana/dashboards/containers.json', 'deploy/grafana/dashboards/logs.json'];
+      for (const file of files) {
+        const text = read(file);
+        expect(text, file).not.toMatch(/^[^#/\n]*\b(password|secretKey|secure_json_data|basicAuthPassword|token|api_?key)\b["']?\s*[:=]\s*["']?\S+/im);
+      }
+    });
+
+    it('wires Prometheus to cAdvisor: the target is a service, the job keeps only this compose project', () => {
+      expect(compose.services.prometheus?.depends_on?.cadvisor).toEqual({ condition: 'service_healthy' });
+      const job = (parseYaml(read('deploy/prometheus/prometheus.yml')).scrape_configs as Array<Record<string, any>>).find((entry) => entry.job_name === 'cadvisor');
+      expect(job?.metric_relabel_configs).toEqual([{ source_labels: ['container_label_com_docker_compose_project'], regex: '__COMPOSE_PROJECT_NAME__', action: 'keep' }]);
+      // The placeholder is replaced with the project name before Prometheus starts, from a tmpfs (the file system is read-only)
+      const prometheus = compose.services.prometheus as Record<string, any>;
+      expect(prometheus.environment.COMPOSE_PROJECT_NAME).toBe('${COMPOSE_PROJECT_NAME}');
+      expect(String(prometheus.entrypoint.join(' '))).toContain('s/__COMPOSE_PROJECT_NAME__/$$COMPOSE_PROJECT_NAME/');
+      expect(prometheus.command).toContain('--config.file=/tmp/prometheus.yml');
+      expect(prometheus.tmpfs).toContain('/tmp');
+      expect(prometheus.read_only).toBe(true);
+      expect(compose.services.cadvisor?.command).toContain('--whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service');
+    });
+
+    it('has a Prometheus target for every host that is a service of the compose file', () => {
+      const jobs = parseYaml(read('deploy/prometheus/prometheus.yml')).scrape_configs as Array<Record<string, any>>;
+      const targets = jobs.flatMap((job) => (job.static_configs as Array<{ targets: string[] }>).flatMap((group) => group.targets));
+      expect(targets.sort()).toEqual(['api:4000', 'cadvisor:8080', 'workers:9101']);
+      for (const target of targets) expect(Object.keys(compose.services), target).toContain(target.split(':')[0]);
+    });
+
+    it('reads only this project\'s containers in Alloy and pushes to Loki', () => {
+      const alloy = read('deploy/alloy/config.alloy');
+      expect(alloy).toContain('"com.docker.compose.project=" + sys.env("COMPOSE_PROJECT_NAME")');
+      expect(alloy).toContain('url = "http://loki:3100/loki/api/v1/push"');
+      expect(alloy).toContain('stage.labels');
+      const environment = compose.services.alloy?.environment as Record<string, string>;
+      expect(environment.COMPOSE_PROJECT_NAME).toBe('${COMPOSE_PROJECT_NAME}');
+    });
+
+    it('keeps 72 hours of logs on the loki_data volume and publishes nothing from the config', () => {
+      const loki = parseYaml(read('deploy/loki/loki.yml'));
+      expect(loki.limits_config.retention_period).toBe('72h');
+      expect(loki.compactor.retention_enabled).toBe(true);
+      expect(loki.schema_config.configs[0].store).toBe('tsdb');
+      expect(loki.common.path_prefix).toBe('/loki');
+      expect(asList(compose.services.loki?.volumes)).toContain('loki_data:/loki');
+      expect(Object.keys(compose.volumes ?? {})).toEqual(expect.arrayContaining(['loki_data', 'grafana_data']));
+    });
+
+    it('provisions both data sources and both dashboards, and every dashboard panel uses a provisioned data source', () => {
+      const sources = parseYaml(read('deploy/grafana/provisioning/datasources/datasources.yml')).datasources as Array<{ uid: string; url: string }>;
+      expect(sources.map((source) => source.uid).sort()).toEqual(['loki', 'prometheus']);
+      expect(sources.find((source) => source.uid === 'prometheus')?.url).toBe('http://prometheus:9090');
+      expect(sources.find((source) => source.uid === 'loki')?.url).toBe('http://loki:3100');
+      const provider = parseYaml(read('deploy/grafana/provisioning/dashboards/dashboards.yml')).providers[0];
+      expect(provider.options.path).toBe('/etc/grafana/dashboards');
+      expect(asList(compose.services.grafana?.volumes)).toContain('./deploy/grafana/dashboards:/etc/grafana/dashboards:ro');
+      for (const name of ['containers', 'logs']) {
+        const dashboard = JSON.parse(read(`deploy/grafana/dashboards/${name}.json`)) as { uid: string; panels: Array<{ title: string; datasource: { uid: string }; targets: Array<{ datasource: { uid: string }; expr: string }> }>; templating: { list: Array<{ datasource: { uid: string } }> } };
+        expect(dashboard.uid, name).toBe(`revamp-${name}`);
+        expect(dashboard.panels.length, name).toBeGreaterThanOrEqual(3);
+        for (const panel of dashboard.panels) {
+          expect(['prometheus', 'loki'], `${name}: ${panel.title}`).toContain(panel.datasource.uid);
+          for (const target of panel.targets) expect(target.datasource.uid, `${name}: ${panel.title}`).toBe(panel.datasource.uid);
+        }
+        for (const variable of dashboard.templating.list) expect(['prometheus', 'loki']).toContain(variable.datasource.uid);
+      }
+    });
+
+    it('draws CPU, memory against the limit, network and restarts in the containers dashboard, and errors and log lines in the logs dashboard', () => {
+      const containers = JSON.parse(read('deploy/grafana/dashboards/containers.json')) as { panels: Array<{ targets: Array<{ expr: string }> }> };
+      const exprs = containers.panels.flatMap((panel) => panel.targets.map((target) => target.expr)).join('\n');
+      for (const metric of ['container_cpu_usage_seconds_total', 'container_memory_working_set_bytes', 'container_spec_memory_limit_bytes', 'container_network_receive_bytes_total', 'container_network_transmit_bytes_total', 'changes(container_start_time_seconds']) expect(exprs).toContain(metric);
+      expect(exprs).toContain('container_label_com_docker_compose_project="$project"');
+      const logs = JSON.parse(read('deploy/grafana/dashboards/logs.json')) as { panels: Array<{ type: string; targets: Array<{ expr: string }> }> };
+      const logExprs = logs.panels.flatMap((panel) => panel.targets.map((target) => target.expr)).join('\n');
+      expect(logExprs).toContain('sum by (service) (count_over_time({project="$project", level="error"}[5m]))');
+      expect(logExprs).toContain('service=~"$service", level=~"$level"');
+      expect(logs.panels.some((panel) => panel.type === 'logs')).toBe(true);
+    });
+
+    it('does not start the monitoring profile in the test stack', () => {
+      expect(read('docker-compose.test.yml')).not.toMatch(/monitoring|grafana|loki|cadvisor/i);
+      expect(read('scripts/lib/stack-test.mjs')).not.toMatch(/--profile', 'monitoring/);
+    });
+  });
+
   describe('Maximum level: logs, metrics, secrets, overrides, debug (REV-220)', () => {
     const read = (file: string): string => fs.readFileSync(path.join(rootDir, file), 'utf-8');
 
@@ -793,7 +965,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       const config = read('deploy/prometheus/prometheus.yml');
       expect(config).toContain('api:4000');
       expect(config).toContain('workers:9101');
-      expect(config.match(/metrics_path: \/metrics/g)).toHaveLength(2);
+      expect(config.match(/metrics_path: \/metrics/g)).toHaveLength(3); // the API, the workers and cAdvisor (REV-269)
     });
 
     it('has a debug override that opens the inspector and the data ports on 127.0.0.1 only', () => {

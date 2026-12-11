@@ -1,0 +1,11 @@
+# REV-269: loads the dashboards in deploy/grafana/dashboards (mounted at /etc/grafana/dashboards) at start
+apiVersion: 1
+
+providers:
+  - name: revamp
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /etc/grafana/dashboards

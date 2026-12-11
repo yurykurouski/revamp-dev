@@ -1,0 +1,62 @@
+// REV-269: Grafana Alloy of the optional `monitoring` profile (docker-compose.full.yml): reads the logs of this compose
+// project's containers through the read-only Docker API proxy and pushes them to Loki.
+//
+// COMPOSE_PROJECT_NAME comes from the service's environment (the project name Compose runs under: `revamp-stack`, a
+// `stack:test` run or a check project), so one project never reads another project's containers: the shared machine
+// also runs revamp-mongo, other sessions' stacks and other applications, whose logs must not reach Loki.
+
+discovery.docker "stack" {
+  host = "tcp://docker-socket-proxy:2375"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=" + sys.env("COMPOSE_PROJECT_NAME")]
+  }
+}
+
+discovery.relabel "stack" {
+  targets = discovery.docker.stack.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "project"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "stack" {
+  host       = "tcp://docker-socket-proxy:2375"
+  targets    = discovery.relabel.stack.output
+  forward_to = [loki.process.stack.receiver]
+}
+
+// The apps log one JSON object per line (REV-220: time, level, service, component, msg); redis and minio write plain
+// text, which keeps its `service` and `container` labels and gets no `level`. `service` is the compose service, so a
+// worker line and the workers container are one and the same label value.
+loki.process "stack" {
+  stage.json {
+    expressions = { level = "level", component = "component" }
+  }
+
+  stage.labels {
+    values = { level = "", component = "" }
+  }
+
+  forward_to = [loki.write.stack.receiver]
+}
+
+loki.write "stack" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

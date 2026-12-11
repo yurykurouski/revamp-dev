@@ -14,3 +14,16 @@ scrape_configs:
     static_configs:
       - targets: ["workers:9101"]
         labels: { service: workers }
+
+  # REV-269 (monitoring profile): cAdvisor sees every container of the host, other projects' included. Only the series of
+  # this compose project's containers are kept: the entrypoint of the prometheus service replaces __COMPOSE_PROJECT_NAME__
+  # with the project name before Prometheus starts. A series without the project label (the host itself) is dropped too.
+  - job_name: cadvisor
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["cadvisor:8080"]
+        labels: { service: cadvisor }
+    metric_relabel_configs:
+      - source_labels: [container_label_com_docker_compose_project]
+        regex: "__COMPOSE_PROJECT_NAME__"
+        action: keep
