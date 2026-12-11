@@ -238,7 +238,10 @@ describe('ensureBase', () => {
     expect(builds[1]).toContain('NODE_IMAGE=node:22-bookworm-slim');
     expect(builds[1]).toContain('-t revamp-node-base:bookworm-local');
     expect(builds[0]).toContain(`-f ${BASE_DOCKERFILE}`);
-    for (const build of builds) expect(build).toContain('--pull');
+    for (const build of builds) {
+      expect(build).toContain('--pull');
+      expect(build).not.toContain('--provenance=false');
+    }
   });
 
   it('with --push reuses a base that is in the registry', () => {
@@ -256,6 +259,7 @@ describe('ensureBase', () => {
     expect(builds).toHaveLength(2);
     for (const build of builds) {
       expect(build).toContain('--pull');
+      expect(build).toContain('--provenance=false');
       expect(build).toContain('--label org.opencontainers.image.source=https://github.com/yurykurouski/Revamp-dev');
       expect(build).toMatch(/-t ghcr\.io\/yurykurouski\/revamp-node-base:(alpine|bookworm)-[0-9a-f]{12}/);
     }

@@ -8,7 +8,7 @@
 # - images (REV-211): after the gates and the stack test pass on main, builds the production Docker images and pushes them to GHCR,
 #   tagged with the first 12 characters of the commit. They build FROM the shared base images (REV-266,
 #   docker/base/Dockerfile), which this job builds only when their content hash is new and otherwise pulls from GHCR.
-# - image-retention (REV-266): keeps the last 10 versions of each app image and 4 of the base image in GHCR. It is no
+# - image-retention (REV-266): keeps the last 30 versions of each app image and 12 of the base image in GHCR (3x the tag count, see the job). It is no
 #   dependency of the deploy, so a failed clean-up never blocks a release. With images, one of two jobs with `packages: write`.
 # - deploy: moves the server to the gated commit over SSH and runs deploy/deploy.sh there, which pulls those images
 #   (it never builds). A short-lived GITHUB_TOKEN travels over the SSH connection's stdin for the pull and is not stored.
@@ -173,8 +173,10 @@ jobs:
         with:
           package-name: ${{ matrix.package }}
           package-type: container
-          # 10 releases of an app (the server keeps the current and the previous one); 4 base versions
-          min-versions-to-keep: ${{ matrix.package == 'revamp-node-base' && 4 || 10 }}
+          # Versions, not tags, are counted. Older tags are still three versions each (index plus two children, before
+          # --provenance=false), so the numbers are 3x the intended tag count (10 releases, 4 base tags): a cut can
+          # then never fall inside a kept tag. Single-manifest tags just keep more history, which costs nothing.
+          min-versions-to-keep: ${{ matrix.package == 'revamp-node-base' && 12 || 30 }}
 
   deploy:
     name: Deploy
