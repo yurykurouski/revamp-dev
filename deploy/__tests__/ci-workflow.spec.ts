@@ -231,8 +231,7 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     const step = retention.steps.find((s) => s.uses?.startsWith('actions/delete-package-versions@'));
     expect(step?.with?.['package-name']).toBe('${{ matrix.package }}');
     expect(step?.with?.['package-type']).toBe('container');
-    expect(String(step?.with?.['min-versions-to-keep'])).toContain('4');
-    expect(String(step?.with?.['min-versions-to-keep'])).toContain('10');
+    expect(step?.with?.['min-versions-to-keep']).toBe("${{ matrix.package == 'revamp-node-base' && 12 || 30 }}");
     // A failed clean-up must never hold back a release
     expect(wf.jobs.deploy.needs).toBe('images');
   });

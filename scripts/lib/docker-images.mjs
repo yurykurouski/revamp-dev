@@ -185,7 +185,8 @@ export function ensureBase(root, { registry, push = false } = {}, run = runStrea
     note(`${ref}: building`);
     // --pull in both modes: the hash names the registry digest of the Node image, so the build must use that image
     const args = ['build', '--pull', '-f', BASE_DOCKERFILE, '--build-arg', `NODE_IMAGE=${nodeImage}`];
-    if (push) args.push('--label', `org.opencontainers.image.source=${REPOSITORY_URL}`);
+    // --provenance=false (push only): one manifest per tag, so one GHCR package version and retention cannot split a tag
+    if (push) args.push('--provenance=false', '--label', `org.opencontainers.image.source=${REPOSITORY_URL}`);
     args.push('-t', ref);
     if (!push) args.push('-t', local);
     args.push('.');
