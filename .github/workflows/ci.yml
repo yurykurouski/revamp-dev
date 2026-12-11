@@ -174,8 +174,9 @@ jobs:
           package-name: ${{ matrix.package }}
           package-type: container
           # Versions, not tags, are counted. Older tags are still three versions each (index plus two children, before
-          # --provenance=false), so the numbers are 3x the intended tag count (10 releases, 4 base tags): a cut can
-          # then never fall inside a kept tag. Single-manifest tags just keep more history, which costs nothing.
+          # --provenance=false), so the numbers are 3x the intended tag count (10 releases, 4 base tags): the newest
+          # 10 releases and 4 base tags always stay whole. A tag beyond them may lose a child until a later run
+          # deletes it, which is harmless (the server keeps its releases locally). Single-manifest tags just keep more history.
           min-versions-to-keep: ${{ matrix.package == 'revamp-node-base' && 12 || 30 }}
 
   deploy:
