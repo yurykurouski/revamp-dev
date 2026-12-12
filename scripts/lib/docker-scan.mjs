@@ -284,12 +284,17 @@ export async function scanImage(ref, options = {}, run = defaultRun) {
       }
       const args = [
         'run', '--rm', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-        '-v', `${cacheDir ?? cacheVolume}:/root/.cache/trivy`,
+        // A host cache directory belongs to the host user (the CI runner is uid 1001) and root without DAC_OVERRIDE cannot
+        // write there, so Trivy runs as that user and nothing writes to /root. The named volume is root-owned: root works.
+        ...(cacheDir
+          ? ['--user', `${process.getuid()}:${process.getgid()}`, '-e', 'HOME=/tmp', '-v', `${cacheDir}:/trivy-cache`]
+          : ['-v', `${cacheVolume}:/root/.cache/trivy`]),
         ...(tmp ? ['-v', `${tmp}:/scan:ro`] : []),
         trivyImage, 'image',
         ...(tmp ? ['--input', '/scan/image.tar'] : [ref]),
         '--format', 'json', '--severity', 'HIGH,CRITICAL', '--scanners', 'vuln',
         '--db-repository', TRIVY_DB_REPOSITORIES, '--quiet',
+        ...(cacheDir ? ['--cache-dir', '/trivy-cache'] : []),
       ];
       const trivy = run('docker', args);
       if (trivy.status !== 0) throw new Error(tail(trivy.stderr || trivy.error?.message || `exit code ${trivy.status}`));

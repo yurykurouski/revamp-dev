@@ -286,8 +286,22 @@ describe('scanImage', () => {
     const { calls, run } = fakeRun(() => ({ status: 0, stdout: reportJson('clean.json') }));
     await scanImage('mongo:7.0.50', { cacheDir: '/home/runner/.cache/trivy-ci', sleep: noSleep }, run);
     const trivy = calls.find((c) => c.args[0] === 'run');
-    expect(trivy?.args).toContain('/home/runner/.cache/trivy-ci:/root/.cache/trivy');
+    expect(trivy?.args).toContain('/home/runner/.cache/trivy-ci:/trivy-cache');
     expect(trivy?.args).not.toContain('revamp-trivy-cache:/root/.cache/trivy');
+    // runs as the host user (a runner-owned directory is not writable by root without DAC_OVERRIDE), nothing under /root
+    const user = trivy?.args.indexOf('--user') ?? -1;
+    expect(user).toBeGreaterThan(-1);
+    expect(trivy?.args[user + 1]).toBe(`${process.getuid?.()}:${process.getgid?.()}`);
+    expect(trivy?.args).toEqual(expect.arrayContaining(['HOME=/tmp', '--cache-dir', '/trivy-cache']));
+    expect(trivy?.args).toEqual(expect.arrayContaining(['--cap-drop', 'ALL', 'no-new-privileges']));
+  });
+
+  it('keeps root and the named volume without a cache dir (local default)', async () => {
+    const { calls, run } = fakeRun(() => ({ status: 0, stdout: reportJson('clean.json') }));
+    await scanImage('mongo:7.0.50', { sleep: noSleep }, run);
+    const args = calls.find((c) => c.args[0] === 'run')?.args ?? [];
+    expect(args).not.toContain('--user');
+    expect(args).not.toContain('--cache-dir');
   });
 
   it('throws with the image and the error when Trivy exits non-zero without a report', async () => {
