@@ -55,7 +55,7 @@ Revamp-dev/
 ├── docs/agents/         # ticket-pipeline.md: the full Linear pipeline and DoD (§4)
 ├── .github/workflows/   # ci.yml: gates on every PR, images to GHCR and deploy from main (REV-177, REV-211)
 ├── scripts/             # setup.mjs / dev.mjs (REV-95, plain Node, no deps), maintenance and live-crawl scripts
-├── docker-compose.yml   # Containerized services: MongoDB 7.0, Redis 7.0, MinIO (Chainguard image) + minio-volume + minio-init
+├── docker-compose.yml   # Containerized services: MongoDB 7.0, Redis 7.2, MinIO (Chainguard image) + minio-volume + minio-init
 ├── docker-compose.full.yml # REV-218: the whole system in containers (`npm run stack:up`), own project `revamp-stack`
 ├── docker-compose.test.yml # REV-268: override of the full file, the throw-away test stack (`npm run stack:test`)
 ├── docker/                # base/ (REV-266 shared base image) and compose/data-services.yml (REV-268: MongoDB, Redis, MinIO shared by dev, full and prod through `extends`)

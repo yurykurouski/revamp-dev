@@ -133,12 +133,31 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
       const content = fs.readFileSync(filePath, 'utf-8');
       expect(content).toContain('FROM base AS builder');
-      expect(content).toContain('FROM nginxinc/nginx-unprivileged:1.27.5-alpine AS runner');
+      expect(content).toContain('FROM nginxinc/nginx-unprivileged:1.30.6-alpine AS runner');
       expect(content).toContain('/etc/nginx/conf.d/default.conf');
       expect(content).toContain('/usr/share/nginx/html');
       expect(content).toContain('USER nginx');
       expect(content).toContain('EXPOSE 8080');
       expect(content).toContain('HEALTHCHECK');
+    });
+
+    it('the Node runners ship without npm, and the OS packages are brought up to date at build time (REV-267)', () => {
+      const runnerOf = (app: string): string =>
+        (fs.readFileSync(path.join(rootDir, `apps/${app}/Dockerfile`), 'utf-8').split(/^FROM .* AS runner$/m)[1] ?? '');
+      for (const app of ['api', 'workers']) {
+        const runner = runnerOf(app);
+        expect(runner, app).toContain('rm -rf /usr/local/lib/node_modules/npm');
+        expect(runner, app).toContain('/usr/local/bin/npm');
+        expect(runner, app).toContain('/usr/local/bin/npx');
+        // npm is removed while still root, before the user switch
+        expect(runner.indexOf('rm -rf /usr/local/lib/node_modules/npm'), app).toBeLessThan(runner.indexOf('USER node'));
+      }
+      expect(runnerOf('workers')).toContain('apt-get upgrade -y');
+      const dashboard = runnerOf('dashboard');
+      expect(dashboard).toContain('apk upgrade --no-cache');
+      // the upgrade needs root; the image still ends as the unprivileged user
+      expect(dashboard.indexOf('USER root')).toBeLessThan(dashboard.indexOf('apk upgrade'));
+      expect(dashboard.lastIndexOf('USER nginx')).toBeGreaterThan(dashboard.indexOf('apk upgrade'));
     });
 
     it('every app image runs as a non-root user and the API image ships no curl (REV-217)', () => {
@@ -289,7 +308,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
   });
 
   describe('Pinned third-party images (REV-270)', () => {
-    /** A patch tag (1.27.5-alpine, v3.16.0, 7.0.50), or a digest */
+    /** A patch tag (1.30.9-alpine, v3.17.0, 7.0.50), or a digest */
     const PINNED = [/:v?\d+\.\d+\.\d+([-.][\w.-]+)?$/, /@sha256:[0-9a-f]{64}$/];
     const isPinned = (ref: string): boolean => PINNED.some((pattern) => pattern.test(ref));
     /** Our own images, and the build stages and build arguments a Dockerfile refers to by name */
@@ -1148,8 +1167,8 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(compose.volumes.mongo_data?.name).toBe('revamp-prod-mongo-data');
       expect(read('deploy/backup.sh')).toContain('revamp-prod-minio-data');
       expect(resolvedService('docker-compose.prod.yml', 'mongo').image).toBe('mongo:7.0.50');
-      expect(compose.services.certbot?.image).toBe(`certbot/certbot:v5.10.0`);
-      expect(read('deploy/init-cert.sh')).toContain('certbot/certbot:v5.10.0');
+      expect(compose.services.certbot?.image).toBe(`certbot/certbot:v5.11.0`);
+      expect(read('deploy/init-cert.sh')).toContain('certbot/certbot:v5.11.0');
     });
 
     it('renders the nginx server names from the environment and mounts the template, not a fixed config', () => {
@@ -1518,7 +1537,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       try {
         expect(result.status, result.stderr).toBe(0);
         const issue = calls.find((c) => c.includes('certonly'))!;
-        expect(issue).toContain('run --rm -p 80:80 -v revamp-letsencrypt-certs:/etc/letsencrypt certbot/certbot:v5.10.0 certonly --standalone');
+        expect(issue).toContain('run --rm -p 80:80 -v revamp-letsencrypt-certs:/etc/letsencrypt certbot/certbot:v5.11.0 certonly --standalone');
         expect(issue).toContain('--cert-name revamp');
         expect(issue).toContain('-d app.example.com -d files.example.com');
         expect(issue).toContain('-m me@example.com');

@@ -34,8 +34,14 @@ ENV NODE_ENV=production \
 COPY --from=prod-deps /app/package.json ./package.json
 COPY --from=prod-deps /app/node_modules ./node_modules
 
+# REV-267: the runtime only ever runs `node`, so npm, npx and corepack go (their bundled dependencies are what the image
+# CVE scan reports in a Node image). Debian security updates that the Node image has not picked up yet are applied
+# (`apt-get upgrade`), so the scan's fixable findings in the base packages are gone at build time.
 # System libraries and the headless shell in one layer; the apt lists and caches are removed in it
-RUN node node_modules/playwright/cli.js install --with-deps --only-shell chromium \
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    && apt-get update && apt-get upgrade -y --no-install-recommends \
+    && node node_modules/playwright/cli.js install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/* /root/.cache /tmp/* \
     && chmod -R a+rX /ms-playwright
 

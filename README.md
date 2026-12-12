@@ -328,9 +328,9 @@ Volumes: `mongo_data`, `mongo_config` (the replica set keyFile), `redis_data`, `
 | `revamp-node-base` (`docker/base/Dockerfile`) | Shared build stage: installed workspace and compiled shared packages (REV-266) | `node:22.24.0-alpine` and `node:22.24.0-bookworm-slim` flavors, tagged `<flavor>-<content hash>`; build stage only, never run | 518 MB (alpine), 601 MB (bookworm) | none | none |
 | `revamp-api` (`apps/api/Dockerfile`) | REST API, validation, queue producer | `node:22.24.0-alpine`, built `FROM` the base, `npm prune --omit=dev` in a `prod-deps` stage: small, no compiler in the runner | 216 MB | `node`, 4000 | `GET /api/v1/health` through Node; 503 while MongoDB or Redis is down |
 | `revamp-workers` (`apps/workers/Dockerfile`) | Audit (Playwright), AI generation, publishing, email | `node:22.24.0-bookworm-slim` plus one headless-shell Chromium of the installed Playwright version: Chromium needs glibc, so not Alpine | 979 MB | `node`, none | heartbeat file refreshed every 15 s while MongoDB and Redis are connected |
-| `revamp-dashboard` (`apps/dashboard/Dockerfile`) | Static React app | `nginxinc/nginx-unprivileged:1.27.5-alpine`, Vite build in a Node stage `FROM` the base | 59.8 MB | `nginx` (101), 8080 | `wget` on `/` |
+| `revamp-dashboard` (`apps/dashboard/Dockerfile`) | Static React app | `nginxinc/nginx-unprivileged:1.30.6-alpine` (plus `apk upgrade`), Vite build in a Node stage `FROM` the base | 59.8 MB | `nginx` (101), 8080 | `wget` on `/` |
 | `mongo` | Data (replica set `rs0`, access control) | official `mongo:7.0.50` | n/a | | `mongosh` ping |
-| `redis` | BullMQ queues and tokens | official `redis:7.0.15-alpine` | n/a | | `redis-cli ping` |
+| `redis` | BullMQ queues and tokens | official `redis:7.2.17-alpine` | n/a | | `redis-cli ping` |
 | `revamp-loki` (`docker/loki/Dockerfile`, profile `monitoring`, REV-269) | Log storage and query | `grafana/loki:3.7.11` plus a static `busybox:1.37.0-musl` binary: the Loki image holds only the `loki` binary, no shell and no `wget`, so a healthcheck had nothing to run | 153 MB | `10001`, 3100 | `busybox wget` on `/ready` |
 | `grafana/alloy` (profile `monitoring`) | Log shipper: Docker API to Loki (Promtail is end of life, Alloy is its successor) | official `grafana/alloy:v1.22.1` (Ubuntu 24.04, has `bash` for the healthcheck) | 721 MB | `alloy` (473), 12345 inside | `bash` `/dev/tcp` request to `/-/ready` |
 | `ghcr.io/google/cadvisor` (profile `monitoring`) | Per-container CPU, memory, network, start time | official `cadvisor:v0.61.1`, the reference exporter for container cgroups | 63.5 MB | root, 8080 | `wget` on `/healthz` |
@@ -394,20 +394,20 @@ No third-party image follows a moving tag. Each is pinned to the patch tag whose
 | Image | Was | Pinned tag | Digest | Where |
 | --- | --- | --- | --- | --- |
 | `mongo` | `7.0` | `7.0.50` | `sha256:3210401160ca092340cc794e2c26a428032b9b7b17cefc96a7e347d894bb1e02` | `docker/compose/data-services.yml`, `deploy/backup.sh` |
-| `redis` | `7.0-alpine` | `7.0.15-alpine` | `sha256:c9d92d840fd011c908f040592857c724ae6d877f2aba5c40ad963276507386b2` | `docker/compose/data-services.yml` |
-| `nginx` | `1.27-alpine` | `1.27.5-alpine` | `sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10` | `docker-compose.prod.yml` |
-| `nginxinc/nginx-unprivileged` | `1.27-alpine` | `1.27.5-alpine` | `sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0` | `apps/dashboard/Dockerfile` |
+| `redis` | `7.0-alpine`, then `7.0.15-alpine` | `7.2.17-alpine` | `sha256:2f66de68111e64c3927859f158f8e666066dae2b97d9f82770a6f37a5aa1c335` | `docker/compose/data-services.yml` |
+| `nginx` | `1.27-alpine`, then `1.27.5-alpine` | `1.30.9-alpine` | `sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5` | `docker-compose.prod.yml` |
+| `nginxinc/nginx-unprivileged` | `1.27-alpine`, then `1.27.5-alpine` | `1.30.6-alpine` | `sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03` | `apps/dashboard/Dockerfile` |
 | `node` (alpine) | `22-alpine` | `22.24.0-alpine` | `sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498` | `BASE_VARIANTS`, `docker/base/Dockerfile`, `docker-compose.full.yml`, `apps/api/Dockerfile` |
 | `node` (bookworm) | `22-bookworm-slim` | `22.24.0-bookworm-slim` | `sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070` | `BASE_VARIANTS`, `docker-compose.full.yml`, `apps/workers/Dockerfile` |
-| `prom/prometheus` | `v3.16.0` (already) | `v3.16.0` | `sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06` | `docker-compose.full.yml` |
-| `certbot/certbot` | `v5.10.0` (already) | `v5.10.0` | `sha256:c5698da859429ccee0fcc299a8000368198222d1f9e789ab6e388b491e8ce06d` | `docker-compose.prod.yml`, `deploy/init-cert.sh` |
+| `prom/prometheus` | `v3.16.0` | `v3.17.0` | `sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c` | `docker-compose.full.yml` |
+| `certbot/certbot` | `v5.10.0` | `v5.11.0` | `sha256:4f127fb6dd85678252f90895a50ff724508d0623f159c8c846fb4203a012b430` | `docker-compose.prod.yml`, `deploy/init-cert.sh` |
 | `grafana/loki` (base of `revamp-loki`) | none (new, REV-269) | `3.7.11` | `sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e` | `docker/loki/Dockerfile` |
 | `busybox` (stage of `revamp-loki`) | none (new, REV-269) | `1.37.0-musl` | `sha256:f6a95d611e0a8780fabdb2aec43e31275b2720dfefa3e41b16835bfc42454478` | `docker/loki/Dockerfile` |
 | `grafana/alloy` | none (new, REV-269) | `v1.22.1` | `sha256:74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9` | `docker-compose.full.yml` |
 | `ghcr.io/google/cadvisor` | none (new, REV-269) | `v0.61.1` | `sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916` | `docker-compose.full.yml` |
 | `grafana/grafana` | none (new, REV-269) | `13.3.3` | `sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64` | `docker-compose.full.yml` |
 | `tecnativa/docker-socket-proxy` | none (new, REV-269) | `v0.5.0` | `sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459` | `docker-compose.full.yml` |
-| `cgr.dev/chainguard/minio` | digest (already) | digest | `sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4` | `docker/compose/data-services.yml` |
+| `cgr.dev/chainguard/minio` | digest | digest | `sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5` | `docker/compose/data-services.yml` |
 
 To bump one: look up the new patch tag, compare `docker buildx imagetools inspect <tag>` with the digest you expect, change it in the one place named above (the Node image in `BASE_VARIANTS` in `scripts/lib/docker-images.mjs` and its three mirrors, which a test keeps in step), add the new digest to this table, then run `npm run stack:test` and a production check on a separate project (`deploy/deploy.sh` is never the first place a new image runs). A Node bump changes the base image hash once: CI rebuilds the base. `deploy/__tests__/deployment.spec.ts` fails on a third-party image without a patch tag or a digest.
 

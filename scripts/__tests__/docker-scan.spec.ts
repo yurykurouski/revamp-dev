@@ -32,10 +32,10 @@ describe('thirdPartyImages', () => {
     expect(images).toEqual(
       expect.arrayContaining([
         'mongo:7.0.50',
-        'redis:7.0.15-alpine',
-        'nginx:1.27.5-alpine',
-        'certbot/certbot:v5.10.0',
-        'prom/prometheus:v3.16.0',
+        'redis:7.2.17-alpine',
+        'nginx:1.30.9-alpine',
+        'certbot/certbot:v5.11.0',
+        'prom/prometheus:v3.17.0',
         'tecnativa/docker-socket-proxy:v0.5.0',
         'ghcr.io/google/cadvisor:v0.61.1',
         'grafana/alloy:v1.22.1',
