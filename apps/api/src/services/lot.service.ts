@@ -22,7 +22,7 @@ import { Audit } from '../models/Audit.model.js';
 import { Business } from '../models/Business.model.js';
 import { Lot } from '../models/Lot.model.js';
 import { addPlatformAuditJob } from '../queues/audit.queue.js';
-import { redisConnection } from '../queues/connection.js';
+import { redisStatus } from '../queues/connection.js';
 import { AUDIT_ENQUEUE_TIMEOUT_MS } from './audit-enqueue.js';
 import { withTimeout } from './with-timeout.js';
 
@@ -62,7 +62,7 @@ export async function requestPlatformAudit(
 
   if (queued) {
     try {
-      if (redisConnection.status !== 'ready') throw new Error(`Redis is ${redisConnection.status}`);
+      if (redisStatus() !== 'ready') throw new Error(`Redis is ${redisStatus()}`);
       await withTimeout(addPlatformAuditJob({ auditId, businessId, url: business.originalUrl, niche: business.niche }), timeoutMs, 'Audit queue');
     } catch (queueError) {
       console.error(`[AuditQueue] Could not queue the platform audit of business ${businessId}:`, queueError);

@@ -27,7 +27,7 @@ vi.mock('../../queues/email.queue.js', () => ({ addEmailDispatchJob: vi.fn(), ca
 vi.mock('../../queues/email-test.queue.js', () => ({ sendTestEmailJob: vi.fn() }));
 vi.mock('../../queues/mvp-page.queue.js', () => ({ runMvpPageJob: vi.fn(), MVP_PAGE_CHANGE_WAIT_MS: 1, MVP_PAGE_PUBLISH_WAIT_MS: 1 }));
 vi.mock('../../queues/discovery.queue.js', () => ({ addDiscoveryJob: vi.fn(), getDiscoveryJob: vi.fn(), discoveryQueue: {} }));
-vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', get: vi.fn(), disconnect: vi.fn() } }));
+vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', get: vi.fn(), disconnect: vi.fn() }, redisStatus: () => 'ready' }));
 
 const PREFIX = env.API_PREFIX;
 let mongo: MongoMemoryReplSet;

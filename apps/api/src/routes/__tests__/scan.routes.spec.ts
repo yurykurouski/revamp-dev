@@ -47,7 +47,7 @@ vi.mock('../../queues/discovery.queue.js', () => ({
   addPlatformScanJob: vi.fn(),
   discoveryQueue: {},
 }));
-vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', get: vi.fn(), multi: vi.fn(), disconnect: vi.fn() } }));
+vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', get: vi.fn(), multi: vi.fn(), disconnect: vi.fn() }, redisStatus: () => 'ready' }));
 const gateway = vi.hoisted(() => ({
   current: {
     createPaymentIntent: vi.fn(async () => ({ id: 'pi_scan_1', clientSecret: 'pi_scan_1_secret_abc' })),

@@ -21,3 +21,8 @@ redisConnection.on('error', (err) => {
     console.error('[Redis Connection Error]:', err.message);
   }
 });
+
+// the one place that reads the live status; tests stub this instead of writing to the connection (REV-240)
+export function redisStatus(): string {
+  return redisConnection.status;
+}

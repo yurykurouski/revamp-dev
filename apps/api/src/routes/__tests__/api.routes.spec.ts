@@ -21,6 +21,11 @@ import { redisConnection } from '../../queues/connection.js';
 import { LLM_CAPABILITIES_REDIS_KEY, draftToHtml } from '@revamp/shared-types';
 import { isAddressSuppressed, isBusinessOptedOut } from '@revamp/db';
 
+const redis = vi.hoisted(() => ({ status: 'ready' }));
+vi.mock('../../queues/connection.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../queues/connection.js')>()),
+  redisStatus: () => redis.status,
+}));
 vi.mock('../../services/membership.service.js', async () => (await import('./authed-request.js')).membershipServiceMock());
 vi.mock('../../services/lead.service.js');
 vi.mock('@revamp/db', async (importOriginal) => ({
@@ -71,18 +76,17 @@ describe('API Routes Integration Tests (Supertest)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    redis.status = 'ready';
   });
 
   describe('GET /api/v1/health', () => {
-    const originalRedisStatus = redisConnection.status;
     const setDependencies = (mongoReadyState: number, redisStatus: string) => {
       vi.spyOn(mongoose.connection, 'readyState', 'get').mockReturnValue(mongoReadyState as any);
-      (redisConnection as any).status = redisStatus;
+      redis.status = redisStatus;
     };
 
     afterEach(() => {
       vi.restoreAllMocks();
-      (redisConnection as any).status = originalRedisStatus;
     });
 
     it('should return 200 and healthy status when MongoDB and Redis are connected', async () => {
@@ -351,12 +355,8 @@ describe('API Routes Integration Tests (Supertest)', () => {
 
   describe('POST /api/v1/audits/trigger', () => {
     // The enqueue refuses to queue while Redis is not ready (REV-202); these tests mock the queue itself
-    const realRedisStatus = redisConnection.status;
     beforeEach(() => {
-      (redisConnection as any).status = 'ready';
-    });
-    afterEach(() => {
-      (redisConnection as any).status = realRedisStatus;
+      redis.status = 'ready';
     });
 
     it('should return 400 when leadId is missing', async () => {
@@ -566,17 +566,12 @@ describe('API Routes Integration Tests (Supertest)', () => {
       } as any);
     const campaignWritten = () => vi.mocked(approveOutreachWithCampaign).mock.calls[0]![1] as Record<string, unknown>;
 
-    const originalRedisStatus = redisConnection.status;
-    afterAll(() => {
-      (redisConnection as any).status = originalRedisStatus;
-    });
-
     const studioSender = { name: 'Studio A', address: 'a@studio-a.test' };
     const senderMissing = () =>
       new AppError(409, 'SENDER_NOT_CONFIGURED', 'This studio has no sender yet.');
 
     beforeEach(() => {
-      (redisConnection as any).status = 'ready';
+      redis.status = 'ready';
       vi.mocked(requireSender).mockReset().mockResolvedValue(studioSender);
       vi.mocked(approveOutreachWithCampaign).mockReset();
       vi.mocked(revertOutreachApproval).mockReset().mockResolvedValue(true);
@@ -705,7 +700,7 @@ describe('API Routes Integration Tests (Supertest)', () => {
       const leadId = new mongoose.Types.ObjectId().toString();
       mockFindById({ _id: leadId, status: 'NEEDS_APPROVAL', contactEmail: 'owner@business.com' });
       mockApproval(leadId);
-      (redisConnection as any).status = 'reconnecting';
+      redis.status = 'reconnecting';
 
       const res = await request(app).post(`/api/v1/outreach/${leadId}/approve`).send(approvedDraft);
 

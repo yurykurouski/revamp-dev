@@ -2,7 +2,7 @@ import type { IAuditJobData } from '@revamp/shared-types';
 import { tenantIdOf, type TenantScope } from '../data/tenant-scope.js';
 import { Audit } from '../models/Audit.model.js';
 import { addAuditJob } from '../queues/audit.queue.js';
-import { redisConnection } from '../queues/connection.js';
+import { redisStatus } from '../queues/connection.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { withTimeout } from './with-timeout.js';
 
@@ -30,7 +30,7 @@ export async function enqueueAuditOrFail(
   try {
     // ioredis keeps a command sent while disconnected and runs it on reconnect, so a timed-out add could still
     // land later next to the operator's retry. Not calling it while Redis is down leaves no such job.
-    if (redisConnection.status !== 'ready') throw new Error(`Redis is ${redisConnection.status}`);
+    if (redisStatus() !== 'ready') throw new Error(`Redis is ${redisStatus()}`);
     const job = await withTimeout(addAuditJob({ leadId, tenantId: tenantIdOf(scope), url, niche }), timeoutMs, 'Audit queue');
     return { jobId: job.id };
   } catch (queueError) {

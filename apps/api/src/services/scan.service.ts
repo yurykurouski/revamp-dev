@@ -7,7 +7,7 @@ import { demandFor } from '../data/interest-demand.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { PlatformScan } from '../models/PlatformScan.model.js';
 import { addPlatformScanJob } from '../queues/discovery.queue.js';
-import { redisConnection } from '../queues/connection.js';
+import { redisStatus } from '../queues/connection.js';
 import { AUDIT_ENQUEUE_TIMEOUT_MS } from './audit-enqueue.js';
 import { withTimeout } from './with-timeout.js';
 
@@ -18,7 +18,7 @@ import { withTimeout } from './with-timeout.js';
 async function queueScan(scan: IPlatformScanDocument, timeoutMs: number): Promise<void> {
   const scanId = String(scan._id);
   try {
-    if (redisConnection.status !== 'ready') throw new Error(`Redis is ${redisConnection.status}`);
+    if (redisStatus() !== 'ready') throw new Error(`Redis is ${redisStatus()}`);
     await withTimeout(addPlatformScanJob({ scanId }), timeoutMs, 'Discovery queue');
   } catch (queueError) {
     console.error(`[ScanQueue] Could not queue scan ${scanId}:`, queueError);

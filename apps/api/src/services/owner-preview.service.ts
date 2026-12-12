@@ -3,7 +3,7 @@ import { OWNER_PREVIEW_MAX_ATTEMPTS, type IOwnerPreviewView, type OwnerPreviewSt
 import { OWNER_PREVIEW_REQUEST_STATUSES, OWNER_REQUEST_EXPIRABLE, ownerPreviewStatusesInto } from '@revamp/validation';
 import { AppError } from '../middlewares/errorHandler.js';
 import type { IOwnerRequestDocument } from '../models/OwnerRequest.model.js';
-import { redisConnection } from '../queues/connection.js';
+import { redisStatus } from '../queues/connection.js';
 import { addOwnerPreviewJob } from '../queues/owner-preview.queue.js';
 import { AUDIT_ENQUEUE_TIMEOUT_MS } from './audit-enqueue.js';
 import { loadOwnerRequest } from './owner-check.service.js';
@@ -24,7 +24,7 @@ export interface OwnerPreviewDeps {
 /** Queues the job; Redis down or silent past the timeout is an error (the connection retries forever otherwise) */
 async function enqueue(request: IOwnerRequestDocument | { _id: unknown }, deps: OwnerPreviewDeps): Promise<void> {
   // A command sent while Redis is down would run on reconnect, next to the owner's retry: do not send it
-  if (!deps.enqueue && redisConnection.status !== 'ready') throw new Error(`Redis is ${redisConnection.status}`);
+  if (!deps.enqueue && redisStatus() !== 'ready') throw new Error(`Redis is ${redisStatus()}`);
   const add = deps.enqueue ?? addOwnerPreviewJob;
   const added = await withTimeout(add({ ownerRequestId: String(request._id) }), deps.timeoutMs ?? AUDIT_ENQUEUE_TIMEOUT_MS, 'Owner preview queue');
   // false: a live job with the id exists and BullMQ ignored the add, so nothing would run this QUEUED preview
