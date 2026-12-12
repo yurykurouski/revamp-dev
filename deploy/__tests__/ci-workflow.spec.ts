@@ -72,7 +72,7 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(wf.jobs.gates?.name).toBe('Gates');
   });
 
-  it('runs the audit gate (REV-262) right after install, then the format check (REV-272), then the gates in order: build:packages, typecheck, lint, tests with coverage (REV-179, in place of npm test), build', () => {
+  it('runs the audit gate (REV-262) right after install, then the format check (REV-272), then the gates in order: build:packages, typecheck, lint (REV-273: writes the JSON report and is summarized), tests with coverage (REV-179, in place of npm test; REV-273: summarized), build', () => {
     const { wf } = readWorkflow();
     const commands = runs(wf.jobs.gates).filter((r) => r.startsWith('npm '));
     expect(commands).toEqual([
@@ -81,11 +81,49 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
       'npm run format:check',
       'npm run build:packages',
       'npm run typecheck',
-      'npm run lint',
+      'npm run lint:ci',
+      'npm run lint:summary',
       'npm run test:coverage',
+      'npm run test:summary',
       'npm run coverage:summary',
       'npm run build',
     ]);
+  });
+
+  it('writes the test count and the lint result to the run summary and uploads both reports even when the job fails (REV-273)', () => {
+    const steps = readWorkflow().wf.jobs.gates.steps;
+    const named = (name: string) => steps.findIndex((s) => s.name === name);
+    const lintSummary = steps[named('Lint summary')]!;
+    const testSummary = steps[named('Test summary')]!;
+    expect(lintSummary.if).toContain('always()');
+    expect(lintSummary.if).toContain("hashFiles('reports/eslint.json')");
+    expect(testSummary.if).toContain('always()');
+    expect(testSummary.if).toContain("hashFiles('reports/vitest.json')");
+
+    const uploads = steps.filter((s) => s.uses?.startsWith('actions/upload-artifact@'));
+    const upload = (artifact: string) => uploads.find((s) => s.with?.name === artifact)!;
+    for (const [artifact, file] of [
+      ['lint-report', 'reports/eslint.json'],
+      ['test-report', 'reports/vitest.json'],
+    ] as const) {
+      const step = upload(artifact);
+      expect(step, artifact).toBeDefined();
+      expect(step.if).toContain('always()');
+      expect(step.with?.path).toBe(file);
+      expect(step.with?.['if-no-files-found']).toBe('ignore');
+    }
+    const at = (step: Step) => steps.indexOf(step);
+    expect(at(upload('lint-report'))).toBeGreaterThan(
+      steps.findIndex((s) => s.run === 'npm run lint:ci'),
+    );
+    expect(at(upload('lint-report'))).toBeLessThan(named('Test with coverage'));
+    expect(at(upload('test-report'))).toBeGreaterThan(named('Test with coverage'));
+
+    const scripts = rootScripts();
+    expect(scripts['test:coverage']).toContain('--reporter=json');
+    expect(scripts['test:coverage']).toContain('--outputFile.json=reports/vitest.json');
+    expect(scripts['lint:ci']).toContain('--format json');
+    expect(scripts['lint:ci']).toContain('--output-file reports/eslint.json');
   });
 
   it('runs Prettier as the format check, with no write flag (REV-272)', () => {
@@ -97,7 +135,7 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     const check = steps.findIndex((s) => s.run === 'npm run format:check');
     expect(check).toBeGreaterThanOrEqual(0);
     expect(steps[check]!.name).toBe('Format check');
-    expect(check).toBeLessThan(steps.findIndex((s) => s.run === 'npm run lint'));
+    expect(check).toBeLessThan(steps.findIndex((s) => s.run === 'npm run lint:ci'));
     expect(check).toBeLessThan(steps.findIndex((s) => s.run?.includes('playwright install')));
   });
 
@@ -137,7 +175,10 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     const test = steps.findIndex((s) => s.run === 'npm run test:coverage');
     const summary = steps.find((s) => s.run === 'npm run coverage:summary');
     expect(summary?.if).toContain('always()');
-    const upload = steps.findIndex((s) => s.uses?.startsWith('actions/upload-artifact@'));
+    const upload = steps.findIndex(
+      (s) =>
+        s.uses?.startsWith('actions/upload-artifact@') && s.with?.['name'] === 'coverage-report',
+    );
     expect(upload).toBeGreaterThan(test);
     expect(steps[upload]!.if).toContain('always()');
     expect(String(steps[upload]!.with?.['path'])).toContain('coverage');
