@@ -716,7 +716,7 @@ Directions claimed: Direction 2 (containerization) and Direction 4 (quality gate
 | Dependency caching | Done | `.github/workflows/ci.yml` | The `cache: npm` of `setup-node`, the MongoDB binary and Trivy DB `actions/cache` steps; a second run restores them |
 | Produces artifacts | Partly: images and coverage report, not the build output (REV-274) | `.github/workflows/ci.yml`, `docker-compose.prod.yml` | The Artifacts list of a run page and the GHCR packages of the repository |
 | Form of deployment | Done | `deploy/deploy.sh`, `docker-compose.prod.yml` | SSH to the server, `deploy.sh` pulls the commit-tagged images and runs Docker Compose; read the `Deploy` job log |
-| Fails on build or test errors | Done | `.github/workflows/ci.yml` | The failed run linked below: a failing step stops the job and `Images` and `Deploy` do not run |
+| Fails on build or test errors | Done | `.github/workflows/ci.yml` | The failed run on `main` linked below: a failing step stops the job and `Images` and `Deploy` do not run |
 | Readable stage logs | Done | `.github/workflows/ci.yml`, `deploy/deploy.sh` | Every step has a name; `Deploy` prints a warning when it is not configured; `deploy.sh` logs each step; open any run |
 | Reports the number of tests and linter results | Partly: the job summary has the coverage table only (REV-273) | `scripts/coverage-summary.mjs` | Open the summary of a `Gates` run: coverage per workspace, no test count, no lint result |
 | Cancels deployment on a failed build | Done | `.github/workflows/ci.yml` | `needs: [gates, stack-test]` on `Images` and `needs: images` on `Deploy`; the failed run linked below |
@@ -748,7 +748,8 @@ Directions claimed: Direction 2 (containerization) and Direction 4 (quality gate
 Runs to look at:
 
 - Successful run (push to `main`, the merge of #190; every job green, `Deploy` included): https://github.com/yurykurouski/revamp-dev/actions/runs/48971686558
-- Failed run (pull request #190; `Stack test` failed at "Scan images for known CVEs", so `Images` and `Deploy` did not run): https://github.com/yurykurouski/revamp-dev/actions/runs/48968702968
+- Failed run on `main` (push, merge of #188; `Stack test` failed on a Docker Hub 504, so `Images`, `Image retention` and `Deploy` were skipped): https://github.com/yurykurouski/revamp-dev/actions/runs/48866470808
+- Failed run on a pull request (#190; the CVE scan stopped it at "Scan images for known CVEs"): https://github.com/yurykurouski/revamp-dev/actions/runs/48968702968
 
 ## Production
 
