@@ -208,6 +208,7 @@ Generated MVPs are served from the `revamp-demos` bucket, not the API, so the pa
 | `npm run docker:up` / `docker:down` / `docker:logs` | Local infrastructure; `docker:up` also sets up the MongoDB users and replica set |
 | `npm run stack:up` / `stack:down` / `stack:logs` | REV-218: the whole system in containers (`docker-compose.full.yml`); `stack:up` also prepares `.env` |
 | `npm run stack:test` | REV-268: the test environment. Builds the whole system under a throw-away project (`revamp-test-<random>`, images `revamp-*:test`) with generated credentials and no model key, waits until it is healthy, runs the smoke container (health, sign-up, demo data, sign-in, a served demo page, the dashboard) and removes containers, volumes and the temp directory, also when a step fails or you press Ctrl+C. Exit code 0 only if every step passed. About 4 minutes the first time on a laptop (10 Dec 2026, under load), about 80 seconds once the images are cached; CI runs it as the `Stack test` job. See [Environments: dev, test, prod](#environments-dev-test-prod) |
+| `npm run stack:metrics` | REV-265: measures the container stack and prints the Markdown of the Metrics tables: cold and warm build time and size of each app image (each on a fresh buildx builder, plus the image as built before REV-217), the cold start from empty volumes, and memory and CPU of every container idle and during one audit (`docker stats`). Runs `HEAD` as committed under its own project `revamp-metrics-<random>` with the test override, so it never touches `revamp-stack`, `revamp-mongo`, the dev data, the `:local` / `:test` images or the default builder, and always removes what it created, also on Ctrl+C. Flags: `--no-before`, `--no-builds`, `--audit-url <url>`, `--keep-images`. About 17 minutes on a laptop (12 Dec 2026) |
 | `npm run docker:scan` | REV-267: scans the app images (`--tag`, default `local`) and every pinned third-party image for known CVEs with Trivy; fails on a HIGH or CRITICAL finding that has a fixed version and no valid entry in `security/image-scan-ignore.yml`. Needs Docker, about 2 GB for the DB cache volume. See Security: image scanning |
 | `npm run docker:base` / `docker:build` / `docker:prune` | REV-266: builds or reuses the shared base images (`revamp-node-base`), builds the full stack's images from them, and removes superseded project images (keeps the newest two per repository and flavor and every image a container uses); see [Layer caching and clean-up](#layer-caching-and-clean-up) |
 | `npm run db:check-roles` | Logs in as each MongoDB user and checks its rights (`ENV_FILE=<path>` to use another `.env`) |
@@ -339,27 +340,59 @@ Volumes: `mongo_data`, `mongo_config` (the replica set keyFile), `redis_data`, `
 | `tecnativa/docker-socket-proxy` (profile `monitoring`) | The only reader of `docker.sock`: a read-only Docker API for Alloy and cAdvisor | official `v0.5.0` (HAProxy on Alpine, 44 MB) | 44.2 MB | root, 2375 inside | `wget` on `/version` |
 | `minio`, `minio-volume`, `minio-init` | S3 storage, volume ownership, bucket creation | `cgr.dev/chainguard/minio` pinned by digest (MinIO's own images are no longer published, REV-244) | n/a | | `mc ready` |
 
-Sizes are `docker images` output on 10 Dec 2026 (the same on `main` and on the REV-266 branch: the base adds nothing to an app image; the figures of 22 Nov were 192 MB, 958 MB and 57.6 MB, the difference is dependency updates since); before REV-217 the workers image was 3.27 GB. Every app image is built in two stages (compile with dev dependencies, copy only `dist` and production `node_modules` into the runner), runs as a non-root user, holds no secret (settings arrive as environment variables at run time) and logs to stdout and stderr.
+Sizes are the bytes `docker image inspect` reports (the figure `docker images` shows), measured by `npm run stack:metrics` on 12 Dec 2026 (see [Metrics](#metrics-rev-265)); the base adds nothing to an app image; the figures of 22 Nov were 192 MB, 958 MB and 57.6 MB; the image as built at `ece9e8f` (before REV-217) measured 198 MB, 3.27 GB and 57.6 MB. The dashboard grew from 57.6 to 84.6 MB most likely because its runner changed from `nginx:1.27-alpine` to `nginx-unprivileged:1.30.6-alpine` plus `apk upgrade` (not isolated by a build of its own), the API by dependency updates. Every app image is built in two stages (compile with dev dependencies, copy only `dist` and production `node_modules` into the runner), runs as a non-root user, holds no secret (settings arrive as environment variables at run time) and logs to stdout and stderr.
 
 ### Containers (full stack and production)
 
-| Container | Role | Published | Volumes | Limits (memory / CPU) | Restart |
-| --- | --- | --- | --- | --- | --- |
-| `api` | REST API | 127.0.0.1:4000 | none | 512 MB / 1 | unless-stopped |
-| `workers` | Background jobs, Chromium audits | none | none | 2 GB / 2 | unless-stopped |
-| `dashboard` | Operator UI | 127.0.0.1:8080 | none | 128 MB / 0.5 | unless-stopped |
-| `mongo` | Database | none | `mongo_data`, `mongo_config` | 1 GB / 1 | unless-stopped |
-| `redis` | Queues | none | `redis_data` | 256 MB / 0.5 | unless-stopped |
-| `minio` | Object storage | none | `minio_data` | 512 MB / 0.5 | unless-stopped |
-| `prometheus` (profile `monitoring`) | Scrapes `/metrics` of the API, the workers and cAdvisor | 127.0.0.1:9090 | `prometheus_data` | 256 MB / 0.5 | unless-stopped |
-| `docker-socket-proxy` (`monitoring`, REV-269) | Read-only Docker API (`GET` containers, info, version, events, networks; `POST=0`); the only container that mounts `docker.sock` | none | the socket, read-only | 64 MB / 0.1 | unless-stopped |
-| `cadvisor` (`monitoring`) | CPU, memory against the limit, network and start time per container | none | `/`, `/sys`, `/var/lib/docker`, all read-only | 192 MiB / 0.25 | unless-stopped |
-| `loki` (`monitoring`) | Logs of this project's containers, 72 h retention | none | `loki_data` | 256 MB / 0.5 | unless-stopped |
-| `alloy` (`monitoring`) | Reads the logs through the proxy and pushes them to Loki | none | none (config read-only; storage path is a tmpfs) | 192 MiB / 0.25 | unless-stopped |
-| `grafana` (`monitoring`) | Dashboards `Containers` and `Logs`; data sources Prometheus and Loki | 127.0.0.1:3000 (`STACK_GRAFANA_PORT`) | `grafana_data` | 512 MB / 0.5 | unless-stopped |
-| `nginx`, `certbot` (production only) | TLS and reverse proxy, certificate renewal | 80, 443 (nginx) | `certs`, `certbot-challenge` | none | nginx always; certbot loops `renew` every 12 h itself |
+| Container | Role | Published | Volumes | Limits (memory / CPU) | Restart | Key environment | Healthcheck (command; interval / start period) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `api` | REST API | 127.0.0.1:4000 | none | 512 MB / 1 | unless-stopped | `NODE_ENV`, `LOG_FORMAT`, `PORT`, `REDIS_HOST`, `S3_ENDPOINT`, `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_SECRET_KEY_FILE`; the rest from `.env` / `.env.production`, see [Environment variables](#environment-variables) | `GET /api/v1/health` through Node; full 15s / 20s, prod 15s / 40s |
+| `workers` | Background jobs, Chromium audits | none | none | 2 GB / 2 | unless-stopped | `NODE_ENV`, `LOG_FORMAT`, `METRICS_PORT`, `REDIS_HOST`, `S3_ENDPOINT`, `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_SECRET_KEY_FILE`, `WORKERS_SHUTDOWN_TIMEOUT_MS` (default 50 s); the rest from `.env` / `.env.production`, see [Environment variables](#environment-variables) | heartbeat file refreshed while MongoDB and Redis are connected (Dockerfile); 30s / 90s |
+| `dashboard` | Operator UI | 127.0.0.1:8080 | none | 128 MB / 0.5 | unless-stopped | none at run time (`VITE_API_URL` is a build argument) | `wget` on `/` (Dockerfile); 15s, no start period |
+| `mongo` | Database | none | `mongo_data`, `mongo_config` | 1 GB / 1 | unless-stopped | none (access control and replica set `rs0` come from the command line, the keyFile lives in `mongo_config`; the users are created by `mongo-init`) | `mongosh` ping; full 10s / 20s, prod 10s / 30s |
+| `mongo-init` | Creates the users, initiates replica set `rs0` | none | none | none | no | `MONGO_ROOT_PASSWORD`, `MONGO_APP_PASSWORD`, `MONGO_READ_PASSWORD`, `MONGO_ADMIN_PASSWORD` (prod: read from secret files) | none, one-shot: dependants wait for exit 0 (`service_completed_successfully`) |
+| `redis` | Queues | none | `redis_data` | 256 MB / 0.5 | unless-stopped | none (prod: `requirepass` from `redis_password`, `REDISCLI_AUTH` in the healthcheck) | `redis-cli ping`; full 5s / 2s, prod 10s / 5s |
+| `minio-volume` | Hands the data volume to the MinIO user | none | `minio_data` | 64 MB / 0.25 | no | none | none, one-shot: dependants wait for exit 0 (`service_completed_successfully`) |
+| `minio` | Object storage | none | `minio_data` | 512 MB / 0.5 | unless-stopped | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` (prod also `MINIO_BROWSER=off`) | `mc ready local`; full 5s / 5s, prod 10s / 10s |
+| `minio-init` | Creates the buckets and their read policy | none | none | none | no | `S3_ACCESS_KEY`, `S3_SECRET_KEY` (prod: secret files) | none, one-shot: dependants wait for exit 0 (`service_completed_successfully`) |
+| `prometheus` (profile `monitoring`) | Scrapes `/metrics` of the API, the workers and cAdvisor | 127.0.0.1:9090 | `prometheus_data` | 256 MB / 0.5 | unless-stopped | `COMPOSE_PROJECT_NAME` (substituted into the scrape config) | `wget` on `/-/healthy`; 15s / 15s |
+| `docker-socket-proxy` (`monitoring`, REV-269) | Read-only Docker API (`GET` containers, info, version, events, networks; `POST=0`); the only container that mounts `docker.sock` | none | the socket, read-only | 64 MB / 0.1 | unless-stopped | `CONTAINERS`, `INFO`, `VERSION`, `EVENTS`, `NETWORKS` = 1, `POST` = 0 | `wget` on `/version`; 15s / 5s |
+| `cadvisor` (`monitoring`) | CPU, memory against the limit, network and start time per container | none | `/`, `/sys`, `/var/lib/docker`, all read-only | 192 MiB / 0.25 | unless-stopped | none (flags on the command line) | `wget` on `/healthz`; 15s / 15s |
+| `loki` (`monitoring`) | Logs of this project's containers, 72 h retention | none | `loki_data` | 256 MB / 0.5 | unless-stopped | none (config file) | `busybox wget` on `/ready`; 15s / 30s |
+| `alloy` (`monitoring`) | Reads the logs through the proxy and pushes them to Loki | none | none (config read-only; storage path is a tmpfs) | 192 MiB / 0.25 | unless-stopped | `COMPOSE_PROJECT_NAME` | `bash` `/dev/tcp` request to `/-/ready`; 15s / 20s |
+| `grafana` (`monitoring`) | Dashboards `Containers` and `Logs`; data sources Prometheus and Loki | 127.0.0.1:3000 (`STACK_GRAFANA_PORT`) | `grafana_data` | 512 MB / 0.5 | unless-stopped | `GF_SECURITY_ADMIN_PASSWORD__FILE` and six `GF_*` switches (no anonymous access, no sign-up, no analytics, no news, no plugin download, console log) | `wget` on `/api/health`; 15s / 30s |
+| `nginx` (production only) | TLS and reverse proxy | 80, 443 | `certs`, `certbot-challenge` | none | always | `DASHBOARD_HOST`, `FILES_HOST`, `NGINX_ENVSUBST_FILTER` | `nginx -t` and `wget` on `/healthz`; 15s / 20s |
+| `certbot` (production only) | Certificate renewal | none | `certs`, `certbot-challenge` | none | always; loops `renew` every 12 h itself | none | heartbeat file younger than 780 minutes; 15m / 120s |
+
+The healthcheck column shows the interval and start period of the full stack and, where production differs, of production; a one-shot has no healthcheck and its dependants wait for it to exit 0. `base-alpine` and `base-bookworm` are build-only (`scale: 0`) and never run. Secrets arrive as files (`*_FILE`), never as values.
 
 Production is described in [Production stack](#production-stack-rev-211); it also rotates `json-file` logs (10 to 20 MB, 3 to 5 files) on every container.
+
+#### Metrics (REV-265)
+
+Measured 12 Dec 2026 on Apple M1 Pro, 16 GB, Darwin 27.2.0; Docker 29.7.2 (8 CPUs and 7.65 GiB given to Docker), Compose 5.4.0. Command: `npm run stack:metrics` at commit `6b6d9f2c22d5` (HEAD of the REV-265 branch); "before" is `ece9e8f`, the commit before REV-217.
+
+| Image | Size before | Size after | Cold build before | Cold build | Warm build |
+|---|---|---|---|---|---|
+| revamp-api | 198 MB | 216 MB | 62 s | 116 s | 12.4 s |
+| revamp-workers | 3.27 GB | 1.02 GB | 241 s | 165 s | 20.7 s |
+| revamp-dashboard | 57.6 MB | 84.6 MB | 76 s | 116 s | 25.4 s |
+
+Cold start from empty volumes (images built, `up -d --wait` until every service is healthy): 29.8 s.
+
+| Container | Idle memory | Idle CPU | Memory during the audit (peak) | CPU during the audit (peak) | Limit |
+|---|---|---|---|---|---|
+| api | 158 MiB | 1.1 % | 189 MiB | 16.6 % | 512 MiB |
+| dashboard | 9 MiB | 0.0 % | 10 MiB | 0.9 % | 128 MiB |
+| minio | 184 MiB | 0.8 % | 195 MiB | 11.3 % | 512 MiB |
+| mongo | 727 MiB | 9.5 % | 886 MiB | 51.7 % | 1024 MiB |
+| redis | 40 MiB | 0.6 % | 40 MiB | 2.8 % | 256 MiB |
+| workers | 248 MiB | 2.2 % | 957 MiB | 160.1 % | 2048 MiB |
+| **Total** | 1365 MiB | 14.2 % | 2278 MiB | 243.4 % | |
+
+Audit: https://www.w3.org/, 67 s from adding the lead until it left AUDITING, final status AUDIT_FAILED.
+
+Cold means an empty builder cache (a fresh buildx builder per image) and includes the base flavor and the pull of the Node image; warm means one comment line added to the app's entry file after the cold build. "Size before" is the image built from `ece9e8f` with its own Dockerfile. The volumes of the cold start were the empty tmpfs volumes of `docker-compose.test.yml`. The audit ran without a model key, so Chromium, sharp and the uploads ran in full and the design critique did not; the lead therefore ended `AUDIT_FAILED`, and the memory and CPU figures during the audit are those of the browser part. All figures come from one run on a laptop with other work going on, so expect them to move by 10 to 20 %. `npm run stack:metrics` takes about 17 minutes (the full run above took 1021 s).
 
 #### Runtime restrictions and shutdown (REV-270)
 
@@ -384,7 +417,7 @@ Every container, one-shots included, runs with `security_opt: no-new-privileges:
 | `nginx` (production) | root master (binds 80 and 443, reads the certificates), workers as `nginx` | `CHOWN` (cache directories), `SETUID` and `SETGID` (workers), `NET_BIND_SERVICE` (kept for engines older than Docker 20.10; newer ones let a container bind ports below 1024, and it was not needed in the check) | read-only, `/var/cache/nginx`, `/var/run`, `/etc/nginx/conf.d` tmpfs | 15 s |
 | `certbot` (production) | root: owns the certificate volume | `DAC_OVERRIDE`, `FOWNER` (kept for rewriting the certificate files in place; a renewal needs a real CA, so it cannot be run in a check) | writable (`/var/log/letsencrypt`) | default |
 
-Healthchecks: the API, workers and dashboard have theirs in their Dockerfiles; `mongo`, `redis`, `minio` as in the image table; `prometheus` asks `/-/healthy`; the `monitoring` services have theirs in the image table (REV-269); production `nginx` runs `nginx -t -q` and asks a health server that listens only on `127.0.0.1:8081` (`GET /healthz`, no compose file publishes it); `certbot` is healthy while `/tmp/certbot-heartbeat`, which its loop touches after every renewal attempt (successful or not: a failed renewal shows in the logs), is younger than 13 h.
+Healthchecks: every command, interval and start period is in the table above; `nginx` asks a health server that listens only on `127.0.0.1:8081` (no compose file publishes it), and `certbot`'s heartbeat file is touched after every renewal attempt, successful or not (a failed renewal shows in the logs).
 
 **Graceful shutdown.** On SIGTERM the workers stop taking jobs and wait for the active ones for at most `WORKERS_SHUTDOWN_TIMEOUT_MS` (default 50000). A job still running then is force-closed and the process exits 0 at once, without closing Chromium or the connections under it: BullMQ's stalled check returns the job to the queue after its lock expires (about a minute, `owner-preview` fails it as `stalled` by design). A deploy therefore never kills a job half-way unless it runs longer than the deadline. Playwright's own SIGTERM handler is switched off (`handleSIGTERM: false`), because it closed the browser under a running job and failed it. Measured on a check project: an audit with a 20 s page load, `docker stop` 5 s in, stopped after 22.4 s with exit code 0 and the job finished by its normal path; with `WORKERS_SHUTDOWN_TIMEOUT_MS=5000` it stopped after 5.2 s, logged the forced queue, exited 0, and after `docker start` the job ran again about 75 s later and ended by its normal path.
 
@@ -501,9 +534,9 @@ REV-268. Three environments, each with its own compose file or files, project an
 
 ### Resource requirements
 
-* Idle, the whole stack uses about 390 MB of memory (measured with `docker stats`: workers 125 MB, MongoDB 125 MB, MinIO 73 MB, API 41 MB, dashboard 12 MB, Redis 10 MB). With `--monitoring` (REV-269) the figure is about 1.0 GB: Prometheus 45 MB, Grafana 240 to 320 MB (grows with open dashboards), Loki 85 to 120 MB, Alloy 75 to 90 MB, cAdvisor 17 to 22 MB, the proxy 22 MB (`docker stats`; Grafana's 322 MB peak was measured under a 384 MiB limit and the limit was then raised to 512 MiB for headroom without a new measurement; limits 512, 256, 192, 192 and 64 MB), and the profile's limits add 1.5 GB to the 4.4 GB below. A running audit adds a Chromium process inside the workers' 2 GB limit; that figure has not been measured under load.
+* Idle, the whole stack uses about 1.4 GiB of memory (`npm run stack:metrics`, 12 Dec 2026, 30 s after every service was healthy: MongoDB 727 MiB, workers 248 MiB, MinIO 184 MiB, API 158 MiB, Redis 40 MiB, dashboard 9 MiB). The earlier figure of about 390 MB was taken on a warm dev stack with named volumes; the measuring run uses the tmpfs volumes of the test override, whose data counts as container memory, and MongoDB's cache (`--wiredTigerCacheSizeGB`) fills up after the first writes. During one audit (the browser part: Chromium, axe, sharp, uploads) the stack peaked at about 2.2 GiB, of which the workers 957 MiB and up to 160 % CPU. With `--monitoring` (REV-269) add about 0.6 GB: Prometheus 45 MB, Grafana 240 to 320 MB (grows with open dashboards), Loki 85 to 120 MB, Alloy 75 to 90 MB, cAdvisor 17 to 22 MB, the proxy 22 MB (`docker stats` on 10 Dec 2026; Grafana's 322 MB peak was measured under a 384 MiB limit and the limit was then raised to 512 MiB for headroom without a new measurement; limits 512, 256, 192, 192 and 64 MB), and the profile's limits add 1.5 GB to the 4.4 GB below.
 * Minimum for the full stack: 2 CPUs and 4 GB of RAM given to Docker (the limits add up to about 4.4 GB when every service peaks at once, which a normal run does not), and roughly 3 GB of disk for the images and empty volumes.
-* Time: with the images built, the stack starts from empty volumes in about 31 s; the first `stack:up` with three builds took about 2 min on a warm layer cache. A cold build of the three app images (empty builder cache) takes about 3 min on Docker Desktop (see the table under [Layer caching and clean-up](#layer-caching-and-clean-up)).
+* Time: with the images built, the stack starts from empty (tmpfs) volumes in about 30 s (29.8 s measured on 12 Dec 2026); the first `stack:up` with three builds took about 2 min on a warm layer cache. A cold build of the three app images (empty builder cache) takes about 3 min on Docker Desktop (see the table under [Layer caching and clean-up](#layer-caching-and-clean-up)).
 
 ### Layer caching and clean-up
 

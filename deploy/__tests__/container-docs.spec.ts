@@ -96,14 +96,19 @@ describe('README › Containers', () => {
 
   it('quotes the outdated 22 Nov image sizes only as old figures (REV-266)', () => {
     for (const figure of ['958 MB', '192 MB', '57.6 MB']) {
-      for (const line of readme.split('\n').filter((l) => l.includes(figure))) {
+      // the Metrics table (REV-265) holds the old figure as its measured "Size before" column
+      for (const line of readme.split('\n').filter((l) => l.includes(figure) && !l.startsWith('| revamp-'))) {
         expect(line, `${figure} must only appear as an old figure`).toContain('the figures of 22 Nov were');
       }
     }
     const images = readme.split('\n').find((l) => l.startsWith('**Images (REV-217)')) ?? '';
-    expect(images).toContain('1.02 GB');
-    expect(images).toContain('216 MB');
-    expect(images).toContain('84.6 MB');
+    // REV-265: the figures of the Images paragraph are the "Size after" column of the measured Metrics table
+    const metrics = section.slice(section.indexOf('#### Metrics (REV-265)'), section.indexOf('#### Runtime restrictions and shutdown'));
+    for (const image of ['revamp-api', 'revamp-workers', 'revamp-dashboard']) {
+      const after = (metrics.split('\n').find((l) => l.startsWith(`| ${image} |`)) ?? '').split('|')[3]?.trim() ?? '';
+      expect(after, `size after of ${image}`).toMatch(/^\d+(\.\d+)? (MB|GB)$/);
+      expect(images, `${image}: ${after}`).toContain(after);
+    }
   });
 
   it('does not claim the base follows a new Node patch release outside the --pull paths (REV-266)', () => {
