@@ -1,0 +1,10 @@
+# Reviewed exceptions to the image CVE scan (REV-267): `npm run docker:scan` and the "Scan images for known CVEs" step.
+# The scan fails on a HIGH or CRITICAL finding that has a fixed version, unless an entry here covers it. Rules:
+#   id       one exact CVE-YYYY-NNNN or GHSA-xxxx-xxxx-xxxx id; no wildcards
+#   image    optional: the image repository without tag or digest (for example `mongo`), to narrow the entry
+#   package  optional: the package name, to narrow the entry
+#   reason   at least 20 characters: why it is not exploitable here, or why no fix can be applied yet
+#   added    ISO date (YYYY-MM-DD) the entry was reviewed
+#   expires  ISO date, after `added` and at most 180 days later; an expired entry suppresses nothing and the scan names it
+# There are no blanket ignores: nothing by severity or for a whole image. Unfixed findings are reported, not ignored here.
+entries: []
