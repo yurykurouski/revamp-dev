@@ -53,3 +53,6 @@ backups/
 # REV-220: Docker secret files and the env file without secrets that deploy.sh writes on the server
 .secrets/
 .env.production.runtime
+
+# REV-273: CI test and lint reports
+reports/

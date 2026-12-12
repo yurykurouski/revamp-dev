@@ -1,6 +1,8 @@
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs helper without type declarations
 import * as lib from '../lib/lint-summary.mjs';
@@ -118,6 +120,36 @@ describe('lint summary (REV-273)', () => {
       expect(() => readLintReport(path.join(dir, 'bad.json'))).toThrow(/not valid JSON/);
       fs.writeFileSync(path.join(dir, 'ok.json'), JSON.stringify(results));
       expect(readLintReport(path.join(dir, 'ok.json'))).toHaveLength(3);
+    });
+  });
+
+  describe('command', () => {
+    const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../lint-summary.mjs');
+    let dir = '';
+    afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+    it('prints the summary and appends it to GITHUB_STEP_SUMMARY', () => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-'));
+      const input = path.join(dir, 'eslint.json');
+      const out = path.join(dir, 'summary.md');
+      fs.writeFileSync(input, JSON.stringify([fileResult('a.ts', [msg('x', 1)])]));
+      const stdout = execFileSync(process.execPath, [cli, input], {
+        cwd: dir,
+        env: { ...process.env, GITHUB_STEP_SUMMARY: out },
+        encoding: 'utf-8',
+      });
+      expect(stdout).toContain('**0 errors, 1 warnings** in 1 files');
+      expect(fs.readFileSync(out, 'utf-8')).toContain('**0 errors, 1 warnings** in 1 files');
+    });
+
+    it('exits 1 with a readable message when the report is missing', () => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-'));
+      const r = spawnSync(process.execPath, [cli, path.join(dir, 'none.json')], {
+        cwd: dir,
+        encoding: 'utf-8',
+      });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('not found');
     });
   });
 });

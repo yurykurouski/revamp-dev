@@ -13,3 +13,6 @@ package-lock.json
 # recorded answers, pages and snapshots that tests compare as they are
 **/__tests__/fixtures/
 **/__snapshots__/
+
+# REV-273: CI test and lint reports
+reports/
