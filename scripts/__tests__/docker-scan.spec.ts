@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   TRIVY_IMAGE,
   appImages,
   evaluateReport,
   loadIgnoreFile,
+  runDockerScan,
+  scanImage,
   summaryMarkdown,
   thirdPartyImages,
 } from '../lib/docker-scan.mjs';
@@ -222,3 +224,168 @@ describe('summaryMarkdown', () => {
   });
 });
 
+
+type Call = { command: string; args: string[] };
+interface FakeResult {
+  status: number | null;
+  stdout?: string;
+  stderr?: string;
+}
+const noSleep = () => Promise.resolve();
+const reportJson = (name: string): string => fs.readFileSync(path.join(__dirname, 'fixtures/trivy', name), 'utf-8');
+
+/** A fake `run`: every call is recorded; `respond` decides the result of `docker run` (Trivy) */
+const fakeRun = (respond: (call: Call) => FakeResult, extra: (call: Call) => FakeResult | undefined = () => undefined) => {
+  const calls: Call[] = [];
+  const run = (command: string, args: string[]): FakeResult => {
+    const call = { command, args };
+    calls.push(call);
+    return extra(call) ?? (args[0] === 'run' ? respond(call) : { status: 0, stdout: '', stderr: '' });
+  };
+  return { calls, run };
+};
+
+describe('scanImage', () => {
+  it('saves an app image as a tarball, mounts it read-only and removes it again', async () => {
+    const { calls, run } = fakeRun(() => ({ status: 0, stdout: reportJson('clean.json') }));
+    const report = (await scanImage('revamp-api:rev267', { local: true, sleep: noSleep }, run)) as { SchemaVersion: number };
+    expect(report.SchemaVersion).toBe(2);
+    const save = calls.find((c) => c.args[0] === 'save');
+    const trivy = calls.find((c) => c.args[0] === 'run');
+    expect(save?.args.slice(0, 2)).toEqual(['save', 'revamp-api:rev267']);
+    const tarball = save?.args[3] ?? '';
+    expect(tarball).toMatch(/image\.tar$/);
+    expect(trivy?.args).toContain('--input');
+    expect(trivy?.args).toContain('/scan/image.tar');
+    expect(trivy?.args.some((a) => a.endsWith(':/scan:ro'))).toBe(true);
+    expect(trivy?.args.join(' ')).not.toContain('docker.sock');
+    expect(trivy?.args).toContain(TRIVY_IMAGE);
+    expect(trivy?.args).toContain('revamp-trivy-cache:/root/.cache/trivy');
+    expect(fs.existsSync(path.dirname(tarball))).toBe(false);
+  });
+
+  it('removes the tarball even when Trivy fails', async () => {
+    const { calls, run } = fakeRun(() => ({ status: 1, stderr: 'boom' }));
+    await expect(scanImage('revamp-api:rev267', { local: true, attempts: 1, sleep: noSleep }, run)).rejects.toThrow(/revamp-api:rev267: trivy failed: boom/);
+    const tarball = calls.find((c) => c.args[0] === 'save')?.args[3] ?? '';
+    expect(fs.existsSync(path.dirname(tarball))).toBe(false);
+  });
+
+  it('lets Trivy pull a third-party image by its reference', async () => {
+    const { calls, run } = fakeRun(() => ({ status: 0, stdout: reportJson('clean.json') }));
+    await scanImage('mongo:7.0.50', { sleep: noSleep }, run);
+    expect(calls.some((c) => c.args[0] === 'save')).toBe(false);
+    const trivy = calls.find((c) => c.args[0] === 'run');
+    expect(trivy?.args).toContain('mongo:7.0.50');
+    expect(trivy?.args).not.toContain('--input');
+    expect(trivy?.args).toEqual(expect.arrayContaining(['--severity', 'HIGH,CRITICAL', '--format', 'json']));
+    expect(trivy?.args.join(' ')).toContain('ghcr.io/aquasecurity/trivy-db,public.ecr.aws/aquasecurity/trivy-db');
+  });
+
+  it('mounts a host directory in place of the volume with a cache dir (CI)', async () => {
+    const { calls, run } = fakeRun(() => ({ status: 0, stdout: reportJson('clean.json') }));
+    await scanImage('mongo:7.0.50', { cacheDir: '/home/runner/.cache/trivy-ci', sleep: noSleep }, run);
+    const trivy = calls.find((c) => c.args[0] === 'run');
+    expect(trivy?.args).toContain('/home/runner/.cache/trivy-ci:/root/.cache/trivy');
+    expect(trivy?.args).not.toContain('revamp-trivy-cache:/root/.cache/trivy');
+  });
+
+  it('throws with the image and the error when Trivy exits non-zero without a report', async () => {
+    const { run } = fakeRun(() => ({ status: 1, stderr: 'FATAL failed to download vulnerability DB: 504' }));
+    await expect(scanImage('mongo:7.0.50', { attempts: 1, sleep: noSleep }, run)).rejects.toThrow(
+      /mongo:7\.0\.50: trivy failed: .*504/,
+    );
+  });
+
+  it('throws when the output is not JSON, never "0 findings"', async () => {
+    const { run } = fakeRun(() => ({ status: 0, stdout: 'not json' }));
+    await expect(scanImage('mongo:7.0.50', { attempts: 1, sleep: noSleep }, run)).rejects.toThrow(/not JSON/);
+  });
+
+  it('throws when docker save fails', async () => {
+    const { calls, run } = fakeRun(() => ({ status: 0, stdout: '{}' }), (c) => (c.args[0] === 'save' ? { status: 1, stderr: 'no such image' } : undefined));
+    await expect(scanImage('revamp-api:rev267', { local: true, attempts: 1, sleep: noSleep }, run)).rejects.toThrow(/docker save failed: no such image/);
+    expect(calls.some((c) => c.args[0] === 'run')).toBe(false);
+  });
+
+  it('retries a failure and succeeds when a later attempt works', async () => {
+    let n = 0;
+    const sleep = vi.fn(noSleep);
+    const { run } = fakeRun(() => (++n < 3 ? { status: 1, stderr: '504 Gateway Time-out' } : { status: 0, stdout: reportJson('clean.json') }));
+    await expect(scanImage('mongo:7.0.50', { sleep }, run)).resolves.toBeTruthy();
+    expect(n).toBe(3);
+    expect(sleep).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails after the last attempt', async () => {
+    const { calls, run } = fakeRun(() => ({ status: 1, stderr: '504' }));
+    await expect(scanImage('mongo:7.0.50', { attempts: 3, sleep: noSleep }, run)).rejects.toThrow(/trivy failed/);
+    expect(calls.filter((c) => c.args[0] === 'run')).toHaveLength(3);
+  });
+});
+
+describe('runDockerScan', () => {
+  const base = { root, tag: 'rev267', ignores: [], today: TODAY, thirdParty: ['mongo:7.0.50', 'redis:7.0.15-alpine'] };
+  const cleanScan = () => Promise.resolve(fixture('clean.json'));
+
+  it('scans the app images of the tag and every third-party image, and exits 0 when all are clean', async () => {
+    const scanned: string[] = [];
+    const out = await runDockerScan(
+      { ...base },
+      { scan: (ref: string) => { scanned.push(ref); return cleanScan(); }, imageExists: () => true },
+    );
+    expect(scanned).toEqual(['revamp-api:rev267', 'revamp-workers:rev267', 'revamp-dashboard:rev267', 'mongo:7.0.50', 'redis:7.0.15-alpine']);
+    expect(out.code).toBe(0);
+    expect(out.results).toHaveLength(5);
+  });
+
+  it('exits 1 when any image has a failing finding', async () => {
+    const out = await runDockerScan(
+      { ...base },
+      { scan: (ref: string) => Promise.resolve(fixture(ref.startsWith('redis') ? 'redis-like.json' : 'clean.json')), imageExists: () => true },
+    );
+    expect(out.code).toBe(1);
+    expect(out.results.find((r: { image: string }) => r.image.startsWith('redis'))?.failing.length).toBeGreaterThan(0);
+  });
+
+  it('exits 1 and records the error when a scan fails, and keeps scanning the rest', async () => {
+    const out = await runDockerScan(
+      { ...base },
+      {
+        scan: (ref: string) => (ref === 'mongo:7.0.50' ? Promise.reject(new Error('mongo:7.0.50: trivy failed: 504')) : cleanScan()),
+        imageExists: () => true,
+      },
+    );
+    expect(out.code).toBe(1);
+    expect(out.results.find((r: { image: string }) => r.image === 'mongo:7.0.50')?.error).toMatch(/504/);
+    expect(out.results).toHaveLength(5);
+  });
+
+  it('--only scans one image, by reference or by repository', async () => {
+    const scanned: string[] = [];
+    const deps = { scan: (ref: string) => { scanned.push(ref); return cleanScan(); }, imageExists: () => true };
+    await runDockerScan({ ...base, only: 'mongo' }, deps);
+    await runDockerScan({ ...base, only: 'revamp-api' }, deps);
+    expect(scanned).toEqual(['mongo:7.0.50', 'revamp-api:rev267']);
+  });
+
+  it('--only with an unknown image is an error, not a clean run', async () => {
+    await expect(runDockerScan({ ...base, only: 'nope' }, { scan: cleanScan, imageExists: () => true })).rejects.toThrow(/nope/);
+  });
+
+  it('a missing app image is an error that says how to build it', async () => {
+    await expect(
+      runDockerScan({ ...base, tag: 'local' }, { scan: cleanScan, imageExists: (ref: string) => ref !== 'revamp-workers:local' }),
+    ).rejects.toThrow(/revamp-workers:local[\s\S]*npm run (stack:up|docker:build)/);
+  });
+
+  it('names an expired ignore entry that now fails', async () => {
+    const ignores = loadIgnoreFile(entry());
+    const out = await runDockerScan(
+      { ...base, ignores, today: new Date('2027-06-01') },
+      { scan: () => Promise.resolve(fixture('redis-like.json')), imageExists: () => true },
+    );
+    expect(out.code).toBe(1);
+    expect(out.results[0].expiredIgnores.map((e: { id: string }) => e.id)).toEqual(['CVE-2099-0001']);
+  });
+});

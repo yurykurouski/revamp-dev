@@ -307,3 +307,41 @@ export async function scanImage(ref, options = {}, run = defaultRun) {
   }
   throw new Error(`${ref}: trivy failed: ${lastError}`);
 }
+
+/**
+ * Scans the app images of `tag` and the third-party images (or only `only`: a ref or a repository), one Trivy run each, and
+ * applies the policy. A scan that errors becomes a `{ image, error }` result and `code` 1, and the rest still runs.
+ * @param {{ root: string, tag: string, only?: string, ignores: object[], today: Date, thirdParty?: string[], scanOptions?: object }} options
+ * @param {{ scan?: (ref: string, options: object) => Promise<unknown>, imageExists?: (ref: string) => boolean, onProgress?: (line: string) => void }} [deps]
+ * @returns {Promise<{ code: number, results: object[] }>}
+ */
+export async function runDockerScan(options, deps = {}) {
+  const { root, tag, only, ignores, today, thirdParty = thirdPartyImages(root), scanOptions = {} } = options;
+  const {
+    scan = scanImage,
+    imageExists = (ref) => defaultRun('docker', ['image', 'inspect', ref], { stdio: 'ignore' }).status === 0,
+    onProgress = () => {},
+  } = deps;
+  const apps = appImages(tag);
+  let targets = [...apps.map((ref) => ({ ref, local: true })), ...thirdParty.map((ref) => ({ ref, local: false }))];
+  if (only) {
+    targets = targets.filter((t) => t.ref === only || imageRepository(t.ref) === only);
+    if (targets.length === 0) throw new Error(`--only ${only}: no such scan target. Targets: ${[...apps, ...thirdParty].join(', ')}`);
+  }
+  const missing = targets.filter((t) => t.local && !imageExists(t.ref)).map((t) => t.ref);
+  if (missing.length > 0) {
+    throw new Error(`Missing app image(s): ${missing.join(', ')}. Build them first with \`npm run stack:up\` or \`npm run docker:build\`, or pass --tag for another tag.`);
+  }
+  const results = [];
+  for (const target of targets) {
+    onProgress(`Scanning ${target.ref}`);
+    try {
+      const report = await scan(target.ref, { ...scanOptions, local: target.local });
+      results.push(evaluateReport(target.ref, report, ignores, today));
+    } catch (error) {
+      results.push({ image: target.ref, error: error.message });
+    }
+  }
+  const failed = results.some((r) => r.error || r.failing.length > 0);
+  return { code: failed ? 1 : 0, results };
+}
