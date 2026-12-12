@@ -19,7 +19,12 @@ RUN npm run build --workspace=@revamp/dashboard
 # 2. Production Web Server (Nginx, non-root)
 # ==========================================
 # REV-217: the unprivileged build runs as user `nginx` (101) and listens on 8080
-FROM nginxinc/nginx-unprivileged:1.27.5-alpine AS runner
+FROM nginxinc/nginx-unprivileged:1.30.6-alpine AS runner
+
+# REV-267: Alpine security updates the nginx image has not picked up yet are applied at build time, so the image CVE scan's
+# fixable findings in the base packages (openssl, libxml2, curl, ...) are gone. The image is unprivileged: this one step runs as root.
+USER root
+RUN apk upgrade --no-cache
 
 COPY --from=builder --chown=nginx:nginx /app/apps/dashboard/dist /usr/share/nginx/html
 COPY --chown=nginx:nginx apps/dashboard/nginx.conf /etc/nginx/conf.d/default.conf

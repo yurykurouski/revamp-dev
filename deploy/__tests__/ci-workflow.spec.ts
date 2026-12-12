@@ -155,6 +155,44 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(raw).toContain('Stack test');
   });
 
+  it('scans the images stack:test built for known CVEs, with a cached Trivy DB, in the Stack test job (REV-267)', () => {
+    const { wf } = readWorkflow();
+    const job = wf.jobs['stack-test']!;
+    const names = job.steps.map((s) => s.name);
+    const scanIndex = job.steps.findIndex((s) => s.run?.includes('npm run docker:scan'));
+    const stackIndex = job.steps.findIndex((s) => s.run === 'npm run stack:test');
+    expect(scanIndex).toBeGreaterThan(stackIndex);
+    expect(names[scanIndex]).toBe('Scan images for known CVEs');
+    expect(job.steps[scanIndex]?.run).toContain('--tag test');
+    expect(job.steps[scanIndex]?.run).toContain('--cache-dir ~/.cache/trivy-ci');
+    // no condition: it fails the job, and is skipped only because an earlier step failed
+    expect(job.steps[scanIndex]?.if).toBeUndefined();
+    // the DB cache comes first, keyed by date with a prefix to fall back on
+    const cacheIndex = job.steps.findIndex((s) => s.uses?.startsWith('actions/cache@'));
+    expect(cacheIndex).toBeGreaterThan(stackIndex);
+    expect(cacheIndex).toBeLessThan(scanIndex);
+    expect(job.steps[cacheIndex]?.with?.path).toBe('~/.cache/trivy-ci');
+    expect(String(job.steps[cacheIndex]?.with?.key)).toMatch(/^trivy-db-.*date/);
+    expect(job.steps[cacheIndex]?.with?.['restore-keys']).toBe('trivy-db-${{ runner.os }}-');
+    // the scan stays inside the job's time budget and needs no secret
+    expect(job['timeout-minutes']).toBeLessThanOrEqual(40);
+    expect(JSON.stringify(job)).not.toContain('secrets.');
+    expect(rootScripts()['docker:scan']).toBe('node scripts/docker-scan.mjs');
+  });
+
+  it('runs weekly on a schedule, and the schedule never pushes images or deploys (REV-267)', () => {
+    const { wf } = readWorkflow();
+    expect(wf.on.schedule).toEqual([{ cron: '0 5 * * 1' }]);
+    for (const name of ['images', 'image-retention', 'deploy']) {
+      const job = wf.jobs[name]!;
+      expect(job.if, name).toContain("github.event_name == 'push'");
+      expect(job.if, name).toContain("github.event_name == 'workflow_dispatch'");
+      expect(job.if, name).not.toContain('schedule');
+    }
+    expect(wf.jobs.gates?.if).toBeUndefined();
+    expect(wf.jobs['stack-test']?.if).toBeUndefined();
+  });
+
   it('pushes images and deploys only after the gates pass, only from main, never on a pull request', () => {
     const { wf } = readWorkflow();
     const { images, deploy } = wf.jobs;

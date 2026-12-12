@@ -4,7 +4,13 @@
 # - stack-test (REV-268): builds the whole system in containers under a throw-away project (docker-compose.test.yml),
 #   runs the smoke container against it and removes it again (`npm run stack:test`), on every PR and push. It uses no
 #   secret (credentials are generated per run, no model key) and has no write access. Its check name "Stack test" is
-#   meant to become a required status check next to "Gates".
+#   a required status check on main next to "Gates" (since 11 Dec 2026).
+# - image CVE scan (REV-267): the last step of the same job runs `npm run docker:scan -- --tag test`, Trivy over the three
+#   `revamp-*:test` images that stack:test just built (no second build) and every pinned third-party image. It fails on a
+#   HIGH or CRITICAL finding that has a fixed version and no valid entry in security/image-scan-ignore.yml, and writes
+#   the findings to the job summary. The Trivy vulnerability DB is cached by date (actions/cache).
+# - schedule (REV-267): every Monday 05:00 UTC the workflow runs on main, so a new CVE in an image that no PR touched still
+#   shows up. Only gates and stack-test run then: images, image-retention and deploy need a push or a manual dispatch.
 # - images (REV-211): after the gates and the stack test pass on main, builds the production Docker images and pushes them to GHCR,
 #   tagged with the first 12 characters of the commit. They build FROM the shared base images (REV-266,
 #   docker/base/Dockerfile), which this job builds only when their content hash is new and otherwise pulls from GHCR.
@@ -20,6 +26,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '0 5 * * 1'
 
 permissions:
   contents: read
@@ -110,6 +118,22 @@ jobs:
 
       - name: Build, smoke-test and remove the test stack
         run: npm run stack:test
+
+      # REV-267: Trivy's vulnerability DB (about 2 GB uncompressed) is restored from the latest day's cache and saved under today's
+      - name: Get the date for the Trivy DB cache
+        id: trivy-date
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Trivy vulnerability DB
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/trivy-ci
+          key: trivy-db-${{ runner.os }}-${{ steps.trivy-date.outputs.date }}
+          restore-keys: trivy-db-${{ runner.os }}-
+
+      # The images stack:test built are still here (`down -v` keeps images): scan them, no second build
+      - name: Scan images for known CVEs
+        run: npm run docker:scan -- --tag test --cache-dir ~/.cache/trivy-ci
 
   images:
     name: Images
