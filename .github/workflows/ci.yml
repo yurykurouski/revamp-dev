@@ -4,7 +4,7 @@
 # - stack-test (REV-268): builds the whole system in containers under a throw-away project (docker-compose.test.yml),
 #   runs the smoke container against it and removes it again (`npm run stack:test`), on every PR and push. It uses no
 #   secret (credentials are generated per run, no model key) and has no write access. Its check name "Stack test" is
-#   meant to become a required status check next to "Gates".
+#   a required status check on main next to "Gates" (since 11 Dec 2026).
 # - image CVE scan (REV-267): the last step of the same job runs `npm run docker:scan -- --tag test`, Trivy over the three
 #   `revamp-*:test` images that stack:test just built (no second build) and every pinned third-party image. It fails on a
 #   HIGH or CRITICAL finding that has a fixed version and no valid entry in security/image-scan-ignore.yml, and writes
