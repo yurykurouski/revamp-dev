@@ -27,6 +27,11 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000
 
+# REV-267: the runtime only ever runs `node`, so npm, npx and corepack go: their bundled dependencies (tar, brace-expansion,
+# pacote, ...) are what the image CVE scan reports in a Node image, and nothing here needs a package manager
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+
 # Run as non-root user
 USER node
 

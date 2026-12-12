@@ -13,7 +13,7 @@
 # port 80 is not touched, so deploy.sh can call it on every deployment.
 set -euo pipefail
 
-CERTBOT_IMAGE="${CERTBOT_IMAGE:-certbot/certbot:v5.10.0}"
+CERTBOT_IMAGE="${CERTBOT_IMAGE:-certbot/certbot:v5.11.0}"
 CERT_VOLUME="${CERT_VOLUME:-revamp-letsencrypt-certs}"
 CERT_NAME="revamp"
 

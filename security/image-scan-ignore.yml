@@ -1,0 +1,426 @@
+# Reviewed exceptions to the image CVE scan (REV-267): `npm run docker:scan` and the "Scan images for known CVEs" step.
+# The scan fails on a HIGH or CRITICAL finding that has a fixed version, unless an entry here covers it. Rules:
+#   id       one exact CVE-YYYY-NNNN or GHSA-xxxx-xxxx-xxxx id; no wildcards
+#   image    optional: the image repository without tag or digest (for example `mongo`), to narrow the entry
+#   package  optional: the package name, to narrow the entry
+#   reason   at least 20 characters: why it is not exploitable here, or why no fix can be applied yet
+#   added    ISO date (YYYY-MM-DD) the entry was reviewed
+#   expires  ISO date, after `added` and at most 180 days later; an expired entry suppresses nothing and the scan names it
+# There are no blanket ignores: nothing by severity or for a whole image. Unfixed findings are reported, not ignored here.
+# Every entry below was added on 2026-12-12 with a 90-day expiry (REV-267, first review). When one expires, bump the image
+# (README, "Image versions and bumping") and delete the entry, or review the reason again and renew it with a new date.
+entries:
+  - id: CVE-2025-47273
+    image: certbot/certbot
+    package: setuptools
+    reason: "Path traversal in setuptools' PackageIndex, which downloads and installs packages from URLs. Certbot only runs ACME certificate commands in this container and never calls it. Fixed setuptools is not in the upstream image yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-140044
+    image: certbot/certbot
+    reason: "Only the busybox-extras OpenRC service starts the BusyBox httpd; this container runs no init system and no httpd, so the flaw cannot be reached. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-107494
+    image: ghcr.io/google/cadvisor
+    reason: "Affects only the QUIC implementation of OpenSSL; nothing in this image speaks QUIC or HTTP/3. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-111943
+    image: ghcr.io/google/cadvisor
+    package: stdlib
+    reason: "cAdvisor runs only in the monitoring profile (not in production) and publishes no port; it is reachable only from other containers on the internal Compose networks and parses no input from outside. The affected Go module is the version built into the upstream binary, and v0.61.1 is the newest release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-116591
+    image: ghcr.io/google/cadvisor
+    package: github.com/klauspost/compress
+    reason: "cAdvisor runs only in the monitoring profile (not in production) and publishes no port; it is reachable only from other containers on the internal Compose networks and parses no input from outside. The affected component (github.com/klauspost/compress) is the version built into the upstream binary, and v0.61.1 is the newest release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-124709
+    image: ghcr.io/google/cadvisor
+    reason: "Affects only the QUIC implementation of OpenSSL; nothing in this image speaks QUIC or HTTP/3. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-140044
+    image: ghcr.io/google/cadvisor
+    reason: "Only the busybox-extras OpenRC service starts the BusyBox httpd; this container runs no init system and no httpd, so the flaw cannot be reached. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-56851
+    image: ghcr.io/google/cadvisor
+    package: golang.org/x/text
+    reason: "cAdvisor runs only in the monitoring profile (not in production) and publishes no port; it is reachable only from other containers on the internal Compose networks and parses no input from outside. The affected component (golang.org/x/text) is the version built into the upstream binary, and v0.61.1 is the newest release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-56854
+    image: ghcr.io/google/cadvisor
+    package: golang.org/x/crypto
+    reason: "cAdvisor runs only in the monitoring profile (not in production) and publishes no port; it is reachable only from other containers on the internal Compose networks and parses no input from outside. The affected component (golang.org/x/crypto) is the version built into the upstream binary, and v0.61.1 is the newest release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-63209
+    image: ghcr.io/google/cadvisor
+    package: github.com/klauspost/compress
+    reason: "cAdvisor runs only in the monitoring profile (not in production) and publishes no port; it is reachable only from other containers on the internal Compose networks and parses no input from outside. The affected component (github.com/klauspost/compress) is the version built into the upstream binary, and v0.61.1 is the newest release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-78661
+    image: ghcr.io/google/cadvisor
+    package: golang.org/x/net
+    reason: "cAdvisor runs only in the monitoring profile (not in production) and publishes no port; it is reachable only from other containers on the internal Compose networks and parses no input from outside. The affected component (golang.org/x/net) is the version built into the upstream binary, and v0.61.1 is the newest release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-78667
+    image: ghcr.io/google/cadvisor
+    package: stdlib
+    reason: "cAdvisor runs only in the monitoring profile (not in production) and publishes no port; it is reachable only from other containers on the internal Compose networks and parses no input from outside. The affected Go module is the version built into the upstream binary, and v0.61.1 is the newest release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-78669
+    image: ghcr.io/google/cadvisor
+    reason: "cAdvisor runs only in the monitoring profile (not in production) and publishes no port; it is reachable only from other containers on the internal Compose networks and parses no input from outside. The affected Go module is the version built into the upstream binary, and v0.61.1 is the newest release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-84445
+    image: ghcr.io/google/cadvisor
+    package: google.golang.org/grpc
+    reason: "cAdvisor runs only in the monitoring profile (not in production) and publishes no port; it is reachable only from other containers on the internal Compose networks and parses no input from outside. The affected component (google.golang.org/grpc) is the version built into the upstream binary, and v0.61.1 is the newest release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-97031
+    image: ghcr.io/google/cadvisor
+    package: stdlib
+    reason: "cAdvisor runs only in the monitoring profile (not in production) and publishes no port; it is reachable only from other containers on the internal Compose networks and parses no input from outside. The affected Go module is the version built into the upstream binary, and v0.61.1 is the newest release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: GHSA-vf52-ppm4-c35w
+    image: grafana/alloy
+    reason: "Alloy runs only in the monitoring profile (not in production) and publishes no port; it accepts no OTLP gRPC traffic here (it only reads Docker logs and pushes them to Loki), so the pre-authentication gRPC decoder is not exposed. v1.22.1 is the newest stable release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-107494
+    image: grafana/grafana
+    reason: "Affects only the QUIC implementation of OpenSSL; nothing in this image speaks QUIC or HTTP/3. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-124709
+    image: grafana/grafana
+    reason: "Affects only the QUIC implementation of OpenSSL; nothing in this image speaks QUIC or HTTP/3. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-137181
+    image: grafana/grafana
+    package: github.com/openfga/openfga
+    reason: "Grafana runs only in the monitoring profile (not in production), bound to 127.0.0.1, with one provisioned admin and no sign-up; the affected OpenFGA authorization checks are not used for a multi-user setup here. 13.3.3 is the newest release."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-140044
+    image: grafana/grafana
+    reason: "Only the busybox-extras OpenRC service starts the BusyBox httpd; this container runs no init system and no httpd, so the flaw cannot be reached. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-21728
+    image: grafana/grafana
+    package: github.com/grafana/tempo
+    reason: "A Tempo data source plugin bundled in the Grafana image. This stack provisions only Prometheus and Loki data sources and never starts Tempo. Grafana runs only in the monitoring profile (not in production)."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-28377
+    image: grafana/grafana
+    package: github.com/grafana/tempo
+    reason: "A Tempo data source plugin bundled in the Grafana image. This stack provisions only Prometheus and Loki data sources and never starts Tempo. Grafana runs only in the monitoring profile (not in production)."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2025-61726
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2025-61729
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2025-68121
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-111943
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-136270
+    image: mongo
+    reason: "Needs a set-uid (AT_SECURE) program and an attacker who controls its environment. The container runs one fixed command as the unprivileged mongodb user and has no untrusted local users. Ubuntu fixed it in 2.35-0ubuntu3.19, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-25679
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-27145
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-32280
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-32281
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-32283
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-33811
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-33814
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-33818
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-39820
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-39821
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-39822
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-39836
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-42499
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-42504
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-56853
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-56858
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-56859
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-56860
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-56862
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-59869
+    image: mongo
+    package: js-yaml
+    reason: "js-yaml is part of the Node.js tooling bundled in the mongo image (mongosh), which here runs only fixed health-check and init scripts; no YAML document from outside reaches it. The upstream mongo 7.0.50 image is the newest 7.0 tag."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-78661
+    image: mongo
+    package: golang.org/x/net
+    reason: "Denial of service through crafted HTML in the HTML parser of golang.org/x/net, linked into the MongoDB database tools (mongodump and others). The tools never parse HTML, and they are not run by this stack. The upstream mongo 7.0.50 image is the newest 7.0 tag."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-78667
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-78669
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-84375
+    image: mongo
+    package: js-yaml
+    reason: "js-yaml is part of the Node.js tooling bundled in the mongo image (mongosh), which here runs only fixed health-check and init scripts; no YAML document from outside reaches it. The upstream mongo 7.0.50 image is the newest 7.0 tag."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-97031
+    image: mongo
+    package: stdlib
+    reason: "The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: GHSA-5p4m-2wfm-xmqj
+    image: mongo
+    package: js-yaml
+    reason: "js-yaml is part of the Node.js tooling bundled in the mongo image (mongosh), which here runs only fixed health-check and init scripts; no YAML document from outside reaches it. The upstream mongo 7.0.50 image is the newest 7.0 tag."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-140044
+    image: nginx
+    reason: "Only the busybox-extras OpenRC service starts the BusyBox httpd; this container runs no init system and no httpd, so the flaw cannot be reached. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-107494
+    image: redis
+    reason: "Affects only the QUIC implementation of OpenSSL; nothing in this image speaks QUIC or HTTP/3. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-124709
+    image: redis
+    reason: "Affects only the QUIC implementation of OpenSSL; nothing in this image speaks QUIC or HTTP/3. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-140044
+    image: redis
+    reason: "Only the busybox-extras OpenRC service starts the BusyBox httpd; this container runs no init system and no httpd, so the flaw cannot be reached. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-113425
+    image: revamp-dashboard
+    package: nginx
+    reason: "Needs a configuration this image does not have: the mail proxy module. apps/dashboard/nginx.conf serves static files over plain HTTP on 8080 with no mail, SSL, HTTP/2, HTTP/3, proxy or resolver, and the production edge nginx (1.30.9) terminates TLS. Fix is nginx 1.30.7; nginx-unprivileged has no rebuilt tag yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-118899
+    image: revamp-dashboard
+    package: nginx
+    reason: "Needs a configuration this image does not have: a listen directive with the ssl parameter. apps/dashboard/nginx.conf serves static files over plain HTTP on 8080 with no mail, SSL, HTTP/2, HTTP/3, proxy or resolver, and the production edge nginx (1.30.9) terminates TLS. Fix is nginx 1.30.7; nginx-unprivileged has no rebuilt tag yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-121810
+    image: revamp-dashboard
+    package: nginx
+    reason: "Needs a configuration this image does not have: HTTP/3. apps/dashboard/nginx.conf serves static files over plain HTTP on 8080 with no mail, SSL, HTTP/2, HTTP/3, proxy or resolver, and the production edge nginx (1.30.9) terminates TLS. Fix is nginx 1.30.7; nginx-unprivileged has no rebuilt tag yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-123007
+    image: revamp-dashboard
+    package: nginx
+    reason: "Needs a configuration this image does not have: HTTP/2. apps/dashboard/nginx.conf serves static files over plain HTTP on 8080 with no mail, SSL, HTTP/2, HTTP/3, proxy or resolver, and the production edge nginx (1.30.9) terminates TLS. Fix is nginx 1.30.7; nginx-unprivileged has no rebuilt tag yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-123633
+    image: revamp-dashboard
+    package: nginx
+    reason: "Needs a configuration this image does not have: HTTP/2 client connections with a proxied backend. apps/dashboard/nginx.conf serves static files over plain HTTP on 8080 with no mail, SSL, HTTP/2, HTTP/3, proxy or resolver, and the production edge nginx (1.30.9) terminates TLS. Fix is nginx 1.30.7; nginx-unprivileged has no rebuilt tag yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-123634
+    image: revamp-dashboard
+    package: nginx
+    reason: "Needs a configuration this image does not have: a proxied server name with variables and an SSI or mirror subrequest. apps/dashboard/nginx.conf serves static files over plain HTTP on 8080 with no mail, SSL, HTTP/2, HTTP/3, proxy or resolver, and the production edge nginx (1.30.9) terminates TLS. Fix is nginx 1.30.7; nginx-unprivileged has no rebuilt tag yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-103111
+    image: tecnativa/docker-socket-proxy
+    reason: "The proxy runs only in the monitoring profile on the internal monitoring-docker network, with no published port, and accepts only fixed read-only GET requests; it compiles no pattern, opens no archive and terminates no QUIC from outside. Alpine has fixed packages, but v0.5.0 is the newest tag and is not rebuilt with them yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-107494
+    image: tecnativa/docker-socket-proxy
+    reason: "Affects only the QUIC implementation of OpenSSL; nothing in this image speaks QUIC or HTTP/3. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-107891
+    image: tecnativa/docker-socket-proxy
+    reason: "The proxy runs only in the monitoring profile on the internal monitoring-docker network, with no published port, and accepts only fixed read-only GET requests; it compiles no pattern, opens no archive and terminates no QUIC from outside. Alpine has fixed packages, but v0.5.0 is the newest tag and is not rebuilt with them yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-124709
+    image: tecnativa/docker-socket-proxy
+    reason: "Affects only the QUIC implementation of OpenSSL; nothing in this image speaks QUIC or HTTP/3. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-140044
+    image: tecnativa/docker-socket-proxy
+    reason: "Only the busybox-extras OpenRC service starts the BusyBox httpd; this container runs no init system and no httpd, so the flaw cannot be reached. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-14456
+    image: tecnativa/docker-socket-proxy
+    reason: "Affects only the QUIC implementation of OpenSSL; nothing in this image speaks QUIC or HTTP/3. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-85091
+    image: tecnativa/docker-socket-proxy
+    reason: "The proxy runs only in the monitoring profile on the internal monitoring-docker network, with no published port, and accepts only fixed read-only GET requests; it compiles no pattern, opens no archive and terminates no QUIC from outside. Alpine has fixed packages, but v0.5.0 is the newest tag and is not rebuilt with them yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-86145
+    image: tecnativa/docker-socket-proxy
+    reason: "The proxy runs only in the monitoring profile on the internal monitoring-docker network, with no published port, and accepts only fixed read-only GET requests; it compiles no pattern, opens no archive and terminates no QUIC from outside. Alpine has fixed packages, but v0.5.0 is the newest tag and is not rebuilt with them yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-89157
+    image: tecnativa/docker-socket-proxy
+    reason: "The proxy runs only in the monitoring profile on the internal monitoring-docker network, with no published port, and accepts only fixed read-only GET requests; it compiles no pattern, opens no archive and terminates no QUIC from outside. Alpine has fixed packages, but v0.5.0 is the newest tag and is not rebuilt with them yet."
+    added: 2026-12-12
+    expires: 2027-03-12
+  - id: CVE-2026-89161
+    image: tecnativa/docker-socket-proxy
+    reason: "The proxy runs only in the monitoring profile on the internal monitoring-docker network, with no published port, and accepts only fixed read-only GET requests; it compiles no pattern, opens no archive and terminates no QUIC from outside. Alpine has fixed packages, but v0.5.0 is the newest tag and is not rebuilt with them yet."
+    added: 2026-12-12
+    expires: 2027-03-12

@@ -281,7 +281,7 @@ services:
   # (or `npm run stack:up -- --monitoring`). It scrapes GET /metrics of the API and the workers every 15 s.
   prometheus:
     profiles: [monitoring]
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     <<: *hardening
     # Writes only to its data volume (prometheus_data)
     read_only: true

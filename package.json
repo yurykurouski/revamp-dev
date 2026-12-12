@@ -32,6 +32,7 @@
     "stack:up": "node scripts/stack-up.mjs",
     "stack:test": "node scripts/stack-test.mjs",
     "stack:down": "docker compose -f docker-compose.full.yml -f docker-compose.debug.yml --profile monitoring down",
+    "docker:scan": "node scripts/docker-scan.mjs",
     "docker:base": "node scripts/docker-images.mjs base",
     "docker:build": "node scripts/docker-images.mjs build",
     "docker:prune": "node scripts/docker-images.mjs prune",

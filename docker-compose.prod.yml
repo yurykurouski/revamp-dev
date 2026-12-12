@@ -297,7 +297,7 @@ services:
         max-file: "3"
 
   nginx:
-    image: nginx:1.27.5-alpine
+    image: nginx:1.30.9-alpine
     container_name: revamp-prod-nginx
     <<: *hardening
     stop_grace_period: 15s
@@ -351,7 +351,7 @@ services:
     logging: *logging
 
   certbot:
-    image: certbot/certbot:v5.10.0
+    image: certbot/certbot:v5.11.0
     container_name: revamp-prod-certbot
     <<: *hardening
     # Root on purpose: it owns the certificate volume (the certificates and keys it writes). It starts, renews nothing and
