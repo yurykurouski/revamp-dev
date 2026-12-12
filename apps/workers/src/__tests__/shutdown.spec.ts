@@ -18,7 +18,8 @@ function fake(name: string, behavior: 'now' | 'late' | 'pauseRejects' | 'forceRe
 }
 
 const quietLog = () => ({ log: vi.fn(), warn: vi.fn() });
-const forcedCalls = (w: ReturnType<typeof fake>) => w.close.mock.calls.filter((call) => call[0] === true);
+const forcedCalls = (w: ReturnType<typeof fake>) =>
+  w.close.mock.calls.filter((call) => call[0] === true);
 
 describe('closeWorkersWithin (REV-270)', () => {
   it('returns no names when every worker drains before the deadline, and never forces one', async () => {
@@ -51,7 +52,9 @@ describe('closeWorkersWithin (REV-270)', () => {
   it('counts a worker whose pause rejects as forced and does not throw', async () => {
     const bad = fake('ai-gen-queue', 'pauseRejects');
     const log = quietLog();
-    await expect(closeWorkersWithin([bad, fake('x', 'now')], 5_000, log)).resolves.toEqual(['ai-gen-queue']);
+    await expect(closeWorkersWithin([bad, fake('x', 'now')], 5_000, log)).resolves.toEqual([
+      'ai-gen-queue',
+    ]);
     expect(log.warn).toHaveBeenCalled();
   });
 
@@ -63,6 +66,9 @@ describe('closeWorkersWithin (REV-270)', () => {
     const result = closeWorkersWithin([stuck], 5_000, log);
     await vi.advanceTimersByTimeAsync(5_000);
     await expect(result).resolves.toEqual(['deploy-queue']);
-    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('Force-closing deploy-queue failed'), expect.any(Error));
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Force-closing deploy-queue failed'),
+      expect.any(Error),
+    );
   });
 });

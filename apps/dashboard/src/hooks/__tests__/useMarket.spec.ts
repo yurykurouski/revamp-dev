@@ -4,7 +4,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { QueryClient, QueryClientProvider, QueryObserver, environmentManager } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+  environmentManager,
+} from '@tanstack/react-query';
 import type { IReservationView, Serialized } from '@revamp/shared-types';
 import { ApiError, marketApi } from '../../api/client.js';
 import {
@@ -22,7 +27,10 @@ import { LEADS_QUERY_KEY } from '../useLeads.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const view = (status: IReservationView['status'], extra: Partial<Serialized<IReservationView>> = {}): Serialized<IReservationView> => ({
+const view = (
+  status: IReservationView['status'],
+  extra: Partial<Serialized<IReservationView>> = {},
+): Serialized<IReservationView> => ({
   id: 'r1',
   lotId: 'l1',
   status,
@@ -57,18 +65,27 @@ describe('reservation polling (REV-238)', () => {
 
   it('reads the reservation every two seconds while it is pending or paid', async () => {
     expect(RESERVATION_POLL_MS).toBe(2000);
-    const { spy, unsubscribe, client } = await pollFor(['PENDING', 'PAID'], RESERVATION_POLL_MS * 3 + 10);
+    const { spy, unsubscribe, client } = await pollFor(
+      ['PENDING', 'PAID'],
+      RESERVATION_POLL_MS * 3 + 10,
+    );
     expect(spy).toHaveBeenCalledTimes(4);
     unsubscribe();
     client.clear();
   });
 
-  it.each(['SUCCEEDED', 'REFUNDING', 'REFUNDED', 'EXPIRED', 'CANCELED'] as const)('stops after the final status %s', async (status) => {
-    const { spy, unsubscribe, client } = await pollFor(['PAID', status], RESERVATION_POLL_MS * 10);
-    expect(spy).toHaveBeenCalledTimes(2);
-    unsubscribe();
-    client.clear();
-  });
+  it.each(['SUCCEEDED', 'REFUNDING', 'REFUNDED', 'EXPIRED', 'CANCELED'] as const)(
+    'stops after the final status %s',
+    async (status) => {
+      const { spy, unsubscribe, client } = await pollFor(
+        ['PAID', status],
+        RESERVATION_POLL_MS * 10,
+      );
+      expect(spy).toHaveBeenCalledTimes(2);
+      unsubscribe();
+      client.clear();
+    },
+  );
 
   it('makes no request after the dialog unsubscribes', async () => {
     const { spy, unsubscribe, client } = await pollFor(['PENDING'], RESERVATION_POLL_MS * 2 + 10);
@@ -126,11 +143,18 @@ describe('market hooks (REV-238)', () => {
   };
   const mount = () =>
     act(async () => {
-      root.render(React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(Probe)));
+      root.render(
+        React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(Probe),
+        ),
+      );
     });
   const flush = () => act(async () => new Promise((r) => setTimeout(r, 0)));
   const page = { items: [], total: 0, page: 1, limit: 20 };
-  const rateLimited = (seconds: number) => new ApiError('Too many', 429, 'RATE_LIMITED', { retryAfterSeconds: seconds });
+  const rateLimited = (seconds: number) =>
+    new ApiError('Too many', 429, 'RATE_LIMITED', { retryAfterSeconds: seconds });
 
   it('loads one page of lots and keeps it fresh for 30 seconds without refetching on focus', async () => {
     const spy = vi.spyOn(marketApi, 'listLots').mockResolvedValue(page);
@@ -144,7 +168,12 @@ describe('market hooks (REV-238)', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     await flush();
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(queryClient.getQueryCache().find({ queryKey: [...LOTS_QUERY_KEY, lotQuery] })?.isStaleByTime(30_000)).toBe(false);
+    expect(
+      queryClient
+        .getQueryCache()
+        .find({ queryKey: [...LOTS_QUERY_KEY, lotQuery] })
+        ?.isStaleByTime(30_000),
+    ).toBe(false);
   });
 
   it('retries a rate-limited listing once after the seconds it asks for, not in a loop', async () => {
@@ -195,7 +224,9 @@ describe('market hooks (REV-238)', () => {
   it('does not retry another error by itself', async () => {
     vi.useFakeTimers();
     vi.spyOn(marketApi, 'interests').mockResolvedValue([]);
-    const spy = vi.spyOn(marketApi, 'listLots').mockRejectedValue(new ApiError('down', 503, 'LISTINGS_UNAVAILABLE'));
+    const spy = vi
+      .spyOn(marketApi, 'listLots')
+      .mockRejectedValue(new ApiError('down', 503, 'LISTINGS_UNAVAILABLE'));
     await mount();
     await act(async () => void (await vi.advanceTimersByTimeAsync(120_000)));
     expect(spy).toHaveBeenCalledTimes(1);
@@ -203,8 +234,17 @@ describe('market hooks (REV-238)', () => {
 
   it('adding and deleting an interest reload the interests', async () => {
     withLots = false;
-    const interest = { id: 'i1', niche: 'dental' as const, city: 'Warsaw', createdAt: '2026-11-29T10:00:00.000Z' };
-    const list = vi.spyOn(marketApi, 'interests').mockResolvedValueOnce([]).mockResolvedValueOnce([interest]).mockResolvedValue([]);
+    const interest = {
+      id: 'i1',
+      niche: 'dental' as const,
+      city: 'Warsaw',
+      createdAt: '2026-11-29T10:00:00.000Z',
+    };
+    const list = vi
+      .spyOn(marketApi, 'interests')
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([interest])
+      .mockResolvedValue([]);
     const addSpy = vi.spyOn(marketApi, 'addInterest').mockResolvedValue(interest);
     const delSpy = vi.spyOn(marketApi, 'deleteInterest').mockResolvedValue();
     await mount();
@@ -231,7 +271,9 @@ describe('market hooks (REV-238)', () => {
   it('a refused interest still reloads the list and keeps the error for the form', async () => {
     withLots = false;
     const list = vi.spyOn(marketApi, 'interests').mockResolvedValue([]);
-    vi.spyOn(marketApi, 'addInterest').mockRejectedValue(new ApiError('dup', 409, 'INTEREST_ALREADY_EXISTS'));
+    vi.spyOn(marketApi, 'addInterest').mockRejectedValue(
+      new ApiError('dup', 409, 'INTEREST_ALREADY_EXISTS'),
+    );
     await mount();
     await flush();
     await act(async () => {
@@ -245,7 +287,9 @@ describe('market hooks (REV-238)', () => {
   it('a finished purchase refreshes the leads, the listing and the interests', () => {
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue();
     invalidateAfterPurchase(queryClient);
-    const keys = invalidate.mock.calls.map(([filters]) => (filters as { queryKey: unknown[] }).queryKey);
+    const keys = invalidate.mock.calls.map(
+      ([filters]) => (filters as { queryKey: unknown[] }).queryKey,
+    );
     expect(keys).toContainEqual(LEADS_QUERY_KEY);
     expect(keys).toContainEqual(LOTS_QUERY_KEY);
     expect(keys).not.toContainEqual(INTERESTS_QUERY_KEY);

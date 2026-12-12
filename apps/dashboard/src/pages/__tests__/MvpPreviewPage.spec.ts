@@ -9,7 +9,13 @@ import { ThemeProvider } from '@mui/material';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import '../../i18n/index.js';
 import { en } from '../../i18n/locales/en.js';
-import { ApiError, apiClient, IAuditDetail, ILeadItem, IMvpProjectDetail } from '../../api/client.js';
+import {
+  ApiError,
+  apiClient,
+  IAuditDetail,
+  ILeadItem,
+  IMvpProjectDetail,
+} from '../../api/client.js';
 import { getTheme } from '../../theme/theme.js';
 import { ROUTES } from '../../routes/paths.js';
 import { MvpPreviewPage } from '../MvpPreviewPage.js';
@@ -54,8 +60,19 @@ const mvp: IMvpProjectDetail = {
     fontBody: 'Lato, sans-serif',
   },
   versions: [
-    { n: 1, kind: 'generate', storagePath: 'v/s/versions/1.html', createdAt: '2026-10-10T10:00:00.000Z' },
-    { n: 2, kind: 'change', instruction: 'Shorter heading', storagePath: 'v/s/versions/2.html', createdAt: '2026-10-10T11:00:00.000Z' },
+    {
+      n: 1,
+      kind: 'generate',
+      storagePath: 'v/s/versions/1.html',
+      createdAt: '2026-10-10T10:00:00.000Z',
+    },
+    {
+      n: 2,
+      kind: 'change',
+      instruction: 'Shorter heading',
+      storagePath: 'v/s/versions/2.html',
+      createdAt: '2026-10-10T11:00:00.000Z',
+    },
   ],
 };
 
@@ -90,7 +107,9 @@ describe('MvpPreviewPage (REV-91)', () => {
     else vi.spyOn(apiClient, 'getLeads').mockResolvedValue({ leads, total: leads.length });
     if (mvpDoc instanceof Error) vi.spyOn(apiClient, 'getMvp').mockRejectedValue(mvpDoc);
     else vi.spyOn(apiClient, 'getMvp').mockResolvedValue(mvpDoc);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
     await act(async () => {
       root.render(
         React.createElement(
@@ -105,7 +124,10 @@ describe('MvpPreviewPage (REV-91)', () => {
               React.createElement(
                 Routes,
                 null,
-                React.createElement(Route, { path: ROUTES.leadPreview, element: React.createElement(MvpPreviewPage) }),
+                React.createElement(Route, {
+                  path: ROUTES.leadPreview,
+                  element: React.createElement(MvpPreviewPage),
+                }),
               ),
             ),
           ),
@@ -125,10 +147,13 @@ describe('MvpPreviewPage (REV-91)', () => {
     }
   };
 
-  const viewport = () => container.querySelector<HTMLElement>('[data-testid="mvp-preview-viewport"]')!;
+  const viewport = () =>
+    container.querySelector<HTMLElement>('[data-testid="mvp-preview-viewport"]')!;
   const panel = () => container.querySelector<HTMLElement>('[data-testid="mvp-tools-panel"]')!;
-  const hex = () => container.querySelector<HTMLInputElement>('[data-testid="mvp-color-hex"] input')!;
-  const restore = (n: number) => container.querySelector<HTMLButtonElement>(`[data-testid="mvp-version-restore-${n}"]`)!;
+  const hex = () =>
+    container.querySelector<HTMLInputElement>('[data-testid="mvp-color-hex"] input')!;
+  const restore = (n: number) =>
+    container.querySelector<HTMLButtonElement>(`[data-testid="mvp-version-restore-${n}"]`)!;
 
   it('shows the MVP full-window in the sandboxed iframe with the Design tools over it', async () => {
     await render([lead]);
@@ -138,7 +163,12 @@ describe('MvpPreviewPage (REV-91)', () => {
     expect(panel().parentElement).toBe(viewport());
     expect(panel().contains(frame)).toBe(false);
     // The same Design tools as the Prototype step (REV-140), starting from the page's own colors
-    for (const testId of ['mvp-edit-prompt', 'mvp-color-controls', 'mvp-font-control', 'mvp-version-list']) {
+    for (const testId of [
+      'mvp-edit-prompt',
+      'mvp-color-controls',
+      'mvp-font-control',
+      'mvp-version-list',
+    ]) {
       expect(panel().querySelector(`[data-testid="${testId}"]`), testId).not.toBeNull();
     }
     expect(hex().value).toBe('#059669');
@@ -151,14 +181,18 @@ describe('MvpPreviewPage (REV-91)', () => {
       a.textContent?.includes(en.mvpPreviewPage.backToReview),
     )!;
     expect(back.getAttribute('href')).toBe('/leads/lead-1');
-    const published = container.querySelector<HTMLAnchorElement>(`a[aria-label="${en.mvpPreviewPage.openPublished}"]`)!;
+    const published = container.querySelector<HTMLAnchorElement>(
+      `a[aria-label="${en.mvpPreviewPage.openPublished}"]`,
+    )!;
     expect(published.getAttribute('href')).toBe('about:blank#mvp');
     expect(published.getAttribute('target')).toBe('_blank');
   });
 
   it('restores a version from the full-window preview (REV-140)', async () => {
     await render([lead]);
-    const save = vi.spyOn(apiClient, 'restoreMvpVersion').mockResolvedValue({ applied: true, version: 3, mvp });
+    const save = vi
+      .spyOn(apiClient, 'restoreMvpVersion')
+      .mockResolvedValue({ applied: true, version: 3, mvp });
     await act(async () => restore(1).click());
     expect(save).toHaveBeenCalledWith('mvp-1', 1);
   });
@@ -166,17 +200,28 @@ describe('MvpPreviewPage (REV-91)', () => {
   it('reports a failed change', async () => {
     await render([lead]);
     vi.spyOn(apiClient, 'restoreMvpVersion').mockRejectedValue(
-      new ApiError('The MVP cannot be changed while the lead is SCHEDULED', 409, 'MVP_EDIT_NOT_ALLOWED'),
+      new ApiError(
+        'The MVP cannot be changed while the lead is SCHEDULED',
+        409,
+        'MVP_EDIT_NOT_ALLOWED',
+      ),
     );
     await act(async () => restore(1).click());
-    await vi.waitFor(() => expect(document.body.textContent).toContain('The MVP cannot be changed while the lead is SCHEDULED'));
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain(
+        'The MVP cannot be changed while the lead is SCHEDULED',
+      ),
+    );
   });
 
-  it.each(['SCHEDULED', 'SENT', 'GENERATING'] as const)('locks the tools while the lead is %s', async (status) => {
-    await render([{ ...lead, status }]);
-    expect(hex().disabled).toBe(true);
-    expect(restore(1).disabled).toBe(true);
-  });
+  it.each(['SCHEDULED', 'SENT', 'GENERATING'] as const)(
+    'locks the tools while the lead is %s',
+    async (status) => {
+      await render([{ ...lead, status }]);
+      expect(hex().disabled).toBe(true);
+      expect(restore(1).disabled).toBe(true);
+    },
+  );
 
   it('says so when the lead has no MVP yet', async () => {
     await render([{ ...lead, previewUrl: undefined }], null);
@@ -191,9 +236,16 @@ describe('MvpPreviewPage (REV-91)', () => {
   });
 
   it('shows an error with Retry, not "no MVP yet", when the request fails (REV-243)', async () => {
-    await render([{ ...lead, previewUrl: undefined }], new ApiError('Storage is down', 500, 'INTERNAL'));
-    await vi.waitFor(() => expect(container.querySelector('[data-testid="mvp-load-error"]')).not.toBeNull());
-    expect(container.querySelector('[data-testid="mvp-load-error"]')!.textContent).toContain('Storage is down');
+    await render(
+      [{ ...lead, previewUrl: undefined }],
+      new ApiError('Storage is down', 500, 'INTERNAL'),
+    );
+    await vi.waitFor(() =>
+      expect(container.querySelector('[data-testid="mvp-load-error"]')).not.toBeNull(),
+    );
+    expect(container.querySelector('[data-testid="mvp-load-error"]')!.textContent).toContain(
+      'Storage is down',
+    );
     expect(container.querySelector('[data-testid="mvp-load-retry"]')).not.toBeNull();
     expect(document.body.textContent).not.toContain(en.mvpPreviewPage.noMvp);
     expect(container.querySelector('iframe')).toBeNull();
@@ -201,16 +253,27 @@ describe('MvpPreviewPage (REV-91)', () => {
 
   it('shows a plain unreachable message for a network error', async () => {
     await render([{ ...lead, previewUrl: undefined }], new TypeError('Failed to fetch'));
-    await vi.waitFor(() => expect(container.querySelector('[data-testid="mvp-load-error"]')).not.toBeNull());
-    expect(container.querySelector('[data-testid="mvp-load-error"]')!.textContent).toContain(en.mvpLoad.unreachable);
+    await vi.waitFor(() =>
+      expect(container.querySelector('[data-testid="mvp-load-error"]')).not.toBeNull(),
+    );
+    expect(container.querySelector('[data-testid="mvp-load-error"]')!.textContent).toContain(
+      en.mvpLoad.unreachable,
+    );
     expect(document.body.textContent).not.toContain('Failed to fetch');
   });
 
   it('Retry fetches the MVP again and shows the preview on success', async () => {
-    await render([{ ...lead, previewUrl: undefined }], new ApiError('Storage is down', 500, 'INTERNAL'));
-    await vi.waitFor(() => expect(container.querySelector('[data-testid="mvp-load-retry"]')).not.toBeNull());
+    await render(
+      [{ ...lead, previewUrl: undefined }],
+      new ApiError('Storage is down', 500, 'INTERNAL'),
+    );
+    await vi.waitFor(() =>
+      expect(container.querySelector('[data-testid="mvp-load-retry"]')).not.toBeNull(),
+    );
     vi.mocked(apiClient.getMvp).mockResolvedValue(mvp);
-    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mvp-load-retry"]')!.click());
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="mvp-load-retry"]')!.click(),
+    );
     await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
     await vi.waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
     expect(container.querySelector('[data-testid="mvp-load-error"]')).toBeNull();
@@ -219,10 +282,12 @@ describe('MvpPreviewPage (REV-91)', () => {
 
   it('keeps the preview from the lead and warns about the missing details when the request fails', async () => {
     await render([lead], new ApiError('Storage is down', 500, 'INTERNAL'));
-    await vi.waitFor(() => expect(container.querySelector('[data-testid="mvp-load-error"]')).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(container.querySelector('[data-testid="mvp-load-error"]')).not.toBeNull(),
+    );
     expect(container.querySelector('iframe')).not.toBeNull();
     const warning = container.querySelector('[data-testid="mvp-load-error"]')!;
-    expect(warning.className).toContain('MuiAlert-colorWarning');  // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
+    expect(warning.className).toContain('MuiAlert-colorWarning'); // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
     expect(warning.textContent).toContain('Storage is down');
     expect(container.querySelector('[data-testid="mvp-load-retry"]')).not.toBeNull();
   });
@@ -235,7 +300,11 @@ describe('MvpPreviewPage (REV-91)', () => {
 
   it('reports a leads list that failed to load', async () => {
     await render(new Error('API unreachable'));
-    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')!.textContent).toContain(en.leadsPage.loadFailed));
+    await vi.waitFor(() =>
+      expect(container.querySelector('[role="alert"]')!.textContent).toContain(
+        en.leadsPage.loadFailed,
+      ),
+    );
     expect(container.querySelector('iframe')).toBeNull();
   });
 });

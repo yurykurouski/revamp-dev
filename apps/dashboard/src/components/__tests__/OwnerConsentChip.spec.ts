@@ -26,11 +26,15 @@ describe('OwnerConsentChip (REV-257)', () => {
     act(() => root.unmount());
     container.remove();
   });
-  const render = (lead: React.ComponentProps<typeof OwnerConsentChip>['lead']) => act(() => root.render(React.createElement(OwnerConsentChip, { lead })));
+  const render = (lead: React.ComponentProps<typeof OwnerConsentChip>['lead']) =>
+    act(() => root.render(React.createElement(OwnerConsentChip, { lead })));
   const chip = () => container.querySelector('[data-testid="owner-consent-chip"]');
 
   it('renders "Owner consented" in success color with the address and date in the tooltip when ownerConsentedAt is set', () => {
-    render({ ownerConsentedAt: '2026-12-05T10:00:00.000Z', ownerConsentEmail: 'owner@shop.example' });
+    render({
+      ownerConsentedAt: '2026-12-05T10:00:00.000Z',
+      ownerConsentEmail: 'owner@shop.example',
+    });
     expect(chip()!.textContent).toBe(en.contactRight.ownerConsented);
     expect(chip()!.textContent).toBe('Owner consented');
     expect(chip()!.className).toContain('MuiChip-colorSuccess');

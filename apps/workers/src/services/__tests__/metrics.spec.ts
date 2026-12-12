@@ -5,7 +5,8 @@ import type { Worker } from 'bullmq';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createWorkerMetrics, startMetricsServer } from '../metrics.js';
 
-const fakeWorker = (name: string) => Object.assign(new EventEmitter(), { name }) as unknown as Worker;
+const fakeWorker = (name: string) =>
+  Object.assign(new EventEmitter(), { name }) as unknown as Worker;
 
 describe('worker job metrics (REV-220)', () => {
   it('counts completed and failed jobs per queue and times them', async () => {
@@ -29,7 +30,9 @@ describe('worker job metrics (REV-220)', () => {
 describe('startMetricsServer (REV-220)', () => {
   const open: Server[] = [];
   afterEach(async () => {
-    await Promise.all(open.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
+    await Promise.all(
+      open.splice(0).map((server) => new Promise((resolve) => server.close(resolve))),
+    );
   });
 
   it('serves /metrics in the Prometheus format and 404 elsewhere', async () => {

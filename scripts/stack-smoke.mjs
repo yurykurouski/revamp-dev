@@ -39,10 +39,23 @@ async function step(name, log, body) {
  * @param {string} options.password
  * @returns {Promise<void>}
  */
-export async function runSmoke({ fetch, seed, log, apiUrl, dashboardUrl, s3PublicUrl, email, password }) {
+export async function runSmoke({
+  fetch,
+  seed,
+  log,
+  apiUrl,
+  dashboardUrl,
+  s3PublicUrl,
+  email,
+  password,
+}) {
   const json = (token, body) => ({
     ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
-    headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: {
+      Accept: 'application/json',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
   });
   const expectStatus = (response, wanted, what) => {
     if (response.status !== wanted) fail(what, `expected HTTP ${wanted}, got ${response.status}`);
@@ -54,10 +67,14 @@ export async function runSmoke({ fetch, seed, log, apiUrl, dashboardUrl, s3Publi
   });
 
   const token = await step('register', log, async () => {
-    const response = await fetch(`${apiUrl}/auth/register`, json(undefined, { email, password, organizationName: 'Smoke test studio' }));
+    const response = await fetch(
+      `${apiUrl}/auth/register`,
+      json(undefined, { email, password, organizationName: 'Smoke test studio' }),
+    );
     expectStatus(response, 201, 'register');
     const body = await response.json();
-    if (typeof body?.data?.token !== 'string' || body.data.token.length === 0) fail('register', 'no token in the response');
+    if (typeof body?.data?.token !== 'string' || body.data.token.length === 0)
+      fail('register', 'no token in the response');
     return body.data.token;
   });
 
@@ -68,7 +85,8 @@ export async function runSmoke({ fetch, seed, log, apiUrl, dashboardUrl, s3Publi
       expectStatus(response, 200, 'isolation');
       const body = await response.json();
       const count = Array.isArray(body?.data) ? body.data.length : -1;
-      if (count !== 0) fail('isolation', `the new studio sees ${count} lead(s) ${stage}, expected 0`);
+      if (count !== 0)
+        fail('isolation', `the new studio sees ${count} lead(s) ${stage}, expected 0`);
     });
   await isolation('before the seed');
 
@@ -81,23 +99,29 @@ export async function runSmoke({ fetch, seed, log, apiUrl, dashboardUrl, s3Publi
   await isolation('after the seed');
 
   await step('login', log, async () => {
-    const response = await fetch(`${apiUrl}/auth/login`, json(undefined, { email: seeded.ownerEmail, password: seeded.ownerPassword }));
+    const response = await fetch(
+      `${apiUrl}/auth/login`,
+      json(undefined, { email: seeded.ownerEmail, password: seeded.ownerPassword }),
+    );
     expectStatus(response, 200, 'login');
     const session = await response.json();
     const ownerToken = session?.data?.token;
-    if (typeof ownerToken !== 'string' || ownerToken.length === 0) fail('login', 'no token in the response');
+    if (typeof ownerToken !== 'string' || ownerToken.length === 0)
+      fail('login', 'no token in the response');
     const list = await fetch(`${apiUrl}/leads?limit=100`, json(ownerToken));
     expectStatus(list, 200, 'login');
     const body = await list.json();
     const total = body?.pagination?.total;
-    if (total !== seeded.leadCount) fail('login', `the demo studio sees ${total} lead(s), expected ${seeded.leadCount}`);
+    if (total !== seeded.leadCount)
+      fail('login', `the demo studio sees ${total} lead(s), expected ${seeded.leadCount}`);
   });
 
   await step('demo-page', log, async () => {
     const response = await fetch(`${s3PublicUrl}/revamp-demos/v/${seeded.pageSlug}/index.html`);
     expectStatus(response, 200, 'demo-page');
     const type = response.headers.get('content-type') ?? '';
-    if (!type.includes('text/html')) fail('demo-page', `content type is "${type}", expected text/html`);
+    if (!type.includes('text/html'))
+      fail('demo-page', `content type is "${type}", expected text/html`);
   });
 
   await step('dashboard', log, async () => {
@@ -117,7 +141,11 @@ function fromEnv(name) {
 
 /** The real seed: the demo pages to MinIO, then the demo documents through @revamp/db (the same calls as scripts/db-seed.ts) */
 async function realSeed() {
-  const [{ default: mongoose }, db, s3] = await Promise.all([import('mongoose'), import('@revamp/db'), import('@aws-sdk/client-s3')]);
+  const [{ default: mongoose }, db, s3] = await Promise.all([
+    import('mongoose'),
+    import('@revamp/db'),
+    import('@aws-sdk/client-s3'),
+  ]);
   const uri = fromEnv('MONGODB_URI');
   db.assertLocalSeedTarget(uri, process.env.NODE_ENV);
   const endpoint = process.env.S3_ENDPOINT ?? 'http://minio:9000';
@@ -128,12 +156,26 @@ async function realSeed() {
     endpoint,
     region: 'us-east-1',
     forcePathStyle: true,
-    credentials: { accessKeyId: process.env.S3_ACCESS_KEY ?? '', secretAccessKey: fromEnv('S3_SECRET_KEY') },
+    credentials: {
+      accessKeyId: process.env.S3_ACCESS_KEY ?? '',
+      secretAccessKey: fromEnv('S3_SECRET_KEY'),
+    },
   });
   try {
     for (const page of ds.pages) {
-      for (const [key, html] of [[`v/${page.slug}/index.html`, page.indexHtml], [`v/${page.slug}/versions/1.html`, page.versionHtml]]) {
-        await client.send(new s3.PutObjectCommand({ Bucket: bucket, Key: key, Body: html, ContentType: 'text/html; charset=utf-8', CacheControl: 'no-cache' }));
+      for (const [key, html] of [
+        [`v/${page.slug}/index.html`, page.indexHtml],
+        [`v/${page.slug}/versions/1.html`, page.versionHtml],
+      ]) {
+        await client.send(
+          new s3.PutObjectCommand({
+            Bucket: bucket,
+            Key: key,
+            Body: html,
+            ContentType: 'text/html; charset=utf-8',
+            CacheControl: 'no-cache',
+          }),
+        );
       }
     }
   } finally {
@@ -169,7 +211,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     email: `smoke-${crypto.randomBytes(6).toString('hex')}@example.test`,
     password: crypto.randomBytes(18).toString('base64url'),
   }).then(
-    () => console.log(`[smoke] all steps passed in ${((Date.now() - started) / 1000).toFixed(1)} s`),
+    () =>
+      console.log(`[smoke] all steps passed in ${((Date.now() - started) / 1000).toFixed(1)} s`),
     (error) => {
       console.error(`[smoke] FAILED ${error instanceof Error ? error.message : String(error)}`);
       process.exit(1);

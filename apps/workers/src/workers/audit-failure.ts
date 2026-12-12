@@ -1,5 +1,9 @@
 import type { Job } from 'bullmq';
-import { AUDIT_JOB_NAMES, type IAuditJobData, type IPlatformAuditJobData } from '@revamp/shared-types';
+import {
+  AUDIT_JOB_NAMES,
+  type IAuditJobData,
+  type IPlatformAuditJobData,
+} from '@revamp/shared-types';
 import { Audit } from '../models/Audit.model.js';
 import { Lead } from '../models/Lead.model.js';
 
@@ -8,7 +12,10 @@ import { Lead } from '../models/Lead.model.js';
  * retries) or BullMQ has no attempts left. `attemptsMade` counts the attempts that failed before
  * the current one.
  */
-export function isFinalAuditAttempt(job: Pick<Job, 'attemptsMade' | 'opts'>, permanent: boolean): boolean {
+export function isFinalAuditAttempt(
+  job: Pick<Job, 'attemptsMade' | 'opts'>,
+  permanent: boolean,
+): boolean {
   const attempts = job.opts?.attempts ?? 1;
   return permanent || job.attemptsMade + 1 >= attempts;
 }
@@ -17,7 +24,10 @@ export function isFinalAuditAttempt(job: Pick<Job, 'attemptsMade' | 'opts'>, per
  * Moves the lead out of AUDITING after its audit failed for good, so the dashboard shows the reason
  * and offers a retry (REV-44). Never throws.
  */
-export async function markLeadAuditFailed(job: Job<IAuditJobData>, auditError: string): Promise<void> {
+export async function markLeadAuditFailed(
+  job: Job<IAuditJobData>,
+  auditError: string,
+): Promise<void> {
   const { leadId, tenantId } = job.data;
   // A job without a valid studio changes nothing (REV-210)
   if (typeof tenantId !== 'string' || !/^[0-9a-f]{24}$/i.test(tenantId)) return;
@@ -46,9 +56,13 @@ export const STALLED_AUDIT_MESSAGE =
  * processor's own catch never runs. Closes the audit and moves the lead out of AUDITING the same way (REV-145).
  * Failures raised inside the processor are handled there and ignored here. Never throws.
  */
-export async function handleAuditJobFailed(job: Job<IAuditJobData | IPlatformAuditJobData> | undefined, error: Error): Promise<void> {
+export async function handleAuditJobFailed(
+  job: Job<IAuditJobData | IPlatformAuditJobData> | undefined,
+  error: Error,
+): Promise<void> {
   if (!job || !STALLED_JOB_ERROR.test(error.message)) return;
-  if (job.name === AUDIT_JOB_NAMES.PLATFORM) return failPlatformAudit(job.data as IPlatformAuditJobData);
+  if (job.name === AUDIT_JOB_NAMES.PLATFORM)
+    return failPlatformAudit(job.data as IPlatformAuditJobData);
   const leadJob = job as Job<IAuditJobData>;
   return handleLeadAuditJobStalled(leadJob);
 }
@@ -57,7 +71,12 @@ export async function handleAuditJobFailed(job: Job<IAuditJobData | IPlatformAud
 async function failPlatformAudit({ auditId, businessId }: IPlatformAuditJobData): Promise<void> {
   try {
     await Audit.findOneAndUpdate(
-      { _id: auditId, businessId, leadId: { $exists: false }, status: { $in: ['QUEUED', 'PROCESSING'] } },
+      {
+        _id: auditId,
+        businessId,
+        leadId: { $exists: false },
+        status: { $in: ['QUEUED', 'PROCESSING'] },
+      },
       { status: 'FAILED', errorMessage: STALLED_AUDIT_MESSAGE },
     ).exec();
   } catch (updateErr) {
@@ -77,7 +96,10 @@ async function handleLeadAuditJobStalled(job: Job<IAuditJobData>): Promise<void>
       { sort: { createdAt: -1 } },
     ).exec();
   } catch (updateErr) {
-    console.error(`[AuditFailure] Could not mark the audit of lead ${job.data.leadId} as failed:`, updateErr);
+    console.error(
+      `[AuditFailure] Could not mark the audit of lead ${job.data.leadId} as failed:`,
+      updateErr,
+    );
   }
   await markLeadAuditFailed(job, STALLED_AUDIT_MESSAGE);
 }

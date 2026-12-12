@@ -46,10 +46,17 @@ export const SHORTCUT_SCOPES: readonly ShortcutScope[] = ['global', 'queue', 're
 /** Pairs of shortcuts with the same keys; the registry must have none */
 export function findShortcutConflicts(defs: readonly ShortcutDef[]): Array<[string, string]> {
   const combo = (def: ShortcutDef) => `${def.mod ? 'mod+' : ''}${def.key}`;
-  return defs.flatMap((a, i) => defs.slice(i + 1).filter((b) => combo(a) === combo(b)).map((b): [string, string] => [a.id, b.id]));
+  return defs.flatMap((a, i) =>
+    defs
+      .slice(i + 1)
+      .filter((b) => combo(a) === combo(b))
+      .map((b): [string, string] => [a.id, b.id]),
+  );
 }
 
-type KeyTarget = Pick<Element, 'tagName' | 'getAttribute' | 'closest'> & { isContentEditable?: boolean };
+type KeyTarget = Pick<Element, 'tagName' | 'getAttribute' | 'closest'> & {
+  isContentEditable?: boolean;
+};
 
 /** Whether keys typed here are text: a field, an editor, or a widget that uses letters itself */
 export function isTypingTarget(target: EventTarget | null): boolean {
@@ -65,18 +72,27 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 
 /** Whether the operator is in a dialog, drawer or menu, where keys belong to that overlay */
 function inOverlay(target: KeyTarget | null): boolean {
-  return !!target && typeof target.closest === 'function' && !!target.closest('[role="dialog"], .MuiModal-root');
+  return (
+    !!target &&
+    typeof target.closest === 'function' &&
+    !!target.closest('[role="dialog"], .MuiModal-root')
+  );
 }
 
 type NavigatorLike = { platform?: string; userAgentData?: { platform?: string } };
 
 /** Whether the platform modifier is ⌘ rather than Ctrl */
-export function isMacPlatform(nav: NavigatorLike | undefined = typeof navigator === 'undefined' ? undefined : navigator): boolean {
+export function isMacPlatform(
+  nav: NavigatorLike | undefined = typeof navigator === 'undefined' ? undefined : navigator,
+): boolean {
   const platform = nav?.userAgentData?.platform || nav?.platform || '';
   return /mac|iphone|ipad|ipod/i.test(platform);
 }
 
-export type ShortcutEvent = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'defaultPrevented' | 'target'>;
+export type ShortcutEvent = Pick<
+  KeyboardEvent,
+  'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'defaultPrevented' | 'target'
+>;
 
 /**
  * Whether a key press triggers the shortcut. Nothing counts on a key another element already handled,
@@ -84,7 +100,11 @@ export type ShortcutEvent = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 
  * need no modifier held, so browser and OS shortcuts (⌘ + K, Ctrl + 1, …) stay theirs; a modifier
  * shortcut needs exactly the platform modifier.
  */
-export function shortcutMatches(def: ShortcutDef, event: ShortcutEvent, mac = isMacPlatform()): boolean {
+export function shortcutMatches(
+  def: ShortcutDef,
+  event: ShortcutEvent,
+  mac = isMacPlatform(),
+): boolean {
   if (def.builtIn || event.defaultPrevented) return false;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (key !== def.key) return false;
@@ -100,7 +120,8 @@ export function shortcutMatches(def: ShortcutDef, event: ShortcutEvent, mac = is
   if (inOverlay(target)) return false;
   if (!def.whileTyping && isTypingTarget(event.target)) return false;
   if (def.bodyOnly) {
-    const tag = target && typeof target.tagName === 'string' ? target.tagName.toUpperCase() : 'BODY';
+    const tag =
+      target && typeof target.tagName === 'string' ? target.tagName.toUpperCase() : 'BODY';
     if (tag !== 'BODY' && tag !== 'HTML') return false;
   }
   return true;

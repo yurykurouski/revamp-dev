@@ -51,18 +51,40 @@ const EXPECTED_EDGES: ReadonlyArray<[LeadStatus, LeadStatus]> = [
   // The inbound grant (REV-257)
   ['UNSUBSCRIBED', 'AUDITED'],
   // An opt-out wins from any status (REV-73)
-  ...LEAD_STATUSES.filter((s) => s !== 'UNSUBSCRIBED').map((s): [LeadStatus, LeadStatus] => [s, 'UNSUBSCRIBED']),
+  ...LEAD_STATUSES.filter((s) => s !== 'UNSUBSCRIBED').map((s): [LeadStatus, LeadStatus] => [
+    s,
+    'UNSUBSCRIBED',
+  ]),
 ];
 
-const isExpected = (from: LeadStatus, to: LeadStatus) => EXPECTED_EDGES.some(([f, t]) => f === from && t === to);
+const isExpected = (from: LeadStatus, to: LeadStatus) =>
+  EXPECTED_EDGES.some(([f, t]) => f === from && t === to);
 
 describe('Lead state machine (REV-62)', () => {
   it('lists only the statuses the system writes; SENT, not DISPATCHED, follows dispatch', () => {
     expect([...LEAD_STATUSES]).toEqual([
-      'QUEUED', 'AUDITING', 'AUDIT_FAILED', 'AUDITED', 'GENERATING', 'NEEDS_APPROVAL', 'SCHEDULED',
-      'SENT', 'OPENED', 'CLICKED', 'ENGAGED', 'REJECTED', 'UNSUBSCRIBED',
+      'QUEUED',
+      'AUDITING',
+      'AUDIT_FAILED',
+      'AUDITED',
+      'GENERATING',
+      'NEEDS_APPROVAL',
+      'SCHEDULED',
+      'SENT',
+      'OPENED',
+      'CLICKED',
+      'ENGAGED',
+      'REJECTED',
+      'UNSUBSCRIBED',
     ]);
-    for (const removed of ['PENDING', 'MVP_READY', 'AWAITING_APPROVAL', 'APPROVED', 'DISPATCHED', 'REPLIED']) {
+    for (const removed of [
+      'PENDING',
+      'MVP_READY',
+      'AWAITING_APPROVAL',
+      'APPROVED',
+      'DISPATCHED',
+      'REPLIED',
+    ]) {
       expect(isLeadStatus(removed)).toBe(false);
       expect(LeadStatusSchema.safeParse(removed).success).toBe(false);
     }
@@ -123,7 +145,9 @@ describe('Lead state machine (REV-62)', () => {
     expect(leadStatusesInto('OPENED')).toEqual(['SENT']);
     expect(leadStatusesInto('ENGAGED')).toEqual(['SENT', 'OPENED', 'CLICKED']);
     expect(leadStatusesInto('NEEDS_APPROVAL')).toEqual(['GENERATING', 'SCHEDULED']);
-    expect(leadStatusesInto('UNSUBSCRIBED')).toEqual(LEAD_STATUSES.filter((s) => s !== 'UNSUBSCRIBED'));
+    expect(leadStatusesInto('UNSUBSCRIBED')).toEqual(
+      LEAD_STATUSES.filter((s) => s !== 'UNSUBSCRIBED'),
+    );
     expect(leadStatusesInto('QUEUED')).toEqual(['AUDIT_FAILED']);
     expect(leadStatusesInto('AUDIT_FAILED')).toEqual(['QUEUED', 'AUDITING']);
   });
@@ -131,15 +155,29 @@ describe('Lead state machine (REV-62)', () => {
   describe('outreach approve and reject (REV-59)', () => {
     it('approves only from NEEDS_APPROVAL', () => {
       expect(OUTREACH_APPROVABLE_STATUSES).toEqual(['NEEDS_APPROVAL']);
-      for (const status of LEAD_STATUSES) expect(canApproveOutreach(status)).toBe(status === 'NEEDS_APPROVAL');
+      for (const status of LEAD_STATUSES)
+        expect(canApproveOutreach(status)).toBe(status === 'NEEDS_APPROVAL');
       expect(canApproveOutreach(undefined)).toBe(false);
     });
 
     it('rejects everything before approval, never a scheduled, sent or closed lead', () => {
       expect(OUTREACH_REJECTABLE_STATUSES).toEqual([
-        'QUEUED', 'AUDITING', 'AUDIT_FAILED', 'AUDITED', 'GENERATING', 'NEEDS_APPROVAL',
+        'QUEUED',
+        'AUDITING',
+        'AUDIT_FAILED',
+        'AUDITED',
+        'GENERATING',
+        'NEEDS_APPROVAL',
       ]);
-      for (const status of ['SCHEDULED', 'SENT', 'OPENED', 'CLICKED', 'ENGAGED', 'REJECTED', 'UNSUBSCRIBED']) {
+      for (const status of [
+        'SCHEDULED',
+        'SENT',
+        'OPENED',
+        'CLICKED',
+        'ENGAGED',
+        'REJECTED',
+        'UNSUBSCRIBED',
+      ]) {
         expect(canRejectLead(status)).toBe(false);
       }
       expect(canRejectLead(null)).toBe(false);
@@ -182,15 +220,20 @@ describe('Lead state machine (REV-62)', () => {
 
     it('names only statuses that are targets in LEAD_TRANSITIONS', () => {
       const targets = new Set(Object.values(LEAD_TRANSITIONS).flat());
-      for (const status of LEAD_STATUSES.filter((s) => requiresContactRight(s))) expect(targets.has(status)).toBe(true);
+      for (const status of LEAD_STATUSES.filter((s) => requiresContactRight(s)))
+        expect(targets.has(status)).toBe(true);
     });
 
     it('accepts a valid outreach error and rejects an unknown code or a long message', () => {
       const ok = { code: 'CONTACT_RIGHT_EXPIRED', message: 'Ended', at: new Date() };
       expect(LeadOutreachErrorSchema.safeParse(ok).success).toBe(true);
       expect(LeadOutreachErrorSchema.safeParse({ ...ok, code: 'OTHER' }).success).toBe(false);
-      expect(LeadOutreachErrorSchema.safeParse({ ...ok, message: 'x'.repeat(501) }).success).toBe(false);
-      expect(LeadOutreachErrorSchema.safeParse({ ...ok, message: 'x'.repeat(500) }).success).toBe(true);
+      expect(LeadOutreachErrorSchema.safeParse({ ...ok, message: 'x'.repeat(501) }).success).toBe(
+        false,
+      );
+      expect(LeadOutreachErrorSchema.safeParse({ ...ok, message: 'x'.repeat(500) }).success).toBe(
+        true,
+      );
       expect(LeadOutreachErrorSchema.safeParse({ ...ok, message: '' }).success).toBe(false);
     });
   });

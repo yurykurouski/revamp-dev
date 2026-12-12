@@ -34,10 +34,17 @@ export interface CreateOwnerRequestInput {
 }
 
 /** Creates the request and returns it with the raw view token, which is not stored and cannot be read again */
-export async function createOwnerRequest(input: CreateOwnerRequestInput): Promise<{ request: IOwnerRequestDocument; viewToken: string }> {
+export async function createOwnerRequest(
+  input: CreateOwnerRequestInput,
+): Promise<{ request: IOwnerRequestDocument; viewToken: string }> {
   const now = input.now ?? new Date();
   const viewToken = generateOwnerToken();
-  const status: OwnerRequestStatus = input.auditStatus === 'COMPLETED' ? 'AUDITED' : input.auditStatus === 'FAILED' ? 'FAILED' : 'AUDITING';
+  const status: OwnerRequestStatus =
+    input.auditStatus === 'COMPLETED'
+      ? 'AUDITED'
+      : input.auditStatus === 'FAILED'
+        ? 'FAILED'
+        : 'AUDITING';
   const request = await OwnerRequest.create({
     businessId: input.businessId,
     auditId: input.auditId,
@@ -65,7 +72,10 @@ export async function findOwnerRequestByViewToken(
   const request = await OwnerRequest.findOne({ viewTokenHash: hashOwnerToken(viewToken) }).exec();
   if (!request || request.status === 'EXPIRED') return null;
   if (request.expiresAt.getTime() <= now.getTime() && opts.expirable.includes(request.status)) {
-    await OwnerRequest.updateOne({ _id: request._id, status: { $in: [...opts.expirable] } }, { $set: { status: 'EXPIRED' } }).exec();
+    await OwnerRequest.updateOne(
+      { _id: request._id, status: { $in: [...opts.expirable] } },
+      { $set: { status: 'EXPIRED' } },
+    ).exec();
     return null;
   }
   return request;
@@ -80,9 +90,13 @@ export async function syncOwnerRequestWithAudit(
   auditStatus: AuditStatus,
   into: { AUDITED: readonly OwnerRequestStatus[]; FAILED: readonly OwnerRequestStatus[] },
 ): Promise<IOwnerRequestDocument | null> {
-  const to = auditStatus === 'COMPLETED' ? 'AUDITED' : auditStatus === 'FAILED' ? 'FAILED' : undefined;
+  const to =
+    auditStatus === 'COMPLETED' ? 'AUDITED' : auditStatus === 'FAILED' ? 'FAILED' : undefined;
   if (to) {
-    await OwnerRequest.updateOne({ _id: requestId, status: { $in: [...into[to]] } }, { $set: { status: to } }).exec();
+    await OwnerRequest.updateOne(
+      { _id: requestId, status: { $in: [...into[to]] } },
+      { $set: { status: to } },
+    ).exec();
   }
   return OwnerRequest.findById(requestId).exec();
 }
@@ -184,9 +198,16 @@ export async function confirmOwnerAddress(
 }
 
 /** The platform outbox, newest first */
-export async function listPlatformEmails(opts: { page: number; limit: number }): Promise<{ items: IPlatformEmailDocument[]; total: number }> {
+export async function listPlatformEmails(opts: {
+  page: number;
+  limit: number;
+}): Promise<{ items: IPlatformEmailDocument[]; total: number }> {
   const [items, total] = await Promise.all([
-    PlatformEmail.find({}).sort({ createdAt: -1, _id: -1 }).skip((opts.page - 1) * opts.limit).limit(opts.limit).exec(),
+    PlatformEmail.find({})
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((opts.page - 1) * opts.limit)
+      .limit(opts.limit)
+      .exec(),
     PlatformEmail.countDocuments({}).exec(),
   ]);
   return { items, total };

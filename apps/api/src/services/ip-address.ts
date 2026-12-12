@@ -40,14 +40,24 @@ export function isBlockedAddress(ip: string): boolean {
   if (isIP(address) === 4) return blockedV4(address);
   const g = ipv6Groups(address);
   if (!g) return true;
-  const [g0, g1, g2, g3, g4, g5, g6, g7] = g as [number, number, number, number, number, number, number, number];
+  const [g0, g1, g2, g3, g4, g5, g6, g7] = g as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
   if (g.every((x) => x === 0) || (g.slice(0, 7).every((x) => x === 0) && g7 === 1)) return true; // :: and ::1
   if ((g0 & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
   if ((g0 & 0xffc0) === 0xfe80 || (g0 & 0xffc0) === 0xfec0) return true; // link-local, site-local
   if ((g0 & 0xff00) === 0xff00) return true; // multicast
   const zeros5 = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
   if (zeros5 && (g5 === 0xffff || g5 === 0)) return blockedV4(ipv4Of(g6, g7)); // IPv4-mapped and IPv4-compatible
-  if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) return blockedV4(ipv4Of(g6, g7)); // NAT64
+  if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0)
+    return blockedV4(ipv4Of(g6, g7)); // NAT64
   if (g0 === 0x2002) return blockedV4(ipv4Of(g1, g2)); // 6to4
   return false;
 }
@@ -63,5 +73,8 @@ export function rateLimitIpKey(ip: string | undefined): string {
   const g = ipv6Groups(address);
   if (!g) return 'unknown';
   if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return ipv4Of(g[6]!, g[7]!);
-  return `${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`;
+  return `${g
+    .slice(0, 4)
+    .map((x) => x.toString(16))
+    .join(':')}::/64`;
 }

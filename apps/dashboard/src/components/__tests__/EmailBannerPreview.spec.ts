@@ -62,12 +62,17 @@ describe('EmailDraftEditor attachment preview (REV-127)', () => {
         React.createElement(
           ThemeProvider,
           { theme: getTheme('light') },
-          React.createElement(EmailDraftEditor, { lead: props.lead ?? lead, draft, mvp: props.mvp }),
+          React.createElement(EmailDraftEditor, {
+            lead: props.lead ?? lead,
+            draft,
+            mvp: props.mvp,
+          }),
         ),
       ),
     );
 
-  const banner = () => container.querySelector<HTMLImageElement>('img[alt="Before / after comparison collage"]');
+  const banner = () =>
+    container.querySelector<HTMLImageElement>('img[alt="Before / after comparison collage"]');
 
   it('shows the whole 1200x630 banner instead of cropping it', () => {
     render({});
@@ -91,7 +96,9 @@ describe('EmailDraftEditor attachment preview (REV-127)', () => {
 
   it('opens the banner full size from a labelled link', () => {
     render({});
-    const link = container.querySelector<HTMLAnchorElement>('a[aria-label="Open the comparison banner full size"]')!;
+    const link = container.querySelector<HTMLAnchorElement>(
+      'a[aria-label="Open the comparison banner full size"]',
+    )!;
     expect(link).not.toBeNull();
     expect(link.getAttribute('href')).toBe(versioned(GENERATED));
     expect(link.getAttribute('target')).toBe('_blank');

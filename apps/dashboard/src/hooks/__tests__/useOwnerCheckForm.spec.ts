@@ -27,15 +27,28 @@ const wrap = (child: React.ReactElement) =>
   React.createElement(
     QueryClientProvider,
     { client },
-    React.createElement(MemoryRouter, { initialEntries: ['/check'] }, child, React.createElement(Probe)),
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/check'] },
+      child,
+      React.createElement(Probe),
+    ),
   );
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
-const created = { viewToken: TOKEN, status: 'AUDITING', domain: 'example.com' } as unknown as IOwnerCheckCreated;
+const created = {
+  viewToken: TOKEN,
+  status: 'AUDITING',
+  domain: 'example.com',
+} as unknown as IOwnerCheckCreated;
 
 describe('useOwnerCheckForm (REV-259)', () => {
   beforeEach(() => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     useOwnerCheckStore.setState({ lastCheck: null });
     vi.spyOn(ownerCheckApi, 'captcha').mockResolvedValue({ siteKey: 'site-key' });
     vi.spyOn(ownerCheckApi, 'create').mockResolvedValue(created);
@@ -48,7 +61,8 @@ describe('useOwnerCheckForm (REV-259)', () => {
   const ready = async () => {
     const hook = renderHook(useOwnerCheckForm, undefined, wrap);
     // The query answers on a later macrotask; under load one tick is not always enough
-    for (let i = 0; i < 20 && (i === 0 || hook.result.current.state === 'loading'); i++) await settle();
+    for (let i = 0; i < 20 && (i === 0 || hook.result.current.state === 'loading'); i++)
+      await settle();
     return hook;
   };
   const fill = (hook: Awaited<ReturnType<typeof ready>>, token: string | null = 'cf-token') => {
@@ -67,7 +81,9 @@ describe('useOwnerCheckForm (REV-259)', () => {
   });
 
   it('CAPTCHA_NOT_CONFIGURED gives state unavailable', async () => {
-    vi.mocked(ownerCheckApi.captcha).mockRejectedValue(new ApiError('no', 503, 'CAPTCHA_NOT_CONFIGURED'));
+    vi.mocked(ownerCheckApi.captcha).mockRejectedValue(
+      new ApiError('no', 503, 'CAPTCHA_NOT_CONFIGURED'),
+    );
     const hook = await ready();
     expect(hook.result.current.state).toBe('unavailable');
   });
@@ -100,32 +116,45 @@ describe('useOwnerCheckForm (REV-259)', () => {
     act(() => hook.result.current.setValue('niche', 'dental'));
     await act(async () => hook.result.current.submit());
     await settle();
-    expect(ownerCheckApi.create).toHaveBeenCalledWith({ url: 'https://example.com', niche: 'dental', city: 'Vilnius', captchaToken: 'cf-token' });
-    expect(useOwnerCheckStore.getState().lastCheck).toMatchObject({ viewToken: TOKEN, domain: 'example.com' });
+    expect(ownerCheckApi.create).toHaveBeenCalledWith({
+      url: 'https://example.com',
+      niche: 'dental',
+      city: 'Vilnius',
+      captchaToken: 'cf-token',
+    });
+    expect(useOwnerCheckStore.getState().lastCheck).toMatchObject({
+      viewToken: TOKEN,
+      domain: 'example.com',
+    });
     expect([seen.path, seen.hash]).toEqual(['/check/r', `#${TOKEN}`]);
   });
 
   it.each([
     ['CAPTCHA_FAILED', 400, en.ownerCheck.errors.captchaFailed],
     ['RATE_LIMITED', 429, en.ownerCheck.errors.rateLimitedShortly],
-  ] as const)('a %s answer shows its text, clears the token and bumps resetKey', async (code, status, text) => {
-    vi.mocked(ownerCheckApi.create).mockRejectedValue(new ApiError('server', status, code));
-    const hook = await ready();
-    fill(hook);
-    const before = hook.result.current.resetKey;
-    await act(async () => hook.result.current.submit());
-    await settle();
-    // The hook keeps the error, the page translates it when it renders (a language switch must change it)
-    expect(hook.result.current.formError).toMatchObject({ code });
-    expect(text).toBeTruthy();
-    expect(hook.result.current.captchaToken).toBeNull();
-    expect(hook.result.current.resetKey).toBe(before + 1);
-    expect(hook.result.current.submitting).toBe(false);
-    expect(seen.path).toBe('/check');
-  });
+  ] as const)(
+    'a %s answer shows its text, clears the token and bumps resetKey',
+    async (code, status, text) => {
+      vi.mocked(ownerCheckApi.create).mockRejectedValue(new ApiError('server', status, code));
+      const hook = await ready();
+      fill(hook);
+      const before = hook.result.current.resetKey;
+      await act(async () => hook.result.current.submit());
+      await settle();
+      // The hook keeps the error, the page translates it when it renders (a language switch must change it)
+      expect(hook.result.current.formError).toMatchObject({ code });
+      expect(text).toBeTruthy();
+      expect(hook.result.current.captchaToken).toBeNull();
+      expect(hook.result.current.resetKey).toBe(before + 1);
+      expect(hook.result.current.submitting).toBe(false);
+      expect(seen.path).toBe('/check');
+    },
+  );
 
   it('a VALIDATION_ERROR puts the server message under the URL field', async () => {
-    vi.mocked(ownerCheckApi.create).mockRejectedValue(new ApiError('The URL is not valid', 400, 'VALIDATION_ERROR'));
+    vi.mocked(ownerCheckApi.create).mockRejectedValue(
+      new ApiError('The URL is not valid', 400, 'VALIDATION_ERROR'),
+    );
     const hook = await ready();
     fill(hook);
     await act(async () => hook.result.current.submit());
@@ -148,7 +177,9 @@ describe('useOwnerCheckForm (REV-259)', () => {
   });
 
   it('a 503 CAPTCHA_NOT_CONFIGURED on submit switches to unavailable', async () => {
-    vi.mocked(ownerCheckApi.create).mockRejectedValue(new ApiError('no', 503, 'CAPTCHA_NOT_CONFIGURED'));
+    vi.mocked(ownerCheckApi.create).mockRejectedValue(
+      new ApiError('no', 503, 'CAPTCHA_NOT_CONFIGURED'),
+    );
     const hook = await ready();
     fill(hook);
     await act(async () => hook.result.current.submit());
@@ -159,14 +190,23 @@ describe('useOwnerCheckForm (REV-259)', () => {
   it('shows a fresh remembered check and forgets it on request', async () => {
     useOwnerCheckStore.getState().remember(TOKEN, 'old.example');
     const hook = await ready();
-    expect(hook.result.current.remembered).toMatchObject({ viewToken: TOKEN, domain: 'old.example' });
+    expect(hook.result.current.remembered).toMatchObject({
+      viewToken: TOKEN,
+      domain: 'old.example',
+    });
     act(() => hook.result.current.forgetRemembered());
     expect(hook.result.current.remembered).toBeNull();
     expect(useOwnerCheckStore.getState().lastCheck).toBeNull();
   });
 
   it('does not show a remembered check older than 30 days', async () => {
-    useOwnerCheckStore.setState({ lastCheck: { viewToken: TOKEN, domain: 'old.example', savedAt: new Date(Date.now() - 31 * 86_400_000).toISOString() } });
+    useOwnerCheckStore.setState({
+      lastCheck: {
+        viewToken: TOKEN,
+        domain: 'old.example',
+        savedAt: new Date(Date.now() - 31 * 86_400_000).toISOString(),
+      },
+    });
     const hook = await ready();
     expect(hook.result.current.remembered).toBeNull();
   });

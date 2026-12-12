@@ -8,7 +8,9 @@ import { RIGHT_REFUND_STATUSES, type RightRefundStatus } from '@revamp/shared-ty
  * - CREATED: Stripe made the refund. FAILED is final; SUCCEEDED may only move to FAILED (a retry of a failed one is REV-241).
  * - PENDING to FAILED: Stripe refused before any refund existed, or the payment is unknown.
  */
-export const RIGHT_REFUND_TRANSITIONS: Readonly<Record<RightRefundStatus, readonly RightRefundStatus[]>> = {
+export const RIGHT_REFUND_TRANSITIONS: Readonly<
+  Record<RightRefundStatus, readonly RightRefundStatus[]>
+> = {
   PENDING: ['CREATED', 'FAILED'],
   CREATED: ['SUCCEEDED', 'FAILED'],
   SUCCEEDED: ['FAILED'], // a refund can succeed and later fail (a bank returns it): never silently dropped
@@ -19,7 +21,10 @@ export const isRightRefundStatus = (status: unknown): status is RightRefundStatu
   (RIGHT_REFUND_STATUSES as readonly unknown[]).includes(status);
 
 /** True when a refund in `from` may move to `to` */
-export function canRightRefundTransition(from: string | null | undefined, to: RightRefundStatus): boolean {
+export function canRightRefundTransition(
+  from: string | null | undefined,
+  to: RightRefundStatus,
+): boolean {
   return isRightRefundStatus(from) && RIGHT_REFUND_TRANSITIONS[from].includes(to);
 }
 

@@ -1,13 +1,5 @@
 import React from 'react';
-import {
-  Box,
-  Card,
-  Typography,
-  Chip,
-  Button,
-  IconButton,
-  Tooltip,
-} from '@mui/material';
+import { Box, Card, Typography, Chip, Button, IconButton, Tooltip } from '@mui/material';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
@@ -58,17 +50,11 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({ lead, stage }) => {
       {/* Card Title & Score */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <Box sx={{ pr: 1 }}>
-          <Typography
-            variant="subtitle2"
-            sx={{ lineHeight: 1.3, color: 'text.primary' }}
-          >
+          <Typography variant="subtitle2" sx={{ lineHeight: 1.3, color: 'text.primary' }}>
             <LeadLink leadId={lead.id}>{lead.businessName}</LeadLink>
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
-            <Typography
-              variant="caption"
-              sx={{ color: 'text.secondary', wordBreak: 'break-all' }}
-            >
+            <Typography variant="caption" sx={{ color: 'text.secondary', wordBreak: 'break-all' }}>
               {lead.domain}
             </Typography>
             <Tooltip title={t('kanban.openWebsite')}>
@@ -85,9 +71,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({ lead, stage }) => {
           </Box>
         </Box>
 
-        {lead.totalScore !== undefined && (
-          <ScoreChip score={lead.totalScore} />
-        )}
+        {lead.totalScore !== undefined && <ScoreChip score={lead.totalScore} />}
       </Box>
 
       {/* Metadata chips */}
@@ -185,9 +169,10 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({ lead, stage }) => {
         <Typography
           variant="caption"
           sx={{
-            color: "text.secondary",
-            mr: 'auto'
-          }}>
+            color: 'text.secondary',
+            mr: 'auto',
+          }}
+        >
           {formatDate(lead.createdAt, language, {
             day: 'numeric',
             month: 'short',
@@ -206,20 +191,10 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({ lead, stage }) => {
           </Button>
         )}
 
-        {lead.status === 'QUEUED' && (
-          <Chip
-            label={t('kanban.queued')}
-            size="small"
-          />
-        )}
+        {lead.status === 'QUEUED' && <Chip label={t('kanban.queued')} size="small" />}
 
         {lead.status === 'AUDITING' && (
-          <Chip
-            label={t('kanban.auditing')}
-            size="small"
-            color="info"
-            variant="outlined"
-          />
+          <Chip label={t('kanban.auditing')} size="small" color="info" variant="outlined" />
         )}
 
         {isAuditFailed(lead) && <AuditFailedActions lead={lead} />}
@@ -227,21 +202,11 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({ lead, stage }) => {
         {lead.status === 'AUDITED' && <GenerateMvpButton lead={lead} />}
 
         {lead.status === 'GENERATING' && (
-          <Chip
-            label={t('kanban.generating')}
-            size="small"
-            color="warning"
-            variant="outlined"
-          />
+          <Chip label={t('kanban.generating')} size="small" color="warning" variant="outlined" />
         )}
 
         {leadStage(lead.status) === 'rejected' && (
-          <Chip
-            label={t('kanban.rejected')}
-            size="small"
-            color="error"
-            variant="outlined"
-          />
+          <Chip label={t('kanban.rejected')} size="small" color="error" variant="outlined" />
         )}
 
         {lead.previewUrl && leadStage(lead.status) !== 'needs_approval' && (

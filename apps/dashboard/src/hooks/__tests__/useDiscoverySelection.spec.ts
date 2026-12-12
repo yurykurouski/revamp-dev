@@ -12,7 +12,10 @@ import { useDiscoveryStore } from '../../store/useDiscoveryStore.js';
 import { useDiscoverySelection } from '../useDiscoverySelection.js';
 import { renderHook } from './renderHook.js';
 
-const candidate = (externalId: string, extra: Partial<IDiscoveryCandidate> = {}): IDiscoveryCandidate => ({
+const candidate = (
+  externalId: string,
+  extra: Partial<IDiscoveryCandidate> = {},
+): IDiscoveryCandidate => ({
   provider: 'osm',
   externalId,
   name: `Business ${externalId}`,
@@ -33,20 +36,25 @@ describe('useDiscoverySelection (REV-247)', () => {
   };
 
   const mount = (candidates: IDiscoveryCandidate[]) =>
-    renderHook(
-      useDiscoverySelection,
-      { jobId: 'disc-1', candidates },
-      (child) =>
-        React.createElement(
-          QueryClientProvider,
-          { client },
-          React.createElement(MemoryRouter, null, React.createElement(Where), child),
-        ),
+    renderHook(useDiscoverySelection, { jobId: 'disc-1', candidates }, (child) =>
+      React.createElement(
+        QueryClientProvider,
+        { client },
+        React.createElement(MemoryRouter, null, React.createElement(Where), child),
+      ),
     );
 
   beforeEach(() => {
-    useDiscoveryStore.setState({ isOpen: true, activeJobId: 'disc-1', importResult: null, assessmentFilter: 'all', sortByAssessment: true });
-    client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    useDiscoveryStore.setState({
+      isOpen: true,
+      activeJobId: 'disc-1',
+      importResult: null,
+      assessmentFilter: 'all',
+      sortByAssessment: true,
+    });
+    client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
   });
 
   afterEach(() => {
@@ -57,12 +65,18 @@ describe('useDiscoverySelection (REV-247)', () => {
   });
 
   it('selects new businesses by default but not the ones rated poor', () => {
-    hook = mount([candidate('a', { assessment: rated('good') }), candidate('b', { assessment: rated('poor') })]);
+    hook = mount([
+      candidate('a', { assessment: rated('good') }),
+      candidate('b', { assessment: rated('poor') }),
+    ]);
     expect([...hook.result.current.selected]).toEqual(['a']);
   });
 
   it('prunes the selection to the listed rows when the filter changes', () => {
-    hook = mount([candidate('a', { assessment: rated('good') }), candidate('b', { assessment: rated('poor') })]);
+    hook = mount([
+      candidate('a', { assessment: rated('good') }),
+      candidate('b', { assessment: rated('poor') }),
+    ]);
     act(() => hook!.result.current.toggle('b'));
     expect([...hook!.result.current.selected].sort()).toEqual(['a', 'b']);
     act(() => useDiscoveryStore.getState().setAssessmentFilter('poor'));
@@ -70,7 +84,11 @@ describe('useDiscoverySelection (REV-247)', () => {
   });
 
   it('toggleAll selects and clears only the importable rows', () => {
-    hook = mount([candidate('a'), candidate('b', { unavailable: { reason: 'opted_out' } }), candidate('c', { status: 'duplicate' })]);
+    hook = mount([
+      candidate('a'),
+      candidate('b', { unavailable: { reason: 'opted_out' } }),
+      candidate('c', { status: 'duplicate' }),
+    ]);
     expect(hook.result.current.importable).toEqual(['a']);
     act(() => hook!.result.current.toggleAll());
     expect(hook.result.current.allSelected).toBe(false);
@@ -81,7 +99,11 @@ describe('useDiscoverySelection (REV-247)', () => {
   });
 
   it('hides existing and skipped businesses until their toggles are on', () => {
-    hook = mount([candidate('a'), candidate('b', { status: 'existing_lead' }), candidate('c', { status: 'duplicate' })]);
+    hook = mount([
+      candidate('a'),
+      candidate('b', { status: 'existing_lead' }),
+      candidate('c', { status: 'duplicate' }),
+    ]);
     expect(hook.result.current.rows.map((r) => r.externalId)).toEqual(['a']);
     act(() => hook!.result.current.setShowExisting(true));
     act(() => hook!.result.current.setShowSkipped(true));

@@ -31,7 +31,10 @@ export interface LoggerOptions {
 }
 
 const defaultWrite = (level: LogLevel, line: string): void => {
-  const sink: Sink = level === 'warn' || level === 'error' ? (l) => process.stderr.write(l) : (l) => process.stdout.write(l);
+  const sink: Sink =
+    level === 'warn' || level === 'error'
+      ? (l) => process.stderr.write(l)
+      : (l) => process.stdout.write(l);
   sink(`${line}\n`);
 };
 
@@ -46,7 +49,12 @@ export interface Logger {
   error: (message: string, fields?: LogFields) => void;
 }
 
-export function createLogger({ service, format: fmt = 'json', write = defaultWrite, now = () => new Date() }: LoggerOptions): Logger {
+export function createLogger({
+  service,
+  format: fmt = 'json',
+  write = defaultWrite,
+  now = () => new Date(),
+}: LoggerOptions): Logger {
   const log = (level: LogLevel, message: string, fields: LogFields = {}): void => {
     const prefix = PREFIX.exec(message);
     const component = prefix?.[1];
@@ -57,7 +65,17 @@ export function createLogger({ service, format: fmt = 'json', write = defaultWri
       return;
     }
     // Reserved fields come last so a caller cannot overwrite them
-    write(level, JSON.stringify({ ...fields, time: now().toISOString(), level, service, ...(component ? { component } : {}), msg: text }));
+    write(
+      level,
+      JSON.stringify({
+        ...fields,
+        time: now().toISOString(),
+        level,
+        service,
+        ...(component ? { component } : {}),
+        msg: text,
+      }),
+    );
   };
   return {
     log,
@@ -74,16 +92,29 @@ const CONFIGURED = Symbol.for('revamp.logging.configured');
  * Routes `console.log/info/debug/warn/error` of this process through a logger, so every existing log call
  * becomes a structured line. Call it once, first thing. Returns the logger for the code that wants fields.
  */
-export function configureLogging(service: string, options: { format?: LogFormat; write?: LoggerOptions['write'] } = {}): Logger {
-  const logger = createLogger({ service, format: options.format ?? resolveLogFormat(), ...(options.write ? { write: options.write } : {}) });
+export function configureLogging(
+  service: string,
+  options: { format?: LogFormat; write?: LoggerOptions['write'] } = {},
+): Logger {
+  const logger = createLogger({
+    service,
+    format: options.format ?? resolveLogFormat(),
+    ...(options.write ? { write: options.write } : {}),
+  });
   const target = console as unknown as Record<symbol, boolean>;
-  if (options.format === 'text' || (options.format === undefined && resolveLogFormat() === 'text')) {
+  if (
+    options.format === 'text' ||
+    (options.format === undefined && resolveLogFormat() === 'text')
+  ) {
     // Text mode keeps the console as it is: readable output for a terminal
     return logger;
   }
   if (target[CONFIGURED]) return logger;
   target[CONFIGURED] = true;
-  const send = (level: LogLevel) => (...args: unknown[]) => logger.log(level, format(...args));
+  const send =
+    (level: LogLevel) =>
+    (...args: unknown[]) =>
+      logger.log(level, format(...args));
   console.log = send('info');
   console.info = send('info');
   console.debug = send('debug');
@@ -94,5 +125,7 @@ export function configureLogging(service: string, options: { format?: LogFormat;
 
 /** A client-supplied request id is kept when it is short and made of safe characters; otherwise a new one is used */
 export function acceptRequestId(candidate: unknown, generate: () => string): string {
-  return typeof candidate === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(candidate) ? candidate : generate();
+  return typeof candidate === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(candidate)
+    ? candidate
+    : generate();
 }

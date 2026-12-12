@@ -27,7 +27,8 @@ export function docSections(text: string): DocSection[] {
   lines.forEach((line, i) => {
     const m = FENCE.exec(line);
     if (fence) {
-      const closes = m && m[1]![0] === fence[0] && m[1]!.length >= fence.length && m[2]!.trim() === '';
+      const closes =
+        m && m[1]![0] === fence[0] && m[1]!.length >= fence.length && m[2]!.trim() === '';
       if (closes) fence = undefined;
       return;
     }
@@ -36,7 +37,8 @@ export function docSections(text: string): DocSection[] {
       return;
     }
     const heading = HEADING.exec(line);
-    if (heading) found.push({ level: heading[1]!.length as 2 | 3, title: heading[2]!, start: i + 1 });
+    if (heading)
+      found.push({ level: heading[1]!.length as 2 | 3, title: heading[2]!, start: i + 1 });
   });
 
   return found.map((section, i) => {
@@ -47,7 +49,9 @@ export function docSections(text: string): DocSection[] {
 
 export function buildDocsIndex(files: { name: string; text: string }[]): string {
   const blocks = files.map(({ name, text }) => {
-    const items = docSections(text).map((s) => `${s.level === 3 ? '  ' : ''}- ${s.title}: ${s.start}-${s.end}`);
+    const items = docSections(text).map(
+      (s) => `${s.level === 3 ? '  ' : ''}- ${s.title}: ${s.start}-${s.end}`,
+    );
     return `## ${name}\n\n${items.join('\n')}\n`;
   });
   return (

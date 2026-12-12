@@ -22,11 +22,18 @@ describe('provider configuration warnings (REV-45)', () => {
       openaiApiKey: '',
       claudeCliAvailable: false,
     }).unavailableReason();
-    const warnings = providerConfigWarnings({ visionUnavailableReason, llmUnavailableReason: 'No LLM provider is configured' });
+    const warnings = providerConfigWarnings({
+      visionUnavailableReason,
+      llmUnavailableReason: 'No LLM provider is configured',
+    });
 
     expect(warnings).toHaveLength(2);
-    expect(warnings[0]).toMatch(/ANTHROPIC_API_KEY or OPENAI_API_KEY, or install the Claude Code CLI.*audits will fail/);
-    expect(warnings[1]).toBe('No LLM provider is configured: MVP generation without a provider chosen in the dashboard will fail');
+    expect(warnings[0]).toMatch(
+      /ANTHROPIC_API_KEY or OPENAI_API_KEY, or install the Claude Code CLI.*audits will fail/,
+    );
+    expect(warnings[1]).toBe(
+      'No LLM provider is configured: MVP generation without a provider chosen in the dashboard will fail',
+    );
     // Email delivery is simulated (REV-221): there is no provider to warn about
     expect(warnings.some((w) => /email/i.test(w))).toBe(false);
   });

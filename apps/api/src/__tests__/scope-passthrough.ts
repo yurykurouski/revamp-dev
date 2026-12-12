@@ -34,7 +34,10 @@ export const tenantScopeMock = () => {
       return scope.tenantId.toString();
     },
     scopeFor: (tenantId?: unknown) => ({
-      tenantId: tenantId && /^[0-9a-f]{24}$/i.test(String(tenantId)) ? new Types.ObjectId(String(tenantId)) : tenantId,
+      tenantId:
+        tenantId && /^[0-9a-f]{24}$/i.test(String(tenantId))
+          ? new Types.ObjectId(String(tenantId))
+          : tenantId,
       leads: repository(() => Lead as unknown as Delegate),
       mvps: repository(() => MvpProject as unknown as Delegate),
       campaigns: repository(() => EmailCampaign as unknown as Delegate),
@@ -43,8 +46,10 @@ export const tenantScopeMock = () => {
       interests: repository(() => Interest as unknown as Delegate),
     }),
     bySecret: {
-      campaignByToken: (token: string) => (EmailCampaign as unknown as Delegate)['findOne']!({ trackingToken: token }),
-      mvpBySlug: (slug: string) => (MvpProject as unknown as Delegate)['findOne']!({ previewSlug: slug }),
+      campaignByToken: (token: string) =>
+        (EmailCampaign as unknown as Delegate)['findOne']!({ trackingToken: token }),
+      mvpBySlug: (slug: string) =>
+        (MvpProject as unknown as Delegate)['findOne']!({ previewSlug: slug }),
       mvpById: (id: string) => (MvpProject as unknown as Delegate)['findById']!(id),
     },
   };

@@ -1,5 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import type { IReservationView, NicheType, Serialized } from '@revamp/shared-types';
 import { marketApi, type LotListQuery } from '../api/client.js';
 import { retryAfterSeconds } from '../utils/marketErrors.js';
@@ -15,7 +22,13 @@ export const RESERVATION_QUERY_KEY = ['market', 'reservation'] as const;
 export const RESERVATION_POLL_MS = CHECK_POLL_MS;
 
 /** A reservation in these states changes no more; the poll stops */
-const SETTLED: ReadonlySet<IReservationView['status']> = new Set(['SUCCEEDED', 'REFUNDING', 'REFUNDED', 'EXPIRED', 'CANCELED']);
+const SETTLED: ReadonlySet<IReservationView['status']> = new Set([
+  'SUCCEEDED',
+  'REFUNDING',
+  'REFUNDED',
+  'EXPIRED',
+  'CANCELED',
+]);
 
 /** The poll of one reservation: every two seconds while enabled, until a final status. Unsubscribing (closing the dialog) stops it */
 export const reservationQueryOptions = (id: string | undefined, enabled: boolean) =>
@@ -26,10 +39,12 @@ export const reservationQueryOptions = (id: string | undefined, enabled: boolean
     retry: false,
     gcTime: 0,
     staleTime: 0,
-    refetchInterval: (query) => (query.state.data && SETTLED.has(query.state.data.status) ? false : RESERVATION_POLL_MS),
+    refetchInterval: (query) =>
+      query.state.data && SETTLED.has(query.state.data.status) ? false : RESERVATION_POLL_MS,
   });
 
-export const useReservation = (id: string | undefined, enabled: boolean) => useQuery(reservationQueryOptions(id, enabled));
+export const useReservation = (id: string | undefined, enabled: boolean) =>
+  useQuery(reservationQueryOptions(id, enabled));
 
 /**
  * One page of masked lots. The API rate-limits the listing per studio, so the page stays fresh for 30 seconds and never
@@ -66,21 +81,36 @@ export function useLots(query: LotListQuery) {
 }
 
 export const useReleases = () =>
-  useQuery({ queryKey: RELEASES_QUERY_KEY, queryFn: () => marketApi.releases(), staleTime: 5 * 60_000, refetchOnWindowFocus: false });
+  useQuery({
+    queryKey: RELEASES_QUERY_KEY,
+    queryFn: () => marketApi.releases(),
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
 
-export const useInterests = () => useQuery({ queryKey: INTERESTS_QUERY_KEY, queryFn: () => marketApi.interests() });
+export const useInterests = () =>
+  useQuery({ queryKey: INTERESTS_QUERY_KEY, queryFn: () => marketApi.interests() });
 
 /** Every change reloads the list, so the screen shows what the server has */
-function useInterestMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
+function useInterestMutation<TVariables, TResult>(
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+) {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn, onSettled: () => queryClient.invalidateQueries({ queryKey: INTERESTS_QUERY_KEY }) });
+  return useMutation({
+    mutationFn,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: INTERESTS_QUERY_KEY }),
+  });
 }
 
-export const useAddInterest = () => useInterestMutation((body: { niche: NicheType; city: string }) => marketApi.addInterest(body));
-export const useDeleteInterest = () => useInterestMutation((id: string) => marketApi.deleteInterest(id));
+export const useAddInterest = () =>
+  useInterestMutation((body: { niche: NicheType; city: string }) => marketApi.addInterest(body));
+export const useDeleteInterest = () =>
+  useInterestMutation((id: string) => marketApi.deleteInterest(id));
 
-export const useReserveLot = () => useMutation({ mutationFn: (lotId: string) => marketApi.reserve(lotId) });
-export const useCancelReservation = () => useMutation({ mutationFn: (id: string) => marketApi.cancelReservation(id) });
+export const useReserveLot = () =>
+  useMutation({ mutationFn: (lotId: string) => marketApi.reserve(lotId) });
+export const useCancelReservation = () =>
+  useMutation({ mutationFn: (id: string) => marketApi.cancelReservation(id) });
 
 /** A bought lot is now the studio's lead and no longer listed */
 export function invalidateAfterPurchase(queryClient: QueryClient): void {

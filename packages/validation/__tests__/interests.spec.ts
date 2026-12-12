@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CreateInterestSchema, InterestDemandQuerySchema, InterestIdParamsSchema, normalizeCityKey } from '../src/index';
+import {
+  CreateInterestSchema,
+  InterestDemandQuerySchema,
+  InterestIdParamsSchema,
+  normalizeCityKey,
+} from '../src/index';
 
 describe('normalizeCityKey', () => {
   it('trims, collapses spaces and lowercases', () => {
@@ -10,7 +15,9 @@ describe('normalizeCityKey', () => {
   it('keeps diacritics', () => {
     const u = 'u' + String.fromCharCode(0x304);
     expect(normalizeCityKey('Ka' + u + 'nas')).toBe('ka' + String.fromCharCode(0x16b) + 'nas');
-    expect(normalizeCityKey('Kaunas')).not.toBe(normalizeCityKey('Ka' + String.fromCharCode(0x16b) + 'nas'));
+    expect(normalizeCityKey('Kaunas')).not.toBe(
+      normalizeCityKey('Ka' + String.fromCharCode(0x16b) + 'nas'),
+    );
   });
   it('gives composed and decomposed spellings the same key', () => {
     const composed = 'Ka' + String.fromCharCode(0x16b) + 'nas';
@@ -25,7 +32,9 @@ describe('normalizeCityKey invisible characters', () => {
     expect(normalizeCityKey('Vil' + String.fromCharCode(code) + 'nius')).toBe('vilnius');
   });
   it('drops them at the edges before trimming', () => {
-    expect(normalizeCityKey(String.fromCharCode(0xfeff) + ' Vilnius ' + String.fromCharCode(0x200b))).toBe('vilnius');
+    expect(
+      normalizeCityKey(String.fromCharCode(0xfeff) + ' Vilnius ' + String.fromCharCode(0x200b)),
+    ).toBe('vilnius');
   });
   it('gives an invisible-only value an empty key', () => {
     expect(normalizeCityKey(String.fromCharCode(0x200b))).toBe('');
@@ -34,13 +43,19 @@ describe('normalizeCityKey invisible characters', () => {
 
 describe('CreateInterestSchema', () => {
   it('refuses a city that is only invisible characters', () => {
-    const r = CreateInterestSchema.safeParse({ niche: 'dental', city: String.fromCharCode(0x200b, 0xfeff) });
+    const r = CreateInterestSchema.safeParse({
+      niche: 'dental',
+      city: String.fromCharCode(0x200b, 0xfeff),
+    });
     expect(r.success).toBe(false);
     expect(JSON.stringify(r)).toContain('city must contain visible characters');
   });
 
   it('accepts a valid body and trims the city', () => {
-    expect(CreateInterestSchema.parse({ niche: 'dental', city: ' Vilnius ' })).toEqual({ niche: 'dental', city: 'Vilnius' });
+    expect(CreateInterestSchema.parse({ niche: 'dental', city: ' Vilnius ' })).toEqual({
+      niche: 'dental',
+      city: 'Vilnius',
+    });
   });
   it.each([
     [{ city: '' }],
@@ -49,10 +64,14 @@ describe('CreateInterestSchema', () => {
     [{ niche: 'plumber' }],
     [{ extra: 1 }],
   ])('rejects %j', (patch) => {
-    expect(CreateInterestSchema.safeParse({ niche: 'dental', city: 'Vilnius', ...patch }).success).toBe(false);
+    expect(
+      CreateInterestSchema.safeParse({ niche: 'dental', city: 'Vilnius', ...patch }).success,
+    ).toBe(false);
   });
   it('accepts a 100-character city', () => {
-    expect(CreateInterestSchema.safeParse({ niche: 'dental', city: 'x'.repeat(100) }).success).toBe(true);
+    expect(CreateInterestSchema.safeParse({ niche: 'dental', city: 'x'.repeat(100) }).success).toBe(
+      true,
+    );
   });
 });
 
@@ -69,9 +88,15 @@ describe('InterestDemandQuerySchema', () => {
     expect(InterestDemandQuerySchema.parse({ niche: '', minStudios: '' })).toEqual({});
   });
   it('coerces minStudios and accepts a niche', () => {
-    expect(InterestDemandQuerySchema.parse({ niche: 'dental', minStudios: '2' })).toEqual({ niche: 'dental', minStudios: 2 });
+    expect(InterestDemandQuerySchema.parse({ niche: 'dental', minStudios: '2' })).toEqual({
+      niche: 'dental',
+      minStudios: 2,
+    });
   });
-  it.each([[{ minStudios: '0' }], [{ minStudios: '1001' }], [{ niche: 'plumber' }]])('rejects %j', (q) => {
-    expect(InterestDemandQuerySchema.safeParse(q).success).toBe(false);
-  });
+  it.each([[{ minStudios: '0' }], [{ minStudios: '1001' }], [{ niche: 'plumber' }]])(
+    'rejects %j',
+    (q) => {
+      expect(InterestDemandQuerySchema.safeParse(q).success).toBe(false);
+    },
+  );
 });

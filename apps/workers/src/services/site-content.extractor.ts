@@ -57,7 +57,10 @@ export function extractSiteContentInPage(): RawSiteContent {
   const MAX_IMAGES = 8;
 
   const clean = (value: string | null | undefined): string =>
-    (value || '').replace(/\u00ad/g, '').replace(/\s+/g, ' ').trim();
+    (value || '')
+      .replace(/\u00ad/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
 
   const isVisible = (el: Element): boolean => {
     const style = window.getComputedStyle(el);
@@ -107,11 +110,69 @@ export function extractSiteContentInPage(): RawSiteContent {
         length += text.length + 1;
       }
     }
-    const words = parts.join(' ').toLowerCase().match(/\p{L}+/gu) || [];
+    const words =
+      parts
+        .join(' ')
+        .toLowerCase()
+        .match(/\p{L}+/gu) || [];
     const STOP_WORDS: Record<string, string[]> = {
-      en: ['the', 'and', 'of', 'is', 'for', 'with', 'you', 'your', 'our', 'are', 'we', 'on', 'that', 'this', 'from', 'at', 'by'],
-      pl: ['i', 'w', 'z', 'na', 'się', 'nie', 'do', 'jest', 'oraz', 'dla', 'że', 'od', 'po', 'ze', 'jak', 'przez', 'lub', 'czy'],
-      lt: ['ir', 'yra', 'su', 'kad', 'iš', 'į', 'mes', 'jūsų', 'arba', 'bei', 'tai', 'nuo', 'kaip', 'prie', 'apie', 'dėl'],
+      en: [
+        'the',
+        'and',
+        'of',
+        'is',
+        'for',
+        'with',
+        'you',
+        'your',
+        'our',
+        'are',
+        'we',
+        'on',
+        'that',
+        'this',
+        'from',
+        'at',
+        'by',
+      ],
+      pl: [
+        'i',
+        'w',
+        'z',
+        'na',
+        'się',
+        'nie',
+        'do',
+        'jest',
+        'oraz',
+        'dla',
+        'że',
+        'od',
+        'po',
+        'ze',
+        'jak',
+        'przez',
+        'lub',
+        'czy',
+      ],
+      lt: [
+        'ir',
+        'yra',
+        'su',
+        'kad',
+        'iš',
+        'į',
+        'mes',
+        'jūsų',
+        'arba',
+        'bei',
+        'tai',
+        'nuo',
+        'kaip',
+        'prie',
+        'apie',
+        'dėl',
+      ],
       ru: ['и', 'в', 'что', 'с', 'по', 'это', 'как', 'от', 'к', 'о', 'или', 'его', 'только'],
       be: ['і', 'у', 'што', 'з', 'па', 'гэта', 'як', 'ад', 'ці', 'яго', 'толькі', 'але'],
     };
@@ -167,7 +228,9 @@ export function extractSiteContentInPage(): RawSiteContent {
   }
 
   // 2. Headings
-  const h1El = Array.from(document.querySelectorAll('h1')).find((el) => clean(el.textContent) && !inBoilerplate(el));
+  const h1El = Array.from(document.querySelectorAll('h1')).find(
+    (el) => clean(el.textContent) && !inBoilerplate(el),
+  );
   const h1 = h1El ? clean(h1El.textContent).slice(0, 200) : undefined;
 
   const headings: string[] = [];
@@ -218,7 +281,9 @@ export function extractSiteContentInPage(): RawSiteContent {
     if (inBoilerplate(container) || container.closest('nav, header, footer')) return;
     container.querySelectorAll('h2, h3, h4, h5, li, dt').forEach((el) => {
       if (serviceItems.length >= MAX_SERVICE_ITEMS) return;
-      const titleText = clean(el.tagName === 'LI' ? el.firstChild?.textContent || el.textContent : el.textContent);
+      const titleText = clean(
+        el.tagName === 'LI' ? el.firstChild?.textContent || el.textContent : el.textContent,
+      );
       if (titleText.length < 3 || titleText.length > 80) return;
       if (serviceItems.some((s) => s.title.toLowerCase() === titleText.toLowerCase())) return;
 
@@ -236,7 +301,11 @@ export function extractSiteContentInPage(): RawSiteContent {
   const navItems: string[] = [];
   document.querySelectorAll('nav a, header a, [role="navigation"] a').forEach((el) => {
     const text = clean(el.textContent);
-    if (text.length >= 3 && text.length <= 40 && !/^(https?:|www\.|\+?\d[\d\s()-]{6,})/i.test(text)) {
+    if (
+      text.length >= 3 &&
+      text.length <= 40 &&
+      !/^(https?:|www\.|\+?\d[\d\s()-]{6,})/i.test(text)
+    ) {
       uniquePush(navItems, text, 16);
     }
   });
@@ -246,19 +315,30 @@ export function extractSiteContentInPage(): RawSiteContent {
   const testimonials: RawTestimonial[] = [];
   const reviewSelector =
     '[class*="testimonial" i], [class*="review" i], [class*="opini" i], [class*="otzyv" i], blockquote, [itemtype*="Review"], [itemprop="reviewBody"]';
-  const widgetChrome = /trustindex|powered by|verified by|sprawdza|google reviews|recenzj[ai] google|write a review|napisz opini|see all|zobacz wszystk/i;
+  const widgetChrome =
+    /trustindex|powered by|verified by|sprawdza|google reviews|recenzj[ai] google|write a review|napisz opini|see all|zobacz wszystk/i;
   document.querySelectorAll(reviewSelector).forEach((el) => {
     if (testimonials.length >= MAX_TESTIMONIALS || inBoilerplate(el)) return;
     if (el.querySelector(reviewSelector)) return; // not the innermost review element
     const fullText = clean(el.textContent);
-    if (fullText.length < 40 || fullText.length > 2000 || fullText.split(' ').length < 8 || widgetChrome.test(fullText)) return;
+    if (
+      fullText.length < 40 ||
+      fullText.length > 2000 ||
+      fullText.split(' ').length < 8 ||
+      widgetChrome.test(fullText)
+    )
+      return;
     // Long reviews are clipped at a word boundary rather than dropped
-    const text = fullText.length > 400 ? `${fullText.slice(0, 400).replace(/\s+\S*$/, '')}…` : fullText;
-    if (testimonials.some((t) => t.text === text || t.text.includes(text) || text.includes(t.text))) return;
+    const text =
+      fullText.length > 400 ? `${fullText.slice(0, 400).replace(/\s+\S*$/, '')}…` : fullText;
+    if (testimonials.some((t) => t.text === text || t.text.includes(text) || text.includes(t.text)))
+      return;
 
     const item = el.parentElement?.closest(reviewSelector) || el.parentElement || el;
     const authorEl = Array.from(
-      item.querySelectorAll('[class*="author" i], [class*="name" i], cite, [itemprop="author"], strong'),
+      item.querySelectorAll(
+        '[class*="author" i], [class*="name" i], cite, [itemprop="author"], strong',
+      ),
     ).find((candidate) => candidate !== el && !candidate.contains(el));
     const author = authorEl ? clean(authorEl.textContent).slice(0, 60) : undefined;
     testimonials.push({
@@ -291,12 +371,16 @@ export function extractSiteContentInPage(): RawSiteContent {
   });
   if (images.length < MAX_IMAGES) {
     document
-      .querySelectorAll('section, [class*="hero" i], [class*="banner" i], [class*="slide" i], [class*="bg" i], [style*="background"]')
+      .querySelectorAll(
+        'section, [class*="hero" i], [class*="banner" i], [class*="slide" i], [class*="bg" i], [style*="background"]',
+      )
       .forEach((el) => {
         if (images.length >= MAX_IMAGES || inBoilerplate(el)) return;
         const rect = el.getBoundingClientRect();
         if (rect.width < 300 || rect.height < 180) return;
-        const match = window.getComputedStyle(el).backgroundImage.match(/url\(["']?([^"')]+)["']?\)/);
+        const match = window
+          .getComputedStyle(el)
+          .backgroundImage.match(/url\(["']?([^"')]+)["']?\)/);
         const src = toAbsolute(match?.[1]);
         if (src) uniquePush(images, src, MAX_IMAGES);
       });
@@ -310,7 +394,9 @@ export function extractSiteContentInPage(): RawSiteContent {
       .filter(Boolean);
   const contactLines = toLines(
     Array.from(
-      document.querySelectorAll('footer, address, [class*="contact" i], [id*="contact" i], [class*="kontakt" i], [class*="footer" i]'),
+      document.querySelectorAll(
+        'footer, address, [class*="contact" i], [id*="contact" i], [class*="kontakt" i], [class*="footer" i]',
+      ),
     )
       .map((el) => (el as HTMLElement).innerText || el.textContent || '')
       .join('\n'),
@@ -327,7 +413,10 @@ export function extractSiteContentInPage(): RawSiteContent {
     if (line.length > 120) continue;
     if (streetPattern.test(line)) {
       const next = lines[i + 1] || '';
-      addressText = postalPattern.test(line) || !postalPattern.test(next) || next.length > 60 ? line : `${line}, ${next}`;
+      addressText =
+        postalPattern.test(line) || !postalPattern.test(next) || next.length > 60
+          ? line
+          : `${line}, ${next}`;
       break;
     }
   }
@@ -342,7 +431,8 @@ export function extractSiteContentInPage(): RawSiteContent {
 
   // 9. Schema.org JSON-LD (LocalBusiness / Organization)
   let structured: RawStructuredBusinessData | undefined;
-  const businessTypes = /business|organization|store|restaurant|clinic|dentist|shop|center|centre|service|salon|office|practice/i;
+  const businessTypes =
+    /business|organization|store|restaurant|clinic|dentist|shop|center|centre|service|salon|office|practice/i;
   document.querySelectorAll('script[type="application/ld+json"]').forEach((script) => {
     if (structured) return;
     let data: unknown;
@@ -368,16 +458,18 @@ export function extractSiteContentInPage(): RawSiteContent {
     });
     if (!business) return;
 
-    const str = (v: unknown): string | undefined => (typeof v === 'string' && clean(v) ? clean(v) : undefined);
+    const str = (v: unknown): string | undefined =>
+      typeof v === 'string' && clean(v) ? clean(v) : undefined;
     const addressRaw = business['address'];
     let address: string | undefined;
     if (typeof addressRaw === 'string') address = clean(addressRaw);
     else if (addressRaw && typeof addressRaw === 'object') {
       const a = addressRaw as Record<string, unknown>;
-      address = [a['streetAddress'], a['postalCode'], a['addressLocality']]
-        .map((p) => (typeof p === 'string' ? clean(p) : ''))
-        .filter(Boolean)
-        .join(', ') || undefined;
+      address =
+        [a['streetAddress'], a['postalCode'], a['addressLocality']]
+          .map((p) => (typeof p === 'string' ? clean(p) : ''))
+          .filter(Boolean)
+          .join(', ') || undefined;
     }
 
     const hoursRaw = business['openingHours'];

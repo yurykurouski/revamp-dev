@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOT_PRICE_SETTINGS } from '@revamp/validation';
 import type { ISimulationScenario } from '@revamp/shared-types';
 import { computeMetrics, type RuleMetrics } from '../metrics.js';
-import { buildScenario, runRules, runSimulation, renderMarkdown, summaryLine, RULES } from '../report.js';
+import {
+  buildScenario,
+  runRules,
+  runSimulation,
+  renderMarkdown,
+  summaryLine,
+  RULES,
+} from '../report.js';
 
 const small = { seed: 42, lots: 100, studios: 6, releases: 10 };
 
@@ -15,13 +22,17 @@ describe('runSimulation', () => {
   });
 
   it('gives another result for another seed', () => {
-    expect(JSON.stringify(runSimulation({ ...small, seed: 43 }))).not.toBe(JSON.stringify(runSimulation(small)));
+    expect(JSON.stringify(runSimulation({ ...small, seed: 43 }))).not.toBe(
+      JSON.stringify(runSimulation(small)),
+    );
   });
 
   it('runs sixteen sensitivity scenarios with all three rules and states the assumptions', () => {
     const r = runSimulation(small);
     expect(r.scenarios).toHaveLength(16);
-    expect(r.scenarios.map((s) => [s.rightsLimit, s.meanBudgetCents, s.valueSigma, s.maskSigma])).toEqual(
+    expect(
+      r.scenarios.map((s) => [s.rightsLimit, s.meanBudgetCents, s.valueSigma, s.maskSigma]),
+    ).toEqual(
       [10, null].flatMap((limit) =>
         [2500, 7500].flatMap((budget) =>
           [0.3, 0.6].flatMap((value) => [0.2, 0.5].map((mask) => [limit, budget, value, mask])),
@@ -35,7 +46,9 @@ describe('runSimulation', () => {
     expect(r.assumptions.join('\n')).toMatch(/no measured signal at all/);
     const budgetLines = r.assumptions.filter((a) => a.startsWith('Budget level'));
     expect(budgetLines).toHaveLength(2);
-    expect(budgetLines[0]).toMatch(/Budget level 25\.00 per slot: \d+(\.\d)? % of lots have an audit price above the largest studio budget per slot \(\d+\.\d\d\), \d+(\.\d)? % are priced at or below the mean studio budget \(\d+\.\d\d\)/);
+    expect(budgetLines[0]).toMatch(
+      /Budget level 25\.00 per slot: \d+(\.\d)? % of lots have an audit price above the largest studio budget per slot \(\d+\.\d\d\), \d+(\.\d)? % are priced at or below the mean studio budget \(\d+\.\d\d\)/,
+    );
     expect(budgetLines[1]).toMatch(/Budget level 75\.00/);
     expect(r.assumptions.length).toBeGreaterThan(8);
     expect(r.assumptions.join('\n')).toMatch(/Synthetic simulation/);
@@ -114,15 +127,36 @@ describe('renderMarkdown', () => {
 
 describe('thin results are flagged and never win (REV-239)', () => {
   const m = (extra: Partial<RuleMetrics>): RuleMetrics => ({
-    revenueCents: 100000, soldCount: 100, unsoldShare: 0.5, buyerHHI: 0.1, topBuyerShare: 0.2, overpaidShare: 0.4,
-    overpaymentCents: 1000, meanSurplusCents: 100, capBoundShare: 0, thin: false, ...extra,
+    revenueCents: 100000,
+    soldCount: 100,
+    unsoldShare: 0.5,
+    buyerHHI: 0.1,
+    topBuyerShare: 0.2,
+    overpaidShare: 0.4,
+    overpaymentCents: 1000,
+    meanSurplusCents: 100,
+    capBoundShare: 0,
+    thin: false,
+    ...extra,
   });
   const scenario = (results: ISimulationScenario['results']): ISimulationScenario => ({
-    name: 'x', valueSigma: 0.3, maskSigma: 0.2, rightsLimit: null, meanBudgetCents: 2500, listingCutOff: 0, results,
+    name: 'x',
+    valueSigma: 0.3,
+    maskSigma: 0.2,
+    rightsLimit: null,
+    meanBudgetCents: 2500,
+    listingCutOff: 0,
+    results,
   });
 
   it('computeMetrics flags fewer than 30 sales and a single buyer', () => {
-    const purchase = (studio: number) => ({ studio, lot: 0, slot: 0, priceCents: 100, realizedCents: 100 });
+    const purchase = (studio: number) => ({
+      studio,
+      lot: 0,
+      slot: 0,
+      priceCents: 100,
+      realizedCents: 100,
+    });
     const base = { lotCount: 100, studioCount: 3, unsoldLots: 0, observedLots: 100 };
     const twenty9 = Array.from({ length: 29 }, (_, i) => purchase(i % 3));
     expect(computeMetrics({ ...base, purchases: twenty9 }).thin).toBe(true);
@@ -134,7 +168,11 @@ describe('thin results are flagged and never win (REV-239)', () => {
 
   it('a thin row is left out of the winner sentences and named', () => {
     const line = summaryLine(
-      scenario({ audit: m({ revenueCents: 5000 }), flat: m({ revenueCents: 90000, thin: true }), declining: m({ revenueCents: 7000 }) }),
+      scenario({
+        audit: m({ revenueCents: 5000 }),
+        flat: m({ revenueCents: 90000, thin: true }),
+        declining: m({ revenueCents: 7000 }),
+      }),
       'EUR',
     );
     expect(line).toContain('highest revenue declining');

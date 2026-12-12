@@ -8,7 +8,13 @@ import { getTheme, TOKENS } from '../../theme/theme.js';
 import { RevampLogo, REVAMP_LOGO_R_PATH } from '../RevampLogo.js';
 
 const render = (mode: 'light' | 'dark', size?: number) =>
-  renderToString(React.createElement(ThemeProvider, { theme: getTheme(mode) }, React.createElement(RevampLogo, { size })));
+  renderToString(
+    React.createElement(
+      ThemeProvider,
+      { theme: getTheme(mode) },
+      React.createElement(RevampLogo, { size }),
+    ),
+  );
 
 describe('RevampLogo (REV-75)', () => {
   it('is a labelled image of the R mark', () => {

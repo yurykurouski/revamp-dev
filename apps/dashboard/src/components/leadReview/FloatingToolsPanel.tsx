@@ -89,7 +89,8 @@ export const FloatingToolsPanel: React.FC<FloatingToolsPanelProps> = ({ children
   }, [state]);
 
   const position = resolvePanelPosition(state.position, bounds);
-  const moveTo = (next: PanelPosition | null) => setState((current) => ({ ...current, position: next }));
+  const moveTo = (next: PanelPosition | null) =>
+    setState((current) => ({ ...current, position: next }));
 
   const handlePointerDown = (event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
@@ -205,7 +206,11 @@ export const FloatingToolsPanel: React.FC<FloatingToolsPanelProps> = ({ children
           </Typography>
         </Box>
         <Tooltip title={t('mvpTools.resetPosition')}>
-          <IconButton size="small" aria-label={t('mvpTools.resetPosition')} onClick={() => moveTo(null)}>
+          <IconButton
+            size="small"
+            aria-label={t('mvpTools.resetPosition')}
+            onClick={() => moveTo(null)}
+          >
             <CenterFocusStrongIcon sx={{ fontSize: 16 }} />
           </IconButton>
         </Tooltip>
@@ -216,12 +221,25 @@ export const FloatingToolsPanel: React.FC<FloatingToolsPanelProps> = ({ children
             aria-expanded={!state.collapsed}
             onClick={() => setState((current) => ({ ...current, collapsed: !current.collapsed }))}
           >
-            {state.collapsed ? <ExpandMoreIcon sx={{ fontSize: 18 }} /> : <ExpandLessIcon sx={{ fontSize: 18 }} />}
+            {state.collapsed ? (
+              <ExpandMoreIcon sx={{ fontSize: 18 }} />
+            ) : (
+              <ExpandLessIcon sx={{ fontSize: 18 }} />
+            )}
           </IconButton>
         </Tooltip>
       </Box>
       {!state.collapsed && (
-        <Box sx={{ p: 1, display: 'flex', flexDirection: 'column', gap: 1, overflowY: 'auto', minHeight: 0 }}>
+        <Box
+          sx={{
+            p: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1,
+            overflowY: 'auto',
+            minHeight: 0,
+          }}
+        >
           {children}
         </Box>
       )}

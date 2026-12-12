@@ -3,7 +3,11 @@ import {
   StartDiscoveryInput,
   StartDiscoverySchema,
 } from '@revamp/validation';
-import type { IDiscoveryImportResult, IDiscoveryJobStatus, IReverseGeocodeResult } from '@revamp/shared-types';
+import type {
+  IDiscoveryImportResult,
+  IDiscoveryJobStatus,
+  IReverseGeocodeResult,
+} from '@revamp/shared-types';
 import { API_BASE_URL, authFetch, operatorLocale, readDataOrThrow } from './http.js';
 
 export const discoveryApi = {
@@ -28,11 +32,16 @@ export const discoveryApi = {
   },
 
   /** Imports the operator's selection from a finished discovery job as leads (REV-29) */
-  async importDiscoveryCandidates(jobId: string, externalIds: string[]): Promise<IDiscoveryImportResult> {
+  async importDiscoveryCandidates(
+    jobId: string,
+    externalIds: string[],
+  ): Promise<IDiscoveryImportResult> {
     const res = await authFetch(`${API_BASE_URL}/discovery/${encodeURIComponent(jobId)}/import`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(ImportDiscoverySchema.parse({ externalIds, operatorLocale: operatorLocale() })),
+      body: JSON.stringify(
+        ImportDiscoverySchema.parse({ externalIds, operatorLocale: operatorLocale() }),
+      ),
     });
     return readDataOrThrow<IDiscoveryImportResult>(res);
   },

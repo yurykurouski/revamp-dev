@@ -3,7 +3,13 @@ import { createServer, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { chromium, Browser, BrowserContext, Page } from 'playwright';
 import { IStandardsChecks } from '@revamp/shared-types';
-import { VitalsService, RawLayoutShift, RawStandards, NO_LCP_ENTRY, STANDARDS_POINTS } from '../vitals.service.js';
+import {
+  VitalsService,
+  RawLayoutShift,
+  RawStandards,
+  NO_LCP_ENTRY,
+  STANDARDS_POINTS,
+} from '../vitals.service.js';
 import { EVALUATE_NAME_SHIM } from '../browser.service.js';
 
 let browser: Browser | null = null;
@@ -89,10 +95,23 @@ describe('VitalsService', () => {
     expect(Object.values(STANDARDS_POINTS).reduce((a, b) => a + b, 0)).toBe(100);
     expect(VitalsService.calculateStandardsScore(ALL_CHECKS)).toBe(100);
     expect(VitalsService.calculateStandardsScore({ ...ALL_CHECKS, https: false })).toBe(80);
-    expect(VitalsService.calculateStandardsScore({ ...ALL_CHECKS, viewport: false, title: false })).toBe(70);
-    expect(VitalsService.calculateStandardsScore({ ...ALL_CHECKS, metaDescription: false, singleH1: false })).toBe(80);
     expect(
-      VitalsService.calculateStandardsScore({ ...ALL_CHECKS, favicon: false, structuredData: false, openGraph: false }),
+      VitalsService.calculateStandardsScore({ ...ALL_CHECKS, viewport: false, title: false }),
+    ).toBe(70);
+    expect(
+      VitalsService.calculateStandardsScore({
+        ...ALL_CHECKS,
+        metaDescription: false,
+        singleH1: false,
+      }),
+    ).toBe(80);
+    expect(
+      VitalsService.calculateStandardsScore({
+        ...ALL_CHECKS,
+        favicon: false,
+        structuredData: false,
+        openGraph: false,
+      }),
     ).toBe(70);
     expect(
       VitalsService.calculateStandardsScore({
@@ -117,7 +136,11 @@ describe('VitalsService', () => {
 
   it('should collect vitals from page evaluate', async () => {
     const service = new VitalsService();
-    const page = mockPage({ lcpMs: 2400, shifts: [shift(100, 0.03), shift(300, 0.01)], standards: ALL_STANDARDS });
+    const page = mockPage({
+      lcpMs: 2400,
+      shifts: [shift(100, 0.03), shift(300, 0.01)],
+      standards: ALL_STANDARDS,
+    });
 
     const result = await service.collectVitals(page as any, 'https://example-secure.com');
 
@@ -155,7 +178,11 @@ describe('VitalsService', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const service = new VitalsService();
     const page: any = {
-      evaluate: vi.fn().mockRejectedValue(new Error('page.evaluate: Execution context was destroyed\n    at stack line')),
+      evaluate: vi
+        .fn()
+        .mockRejectedValue(
+          new Error('page.evaluate: Execution context was destroyed\n    at stack line'),
+        ),
     };
 
     const result = await service.collectVitals(page, 'https://example-secure.com');
@@ -175,12 +202,21 @@ describe('VitalsService favicon check (REV-102)', () => {
   const noIconLink = { ...ALL_STANDARDS, faviconLink: false };
 
   it('finds the favicon at /favicon.ico of the final origin when the page links none', async () => {
-    const page = mockPage({ lcpMs: 1000, shifts: [], standards: noIconLink }, { status: 200, contentType: 'image/x-icon' });
+    const page = mockPage(
+      { lcpMs: 1000, shifts: [], standards: noIconLink },
+      { status: 200, contentType: 'image/x-icon' },
+    );
 
-    const result = await new VitalsService().collectVitals(page as any, 'http://example-secure.com');
+    const result = await new VitalsService().collectVitals(
+      page as any,
+      'http://example-secure.com',
+    );
 
     expect(result.standards?.favicon).toBe(true);
-    expect(page.request.get).toHaveBeenCalledWith('https://example-secure.com/favicon.ico', expect.anything());
+    expect(page.request.get).toHaveBeenCalledWith(
+      'https://example-secure.com/favicon.ico',
+      expect.anything(),
+    );
   });
 
   it('has no favicon when /favicon.ico is missing, an HTML page, or unreachable', async () => {
@@ -190,7 +226,10 @@ describe('VitalsService favicon check (REV-102)', () => {
       undefined,
     ]) {
       const page = mockPage({ lcpMs: 1000, shifts: [], standards: noIconLink }, ico);
-      const result = await new VitalsService().collectVitals(page as any, 'https://example-secure.com');
+      const result = await new VitalsService().collectVitals(
+        page as any,
+        'https://example-secure.com',
+      );
       expect(result.standards?.favicon).toBe(false);
       expect(result.standardsScore).toBe(90);
     }
@@ -203,12 +242,18 @@ describe('VitalsService.calculateCls (Core Web Vitals session windows)', () => {
   });
 
   it('sums shifts less than 1 s apart into one window', () => {
-    expect(VitalsService.calculateCls([shift(0, 0.1), shift(900, 0.05), shift(1800, 0.02)])).toBe(0.17);
+    expect(VitalsService.calculateCls([shift(0, 0.1), shift(900, 0.05), shift(1800, 0.02)])).toBe(
+      0.17,
+    );
   });
 
   it('starts a new window after a 1 s gap and keeps the largest window', () => {
-    expect(VitalsService.calculateCls([shift(0, 0.1), shift(1000, 0.05), shift(1500, 0.03)])).toBe(0.1);
-    expect(VitalsService.calculateCls([shift(0, 0.02), shift(2000, 0.05), shift(2500, 0.03)])).toBe(0.08);
+    expect(VitalsService.calculateCls([shift(0, 0.1), shift(1000, 0.05), shift(1500, 0.03)])).toBe(
+      0.1,
+    );
+    expect(VitalsService.calculateCls([shift(0, 0.02), shift(2000, 0.05), shift(2500, 0.03)])).toBe(
+      0.08,
+    );
   });
 
   it('caps a window at 5 s even when shifts keep coming', () => {
@@ -222,7 +267,9 @@ describe('VitalsService.calculateCls (Core Web Vitals session windows)', () => {
   });
 
   it('does not depend on the entry order', () => {
-    expect(VitalsService.calculateCls([shift(1800, 0.02), shift(0, 0.1), shift(900, 0.05)])).toBe(0.17);
+    expect(VitalsService.calculateCls([shift(1800, 0.02), shift(0, 0.1), shift(900, 0.05)])).toBe(
+      0.17,
+    );
   });
 });
 
@@ -361,7 +408,11 @@ describe('VitalsService.probeFaviconIco (local server)', () => {
 
   beforeAll(async () => {
     server = createServer((req, res) => {
-      const reply = replies[req.headers.host ?? ''] ?? { status: 404, type: 'text/plain', body: '' };
+      const reply = replies[req.headers.host ?? ''] ?? {
+        status: 404,
+        type: 'text/plain',
+        body: '',
+      };
       res.writeHead(reply.status, { 'content-type': reply.type });
       res.end(reply.body);
     });

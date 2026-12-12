@@ -1,5 +1,17 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { AdminLotsQuerySchema, AdminPlatformEmailsQuerySchema, AdminScansQuerySchema, CreateLotSchema, CreateScanSchema, CreatePlatformAuditSchema, InterestDemandQuerySchema, OpenLotSchema, SimulationRequestSchema, type InterestDemandQuery, type SimulationRequest } from '@revamp/validation';
+import {
+  AdminLotsQuerySchema,
+  AdminPlatformEmailsQuerySchema,
+  AdminScansQuerySchema,
+  CreateLotSchema,
+  CreateScanSchema,
+  CreatePlatformAuditSchema,
+  InterestDemandQuerySchema,
+  OpenLotSchema,
+  SimulationRequestSchema,
+  type InterestDemandQuery,
+  type SimulationRequest,
+} from '@revamp/validation';
 import { validateBody, validateQuery } from '../middlewares/validate.js';
 import { listInterestDemand } from '../data/interest-demand.js';
 import {
@@ -62,7 +74,9 @@ router.post(
   '/lots/:id/open',
   validateBody(OpenLotSchema),
   handler(async (req, res) => {
-    res.status(200).json({ success: true, data: await openLot(String(req.params['id']), req.body.releaseAt) });
+    res
+      .status(200)
+      .json({ success: true, data: await openLot(String(req.params['id']), req.body.releaseAt) });
   }),
 );
 
@@ -78,7 +92,9 @@ router.post(
   '/scans',
   validateBody(CreateScanSchema),
   handler(async (req, res) => {
-    res.status(201).json({ success: true, data: await requestAdminScan(req.body, req.auth!.userId) });
+    res
+      .status(201)
+      .json({ success: true, data: await requestAdminScan(req.body, req.auth!.userId) });
   }),
 );
 
@@ -107,7 +123,10 @@ router.get(
   validateQuery(InterestDemandQuerySchema),
   handler(async (req, res) => {
     const { niche, minStudios } = req.query as unknown as InterestDemandQuery;
-    res.status(200).json({ success: true, data: await listInterestDemand({ niche, minStudios: minStudios ?? 1 }) });
+    res.status(200).json({
+      success: true,
+      data: await listInterestDemand({ niche, minStudios: minStudios ?? 1 }),
+    });
   }),
 );
 
@@ -116,7 +135,10 @@ router.post(
   '/simulations',
   validateBody(SimulationRequestSchema),
   handler(async (req, res) => {
-    res.status(200).json({ success: true, data: runSimulation(req.body as SimulationRequest, lotPriceSettings) });
+    res.status(200).json({
+      success: true,
+      data: runSimulation(req.body as SimulationRequest, lotPriceSettings),
+    });
   }),
 );
 

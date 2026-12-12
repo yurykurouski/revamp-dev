@@ -13,7 +13,13 @@ import { VerifiedOwnerChip } from '../market/VerifiedOwnerChip.js';
 describe('VerifiedOwnerChip (REV-259)', () => {
   afterEach(() => undefined);
 
-  const html = renderToString(React.createElement(ThemeProvider, { theme: getTheme('light') }, React.createElement(VerifiedOwnerChip)));
+  const html = renderToString(
+    React.createElement(
+      ThemeProvider,
+      { theme: getTheme('light') },
+      React.createElement(VerifiedOwnerChip),
+    ),
+  );
 
   it('says Verified owner request and is a success-colored outlined chip', () => {
     expect(html).toContain(en.market.lot.verifiedOwner);
@@ -23,6 +29,8 @@ describe('VerifiedOwnerChip (REV-259)', () => {
 
   it('carries its hint as the accessible description, and names nothing of the business', () => {
     expect(html).toContain(en.market.lot.verifiedOwnerHint);
-    expect(en.market.lot.verifiedOwner + en.market.lot.verifiedOwnerHint).not.toMatch(/\b(name|domain|email|phone)\b/i);
+    expect(en.market.lot.verifiedOwner + en.market.lot.verifiedOwnerHint).not.toMatch(
+      /\b(name|domain|email|phone)\b/i,
+    );
   });
 });

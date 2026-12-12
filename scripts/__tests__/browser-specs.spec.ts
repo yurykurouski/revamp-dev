@@ -36,7 +36,13 @@ describe('browser spec list (REV-230)', () => {
     const listed = [...BROWSER_SPECS].sort();
     const missing = found.filter((f) => !listed.includes(f));
     const stale = listed.filter((f) => !found.includes(f));
-    expect(missing, `${missing.join(', ')} launches a browser: add it to vitest.browser-specs.ts`).toEqual([]);
-    expect(stale, `${stale.join(', ')} is listed in vitest.browser-specs.ts but is missing or launches no browser`).toEqual([]);
+    expect(
+      missing,
+      `${missing.join(', ')} launches a browser: add it to vitest.browser-specs.ts`,
+    ).toEqual([]);
+    expect(
+      stale,
+      `${stale.join(', ')} is listed in vitest.browser-specs.ts but is missing or launches no browser`,
+    ).toEqual([]);
   });
 });

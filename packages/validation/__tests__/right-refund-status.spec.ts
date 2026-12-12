@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { RIGHT_REFUND_STATUSES } from '@revamp/shared-types';
-import { RIGHT_REFUND_TRANSITIONS, canRightRefundTransition, rightRefundStatusesInto } from '../src/index';
+import {
+  RIGHT_REFUND_TRANSITIONS,
+  canRightRefundTransition,
+  rightRefundStatusesInto,
+} from '../src/index';
 
 describe('right refund status table (REV-258)', () => {
   it('PENDING moves to CREATED or FAILED; CREATED to SUCCEEDED or FAILED; SUCCEEDED only to FAILED (a refund that later fails); FAILED is final', () => {

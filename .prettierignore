@@ -1,0 +1,15 @@
+# REV-272: what Prettier must not rewrite
+# build output and installs
+**/dist/
+**/coverage/
+**/node_modules/
+**/.vite/
+# written by npm
+package-lock.json
+# worktrees and agent files of other sessions
+.claude/
+# prose checked by doc tests that match exact table rows
+*.md
+# recorded answers, pages and snapshots that tests compare as they are
+**/__tests__/fixtures/
+**/__snapshots__/

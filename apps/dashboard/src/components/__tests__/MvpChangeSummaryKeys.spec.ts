@@ -19,7 +19,12 @@ const mvpWith = (checks: ICompletenessCheck[]): IMvpProjectDetail => ({
   id: 'mvp-1',
   leadId: 'lead-1',
   fullPreviewUrl: 'about:blank#mvp',
-  completenessReport: { status: 'verified', hasCriticalIssues: true, checkedAt: '2026-10-03T00:00:00Z', checks },
+  completenessReport: {
+    status: 'verified',
+    hasCriticalIssues: true,
+    checkedAt: '2026-10-03T00:00:00Z',
+    checks,
+  },
 });
 
 const PHONE = en.completeness.fields.phone;
@@ -28,7 +33,9 @@ const UNSOURCED = `${PHONE}: ${en.completeness.statuses.unsourced}`;
 
 /** The business-data chips as the operator reads them */
 const chips = (container: HTMLElement) =>
-  [...container.querySelectorAll('.MuiChip-label')].map((chip) => chip.textContent).filter((text) => text?.startsWith(`${PHONE}: `));
+  [...container.querySelectorAll('.MuiChip-label')]
+    .map((chip) => chip.textContent)
+    .filter((text) => text?.startsWith(`${PHONE}: `));
 
 const duplicateKeyWarnings = (spy: MockInstance<typeof console.error>) =>
   spy.mock.calls.filter((args: unknown[]) => args.some((arg) => String(arg).includes('same key')));
@@ -45,7 +52,11 @@ describe('MvpChangeSummary business-data chip keys (REV-115)', () => {
         React.createElement(
           QueryClientProvider,
           { client },
-          React.createElement(ThemeProvider, { theme: getTheme('dark') }, React.createElement(MvpChangeSummary, { mvp, audit: null })),
+          React.createElement(
+            ThemeProvider,
+            { theme: getTheme('dark') },
+            React.createElement(MvpChangeSummary, { mvp, audit: null }),
+          ),
         ),
       );
     });
@@ -76,9 +87,20 @@ describe('MvpChangeSummary business-data chip keys (REV-115)', () => {
   });
 
   it('keeps the chips apart when the same field and status repeat, across re-renders', () => {
-    const unsourced = (mvpValue: string): ICompletenessCheck => ({ field: 'phone', tier: 'critical', status: 'unsourced', mvpValue });
+    const unsourced = (mvpValue: string): ICompletenessCheck => ({
+      field: 'phone',
+      tier: 'critical',
+      status: 'unsourced',
+      mvpValue,
+    });
     render(mvpWith([unsourced('+370 600 00001'), unsourced('+370 600 00002')]));
-    render(mvpWith([{ field: 'phone', tier: 'critical', status: 'missing' }, unsourced('+370 600 00001'), unsourced('+370 600 00002')]));
+    render(
+      mvpWith([
+        { field: 'phone', tier: 'critical', status: 'missing' },
+        unsourced('+370 600 00001'),
+        unsourced('+370 600 00002'),
+      ]),
+    );
     expect(chips(container)).toEqual([UNSOURCED, UNSOURCED, MISSING]);
     expect(duplicateKeyWarnings(consoleError)).toEqual([]);
   });

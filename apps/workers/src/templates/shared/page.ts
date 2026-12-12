@@ -25,7 +25,10 @@ export function hexToRgb(hex: string): string {
  * Serialises a value for an inline <script>, so text cannot close the script element.
  */
 export function scriptJson(value: unknown): string {
-  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 /**
@@ -74,7 +77,10 @@ export function monogramSvg(businessName: string, color: string): string {
 }
 
 /** The engagement tracker, loaded from the API rather than the storage host (REV-52) */
-export function trackerScriptTag(tracker: ReturnType<typeof resolveTrackerUrls>, trackingToken?: string): string {
+export function trackerScriptTag(
+  tracker: ReturnType<typeof resolveTrackerUrls>,
+  trackingToken?: string,
+): string {
   return tracker
     ? `<script src="${escapeHtml(tracker.scriptSrc)}" data-api="${escapeHtml(tracker.apiOrigin)}" data-token="${escapeHtml(trackingToken)}" async></script>`
     : '';

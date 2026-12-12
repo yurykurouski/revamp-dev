@@ -8,7 +8,13 @@ import '../../../i18n/index.js';
 import { en } from '../../../i18n/locales/en.js';
 import { ApiError, adminApi } from '../../../api/client.js';
 import { formatMoney } from '../../../i18n/languages.js';
-import { buttonByText, flushAll, mountApp, typeInto, type Mounted } from '../../__tests__/marketFixtures.js';
+import {
+  buttonByText,
+  flushAll,
+  mountApp,
+  typeInto,
+  type Mounted,
+} from '../../__tests__/marketFixtures.js';
 import { SimulationTab } from '../SimulationTab.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -31,15 +37,41 @@ const report: ISimulationReport = {
   currency: 'EUR',
   assumptions: ['Synthetic simulation — not market data: all generated.', 'Size: 500 lots.'],
   scenarios: [
-    { name: 'valueSigma 0.3, maskSigma 0.2', valueSigma: 0.3, maskSigma: 0.2, rightsLimit: 10, meanBudgetCents: 2500, listingCutOff: 30, results: { audit: metrics(), flat: metrics({ revenueCents: 450000, soldCount: 20, thin: true }), declining: metrics({ revenueCents: 458500 }) } },
-    { name: 'valueSigma 0.6, maskSigma 0.5', valueSigma: 0.6, maskSigma: 0.5, rightsLimit: null, meanBudgetCents: 7500, listingCutOff: 30, results: { audit: metrics(), flat: metrics(), declining: metrics() } },
+    {
+      name: 'valueSigma 0.3, maskSigma 0.2',
+      valueSigma: 0.3,
+      maskSigma: 0.2,
+      rightsLimit: 10,
+      meanBudgetCents: 2500,
+      listingCutOff: 30,
+      results: {
+        audit: metrics(),
+        flat: metrics({ revenueCents: 450000, soldCount: 20, thin: true }),
+        declining: metrics({ revenueCents: 458500 }),
+      },
+    },
+    {
+      name: 'valueSigma 0.6, maskSigma 0.5',
+      valueSigma: 0.6,
+      maskSigma: 0.5,
+      rightsLimit: null,
+      meanBudgetCents: 7500,
+      listingCutOff: 30,
+      results: { audit: metrics(), flat: metrics(), declining: metrics() },
+    },
   ],
   summary: ['valueSigma 0.3, maskSigma 0.2: highest revenue declining.'],
 };
 
 describe('SimulationTab (REV-239)', () => {
   let app: Mounted | undefined;
-  beforeEach(() => vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }));
+  beforeEach(() =>
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    }),
+  );
   afterEach(() => {
     app?.unmount();
     app = undefined;
@@ -48,7 +80,8 @@ describe('SimulationTab (REV-239)', () => {
   });
 
   const mount = async () => (app = await mountApp(React.createElement(SimulationTab)));
-  const field = (name: string) => app!.container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  const field = (name: string) =>
+    app!.container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
   const run = async () => {
     await act(async () => buttonByText(app!.container, en.admin.simulation.run)!.click());
     await flushAll();
@@ -58,7 +91,12 @@ describe('SimulationTab (REV-239)', () => {
   it('shows the form with the defaults and runs nothing until Run', async () => {
     const simulate = vi.spyOn(adminApi, 'simulate').mockResolvedValue(report);
     await mount();
-    expect([field('seed').value, field('lots').value, field('studios').value, field('releases').value]).toEqual(['42', '600', '20', '60']);
+    expect([
+      field('seed').value,
+      field('lots').value,
+      field('studios').value,
+      field('releases').value,
+    ]).toEqual(['42', '600', '20', '60']);
     expect(simulate).not.toHaveBeenCalled();
     expect(app!.container.querySelectorAll('[data-testid="simulation-scenario"]')).toHaveLength(0);
   });
@@ -73,7 +111,9 @@ describe('SimulationTab (REV-239)', () => {
     const text = app!.container.textContent!;
     for (const a of report.assumptions) expect(text).toContain(a);
     expect(text).toContain(report.summary[0]);
-    const scenarios = [...app!.container.querySelectorAll<HTMLElement>('[data-testid="simulation-scenario"]')];
+    const scenarios = [
+      ...app!.container.querySelectorAll<HTMLElement>('[data-testid="simulation-scenario"]'),
+    ];
     expect(scenarios).toHaveLength(2);
     const rows = [...scenarios[0]!.querySelectorAll('tbody tr')];
     expect(rows.map((r) => r.querySelector('th,td')!.textContent)).toEqual([
@@ -107,7 +147,9 @@ describe('SimulationTab (REV-239)', () => {
     await typeInto(field('lots'), '49');
     await run();
     expect(simulate).not.toHaveBeenCalled();
-    expect(app!.container.querySelector('[role="alert"]')!.textContent).toContain('lots 50 to 2000');
+    expect(app!.container.querySelector('[role="alert"]')!.textContent).toContain(
+      'lots 50 to 2000',
+    );
     await typeInto(field('lots'), '500');
     await typeInto(field('seed'), '');
     await run();

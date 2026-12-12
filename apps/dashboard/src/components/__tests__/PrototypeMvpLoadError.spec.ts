@@ -34,7 +34,10 @@ describe('Prototype step: a failed MVP request (REV-243)', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({ defaultProvider: 'claude', providers: [] } as never);
+    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({
+      defaultProvider: 'claude',
+      providers: [],
+    } as never);
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -44,7 +47,9 @@ describe('Prototype step: a failed MVP request (REV-243)', () => {
   });
 
   const render = (reviewed: ILeadItem, onRetryMvp = vi.fn()) => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
     act(() => {
       root.render(
         React.createElement(
@@ -53,7 +58,14 @@ describe('Prototype step: a failed MVP request (REV-243)', () => {
           React.createElement(
             ThemeProvider,
             { theme: getTheme('light') },
-            React.createElement(PrototypeStep, { lead: reviewed, audit: null, mvp: undefined, mvpError: error, onRetryMvp, isMvpRetrying: false }),
+            React.createElement(PrototypeStep, {
+              lead: reviewed,
+              audit: null,
+              mvp: undefined,
+              mvpError: error,
+              onRetryMvp,
+              isMvpRetrying: false,
+            }),
           ),
         ),
       );
@@ -78,7 +90,7 @@ describe('Prototype step: a failed MVP request (REV-243)', () => {
   it('shows the preview with a details warning when the lead has a preview URL', () => {
     render({ ...lead, previewUrl: 'about:blank#mvp' });
     expect(container.querySelector('iframe')).not.toBeNull();
-    expect(alert()!.className).toContain('MuiAlert-colorWarning');  // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
+    expect(alert()!.className).toContain('MuiAlert-colorWarning'); // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
   });
 
   it('calls onRetryMvp from Retry', () => {

@@ -28,7 +28,12 @@ export const RIGHT_HOLD_RELEASES = 28;
 
 export type SimulationParams = ISimulationParams;
 
-export const DEFAULT_SIMULATION_PARAMS: SimulationParams = { seed: 42, lots: 600, studios: 20, releases: 60 };
+export const DEFAULT_SIMULATION_PARAMS: SimulationParams = {
+  seed: 42,
+  lots: 600,
+  studios: 20,
+  releases: 60,
+};
 
 export type ScenarioResult = ISimulationScenario;
 export type SimulationReport = ISimulationReport;
@@ -58,7 +63,8 @@ export function buildScenario(
   const bandMean = new Map<SimBand, number>();
   for (const band of BANDS) {
     const inBand = lots.filter((l) => l.band === band);
-    if (inBand.length > 0) bandMean.set(band, inBand.reduce((a, l) => a + l.trueValueCents, 0) / inBand.length);
+    if (inBand.length > 0)
+      bandMean.set(band, inBand.reduce((a, l) => a + l.trueValueCents, 0) / inBand.length);
   }
   const estimates = studios.map((s) =>
     lots.map((l) => s.valuationMultiplier * bandMean.get(l.band)! * logNormal(rng, maskSigma)),
@@ -84,7 +90,10 @@ export function buildScenario(
   };
 }
 
-export function runRules(built: BuiltScenario, settings: LotPriceSettings): Record<RuleName, RuleMetrics> {
+export function runRules(
+  built: BuiltScenario,
+  settings: LotPriceSettings,
+): Record<RuleName, RuleMetrics> {
   const rules: Record<RuleName, PricingRule> = {
     audit: { kind: 'audit' },
     flat: { kind: 'flat', priceCents: flatPrice(built.market.auditPricesCents, settings) },
@@ -93,7 +102,11 @@ export function runRules(built: BuiltScenario, settings: LotPriceSettings): Reco
   const out = {} as Record<RuleName, RuleMetrics>;
   for (const name of RULES) {
     const result = runMarket(built.market, rules[name], settings);
-    out[name] = computeMetrics({ lotCount: built.lots.length, studioCount: built.studios.length, ...result });
+    out[name] = computeMetrics({
+      lotCount: built.lots.length,
+      studioCount: built.studios.length,
+      ...result,
+    });
   }
   return out;
 }
@@ -101,7 +114,13 @@ export function runRules(built: BuiltScenario, settings: LotPriceSettings): Reco
 const eur = (c: number): string => (c / 100).toFixed(2);
 const pct = (v: number): string => (v * 100).toFixed(1);
 
-const scenarioName = (valueSigma: number, maskSigma: number, rightsLimit: number | null, budgetCents: number, currency: string): string =>
+const scenarioName = (
+  valueSigma: number,
+  maskSigma: number,
+  rightsLimit: number | null,
+  budgetCents: number,
+  currency: string,
+): string =>
   `valueSigma ${valueSigma.toFixed(1)}, maskSigma ${maskSigma.toFixed(1)}, rights limit ${rightsLimit ?? 'none'}, budget ${currency} ${(budgetCents / 100).toFixed(2)} per slot`;
 
 interface BudgetStats {
@@ -112,7 +131,11 @@ interface BudgetStats {
   atOrBelowMeanShare: number;
 }
 
-function assumptionsFor(params: SimulationParams, s: LotPriceSettings, budgets: BudgetStats[]): string[] {
+function assumptionsFor(
+  params: SimulationParams,
+  s: LotPriceSettings,
+  budgets: BudgetStats[],
+): string[] {
   return [
     'Synthetic simulation — not market data: every lot, studio and valuation below is generated from the seed; no real business, studio or payment is involved.',
     `Size: ${params.lots} lots, ${params.studios} studios, ${params.releases} release slots, seed ${params.seed}; lots are split evenly across the slots in generation order.`,
@@ -146,7 +169,12 @@ function best(
   for (const name of RULES) {
     if (results[name].thin) continue;
     if (winner === undefined) winner = name;
-    else if (higher ? pick(results[name]) > pick(results[winner]) : pick(results[name]) < pick(results[winner])) winner = name;
+    else if (
+      higher
+        ? pick(results[name]) > pick(results[winner])
+        : pick(results[name]) < pick(results[winner])
+    )
+      winner = name;
   }
   return winner;
 }
@@ -162,7 +190,10 @@ export function summaryLine(s: ISimulationScenario, currency: string): string {
     rev === undefined || unsold === undefined || over === undefined
       ? 'no comparable result (every rule row is thin)'
       : `highest revenue ${rev} (${currency} ${(s.results[rev].revenueCents / 100).toFixed(2)}), lowest unsold share ${unsold} (${pct(s.results[unsold].unsoldShare)} %), lowest overpaid share ${over} (${pct(s.results[over].overpaidShare)} %)`;
-  const thinNote = thin.length > 0 && thin.length < RULES.length ? ` Thin: few sales/one buyer, not compared: ${thin.join(', ')}.` : '';
+  const thinNote =
+    thin.length > 0 && thin.length < RULES.length
+      ? ` Thin: few sales/one buyer, not compared: ${thin.join(', ')}.`
+      : '';
   return `${s.name}: ${verdict}; the rights limit cut short ${cap} of the buying turns.${thinNote}`;
 }
 
@@ -176,7 +207,14 @@ export function runSimulation(
     for (const meanBudgetCents of BUDGET_LEVELS_CENTS) {
       for (const valueSigma of VALUE_SIGMAS) {
         for (const maskSigma of MASK_SIGMAS) {
-          const built = buildScenario(params, valueSigma, maskSigma, rightsLimit, meanBudgetCents, settings);
+          const built = buildScenario(
+            params,
+            valueSigma,
+            maskSigma,
+            rightsLimit,
+            meanBudgetCents,
+            settings,
+          );
           if (!budgets.some((x) => x.meanBudgetCents === meanBudgetCents)) {
             const prices = built.market.auditPricesCents;
             const b = built.market.budgetsCents;
@@ -191,7 +229,13 @@ export function runSimulation(
             });
           }
           scenarios.push({
-            name: scenarioName(valueSigma, maskSigma, rightsLimit, meanBudgetCents, settings.currency),
+            name: scenarioName(
+              valueSigma,
+              maskSigma,
+              rightsLimit,
+              meanBudgetCents,
+              settings.currency,
+            ),
             valueSigma,
             maskSigma,
             rightsLimit,
@@ -204,13 +248,27 @@ export function runSimulation(
     }
   }
   const summary = scenarios.map((s) => summaryLine(s, settings.currency));
-  return { params, currency: settings.currency, assumptions: assumptionsFor(params, settings, budgets), scenarios, summary };
+  return {
+    params,
+    currency: settings.currency,
+    assumptions: assumptionsFor(params, settings, budgets),
+    scenarios,
+    summary,
+  };
 }
 
 export function renderMarkdown(report: SimulationReport): string {
-  const lines: string[] = ['Synthetic simulation — not market data', '', '# Market simulation: pricing rules', ''];
+  const lines: string[] = [
+    'Synthetic simulation — not market data',
+    '',
+    '# Market simulation: pricing rules',
+    '',
+  ];
   const p = report.params;
-  lines.push(`Seed ${p.seed}, ${p.lots} lots, ${p.studios} studios, ${p.releases} release slots.`, '');
+  lines.push(
+    `Seed ${p.seed}, ${p.lots} lots, ${p.studios} studios, ${p.releases} release slots.`,
+    '',
+  );
   lines.push('## Assumptions', '');
   for (const a of report.assumptions) lines.push(`- ${a}`);
   lines.push('');

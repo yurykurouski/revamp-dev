@@ -55,7 +55,8 @@ Rules:
 Return ONLY this JSON object, with no other text:
 {"fields":[{"field":"<field>","status":"present|missing|altered","mvpQuote":"<exact quote>","reason":"<short reason>","items":[{"value":"<item>","found":true,"mvpQuote":"<exact quote>"}]}],"unsourced":[{"field":"phone|email|address","mvpQuote":"<exact quote>"}]}`;
 
-const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max)}…` : value);
+const clip = (value: string, max: number) =>
+  value.length > max ? `${value.slice(0, max)}…` : value;
 
 export function buildJudgeUserPrompt(source: JudgeSourceField[], mvp: JudgeMvpView): string {
   return JSON.stringify(
@@ -130,19 +131,32 @@ export class CompletenessJudge {
         lastError =
           // A Zod error (duck-typed: @revamp/validation may bundle its own zod) as "path: message"
           isZodError(error)
-            ? new Error(error.issues.slice(0, 3).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; '))
+            ? new Error(
+                error.issues
+                  .slice(0, 3)
+                  .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
+                  .join('; '),
+              )
             : error instanceof Error
               ? error
               : new Error(String(error));
-        console.warn(`[CompletenessJudge] Attempt ${attempt}/${this.attempts}: invalid answer: ${lastError.message.slice(0, 200)}`);
+        console.warn(
+          `[CompletenessJudge] Attempt ${attempt}/${this.attempts}: invalid answer: ${lastError.message.slice(0, 200)}`,
+        );
       }
     }
     throw new Error(`LLM answer invalid: ${lastError?.message.slice(0, 200) ?? 'unknown'}`);
   }
 }
 
-function isZodError(error: unknown): error is { issues: Array<{ path: Array<string | number>; message: string }> } {
-  return typeof error === 'object' && error !== null && Array.isArray((error as { issues?: unknown }).issues);
+function isZodError(
+  error: unknown,
+): error is { issues: Array<{ path: Array<string | number>; message: string }> } {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    Array.isArray((error as { issues?: unknown }).issues)
+  );
 }
 
 export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {

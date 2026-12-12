@@ -10,13 +10,23 @@ import { en } from '../../i18n/locales/en.js';
 import { ApiError, adminApi } from '../../api/client.js';
 import { formatDateTime, formatMoney } from '../../i18n/languages.js';
 import { SCAN_POLL_MS } from '../../hooks/useAdmin.js';
-import { buttonByText, choose, flushAll, mountApp, typeInto, type Mounted } from '../../components/__tests__/marketFixtures.js';
+import {
+  buttonByText,
+  choose,
+  flushAll,
+  mountApp,
+  typeInto,
+  type Mounted,
+} from '../../components/__tests__/marketFixtures.js';
 import { AdminPage } from '../AdminPage.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const oid = (n: number) => String(n).repeat(24);
-const scan = (n: number, extra: Partial<Serialized<IPlatformScan>> = {}): Serialized<IPlatformScan> => ({
+const scan = (
+  n: number,
+  extra: Partial<Serialized<IPlatformScan>> = {},
+): Serialized<IPlatformScan> => ({
   _id: oid(n),
   niche: 'dental',
   city: 'Warsaw',
@@ -43,7 +53,10 @@ const lot = (n: number, extra: Partial<Serialized<ILot>> = {}): Serialized<ILot>
   updatedAt: '2026-11-29T10:00:00.000Z',
   ...extra,
 });
-const paged = <T>(items: T[]) => ({ items, pagination: { page: 1, limit: 20, total: items.length, totalPages: 1 } });
+const paged = <T>(items: T[]) => ({
+  items,
+  pagination: { page: 1, limit: 20, total: items.length, totalPages: 1 },
+});
 
 describe('AdminPage (REV-238)', () => {
   const wasServer = environmentManager.isServer();
@@ -52,14 +65,33 @@ describe('AdminPage (REV-238)', () => {
 
   let app: Mounted | undefined;
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     vi.spyOn(adminApi, 'demand').mockResolvedValue([
       { niche: 'dental', city: 'Warsaw', studios: 3 },
       { niche: 'auto', city: 'Gdansk', studios: 2 },
     ]);
-    vi.spyOn(adminApi, 'scans').mockResolvedValue(paged([scan(1), scan(2, { trigger: 'demand', status: 'FAILED', error: 'Discovery quota exceeded' })]));
-    vi.spyOn(adminApi, 'lots').mockResolvedValue(paged([lot(1), lot(2, { status: 'OPEN', releaseAt: '2026-12-01T09:00:00.000Z' }), lot(3, { status: 'SOLD' }), lot(4, { status: 'WITHDRAWN' })]));
-    vi.spyOn(adminApi, 'platformEmails').mockResolvedValue({ items: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 1 } });
+    vi.spyOn(adminApi, 'scans').mockResolvedValue(
+      paged([
+        scan(1),
+        scan(2, { trigger: 'demand', status: 'FAILED', error: 'Discovery quota exceeded' }),
+      ]),
+    );
+    vi.spyOn(adminApi, 'lots').mockResolvedValue(
+      paged([
+        lot(1),
+        lot(2, { status: 'OPEN', releaseAt: '2026-12-01T09:00:00.000Z' }),
+        lot(3, { status: 'SOLD' }),
+        lot(4, { status: 'WITHDRAWN' }),
+      ]),
+    );
+    vi.spyOn(adminApi, 'platformEmails').mockResolvedValue({
+      items: [],
+      pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+    });
   });
   afterEach(() => {
     app?.unmount();
@@ -75,14 +107,22 @@ describe('AdminPage (REV-238)', () => {
     await flushAll();
     await flushAll();
   };
-  const rows = (testId: string) => [...app!.container.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)];
+  const rows = (testId: string) => [
+    ...app!.container.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`),
+  ];
   const alertText = () => app!.container.querySelector('[role="alert"]')?.textContent ?? '';
 
   it('has the five tabs and opens on the demand', async () => {
     const { container } = await mount();
     expect(container.querySelector('h1')!.textContent).toBe(en.admin.title);
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
-    expect(tabs).toEqual([en.admin.tabs.demand, en.admin.tabs.scans, en.admin.tabs.outbox, en.admin.tabs.lots, en.admin.tabs.simulation]);
+    expect(tabs).toEqual([
+      en.admin.tabs.demand,
+      en.admin.tabs.scans,
+      en.admin.tabs.outbox,
+      en.admin.tabs.lots,
+      en.admin.tabs.simulation,
+    ]);
     expect(rows('demand-row')).toHaveLength(2);
     expect(adminApi.scans).not.toHaveBeenCalled();
     expect(adminApi.lots).not.toHaveBeenCalled();
@@ -116,16 +156,24 @@ describe('AdminPage (REV-238)', () => {
     });
 
     it('starts a scan of a row, and says it is queued', async () => {
-      const start = vi.spyOn(adminApi, 'startScan').mockResolvedValue(scan(9, { status: 'QUEUED' }));
+      const start = vi
+        .spyOn(adminApi, 'startScan')
+        .mockResolvedValue(scan(9, { status: 'QUEUED' }));
       await mount();
       await act(async () => buttonByText(rows('demand-row')[1]!, en.admin.demand.scan)!.click());
       await flushAll();
       expect(start).toHaveBeenCalledWith({ niche: 'auto', city: 'Gdansk' });
-      expect(app!.container.textContent).toContain(en.admin.demand.scanQueued.replace('{{niche}}', en.niches.auto).replace('{{city}}', 'Gdansk'));
+      expect(app!.container.textContent).toContain(
+        en.admin.demand.scanQueued
+          .replace('{{niche}}', en.niches.auto)
+          .replace('{{city}}', 'Gdansk'),
+      );
     });
 
     it('says SCAN_ALREADY_ACTIVE in words from error.code', async () => {
-      vi.spyOn(adminApi, 'startScan').mockRejectedValue(new ApiError('server text', 409, 'SCAN_ALREADY_ACTIVE'));
+      vi.spyOn(adminApi, 'startScan').mockRejectedValue(
+        new ApiError('server text', 409, 'SCAN_ALREADY_ACTIVE'),
+      );
       await mount();
       await act(async () => buttonByText(rows('demand-row')[0]!, en.admin.demand.scan)!.click());
       await flushAll();
@@ -157,7 +205,9 @@ describe('AdminPage (REV-238)', () => {
     });
 
     it('starts a scan from the form and reloads the list', async () => {
-      const start = vi.spyOn(adminApi, 'startScan').mockResolvedValue(scan(9, { status: 'QUEUED' }));
+      const start = vi
+        .spyOn(adminApi, 'startScan')
+        .mockResolvedValue(scan(9, { status: 'QUEUED' }));
       await mount();
       await tab(en.admin.tabs.scans);
       const form = app!.container.querySelector('form')!;
@@ -171,7 +221,9 @@ describe('AdminPage (REV-238)', () => {
     });
 
     it('asks for a city without calling the API, and says SCAN_ALREADY_ACTIVE from the code', async () => {
-      const start = vi.spyOn(adminApi, 'startScan').mockRejectedValue(new ApiError('server text', 409, 'SCAN_ALREADY_ACTIVE'));
+      const start = vi
+        .spyOn(adminApi, 'startScan')
+        .mockRejectedValue(new ApiError('server text', 409, 'SCAN_ALREADY_ACTIVE'));
       await mount();
       await tab(en.admin.tabs.scans);
       const form = app!.container.querySelector('form')!;
@@ -186,7 +238,9 @@ describe('AdminPage (REV-238)', () => {
 
     it('refreshes every ten seconds only while a scan is queued or running', async () => {
       // Fake timers from the start: the refresh timer is created when the list first loads
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+      vi.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+      });
       const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
       vi.mocked(adminApi.scans).mockResolvedValue(paged([scan(1, { status: 'RUNNING' })]));
       app = await mountApp(React.createElement(AdminPage), '/', false);
@@ -223,12 +277,21 @@ describe('AdminPage (REV-238)', () => {
       expect(first).toContain(formatMoney(2900, 'USD', 'en'));
       expect(first).toContain(en.admin.lots.statuses.DRAFT);
       expect(first).toContain(oid(4));
-      expect(rows('admin-lot-row')[1]!.textContent).toContain(formatDateTime('2026-12-01T09:00:00.000Z', 'en'));
+      expect(rows('admin-lot-row')[1]!.textContent).toContain(
+        formatDateTime('2026-12-01T09:00:00.000Z', 'en'),
+      );
     });
 
     it('shows the audit price and the current price, empty when the lot has none (REV-242)', async () => {
       vi.mocked(adminApi.lots).mockResolvedValue(
-        paged([lot(1, { status: 'OPEN', releaseAt: '2026-12-01T09:00:00.000Z', currentPriceCents: 2000 }), lot(2)]),
+        paged([
+          lot(1, {
+            status: 'OPEN',
+            releaseAt: '2026-12-01T09:00:00.000Z',
+            currentPriceCents: 2000,
+          }),
+          lot(2),
+        ]),
       );
       await mount();
       await tab(en.admin.tabs.lots);
@@ -236,14 +299,19 @@ describe('AdminPage (REV-238)', () => {
       expect(app!.container.textContent).toContain(en.admin.lots.auditPrice);
       const [open, draft] = rows('admin-lot-row');
       expect(open!.textContent).toContain(formatMoney(2900, 'USD', 'en'));
-      expect(open!.querySelector('[data-testid="admin-lot-current-price"]')!.textContent).toBe(formatMoney(2000, 'USD', 'en'));
+      expect(open!.querySelector('[data-testid="admin-lot-current-price"]')!.textContent).toBe(
+        formatMoney(2000, 'USD', 'en'),
+      );
       expect(draft!.querySelector('[data-testid="admin-lot-current-price"]')!.textContent).toBe('');
     });
 
     it('filters by status through the API', async () => {
       await mount();
       await tab(en.admin.tabs.lots);
-      await choose(app!.container.querySelector<HTMLSelectElement>('select[name="status"]')!, 'OPEN');
+      await choose(
+        app!.container.querySelector<HTMLSelectElement>('select[name="status"]')!,
+        'OPEN',
+      );
       await flushAll();
       expect(adminApi.lots).toHaveBeenLastCalledWith({ status: 'OPEN', page: 1, limit: 20 });
     });
@@ -262,17 +330,27 @@ describe('AdminPage (REV-238)', () => {
     });
 
     it('opens a draft at the next slot and shows the release time the API returned', async () => {
-      const opened = vi.spyOn(adminApi, 'openLot').mockResolvedValue(lot(1, { status: 'OPEN', releaseAt: '2026-12-01T15:00:00.000Z' }));
+      const opened = vi
+        .spyOn(adminApi, 'openLot')
+        .mockResolvedValue(lot(1, { status: 'OPEN', releaseAt: '2026-12-01T15:00:00.000Z' }));
       await mount();
       await tab(en.admin.tabs.lots);
       await act(async () => buttonByText(rows('admin-lot-row')[0]!, en.admin.lots.open)!.click());
       await flushAll();
       expect(opened).toHaveBeenCalledWith(oid(1));
-      expect(app!.container.textContent).toContain(en.admin.lots.opened.replace('{{date}}', formatDateTime('2026-12-01T15:00:00.000Z', 'en')));
+      expect(app!.container.textContent).toContain(
+        en.admin.lots.opened.replace('{{date}}', formatDateTime('2026-12-01T15:00:00.000Z', 'en')),
+      );
       expect(adminApi.lots).toHaveBeenCalledTimes(2);
     });
 
-    it.each(['LOT_NOT_ELIGIBLE', 'LOT_ALREADY_LIVE', 'RELEASE_TIME_NOT_ALLOWED', 'NO_COMPLETED_PLATFORM_AUDIT', 'LOT_NOT_PRICEABLE'] as const)('says %s in words from error.code', async (code) => {
+    it.each([
+      'LOT_NOT_ELIGIBLE',
+      'LOT_ALREADY_LIVE',
+      'RELEASE_TIME_NOT_ALLOWED',
+      'NO_COMPLETED_PLATFORM_AUDIT',
+      'LOT_NOT_PRICEABLE',
+    ] as const)('says %s in words from error.code', async (code) => {
       vi.spyOn(adminApi, 'openLot').mockRejectedValue(new ApiError('server text', 409, code));
       await mount();
       await tab(en.admin.tabs.lots);
@@ -282,10 +360,14 @@ describe('AdminPage (REV-238)', () => {
     });
 
     it('asks to confirm a withdrawal, and withdraws only after the confirmation', async () => {
-      const withdraw = vi.spyOn(adminApi, 'withdrawLot').mockResolvedValue(lot(2, { status: 'WITHDRAWN' }));
+      const withdraw = vi
+        .spyOn(adminApi, 'withdrawLot')
+        .mockResolvedValue(lot(2, { status: 'WITHDRAWN' }));
       await mount();
       await tab(en.admin.tabs.lots);
-      await act(async () => buttonByText(rows('admin-lot-row')[1]!, en.admin.lots.withdraw)!.click());
+      await act(async () =>
+        buttonByText(rows('admin-lot-row')[1]!, en.admin.lots.withdraw)!.click(),
+      );
       const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
       expect(dialog.textContent).toContain(en.admin.lots.withdrawTitle);
       expect(withdraw).not.toHaveBeenCalled();
@@ -294,8 +376,15 @@ describe('AdminPage (REV-238)', () => {
       await flushAll();
       expect(withdraw).not.toHaveBeenCalled();
 
-      await act(async () => buttonByText(rows('admin-lot-row')[1]!, en.admin.lots.withdraw)!.click());
-      await act(async () => buttonByText(document.querySelector<HTMLElement>('[role="dialog"]')!, en.admin.lots.withdrawConfirm)!.click());
+      await act(async () =>
+        buttonByText(rows('admin-lot-row')[1]!, en.admin.lots.withdraw)!.click(),
+      );
+      await act(async () =>
+        buttonByText(
+          document.querySelector<HTMLElement>('[role="dialog"]')!,
+          en.admin.lots.withdrawConfirm,
+        )!.click(),
+      );
       await flushAll();
       expect(withdraw).toHaveBeenCalledWith(oid(2));
       expect(app!.container.textContent).toContain(en.admin.lots.withdrawn);

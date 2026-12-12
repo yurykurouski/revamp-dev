@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { Alert, Button, CircularProgress, FormControl, FormControlLabel, Radio, RadioGroup, Stack, TextField, Typography } from '@mui/material';
+import {
+  Alert,
+  Button,
+  CircularProgress,
+  FormControl,
+  FormControlLabel,
+  Radio,
+  RadioGroup,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { isOwnerAddressAllowed } from '@revamp/validation';
 
@@ -13,7 +24,13 @@ interface OwnerAddressFormProps {
 }
 
 /** Which address the owner confirms: the one on the site or another at the business domain (checked before any request) */
-export const OwnerAddressForm: React.FC<OwnerAddressFormProps> = ({ domain, siteEmail, busy, error, onSubmit }) => {
+export const OwnerAddressForm: React.FC<OwnerAddressFormProps> = ({
+  domain,
+  siteEmail,
+  busy,
+  error,
+  onSubmit,
+}) => {
   const { t } = useTranslation();
   const [choice, setChoice] = useState<'site' | 'other'>(siteEmail ? 'site' : 'other');
   const [other, setOther] = useState('');
@@ -40,9 +57,20 @@ export const OwnerAddressForm: React.FC<OwnerAddressFormProps> = ({ domain, site
       {error && <Alert severity="error">{error}</Alert>}
       <FormControl>
         {siteEmail && (
-          <RadioGroup value={choice} onChange={(e) => setChoice(e.target.value as 'site' | 'other')}>
-            <FormControlLabel value="site" control={<Radio />} label={t('ownerCheck.address.siteEmail', { email: siteEmail })} />
-            <FormControlLabel value="other" control={<Radio />} label={t('ownerCheck.address.other', { domain })} />
+          <RadioGroup
+            value={choice}
+            onChange={(e) => setChoice(e.target.value as 'site' | 'other')}
+          >
+            <FormControlLabel
+              value="site"
+              control={<Radio />}
+              label={t('ownerCheck.address.siteEmail', { email: siteEmail })}
+            />
+            <FormControlLabel
+              value="other"
+              control={<Radio />}
+              label={t('ownerCheck.address.other', { domain })}
+            />
           </RadioGroup>
         )}
         {(choice === 'other' || !siteEmail) && (
@@ -62,7 +90,12 @@ export const OwnerAddressForm: React.FC<OwnerAddressFormProps> = ({ domain, site
           />
         )}
       </FormControl>
-      <Button type="submit" variant="contained" disabled={busy} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}>
+      <Button
+        type="submit"
+        variant="contained"
+        disabled={busy}
+        startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}
+      >
         {t('ownerCheck.address.submit')}
       </Button>
     </Stack>

@@ -1,12 +1,27 @@
 import React, { useRef } from 'react';
-import { Alert, Box, Button, Chip, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  IconButton,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import SecurityIcon from '@mui/icons-material/Security';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import type { ILeadItem } from '../api/client.js';
-import { mvpPreviewVersion, useAuditQuery, useIsMvpGenerationPending, useMvpQuery, withPreviewVersion } from '../hooks/useLeads.js';
+import {
+  mvpPreviewVersion,
+  useAuditQuery,
+  useIsMvpGenerationPending,
+  useMvpQuery,
+  withPreviewVersion,
+} from '../hooks/useLeads.js';
 import { useListedLead } from '../hooks/useListedLead.js';
 import { MvpPreviewFrame } from '../components/MvpPreviewFrame.js';
 import { MvpLoadError } from '../components/leadReview/MvpLoadError.js';
@@ -14,12 +29,12 @@ import { MvpDesignTools, useMvpDesignTools } from '../components/leadReview/MvpD
 import { ROUTES, leadPath } from '../routes/paths.js';
 
 /** A full-window page with a message, for a lead that is missing or has nothing to preview */
-const Notice: React.FC<{ severity: 'error' | 'info'; message: string; to: string; action: string }> = ({
-  severity,
-  message,
-  to,
-  action,
-}) => (
+const Notice: React.FC<{
+  severity: 'error' | 'info';
+  message: string;
+  to: string;
+  action: string;
+}> = ({ severity, message, to, action }) => (
   <Box sx={{ minHeight: '100vh', p: 3, backgroundColor: 'background.default' }}>
     <Alert
       severity={severity}
@@ -37,13 +52,22 @@ const Notice: React.FC<{ severity: 'error' | 'info'; message: string; to: string
 const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
   const { t } = useTranslation();
   const { data: audit } = useAuditQuery(lead.auditId || lead.id);
-  const { data: mvp, isLoading: isMvpLoading, error: mvpError, refetch, isFetching } = useMvpQuery(lead.id);
+  const {
+    data: mvp,
+    isLoading: isMvpLoading,
+    error: mvpError,
+    refetch,
+    isFetching,
+  } = useMvpQuery(lead.id);
   const isGenerationRequestPending = useIsMvpGenerationPending(lead.id);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const tools = useMvpDesignTools({ lead, audit, mvp });
 
   // Versioned by the generation or free-text change time, as in the Prototype step (REV-31, REV-85)
-  const previewUrl = withPreviewVersion(mvp?.fullPreviewUrl || lead.previewUrl || '', mvpPreviewVersion(lead, mvp));
+  const previewUrl = withPreviewVersion(
+    mvp?.fullPreviewUrl || lead.previewUrl || '',
+    mvpPreviewVersion(lead, mvp),
+  );
   const isPreviewBusy = isGenerationRequestPending || lead.status === 'GENERATING';
 
   // A failed request is not "no MVP yet" (a 404 answers null): say so and offer Retry (REV-243)
@@ -51,8 +75,19 @@ const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
     return (
       <Box sx={{ minHeight: '100vh', p: 3, backgroundColor: 'background.default' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <MvpLoadError error={mvpError} onRetry={() => void refetch()} retrying={isFetching} variant="blocking" sx={{ flexGrow: 1 }} />
-          <Button component={RouterLink} to={leadPath(lead.id)} size="small" startIcon={<ArrowBackIcon />}>
+          <MvpLoadError
+            error={mvpError}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+            variant="blocking"
+            sx={{ flexGrow: 1 }}
+          />
+          <Button
+            component={RouterLink}
+            to={leadPath(lead.id)}
+            size="small"
+            startIcon={<ArrowBackIcon />}
+          >
             {t('mvpPreviewPage.backToReview')}
           </Button>
         </Box>
@@ -62,12 +97,24 @@ const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
 
   if (!previewUrl && !isMvpLoading) {
     return (
-      <Notice severity="info" message={t('mvpPreviewPage.noMvp')} to={leadPath(lead.id)} action={t('mvpPreviewPage.backToReview')} />
+      <Notice
+        severity="info"
+        message={t('mvpPreviewPage.noMvp')}
+        to={leadPath(lead.id)}
+        action={t('mvpPreviewPage.backToReview')}
+      />
     );
   }
 
   return (
-    <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'background.default' }}>
+    <Box
+      sx={{
+        height: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        backgroundColor: 'background.default',
+      }}
+    >
       <Box
         component="header"
         sx={{
@@ -81,10 +128,20 @@ const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
           minWidth: 0,
         }}
       >
-        <Button component={RouterLink} to={leadPath(lead.id)} size="small" startIcon={<ArrowBackIcon />}>
+        <Button
+          component={RouterLink}
+          to={leadPath(lead.id)}
+          size="small"
+          startIcon={<ArrowBackIcon />}
+        >
           {t('mvpPreviewPage.backToReview')}
         </Button>
-        <Typography component="h1" variant="subtitle2" noWrap sx={{ fontWeight: 700, flexGrow: 1, minWidth: 0 }}>
+        <Typography
+          component="h1"
+          variant="subtitle2"
+          noWrap
+          sx={{ fontWeight: 700, flexGrow: 1, minWidth: 0 }}
+        >
           {lead.businessName}
         </Typography>
         <Chip
@@ -114,7 +171,13 @@ const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
 
       {mvpError && previewUrl && (
         <Box sx={{ px: 1.5, py: 1, display: 'flex' }}>
-          <MvpLoadError error={mvpError} onRetry={() => void refetch()} retrying={isFetching} variant="details" sx={{ flexGrow: 1 }} />
+          <MvpLoadError
+            error={mvpError}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+            variant="details"
+            sx={{ flexGrow: 1 }}
+          />
         </Box>
       )}
 
@@ -136,7 +199,9 @@ const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
             busy={isPreviewBusy || tools.pending !== null}
           />
         ) : (
-          <Box sx={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Box
+            sx={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          >
             <CircularProgress />
           </Box>
         )}
@@ -169,7 +234,15 @@ export const MvpPreviewPage: React.FC = () => {
 
   if (!lead) {
     return (
-      <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'background.default' }}>
+      <Box
+        sx={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: 'background.default',
+        }}
+      >
         <CircularProgress />
       </Box>
     );

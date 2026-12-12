@@ -1,5 +1,9 @@
 import mongoose, { type ClientSession, type Types } from 'mongoose';
-import { PURCHASED_RIGHT_SOURCES, type RightRefundCause, type RightRefundStatus } from '@revamp/shared-types';
+import {
+  PURCHASED_RIGHT_SOURCES,
+  type RightRefundCause,
+  type RightRefundStatus,
+} from '@revamp/shared-types';
 import { appendLedgerEntry } from './ledger.js';
 import type { IContactRightDocument } from './models/ContactRight.model.js';
 import { LotReservation } from './models/LotReservation.model.js';
@@ -11,7 +15,12 @@ import { RightRefund, type IRightRefundDocument } from './models/RightRefund.mod
 // `@revamp/validation`, so the caller passes `into` (`rightRefundStatusesInto(...)`).
 
 /** REV-258: the unused part of a purchased right, in whole cents, rounded down (BigInt: price x ms can pass 2^53) */
-export function proRataRefundCents(i: { priceCents: number; grantedAt: Date; expiresAt: Date; endedAt: Date }): number {
+export function proRataRefundCents(i: {
+  priceCents: number;
+  grantedAt: Date;
+  expiresAt: Date;
+  endedAt: Date;
+}): number {
   const total = i.expiresAt.getTime() - i.grantedAt.getTime();
   if (!(total > 0) || !(i.priceCents > 0)) return 0;
   // Clamped to [0, total]: a clock that runs backwards gives the full price, never more
@@ -32,12 +41,23 @@ export async function writePendingRightRefund(i: {
 }): Promise<IRightRefundDocument | null> {
   const { right, session } = i;
   if (!(PURCHASED_RIGHT_SOURCES as readonly string[]).includes(right.source)) return null;
-  const reservation = await LotReservation.findOne({ rightId: right._id, status: 'SUCCEEDED' }, null, { session });
+  const reservation = await LotReservation.findOne(
+    { rightId: right._id, status: 'SUCCEEDED' },
+    null,
+    { session },
+  );
   if (!reservation) {
-    console.error(`[Refund] Purchased right ${String(right._id)} has no SUCCEEDED reservation; no refund was written`);
+    console.error(
+      `[Refund] Purchased right ${String(right._id)} has no SUCCEEDED reservation; no refund was written`,
+    );
     return null;
   }
-  const amountCents = proRataRefundCents({ priceCents: reservation.amountCents, grantedAt: right.grantedAt, expiresAt: right.expiresAt, endedAt: i.endedAt });
+  const amountCents = proRataRefundCents({
+    priceCents: reservation.amountCents,
+    grantedAt: right.grantedAt,
+    expiresAt: right.expiresAt,
+    endedAt: i.endedAt,
+  });
   if (amountCents < 1) return null;
   // The unique index on `rightId` is the second guard; a duplicate there would abort the transaction
   if (await RightRefund.exists({ rightId: right._id }).session(session)) return null;
@@ -68,7 +88,11 @@ type RefundMove = {
   into: readonly RightRefundStatus[];
   to: RightRefundStatus;
   set: (now: Date) => Record<string, unknown>;
-  entry: (row: IRightRefundDocument) => { type: 'PARTIAL_REFUND_CREATED' | 'PARTIAL_REFUND_SUCCEEDED' | 'PARTIAL_REFUND_FAILED'; reason?: string; refundId?: string };
+  entry: (row: IRightRefundDocument) => {
+    type: 'PARTIAL_REFUND_CREATED' | 'PARTIAL_REFUND_SUCCEEDED' | 'PARTIAL_REFUND_FAILED';
+    reason?: string;
+    refundId?: string;
+  };
   stripeEventId?: string;
   now?: Date;
 };
@@ -108,7 +132,12 @@ async function moveRightRefund(move: RefundMove): Promise<IRightRefundDocument |
 }
 
 /** PENDING to CREATED: Stripe made the refund `refundId` */
-export function markRightRefundCreated(i: { id: Types.ObjectId | string; refundId: string; into: readonly RightRefundStatus[]; now?: Date }): Promise<IRightRefundDocument | null> {
+export function markRightRefundCreated(i: {
+  id: Types.ObjectId | string;
+  refundId: string;
+  into: readonly RightRefundStatus[];
+  now?: Date;
+}): Promise<IRightRefundDocument | null> {
   return moveRightRefund({
     filter: { _id: i.id },
     into: i.into,
@@ -120,7 +149,12 @@ export function markRightRefundCreated(i: { id: Types.ObjectId | string; refundI
 }
 
 /** CREATED to SUCCEEDED, found by Stripe's refund id */
-export function markRightRefundSucceeded(i: { refundId: string; stripeEventId?: string; into: readonly RightRefundStatus[]; now?: Date }): Promise<IRightRefundDocument | null> {
+export function markRightRefundSucceeded(i: {
+  refundId: string;
+  stripeEventId?: string;
+  into: readonly RightRefundStatus[];
+  now?: Date;
+}): Promise<IRightRefundDocument | null> {
   return moveRightRefund({
     filter: { refundId: i.refundId },
     into: i.into,
@@ -145,7 +179,14 @@ export function markRightRefundFailed(
     filter: 'id' in i ? { _id: i.id } : { refundId: i.refundId },
     into: i.into,
     to: 'FAILED',
-    set: (now) => ({ settledAt: now, failure: { code: i.failure.code.slice(0, 100), message: i.failure.message.slice(0, 300), at: now } }),
+    set: (now) => ({
+      settledAt: now,
+      failure: {
+        code: i.failure.code.slice(0, 100),
+        message: i.failure.message.slice(0, 300),
+        at: now,
+      },
+    }),
     entry: () => ({ type: 'PARTIAL_REFUND_FAILED', reason: i.failure.code.slice(0, 300) }),
     ...(i.stripeEventId ? { stripeEventId: i.stripeEventId } : {}),
     ...(i.now ? { now: i.now } : {}),
@@ -153,13 +194,23 @@ export function markRightRefundFailed(
 }
 
 /** Sweep (d): rows left CREATED since `olderThan` (the refund webhook never arrived); the worker asks Stripe for their status */
-export async function createdRightRefundsToCheck(olderThan: Date, limit = 20): Promise<IRightRefundDocument[]> {
+export async function createdRightRefundsToCheck(
+  olderThan: Date,
+  limit = 20,
+): Promise<IRightRefundDocument[]> {
   if (limit < 1) return [];
-  return RightRefund.find({ status: 'CREATED', updatedAt: { $lt: olderThan } }).sort({ updatedAt: 1 }).limit(limit);
+  return RightRefund.find({ status: 'CREATED', updatedAt: { $lt: olderThan } })
+    .sort({ updatedAt: 1 })
+    .limit(limit);
 }
 
 /** The sweep's rows: PENDING and not touched since `olderThan`, oldest first */
-export async function pendingRightRefundsToRequeue(olderThan: Date, limit = 100): Promise<IRightRefundDocument[]> {
+export async function pendingRightRefundsToRequeue(
+  olderThan: Date,
+  limit = 100,
+): Promise<IRightRefundDocument[]> {
   if (limit < 1) return [];
-  return RightRefund.find({ status: 'PENDING', updatedAt: { $lt: olderThan } }).sort({ updatedAt: 1 }).limit(limit);
+  return RightRefund.find({ status: 'PENDING', updatedAt: { $lt: olderThan } })
+    .sort({ updatedAt: 1 })
+    .limit(limit);
 }

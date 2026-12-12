@@ -14,7 +14,8 @@ import { DiscoveryFinishWatcher } from '../DiscoveryFinishWatcher.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const candidate = (externalId: string, status: IDiscoveryCandidate['status']) => ({ externalId, status }) as IDiscoveryCandidate;
+const candidate = (externalId: string, status: IDiscoveryCandidate['status']) =>
+  ({ externalId, status }) as IDiscoveryCandidate;
 const jobStatus = (state: IDiscoveryJobStatus['state'], candidates: IDiscoveryCandidate[] = []) =>
   ({ jobId: 'disc-1', state, result: { candidates } }) as unknown as IDiscoveryJobStatus;
 
@@ -24,7 +25,12 @@ describe('DiscoveryFinishWatcher (REV-41)', () => {
   let client: QueryClient;
 
   beforeEach(() => {
-    useDiscoveryStore.setState({ isOpen: false, activeJobId: 'disc-1', resultsSeen: false, notifiedJobId: null });
+    useDiscoveryStore.setState({
+      isOpen: false,
+      activeJobId: 'disc-1',
+      resultsSeen: false,
+      notifiedJobId: null,
+    });
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -45,10 +51,18 @@ describe('DiscoveryFinishWatcher (REV-41)', () => {
     else spy.mockResolvedValue(status);
 
     await act(async () => {
-      root.render(React.createElement(QueryClientProvider, { client }, React.createElement(DiscoveryFinishWatcher)));
+      root.render(
+        React.createElement(
+          QueryClientProvider,
+          { client },
+          React.createElement(DiscoveryFinishWatcher),
+        ),
+      );
     });
     await act(async () => {
-      await vi.waitFor(() => expect(client.getQueryState(['discovery', 'disc-1'])?.status).not.toBe('pending'));
+      await vi.waitFor(() =>
+        expect(client.getQueryState(['discovery', 'disc-1'])?.status).not.toBe('pending'),
+      );
       // react-query hands results to observers on a zero-delay timer
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -56,14 +70,22 @@ describe('DiscoveryFinishWatcher (REV-41)', () => {
 
   const page = () => document.body.textContent ?? '';
 
-  const notice = () => document.body.querySelector<HTMLElement>('[data-testid="discovery-finish-notice"]');
-  const button = (label: string) => [...document.body.querySelectorAll('button')].find((b) => b.textContent === label);
+  const notice = () =>
+    document.body.querySelector<HTMLElement>('[data-testid="discovery-finish-notice"]');
+  const button = (label: string) =>
+    [...document.body.querySelectorAll('button')].find((b) => b.textContent === label);
 
   it('announces new businesses without opening the drawer', async () => {
-    await mount(jobStatus('completed', [candidate('a', 'new'), candidate('b', 'new'), candidate('c', 'existing_lead')]));
+    await mount(
+      jobStatus('completed', [
+        candidate('a', 'new'),
+        candidate('b', 'new'),
+        candidate('c', 'existing_lead'),
+      ]),
+    );
     expect(useDiscoveryStore.getState()).toMatchObject({ isOpen: false, notifiedJobId: 'disc-1' });
     expect(page()).toContain(en.discovery.backgroundReady.replace('{{count}}', '2'));
-    expect(notice()?.className).toContain('MuiAlert-colorSuccess');  // v9: Alert severity class is MuiAlert-color<Severity> (was filled<Severity>)
+    expect(notice()?.className).toContain('MuiAlert-colorSuccess'); // v9: Alert severity class is MuiAlert-color<Severity> (was filled<Severity>)
     expect(button(en.discovery.backgroundReview)).toBeDefined();
   });
 
@@ -81,7 +103,9 @@ describe('DiscoveryFinishWatcher (REV-41)', () => {
 
   it('dismisses the notification without opening the drawer', async () => {
     await mount(jobStatus('completed', [candidate('a', 'new')]));
-    const close = document.body.querySelector<HTMLButtonElement>(`button[aria-label="${en.discovery.backgroundDismiss}"]`);
+    const close = document.body.querySelector<HTMLButtonElement>(
+      `button[aria-label="${en.discovery.backgroundDismiss}"]`,
+    );
     act(() => close!.click());
     expect(useDiscoveryStore.getState().isOpen).toBe(false);
   });
@@ -110,7 +134,7 @@ describe('DiscoveryFinishWatcher (REV-41)', () => {
     await mount(jobStatus('failed'));
     expect(useDiscoveryStore.getState()).toMatchObject({ isOpen: false, notifiedJobId: 'disc-1' });
     expect(page()).toContain(en.discovery.backgroundFailed);
-    expect(notice()?.className).toContain('MuiAlert-colorError');  // v9: Alert severity class is MuiAlert-color<Severity> (was filled<Severity>)
+    expect(notice()?.className).toContain('MuiAlert-colorError'); // v9: Alert severity class is MuiAlert-color<Severity> (was filled<Severity>)
   });
 
   it('shows a failure notice when the status request fails', async () => {

@@ -39,7 +39,8 @@ const notRejectable = (status?: LeadStatus): AppError =>
     `A lead can only be rejected before its outreach is approved; this lead is ${status ?? 'no longer rejectable'}.`,
   );
 
-const leadNotFound = (id: string): AppError => new AppError(404, 'LEAD_NOT_FOUND', `Lead ${id} not found`);
+const leadNotFound = (id: string): AppError =>
+  new AppError(404, 'LEAD_NOT_FOUND', `Lead ${id} not found`);
 
 const invalidId = (): AppError =>
   new AppError(400, 'INVALID_ID', 'A valid 24-character hexadecimal ObjectId is required');
@@ -69,11 +70,18 @@ router.get('/:id/outbox', async (req: Request, res: Response, next: NextFunction
     const campaign = await req.tenant!.campaigns.findOne({ leadId: lead._id }).lean().exec();
     const outbox = campaign?.outbox;
     if (!campaign || !outbox) {
-      throw new AppError(404, 'OUTBOX_NOT_FOUND', 'No email has been recorded in the outbox for this lead.');
+      throw new AppError(
+        404,
+        'OUTBOX_NOT_FOUND',
+        'No email has been recorded in the outbox for this lead.',
+      );
     }
 
     const rawHeaders = outbox.headers as unknown;
-    const headers = rawHeaders instanceof Map ? Object.fromEntries(rawHeaders) : { ...(rawHeaders as Record<string, string> | undefined) };
+    const headers =
+      rawHeaders instanceof Map
+        ? Object.fromEntries(rawHeaders)
+        : { ...(rawHeaders as Record<string, string> | undefined) };
     const data: IOutboxView = {
       from: outbox.from,
       to: outbox.to,
@@ -93,9 +101,10 @@ router.get('/:id/outbox', async (req: Request, res: Response, next: NextFunction
 // GET /outreach/pending - Pending approval drafts
 router.get('/pending', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const pendingLeads = await req.tenant!.leads.find({
-      status: { $in: OUTREACH_APPROVABLE_STATUSES },
-    })
+    const pendingLeads = await req
+      .tenant!.leads.find({
+        status: { $in: OUTREACH_APPROVABLE_STATUSES },
+      })
       .sort({ updatedAt: -1 })
       .limit(50)
       .exec();
@@ -129,7 +138,11 @@ router.post(
 
       // Outreach needs a real recipient; none is invented (REV-45)
       if (!existing.contactEmail) {
-        throw new AppError(409, 'NO_CONTACT_EMAIL', 'This lead has no contact email. Add one before approving outreach.');
+        throw new AppError(
+          409,
+          'NO_CONTACT_EMAIL',
+          'This lead has no contact email. Add one before approving outreach.',
+        );
       }
 
       // The studio sends under its own sender (REV-221); without one nothing is written and nothing is queued
@@ -138,13 +151,23 @@ router.post(
       // A business or an address that asked not to be contacted is closed to every studio (REV-227). Checked before the
       // right, because an opt-out also ends the right and its reason is the clearer one; the test send goes to the
       // operator and is not gated
-      if ((await isBusinessOptedOut(existing.businessId)) || (await isAddressSuppressed(existing.contactEmail))) {
-        throw new AppError(409, 'BUSINESS_OPTED_OUT', 'This business or its contact address asked not to be contacted.');
+      if (
+        (await isBusinessOptedOut(existing.businessId)) ||
+        (await isAddressSuppressed(existing.contactEmail))
+      ) {
+        throw new AppError(
+          409,
+          'BUSINESS_OPTED_OUT',
+          'This business or its contact address asked not to be contacted.',
+        );
       }
 
       // Outreach needs the studio's active right to contact this business (REV-226). Checked before the transaction, so
       // nothing is written and no job is queued; a test send goes to the operator and needs none
-      if (requiresContactRight('SCHEDULED') && !(await activeContactRight(req.tenant!, existing.businessId))) {
+      if (
+        requiresContactRight('SCHEDULED') &&
+        !(await activeContactRight(req.tenant!, existing.businessId))
+      ) {
         const latest = await latestContactRight(req.tenant!, existing.businessId);
         const expiredAt = latest ? (latest.endedAt ?? latest.expiresAt) : undefined;
         throw new AppError(
@@ -158,7 +181,11 @@ router.post(
       // 1. Store the draft exactly as the operator approved it; there is no default copy (REV-61). It is sent as
       // escaped HTML with its line breaks, plus the same text as the plain-text part, exactly like the test send (REV-72)
       const trackingToken = crypto.randomUUID().replace(/-/g, '');
-      const { subject, preheader, body } = req.body as { subject: string; preheader?: string; body: string };
+      const { subject, preheader, body } = req.body as {
+        subject: string;
+        preheader?: string;
+        body: string;
+      };
 
       // 2. The lead moves to SCHEDULED and its campaign is written in one transaction, only if the lead is still
       // awaiting approval, so two approvals at once can't both queue an email (REV-59, REV-203)
@@ -185,7 +212,14 @@ router.post(
 
       // 4. Queue the send; a queue that fails or does not answer returns the lead to review with 503 (REV-203)
       const campaignIdStr = campaign._id.toString();
-      const { jobId } = await enqueueEmailOrRevert({ campaignId: campaignIdStr, leadId: lead._id.toString(), tenantId: tenantIdOf(req.tenant!) }, delayMs);
+      const { jobId } = await enqueueEmailOrRevert(
+        {
+          campaignId: campaignIdStr,
+          leadId: lead._id.toString(),
+          tenantId: tenantIdOf(req.tenant!),
+        },
+        delayMs,
+      );
 
       res.status(200).json({
         success: true,
@@ -220,24 +254,28 @@ router.post(
       }
 
       // Reject only before outreach is approved; the status filter makes check and update atomic (REV-59)
-      const lead = await req.tenant!.leads.findOneAndUpdate(
-        { _id: id, status: { $in: OUTREACH_REJECTABLE_STATUSES } },
-        { $set: { status: 'REJECTED' } },
-        { new: true },
-      ).exec();
+      const lead = await req
+        .tenant!.leads.findOneAndUpdate(
+          { _id: id, status: { $in: OUTREACH_REJECTABLE_STATUSES } },
+          { $set: { status: 'REJECTED' } },
+          { new: true },
+        )
+        .exec();
 
       if (!lead) {
         const existing = await req.tenant!.leads.findById(id).exec();
         throw existing ? notRejectable(existing.status) : leadNotFound(id);
       }
 
-      await req.tenant!.campaigns.findOneAndUpdate(
-        { leadId: lead._id },
-        {
-          status: 'REJECTED',
-          bounceReason: req.body.reason,
-        },
-      ).exec();
+      await req
+        .tenant!.campaigns.findOneAndUpdate(
+          { leadId: lead._id },
+          {
+            status: 'REJECTED',
+            bounceReason: req.body.reason,
+          },
+        )
+        .exec();
 
       res.status(200).json({
         success: true,
@@ -274,7 +312,14 @@ router.post(
       await requireSender(req.auth!.organizationId);
 
       const { testEmail, subject, preheader, body } = req.body;
-      const outcome = await sendTestEmailJob({ leadId: id, tenantId: tenantIdOf(req.tenant!), to: testEmail, subject, preheader, body });
+      const outcome = await sendTestEmailJob({
+        leadId: id,
+        tenantId: tenantIdOf(req.tenant!),
+        to: testEmail,
+        subject,
+        preheader,
+        body,
+      });
 
       if (outcome.status === 'timeout') {
         throw new AppError(
@@ -287,9 +332,17 @@ router.post(
       if (outcome.status === 'failed') {
         // The sender may have gone between the check above and the job
         if (outcome.reason.startsWith(SENDER_NOT_CONFIGURED_REASON)) {
-          throw new AppError(409, 'SENDER_NOT_CONFIGURED', 'This studio has no sender yet. The studio owner sets it in Settings.');
+          throw new AppError(
+            409,
+            'SENDER_NOT_CONFIGURED',
+            'This studio has no sender yet. The studio owner sets it in Settings.',
+          );
         }
-        throw new AppError(502, 'EMAIL_SEND_FAILED', `The test email was not simulated: ${outcome.reason}`);
+        throw new AppError(
+          502,
+          'EMAIL_SEND_FAILED',
+          `The test email was not simulated: ${outcome.reason}`,
+        );
       }
 
       res.status(200).json({

@@ -26,18 +26,41 @@ import { Invitation } from '../models/Invitation.model.js';
 import { Business } from '../models/Business.model.js';
 import { LeadAlreadyExistsError, addLeadToBusiness } from '../add-lead-to-business.js';
 import { auditBelongsToLead, findAuditForLead } from '../audit-for-lead.js';
-import { MIGRATE_BUSINESSES_COMMAND, checkBusinessLinks, migrateBusinesses } from '../business-migration.js';
+import {
+  MIGRATE_BUSINESSES_COMMAND,
+  checkBusinessLinks,
+  migrateBusinesses,
+} from '../business-migration.js';
 import { Organization } from '../models/Organization.model.js';
 import { User } from '../models/User.model.js';
 import { Membership } from '../models/Membership.model.js';
-import { MIGRATE_TENANTS_COMMAND, TenantMigrationError, checkTenantLinks, migrateTenants } from '../tenant-migration.js';
+import {
+  MIGRATE_TENANTS_COMMAND,
+  TenantMigrationError,
+  checkTenantLinks,
+  migrateTenants,
+} from '../tenant-migration.js';
 import { ContactRight } from '../models/ContactRight.model.js';
 import { SuppressedAddress } from '../models/SuppressedAddress.model.js';
 import { hashAddress } from '../address-hash.js';
-import { ContactRightRefusedError, endContactRight, findActiveContactRight, grantContactRight } from '../contact-rights.js';
+import {
+  ContactRightRefusedError,
+  endContactRight,
+  findActiveContactRight,
+  grantContactRight,
+} from '../contact-rights.js';
 import { contactAvailabilityByDomain } from '../contact-availability.js';
-import { MIGRATE_CONTACT_RIGHTS_COMMAND, checkContactRights, migrateContactRights } from '../contact-rights-migration.js';
-import { isAddressSuppressed, isBusinessOptedOut, optOutInSession, recordBusinessOptOut } from '../opt-out.js';
+import {
+  MIGRATE_CONTACT_RIGHTS_COMMAND,
+  checkContactRights,
+  migrateContactRights,
+} from '../contact-rights-migration.js';
+import {
+  isAddressSuppressed,
+  isBusinessOptedOut,
+  optOutInSession,
+  recordBusinessOptOut,
+} from '../opt-out.js';
 import {
   createdRightRefundsToCheck,
   markRightRefundCreated,
@@ -48,10 +71,25 @@ import {
 } from '../right-refunds.js';
 import { Lot } from '../models/Lot.model.js';
 import { Interest } from '../models/Interest.model.js';
-import { LotError, PLATFORM_AUDIT_STALE_MS, createLot, createPlatformAudit, listMaskedLots, transitionLot } from '../lots.js';
+import {
+  LotError,
+  PLATFORM_AUDIT_STALE_MS,
+  createLot,
+  createPlatformAudit,
+  listMaskedLots,
+  transitionLot,
+} from '../lots.js';
 import { LotReservation } from '../models/LotReservation.model.js';
 import { PlatformScan } from '../models/PlatformScan.model.js';
-import { SCAN_QUEUE_ERROR, ScanError, failScan, finishScan, incrementScanCounts, requestScan, startScan } from '../scans.js';
+import {
+  SCAN_QUEUE_ERROR,
+  ScanError,
+  failScan,
+  finishScan,
+  incrementScanCounts,
+  requestScan,
+  startScan,
+} from '../scans.js';
 import { LedgerEntry, LedgerAppendOnlyError } from '../models/LedgerEntry.model.js';
 import { appendLedgerEntry } from '../ledger.js';
 import {
@@ -93,7 +131,11 @@ import {
 } from '../owner-previews.js';
 import { PlatformEmail } from '../models/PlatformEmail.model.js';
 import { EMAIL_GUESSED_TAG } from '@revamp/shared-types';
-import { applyPendingOwnerConsent, recordOwnerConsent, type InboundPlacementSettings } from '../owner-consent.js';
+import {
+  applyPendingOwnerConsent,
+  recordOwnerConsent,
+  type InboundPlacementSettings,
+} from '../owner-consent.js';
 import { findOwnerRequestByWithdrawToken, withdrawOwnerConsent } from '../owner-withdrawal.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
@@ -114,7 +156,11 @@ const nextInboundSlot = (now: Date, notBefore?: Date): Date => {
     }
   }
 };
-const inboundSettings: InboundPlacementSettings = { releaseAt: nextInboundSlot, reopenLeadFrom: ['UNSUBSCRIBED'], supersedable: ['DRAFT', 'OPEN'] };
+const inboundSettings: InboundPlacementSettings = {
+  releaseAt: nextInboundSlot,
+  reopenLeadFrom: ['UNSUBSCRIBED'],
+  supersedable: ['DRAFT', 'OPEN'],
+};
 
 const mvpFields = (n: number) => ({
   auditId: new Types.ObjectId(),
@@ -147,7 +193,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
   // REV-201 review I1: after the migration rebuilt leadId_1, previewSlug_1 comes first in the index list,
   // so concurrent first deploys (same slug) get E11000 on the slug, which the server does not retry
   it('concurrent first deploys with one slug all succeed on a migrated layout with retryOnDuplicateKey', async () => {
-    const conn = await mongoose.createConnection(mongo.uri, { dbName: 'revamp-slug-test', autoIndex: false }).asPromise();
+    const conn = await mongoose
+      .createConnection(mongo.uri, { dbName: 'revamp-slug-test', autoIndex: false })
+      .asPromise();
     try {
       const Mvp = conn.model('MvpProject', MvpProject.schema);
       await Mvp.createCollection();
@@ -159,7 +207,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const results = await Promise.allSettled(
           Array.from({ length: 10 }, () =>
             retryOnDuplicateKey(() =>
-              Mvp.findOneAndUpdate({ leadId }, { $set: fields, $inc: { generationCount: 1 } }, { upsert: true, new: true }).exec(),
+              Mvp.findOneAndUpdate(
+                { leadId },
+                { $set: fields, $inc: { generationCount: 1 } },
+                { upsert: true, new: true },
+              ).exec(),
             ),
           ),
         );
@@ -300,8 +352,16 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           orphanedSlugs: ['a-new'],
           // REV-201 review I3: each record's facts, so the dry run can be checked without a query
           docs: [
-            expect.objectContaining({ previewSlug: 'a-old', updatedAt: at('2026-01-01'), kept: true }),
-            expect.objectContaining({ previewSlug: 'a-new', updatedAt: at('2026-02-01'), kept: false }),
+            expect.objectContaining({
+              previewSlug: 'a-old',
+              updatedAt: at('2026-01-01'),
+              kept: true,
+            }),
+            expect.objectContaining({
+              previewSlug: 'a-new',
+              updatedAt: at('2026-02-01'),
+              kept: false,
+            }),
           ],
           sentRemoved: [],
         },
@@ -329,7 +389,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       ]);
       const report = await migrateLeadChildren(conn, { apply: false });
       const group = report.emailcampaigns.groups.find((g) => g.leadId === leadD.toString())!;
-      const older = (await conn.collection('emailcampaigns').findOne({ trackingToken: 'd1' }))!._id.toString();
+      const older = (await conn
+        .collection('emailcampaigns')
+        .findOne({ trackingToken: 'd1' }))!._id.toString();
       expect(group.remove).toEqual([older]);
       expect(group.sentRemoved).toEqual([older]);
     });
@@ -395,8 +457,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       niche: 'other',
       status: 'QUEUED',
     };
-    const add = (lead: Record<string, unknown>) => addLeadToBusiness({ lead, deriveFromAudit: () => ({ set: {}, clearsEmailGuess: false }) });
-    const counts = () => Promise.all([Business.countDocuments(), Lead.countDocuments(), Audit.countDocuments()]);
+    const add = (lead: Record<string, unknown>) =>
+      addLeadToBusiness({ lead, deriveFromAudit: () => ({ set: {}, clearsEmailGuess: false }) });
+    const counts = () =>
+      Promise.all([Business.countDocuments(), Lead.countDocuments(), Audit.countDocuments()]);
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri);
@@ -427,14 +491,28 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     it('leaves nothing when the lead itself is invalid', async () => {
-      await expect(add({ ...leadFields, businessName: undefined })).rejects.toThrow(/Business name/);
+      await expect(add({ ...leadFields, businessName: undefined })).rejects.toThrow(
+        /Business name/,
+      );
       expect(await counts()).toEqual([0, 0, 0]);
     });
   });
 
   describe('seedDemoDataset (REV-199)', () => {
     const ds = buildDemoDataset(new Date('2026-11-21T12:00:00.000Z'));
-    const models = [Lead, Audit, MvpProject, EmailCampaign, AnalyticsEvent, Organization, User, Membership, Business, ContactRight, SuppressedAddress] as const;
+    const models = [
+      Lead,
+      Audit,
+      MvpProject,
+      EmailCampaign,
+      AnalyticsEvent,
+      Organization,
+      User,
+      Membership,
+      Business,
+      ContactRight,
+      SuppressedAddress,
+    ] as const;
     const foreignLead = {
       businessName: 'Real Customer',
       originalUrl: 'https://real.example.org',
@@ -464,18 +542,28 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(await EmailCampaign.countDocuments()).toBe(ds.emailCampaigns.length);
       expect(await AnalyticsEvent.countDocuments()).toBe(ds.analyticsEvents.length);
       expect(report.leads).toEqual({ inserted: ds.leads.length, kept: 0 });
-      expect(await Promise.all([Organization.countDocuments(), User.countDocuments(), Membership.countDocuments()])).toEqual([1, 3, 3]);
+      expect(
+        await Promise.all([
+          Organization.countDocuments(),
+          User.countDocuments(),
+          Membership.countDocuments(),
+        ]),
+      ).toEqual([1, 3, 3]);
       expect(report.users).toEqual({ inserted: 3, kept: 0 });
       // REV-208: every demo lead has its business, and the unique {tenant, business} index accepted all of them
       expect(await Business.countDocuments()).toBe(ds.leads.length);
-      expect(await Lead.countDocuments({ tenantId: { $exists: true }, businessId: { $exists: true } })).toBe(ds.leads.length);
+      expect(
+        await Lead.countDocuments({ tenantId: { $exists: true }, businessId: { $exists: true } }),
+      ).toBe(ds.leads.length);
     });
 
     it('seeds the contact registry: a right and hold per business, the florist opted out (REV-224)', async () => {
       await seedDemoDataset(ds, { reset: false });
       expect(await ContactRight.countDocuments()).toBe(ds.contactRights.length);
       expect(await SuppressedAddress.countDocuments()).toBe(1);
-      expect(await Business.countDocuments({ contactHold: { $exists: true } })).toBe(ds.contactRights.length);
+      expect(await Business.countDocuments({ contactHold: { $exists: true } })).toBe(
+        ds.contactRights.length,
+      );
       expect(await Business.countDocuments({ optedOutAt: { $exists: true } })).toBe(1);
       const again = await seedDemoDataset(ds, { reset: false });
       expect(again.contactRights).toEqual({ inserted: 0, kept: ds.contactRights.length });
@@ -490,36 +578,66 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await seedDemoDataset(ds, { reset: false });
       const right = ds.contactRights[0]!;
       await ContactRight.deleteOne({ _id: right._id });
-      await ContactRight.create({ tenantId: right.tenantId, businessId: right.businessId, leadId: right.leadId, source: 'MIGRATION', grantedAt: right.grantedAt, expiresAt: right.expiresAt, cooldownUntil: right.cooldownUntil });
+      await ContactRight.create({
+        tenantId: right.tenantId,
+        businessId: right.businessId,
+        leadId: right.leadId,
+        source: 'MIGRATION',
+        grantedAt: right.grantedAt,
+        expiresAt: right.expiresAt,
+        cooldownUntil: right.cooldownUntil,
+      });
       const hash = ds.suppressedAddresses[0]!.hash;
       await SuppressedAddress.deleteOne({ hash });
       await SuppressedAddress.create({ hash });
       await seedDemoDataset(ds, { reset: true });
       expect(await ContactRight.countDocuments()).toBe(ds.contactRights.length);
       expect(await ContactRight.countDocuments({ _id: right._id })).toBe(1);
-      expect(await SuppressedAddress.countDocuments({ hash, _id: ds.suppressedAddresses[0]!._id })).toBe(1);
+      expect(
+        await SuppressedAddress.countDocuments({ hash, _id: ds.suppressedAddresses[0]!._id }),
+      ).toBe(1);
     });
 
     it('a plain run adds no second right to a business the migration already claimed (REV-224)', async () => {
       await seedDemoDataset(ds, { reset: false });
-      await Promise.all([ContactRight.deleteMany({}), SuppressedAddress.deleteMany({}), Business.updateMany({}, { $unset: { contactHold: 1, optedOutAt: 1 } })]);
-      await migrateContactRights({ apply: true, durations: { rightDays: 14, cooldownDays: 30 }, now: new Date('2026-11-21T12:00:00.000Z') });
+      await Promise.all([
+        ContactRight.deleteMany({}),
+        SuppressedAddress.deleteMany({}),
+        Business.updateMany({}, { $unset: { contactHold: 1, optedOutAt: 1 } }),
+      ]);
+      await migrateContactRights({
+        apply: true,
+        durations: { rightDays: 14, cooldownDays: 30 },
+        now: new Date('2026-11-21T12:00:00.000Z'),
+      });
       const claimed = await ContactRight.find().lean();
       expect(claimed.length).toBeGreaterThan(0);
       const report = await seedDemoDataset(ds, { reset: false });
       expect(report.suppressedAddresses.inserted).toBe(0);
       // A business the migration left free (its only lead is closed) may get the seed's right; none gets two
-      const perBusiness = await ContactRight.aggregate([{ $group: { _id: '$businessId', n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }]);
+      const perBusiness = await ContactRight.aggregate([
+        { $group: { _id: '$businessId', n: { $sum: 1 } } },
+        { $match: { n: { $gt: 1 } } },
+      ]);
       expect(perBusiness).toEqual([]);
-      for (const right of claimed) expect(await ContactRight.countDocuments({ _id: right._id })).toBe(1);
+      for (const right of claimed)
+        expect(await ContactRight.countDocuments({ _id: right._id })).toBe(1);
     });
 
     it('leaves a real user and organization alone, also on reset (REV-206)', async () => {
-      const real = await createOrganizationWithOwner({ email: 'real@studio.example', passwordHash: 'scrypt$a$b', organizationName: 'Real Studio' });
+      const real = await createOrganizationWithOwner({
+        email: 'real@studio.example',
+        passwordHash: 'scrypt$a$b',
+        organizationName: 'Real Studio',
+      });
       await seedDemoDataset(ds, { reset: false });
       await seedDemoDataset(ds, { reset: true });
-      expect(await User.findById(real.user._id).lean()).toMatchObject({ email: 'real@studio.example' });
-      expect(await Organization.findById(real.organization._id).lean()).toMatchObject({ name: 'Real Studio' });
+      expect(await User.findById(real.user._id).lean()).toMatchObject({
+        email: 'real@studio.example',
+      });
+      expect(await Organization.findById(real.organization._id).lean()).toMatchObject({
+        name: 'Real Studio',
+      });
       expect(await Membership.countDocuments()).toBe(4);
     });
 
@@ -562,13 +680,19 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const foreign = await Lead.create(foreignLead);
       await seedDemoDataset(ds, { reset: false });
       await seedDemoDataset(ds, { reset: true });
-      expect(await Lead.findById(foreign._id).lean()).toMatchObject({ businessName: 'Real Customer' });
+      expect(await Lead.findById(foreign._id).lean()).toMatchObject({
+        businessName: 'Real Customer',
+      });
       expect(await Lead.countDocuments()).toBe(ds.leads.length + 1);
     });
 
     it('a unique clash rolls the whole seed back', async () => {
       const foreign = await Lead.create(foreignLead);
-      await EmailCampaign.create({ ...campaignFields(1), leadId: foreign._id, trackingToken: ds.emailCampaigns[0]!.trackingToken });
+      await EmailCampaign.create({
+        ...campaignFields(1),
+        leadId: foreign._id,
+        trackingToken: ds.emailCampaigns[0]!.trackingToken,
+      });
       await expect(seedDemoDataset(ds, { reset: false })).rejects.toThrow(/E11000|duplicate/);
       expect(await Lead.countDocuments({ _id: { $in: ds.leads.map((l) => l._id) } })).toBe(0);
       expect(await Audit.countDocuments()).toBe(0);
@@ -588,7 +712,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri);
-      await Promise.all([Lead, Audit, MvpProject, EmailCampaign, AnalyticsEvent].map((m) => (m as typeof Lead).init()));
+      await Promise.all(
+        [Lead, Audit, MvpProject, EmailCampaign, AnalyticsEvent].map((m) =>
+          (m as typeof Lead).init(),
+        ),
+      );
     });
 
     afterAll(async () => {
@@ -596,30 +724,47 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     beforeEach(async () => {
-      await Promise.all([Lead, Audit, MvpProject, EmailCampaign, AnalyticsEvent].map((m) => (m as typeof Lead).deleteMany({})));
+      await Promise.all(
+        [Lead, Audit, MvpProject, EmailCampaign, AnalyticsEvent].map((m) =>
+          (m as typeof Lead).deleteMany({}),
+        ),
+      );
     });
 
     it('matches ordinary AUDITED leads and never a seeded demo lead', async () => {
       await seedDemoDataset(ds, { reset: false });
       // the seed really holds AUDITED leads, so the exclusion is what keeps them out
-      expect(await Lead.countDocuments({ status: 'AUDITED', _id: { $in: ds.leads.map((l) => l._id) } })).toBeGreaterThan(0);
+      expect(
+        await Lead.countDocuments({ status: 'AUDITED', _id: { $in: ds.leads.map((l) => l._id) } }),
+      ).toBeGreaterThan(0);
       const plain = await Lead.create(audited('Plain Customer', []));
       const tagged = await Lead.create(audited('Tagged Customer', ['vip']));
       await Lead.create(audited('Mixed Demo', ['vip', 'demo-seed']));
       await Lead.create({ ...audited('Queued Customer', []), status: 'QUEUED' });
       // a lead written without the field at all (before it had a default, or raw) is still recovered
-      const { insertedId: untagged } = await Lead.collection.insertOne({ ...audited('Untagged Customer', []), tags: undefined });
+      const { insertedId: untagged } = await Lead.collection.insertOne({
+        ...audited('Untagged Customer', []),
+        tags: undefined,
+      });
       await Lead.collection.updateOne({ _id: untagged }, { $unset: { tags: '' } });
 
       const found = await Lead.find(stalledAuditedLeadFilter()).lean();
-      expect(found.map((l) => String(l._id)).sort()).toEqual([String(plain._id), String(tagged._id), String(untagged)].sort());
+      expect(found.map((l) => String(l._id)).sort()).toEqual(
+        [String(plain._id), String(tagged._id), String(untagged)].sort(),
+      );
       const seededAudited = ds.leads.filter((l) => l.status === 'AUDITED').length;
       expect(await Lead.countDocuments(skippedDemoLeadFilter())).toBe(seededAudited + 1);
     });
   });
 
   describe('approveOutreachWithCampaign and revertOutreachApproval (REV-203)', () => {
-    const leadFields = { businessName: 'Approve Co', originalUrl: 'https://approve.test', domain: 'approve.test', niche: 'other', contactEmail: 'owner@approve.test' };
+    const leadFields = {
+      businessName: 'Approve Co',
+      originalUrl: 'https://approve.test',
+      domain: 'approve.test',
+      niche: 'other',
+      contactEmail: 'owner@approve.test',
+    };
     const approved = (n: number) => ({
       status: 'SCHEDULED',
       senderEmail: 'sender@revamp.test',
@@ -659,10 +804,16 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it("writes the campaign with the lead's studio, also onto a campaign that already exists without one (REV-209)", async () => {
       const studio = new Types.ObjectId();
       const lead = await Lead.create({ ...leadFields, status: 'NEEDS_APPROVAL', tenantId: studio });
-      await EmailCampaign.collection.insertOne({ leadId: lead._id, status: 'NEEDS_APPROVAL', trackingToken: 'old-draft' });
+      await EmailCampaign.collection.insertOne({
+        leadId: lead._id,
+        status: 'NEEDS_APPROVAL',
+        trackingToken: 'old-draft',
+      });
       const result = await approveOutreachWithCampaign(String(lead._id), approved(9));
       expect(String(result?.campaign.tenantId)).toBe(String(studio));
-      expect(String((await EmailCampaign.findOne({ leadId: lead._id }).lean())?.tenantId)).toBe(String(studio));
+      expect(String((await EmailCampaign.findOne({ leadId: lead._id }).lean())?.tenantId)).toBe(
+        String(studio),
+      );
     });
 
     it('leaves the studio off the campaign of a lead that has none (before the migration)', async () => {
@@ -676,7 +827,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockImplementationOnce(() => {
         throw new Error('boom');
       });
-      await expect(approveOutreachWithCampaign(String(lead._id), approved(2))).rejects.toThrow('boom');
+      await expect(approveOutreachWithCampaign(String(lead._id), approved(2))).rejects.toThrow(
+        'boom',
+      );
       expect((await Lead.findById(lead._id).lean())?.status).toBe('NEEDS_APPROVAL');
       expect(await EmailCampaign.countDocuments()).toBe(0);
     });
@@ -700,13 +853,16 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(campaign?.scheduledAt).toBeUndefined();
     });
 
-    it.each(['SENDING', 'DELIVERED'])('does not revert a lead whose campaign the worker already took (%s, review I1)', async (status) => {
-      const lead = await Lead.create({ ...leadFields, status: 'SCHEDULED' });
-      await EmailCampaign.create({ ...approved(6), status, leadId: lead._id });
-      expect(await revertOutreachApproval(String(lead._id))).toBe(false);
-      expect((await Lead.findById(lead._id).lean())?.status).toBe('SCHEDULED');
-      expect((await EmailCampaign.findOne({ leadId: lead._id }).lean())?.status).toBe(status);
-    });
+    it.each(['SENDING', 'DELIVERED'])(
+      'does not revert a lead whose campaign the worker already took (%s, review I1)',
+      async (status) => {
+        const lead = await Lead.create({ ...leadFields, status: 'SCHEDULED' });
+        await EmailCampaign.create({ ...approved(6), status, leadId: lead._id });
+        expect(await revertOutreachApproval(String(lead._id))).toBe(false);
+        expect((await Lead.findById(lead._id).lean())?.status).toBe('SCHEDULED');
+        expect((await EmailCampaign.findOne({ leadId: lead._id }).lean())?.status).toBe(status);
+      },
+    );
 
     it('lets exactly one of two concurrent approvals through, with one campaign (review I2)', async () => {
       const lead = await Lead.create({ ...leadFields, status: 'NEEDS_APPROVAL' });
@@ -735,7 +891,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('revertOutreachApproval stores outreachError on the lead, and approving again clears it (REV-226)', async () => {
       const lead = await Lead.create({ ...leadFields, status: 'NEEDS_APPROVAL' });
       await approveOutreachWithCampaign(String(lead._id), approved(11));
-      const outreachError = { code: 'CONTACT_RIGHT_EXPIRED' as const, message: 'Ended before sending', at: new Date() };
+      const outreachError = {
+        code: 'CONTACT_RIGHT_EXPIRED' as const,
+        message: 'Ended before sending',
+        at: new Date(),
+      };
       expect(await revertOutreachApproval(String(lead._id), { outreachError })).toBe(true);
       const reverted = await Lead.findById(lead._id).lean();
       expect(reverted?.status).toBe('NEEDS_APPROVAL');
@@ -749,7 +909,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const lead = await Lead.create({ ...leadFields, status: 'NEEDS_APPROVAL' });
       await approveOutreachWithCampaign(String(lead._id), approved(13));
       await expect(
-        revertOutreachApproval(String(lead._id), { outreachError: { code: 'NOPE', message: 'x', at: new Date() } as never }),
+        revertOutreachApproval(String(lead._id), {
+          outreachError: { code: 'NOPE', message: 'x', at: new Date() } as never,
+        }),
       ).rejects.toThrow();
       expect((await Lead.findById(lead._id).lean())?.status).toBe('SCHEDULED');
     });
@@ -781,7 +943,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     beforeEach(async () => {
-      await Promise.all([Organization.deleteMany({}), User.deleteMany({}), Membership.deleteMany({})]);
+      await Promise.all([
+        Organization.deleteMany({}),
+        User.deleteMany({}),
+        Membership.deleteMany({}),
+      ]);
     });
 
     it('writes the organization, the user and an owner membership that link to each other', async () => {
@@ -790,13 +956,27 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(String(result.membership.userId)).toBe(String(result.user._id));
       expect(String(result.membership.organizationId)).toBe(String(result.organization._id));
       expect(result.organization.name).toBe('Studio 1');
-      expect(await Promise.all([Organization.countDocuments(), User.countDocuments(), Membership.countDocuments()])).toEqual([1, 1, 1]);
+      expect(
+        await Promise.all([
+          Organization.countDocuments(),
+          User.countDocuments(),
+          Membership.countDocuments(),
+        ]),
+      ).toEqual([1, 1, 1]);
     });
 
     it('leaves no user and no organization when the membership insert fails', async () => {
       vi.spyOn(Membership, 'create').mockRejectedValueOnce(new Error('membership insert failed'));
-      await expect(createOrganizationWithOwner(owner(2))).rejects.toThrow('membership insert failed');
-      expect(await Promise.all([Organization.countDocuments(), User.countDocuments(), Membership.countDocuments()])).toEqual([0, 0, 0]);
+      await expect(createOrganizationWithOwner(owner(2))).rejects.toThrow(
+        'membership insert failed',
+      );
+      expect(
+        await Promise.all([
+          Organization.countDocuments(),
+          User.countDocuments(),
+          Membership.countDocuments(),
+        ]),
+      ).toEqual([0, 0, 0]);
       vi.restoreAllMocks();
     });
 
@@ -804,15 +984,29 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await createOrganizationWithOwner(owner(3, 'same@studio.test'));
       const second = createOrganizationWithOwner(owner(4, 'SAME@Studio.Test'));
       await expect(second).rejects.toMatchObject({ code: 11000 });
-      expect(await Promise.all([Organization.countDocuments(), User.countDocuments(), Membership.countDocuments()])).toEqual([1, 1, 1]);
+      expect(
+        await Promise.all([
+          Organization.countDocuments(),
+          User.countDocuments(),
+          Membership.countDocuments(),
+        ]),
+      ).toEqual([1, 1, 1]);
     });
 
     it('keeps one user, one organization and one membership when 20 registrations of one email race', async () => {
       const results = await Promise.allSettled(
-        Array.from({ length: 20 }, (_, i) => createOrganizationWithOwner(owner(i, 'race@studio.test'))),
+        Array.from({ length: 20 }, (_, i) =>
+          createOrganizationWithOwner(owner(i, 'race@studio.test')),
+        ),
       );
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-      expect(await Promise.all([Organization.countDocuments(), User.countDocuments(), Membership.countDocuments()])).toEqual([1, 1, 1]);
+      expect(
+        await Promise.all([
+          Organization.countDocuments(),
+          User.countDocuments(),
+          Membership.countDocuments(),
+        ]),
+      ).toEqual([1, 1, 1]);
     });
 
     it('allows one user a membership in two organizations but not two in the same one', async () => {
@@ -835,7 +1029,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     const newUser = (email: string) => User.create({ email, passwordHash: 'scrypt$salt$hash' });
     const roleOf = async (userId: unknown, organizationId: unknown) =>
       (await Membership.findOne({ userId, organizationId }).lean())?.role;
-    const code = (promise: Promise<unknown>) => promise.then(() => undefined, (e: { code?: unknown }) => e.code);
+    const code = (promise: Promise<unknown>) =>
+      promise.then(
+        () => undefined,
+        (e: { code?: unknown }) => e.code,
+      );
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-invitation-test' });
@@ -845,13 +1043,24 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await mongoose.disconnect();
     });
     beforeEach(async () => {
-      await Promise.all([Organization.deleteMany({}), User.deleteMany({}), Membership.deleteMany({}), Invitation.deleteMany({})]);
+      await Promise.all([
+        Organization.deleteMany({}),
+        User.deleteMany({}),
+        Membership.deleteMany({}),
+        Invitation.deleteMany({}),
+      ]);
     });
 
     describe('createInvitation', () => {
       it('returns a one-time token and stores only its hash', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(1));
-        const { invitation, token } = await createInvitation({ organizationId: organization._id, email: 'Ann@Studio.Test', role: 'operator', invitedBy: user._id, now: NOW });
+        const { invitation, token } = await createInvitation({
+          organizationId: organization._id,
+          email: 'Ann@Studio.Test',
+          role: 'operator',
+          invitedBy: user._id,
+          now: NOW,
+        });
         expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
         const stored = await Invitation.findById(invitation.id).lean();
         expect(stored?.tokenHash).toBe(hashInvitationToken(token));
@@ -862,8 +1071,20 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('replaces the pending invitation for the same email: the older token stops working', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(2));
-        const first = await createInvitation({ organizationId: organization._id, email: 'a@b.co', role: 'viewer', invitedBy: user._id, now: NOW });
-        const second = await createInvitation({ organizationId: organization._id, email: 'a@b.co', role: 'operator', invitedBy: user._id, now: NOW });
+        const first = await createInvitation({
+          organizationId: organization._id,
+          email: 'a@b.co',
+          role: 'viewer',
+          invitedBy: user._id,
+          now: NOW,
+        });
+        const second = await createInvitation({
+          organizationId: organization._id,
+          email: 'a@b.co',
+          role: 'operator',
+          invitedBy: user._id,
+          now: NOW,
+        });
         expect(await code(findInvitation(first.token, NOW))).toBe('INVITATION_EXPIRED');
         expect((await findInvitation(second.token, NOW)).role).toBe('operator');
         expect(await Invitation.countDocuments({ revokedAt: null })).toBe(1);
@@ -871,7 +1092,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('refuses an email that already belongs to a member with ALREADY_MEMBER', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(3));
-        expect(await code(createInvitation({ organizationId: organization._id, email: 'OWNER3@studio.test', role: 'viewer', invitedBy: user._id, now: NOW }))).toBe('ALREADY_MEMBER');
+        expect(
+          await code(
+            createInvitation({
+              organizationId: organization._id,
+              email: 'OWNER3@studio.test',
+              role: 'viewer',
+              invitedBy: user._id,
+              now: NOW,
+            }),
+          ),
+        ).toBe('ALREADY_MEMBER');
         expect(await Invitation.countDocuments()).toBe(0);
       });
     });
@@ -880,9 +1111,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('is INVITATION_NOT_FOUND for an unknown token, and INVITATION_EXPIRED for an expired, used or revoked one', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(4));
         expect(await code(findInvitation('nope', NOW))).toBe('INVITATION_NOT_FOUND');
-        const { invitation, token } = await createInvitation({ organizationId: organization._id, email: 'a@b.co', role: 'viewer', invitedBy: user._id, now: NOW });
+        const { invitation, token } = await createInvitation({
+          organizationId: organization._id,
+          email: 'a@b.co',
+          role: 'viewer',
+          invitedBy: user._id,
+          now: NOW,
+        });
         expect((await findInvitation(token, NOW)).organizationName).toBe('Studio 4');
-        expect(await code(findInvitation(token, new Date(NOW.getTime() + 7 * 86_400_000)))).toBe('INVITATION_EXPIRED');
+        expect(await code(findInvitation(token, new Date(NOW.getTime() + 7 * 86_400_000)))).toBe(
+          'INVITATION_EXPIRED',
+        );
         await Invitation.updateOne({ _id: invitation.id }, { acceptedAt: NOW });
         expect(await code(findInvitation(token, NOW))).toBe('INVITATION_EXPIRED');
         await Invitation.updateOne({ _id: invitation.id }, { acceptedAt: null, revokedAt: NOW });
@@ -893,39 +1132,88 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     describe('acceptInvitationAsMember', () => {
       it('adds a membership with the invited role and uses the invitation up', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(5));
-        const { token } = await createInvitation({ organizationId: organization._id, email: 'ann@studio.test', role: 'operator', invitedBy: user._id, now: NOW });
+        const { token } = await createInvitation({
+          organizationId: organization._id,
+          email: 'ann@studio.test',
+          role: 'operator',
+          invitedBy: user._id,
+          now: NOW,
+        });
         const ann = await newUser('ann@studio.test');
-        const result = await acceptInvitationAsMember({ token, userId: ann._id, userEmail: ann.email, now: NOW });
+        const result = await acceptInvitationAsMember({
+          token,
+          userId: ann._id,
+          userEmail: ann.email,
+          now: NOW,
+        });
         expect(result.membership.role).toBe('operator');
         expect(String(result.organization._id)).toBe(String(organization._id));
-        expect(await code(acceptInvitationAsMember({ token, userId: ann._id, userEmail: ann.email, now: NOW }))).toBe('INVITATION_EXPIRED');
+        expect(
+          await code(
+            acceptInvitationAsMember({ token, userId: ann._id, userEmail: ann.email, now: NOW }),
+          ),
+        ).toBe('INVITATION_EXPIRED');
         expect(await Membership.countDocuments({ organizationId: organization._id })).toBe(2);
       });
 
       it('refuses another email with INVITATION_EMAIL_MISMATCH and leaves the invitation usable', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(6));
-        const { token } = await createInvitation({ organizationId: organization._id, email: 'ann@studio.test', role: 'viewer', invitedBy: user._id, now: NOW });
+        const { token } = await createInvitation({
+          organizationId: organization._id,
+          email: 'ann@studio.test',
+          role: 'viewer',
+          invitedBy: user._id,
+          now: NOW,
+        });
         const bob = await newUser('bob@studio.test');
-        expect(await code(acceptInvitationAsMember({ token, userId: bob._id, userEmail: bob.email, now: NOW }))).toBe('INVITATION_EMAIL_MISMATCH');
+        expect(
+          await code(
+            acceptInvitationAsMember({ token, userId: bob._id, userEmail: bob.email, now: NOW }),
+          ),
+        ).toBe('INVITATION_EMAIL_MISMATCH');
         expect((await findInvitation(token, NOW)).email).toBe('ann@studio.test');
         expect(await Membership.countDocuments({ organizationId: organization._id })).toBe(1);
       });
 
       it('rolls the acceptance back when the user is already a member (ALREADY_MEMBER), keeping the invitation usable', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(7));
-        const { token } = await createInvitation({ organizationId: organization._id, email: 'ann@studio.test', role: 'viewer', invitedBy: user._id, now: NOW });
+        const { token } = await createInvitation({
+          organizationId: organization._id,
+          email: 'ann@studio.test',
+          role: 'viewer',
+          invitedBy: user._id,
+          now: NOW,
+        });
         const ann = await newUser('ann@studio.test');
-        await Membership.create({ userId: ann._id, organizationId: organization._id, role: 'owner' });
-        expect(await code(acceptInvitationAsMember({ token, userId: ann._id, userEmail: ann.email, now: NOW }))).toBe('ALREADY_MEMBER');
+        await Membership.create({
+          userId: ann._id,
+          organizationId: organization._id,
+          role: 'owner',
+        });
+        expect(
+          await code(
+            acceptInvitationAsMember({ token, userId: ann._id, userEmail: ann.email, now: NOW }),
+          ),
+        ).toBe('ALREADY_MEMBER');
         expect(await Invitation.countDocuments({ acceptedAt: { $ne: null } })).toBe(0);
         expect(await roleOf(ann._id, organization._id)).toBe('owner');
       });
 
       it('lets exactly one of 20 racing accepts through', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(8));
-        const { token } = await createInvitation({ organizationId: organization._id, email: 'ann@studio.test', role: 'viewer', invitedBy: user._id, now: NOW });
+        const { token } = await createInvitation({
+          organizationId: organization._id,
+          email: 'ann@studio.test',
+          role: 'viewer',
+          invitedBy: user._id,
+          now: NOW,
+        });
         const ann = await newUser('ann@studio.test');
-        const results = await Promise.allSettled(Array.from({ length: 20 }, () => acceptInvitationAsMember({ token, userId: ann._id, userEmail: ann.email, now: NOW })));
+        const results = await Promise.allSettled(
+          Array.from({ length: 20 }, () =>
+            acceptInvitationAsMember({ token, userId: ann._id, userEmail: ann.email, now: NOW }),
+          ),
+        );
         expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
         expect(await Membership.countDocuments({ userId: ann._id })).toBe(1);
       });
@@ -935,11 +1223,26 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('can be invited again and rejoin with the same account', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(60));
         const ann = await newUser('ann@studio.test');
-        await Membership.create({ userId: ann._id, organizationId: organization._id, role: 'operator' });
+        await Membership.create({
+          userId: ann._id,
+          organizationId: organization._id,
+          role: 'operator',
+        });
         await removeMember({ organizationId: organization._id, userId: ann._id });
         expect(await roleOf(ann._id, organization._id)).toBeUndefined();
-        const { token } = await createInvitation({ organizationId: organization._id, email: 'ann@studio.test', role: 'viewer', invitedBy: user._id, now: NOW });
-        const result = await acceptInvitationAsMember({ token, userId: ann._id, userEmail: ann.email, now: NOW });
+        const { token } = await createInvitation({
+          organizationId: organization._id,
+          email: 'ann@studio.test',
+          role: 'viewer',
+          invitedBy: user._id,
+          now: NOW,
+        });
+        const result = await acceptInvitationAsMember({
+          token,
+          userId: ann._id,
+          userEmail: ann.email,
+          now: NOW,
+        });
         expect(result.membership.role).toBe('viewer');
         expect(await User.countDocuments({ email: 'ann@studio.test' })).toBe(1);
       });
@@ -949,10 +1252,31 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('leave exactly one pending: only the newest link works', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(61));
         const created = await Promise.all(
-          Array.from({ length: 10 }, () => createInvitation({ organizationId: organization._id, email: 'ann@studio.test', role: 'viewer', invitedBy: user._id, now: NOW })),
+          Array.from({ length: 10 }, () =>
+            createInvitation({
+              organizationId: organization._id,
+              email: 'ann@studio.test',
+              role: 'viewer',
+              invitedBy: user._id,
+              now: NOW,
+            }),
+          ),
         );
-        expect(await Invitation.countDocuments({ organizationId: organization._id, acceptedAt: null, revokedAt: null })).toBe(1);
-        const usable = await Promise.all(created.map((c) => findInvitation(c.token, NOW).then(() => true, () => false)));
+        expect(
+          await Invitation.countDocuments({
+            organizationId: organization._id,
+            acceptedAt: null,
+            revokedAt: null,
+          }),
+        ).toBe(1);
+        const usable = await Promise.all(
+          created.map((c) =>
+            findInvitation(c.token, NOW).then(
+              () => true,
+              () => false,
+            ),
+          ),
+        );
         expect(usable.filter(Boolean)).toHaveLength(1);
       });
     });
@@ -960,20 +1284,65 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     describe('registerWithInvitation', () => {
       it('creates the user and the membership with the invited role in one go, and uses the invitation up', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(9));
-        const { token } = await createInvitation({ organizationId: organization._id, email: 'ann@studio.test', role: 'viewer', invitedBy: user._id, now: NOW });
-        const result = await registerWithInvitation({ token, email: 'ann@studio.test', passwordHash: 'scrypt$s$h', name: 'Ann', now: NOW });
+        const { token } = await createInvitation({
+          organizationId: organization._id,
+          email: 'ann@studio.test',
+          role: 'viewer',
+          invitedBy: user._id,
+          now: NOW,
+        });
+        const result = await registerWithInvitation({
+          token,
+          email: 'ann@studio.test',
+          passwordHash: 'scrypt$s$h',
+          name: 'Ann',
+          now: NOW,
+        });
         expect(result.membership.role).toBe('viewer');
         expect(result.user.name).toBe('Ann');
-        expect(await code(registerWithInvitation({ token, email: 'ann@studio.test', passwordHash: 'scrypt$s$h', now: NOW }))).toBe('INVITATION_EXPIRED');
+        expect(
+          await code(
+            registerWithInvitation({
+              token,
+              email: 'ann@studio.test',
+              passwordHash: 'scrypt$s$h',
+              now: NOW,
+            }),
+          ),
+        ).toBe('INVITATION_EXPIRED');
         expect(await User.countDocuments({ email: 'ann@studio.test' })).toBe(1);
       });
 
       it('refuses another email, and leaves no user and a usable invitation when the email is taken', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(10));
-        const { token } = await createInvitation({ organizationId: organization._id, email: 'ann@studio.test', role: 'viewer', invitedBy: user._id, now: NOW });
-        expect(await code(registerWithInvitation({ token, email: 'bob@studio.test', passwordHash: 'x', now: NOW }))).toBe('INVITATION_EMAIL_MISMATCH');
+        const { token } = await createInvitation({
+          organizationId: organization._id,
+          email: 'ann@studio.test',
+          role: 'viewer',
+          invitedBy: user._id,
+          now: NOW,
+        });
+        expect(
+          await code(
+            registerWithInvitation({
+              token,
+              email: 'bob@studio.test',
+              passwordHash: 'x',
+              now: NOW,
+            }),
+          ),
+        ).toBe('INVITATION_EMAIL_MISMATCH');
         await newUser('ann@studio.test');
-        expect(await code(registerWithInvitation({ token, email: 'ann@studio.test', passwordHash: 'x', now: NOW }))).toBe(11000);
+        expect(
+          await code(
+            registerWithInvitation({
+              token,
+              email: 'ann@studio.test',
+              passwordHash: 'x',
+              now: NOW,
+            }),
+          ),
+        ).toBe(11000);
         expect(await Invitation.countDocuments({ acceptedAt: { $ne: null } })).toBe(0);
         expect(await Membership.countDocuments({ organizationId: organization._id })).toBe(1);
       });
@@ -983,22 +1352,48 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const withTwoOwners = async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(20));
         const second = await newUser('second@studio.test');
-        await Membership.create({ userId: second._id, organizationId: organization._id, role: 'owner' });
+        await Membership.create({
+          userId: second._id,
+          organizationId: organization._id,
+          role: 'owner',
+        });
         return { organization, first: user, second };
       };
 
       it('changes a role and reports a missing member as MEMBER_NOT_FOUND', async () => {
         const { organization, first, second } = await withTwoOwners();
-        await changeMemberRole({ organizationId: organization._id, userId: second._id, role: 'viewer' });
+        await changeMemberRole({
+          organizationId: organization._id,
+          userId: second._id,
+          role: 'viewer',
+        });
         expect(await roleOf(second._id, organization._id)).toBe('viewer');
         expect(await roleOf(first._id, organization._id)).toBe('owner');
-        expect(await code(changeMemberRole({ organizationId: organization._id, userId: new Types.ObjectId(), role: 'viewer' }))).toBe('MEMBER_NOT_FOUND');
+        expect(
+          await code(
+            changeMemberRole({
+              organizationId: organization._id,
+              userId: new Types.ObjectId(),
+              role: 'viewer',
+            }),
+          ),
+        ).toBe('MEMBER_NOT_FOUND');
       });
 
       it('refuses to demote or remove the last owner with LAST_OWNER', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(21));
-        expect(await code(changeMemberRole({ organizationId: organization._id, userId: user._id, role: 'operator' }))).toBe('LAST_OWNER');
-        expect(await code(removeMember({ organizationId: organization._id, userId: user._id }))).toBe('LAST_OWNER');
+        expect(
+          await code(
+            changeMemberRole({
+              organizationId: organization._id,
+              userId: user._id,
+              role: 'operator',
+            }),
+          ),
+        ).toBe('LAST_OWNER');
+        expect(
+          await code(removeMember({ organizationId: organization._id, userId: user._id })),
+        ).toBe('LAST_OWNER');
         expect(await roleOf(user._id, organization._id)).toBe('owner');
       });
 
@@ -1007,19 +1402,27 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         await removeMember({ organizationId: organization._id, userId: second._id });
         expect(await roleOf(second._id, organization._id)).toBeUndefined();
         expect(await User.findById(second._id).lean()).not.toBeNull();
-        expect(await code(removeMember({ organizationId: organization._id, userId: first._id }))).toBe('LAST_OWNER');
+        expect(
+          await code(removeMember({ organizationId: organization._id, userId: first._id })),
+        ).toBe('LAST_OWNER');
       });
 
       it('never leaves an organization without an owner when two owners demote each other at once', async () => {
         for (let round = 0; round < 5; round++) {
           const { organization, user: a } = await createOrganizationWithOwner(owner(30 + round));
           const b = await newUser(`b${round}@studio.test`);
-          await Membership.create({ userId: b._id, organizationId: organization._id, role: 'owner' });
+          await Membership.create({
+            userId: b._id,
+            organizationId: organization._id,
+            role: 'owner',
+          });
           await Promise.allSettled([
             changeMemberRole({ organizationId: organization._id, userId: a._id, role: 'viewer' }),
             changeMemberRole({ organizationId: organization._id, userId: b._id, role: 'viewer' }),
           ]);
-          expect(await Membership.countDocuments({ organizationId: organization._id, role: 'owner' })).toBe(1);
+          expect(
+            await Membership.countDocuments({ organizationId: organization._id, role: 'owner' }),
+          ).toBe(1);
         }
       });
 
@@ -1031,14 +1434,25 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           removeMember({ organizationId: organization._id, userId: a._id }),
           removeMember({ organizationId: organization._id, userId: b._id }),
         ]);
-        expect(await Membership.countDocuments({ organizationId: organization._id, role: 'owner' })).toBe(1);
+        expect(
+          await Membership.countDocuments({ organizationId: organization._id, role: 'owner' }),
+        ).toBe(1);
       });
 
       it('does not touch another organization with the same user', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(41));
-        const other = await createOrganizationWithOwner({ ...owner(42), email: 'other42@studio.test' });
-        await Membership.create({ userId: user._id, organizationId: other.organization._id, role: 'viewer' });
-        await removeMember({ organizationId: other.organization._id, userId: user._id }).catch(() => undefined);
+        const other = await createOrganizationWithOwner({
+          ...owner(42),
+          email: 'other42@studio.test',
+        });
+        await Membership.create({
+          userId: user._id,
+          organizationId: other.organization._id,
+          role: 'viewer',
+        });
+        await removeMember({ organizationId: other.organization._id, userId: user._id }).catch(
+          () => undefined,
+        );
         expect(await roleOf(user._id, organization._id)).toBe('owner');
       });
     });
@@ -1046,12 +1460,32 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     describe('listOrganizationMembers', () => {
       it('lists members with their user and only pending invitations', async () => {
         const { organization, user } = await createOrganizationWithOwner(owner(50));
-        const pending = await createInvitation({ organizationId: organization._id, email: 'p@studio.test', role: 'viewer', invitedBy: user._id, now: NOW });
-        const used = await createInvitation({ organizationId: organization._id, email: 'u@studio.test', role: 'viewer', invitedBy: user._id, now: NOW });
+        const pending = await createInvitation({
+          organizationId: organization._id,
+          email: 'p@studio.test',
+          role: 'viewer',
+          invitedBy: user._id,
+          now: NOW,
+        });
+        const used = await createInvitation({
+          organizationId: organization._id,
+          email: 'u@studio.test',
+          role: 'viewer',
+          invitedBy: user._id,
+          now: NOW,
+        });
         await Invitation.updateOne({ _id: used.invitation.id }, { acceptedAt: NOW });
-        const expired = await createInvitation({ organizationId: organization._id, email: 'e@studio.test', role: 'viewer', invitedBy: user._id, now: new Date(NOW.getTime() - 8 * 86_400_000) });
+        const expired = await createInvitation({
+          organizationId: organization._id,
+          email: 'e@studio.test',
+          role: 'viewer',
+          invitedBy: user._id,
+          now: new Date(NOW.getTime() - 8 * 86_400_000),
+        });
         const list = await listOrganizationMembers(organization._id, NOW);
-        expect(list.members).toEqual([expect.objectContaining({ email: 'owner50@studio.test', role: 'owner' })]);
+        expect(list.members).toEqual([
+          expect.objectContaining({ email: 'owner50@studio.test', role: 'owner' }),
+        ]);
         expect(list.invitations.map((i) => i.email)).toEqual(['p@studio.test']);
         expect(JSON.stringify(list)).not.toContain('passwordHash');
         expect(JSON.stringify(list)).not.toContain(pending.token);
@@ -1069,7 +1503,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       status: 'QUEUED',
       ...extra,
     });
-    const code = (promise: Promise<unknown>) => promise.then(() => undefined, (e: { code?: unknown }) => e.code);
+    const code = (promise: Promise<unknown>) =>
+      promise.then(
+        () => undefined,
+        (e: { code?: unknown }) => e.code,
+      );
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-business-test' });
@@ -1083,40 +1521,96 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     it('keeps one business per domain', async () => {
-      await Business.create({ domain: 'clinic1.example', originalUrl: 'https://clinic1.example', businessName: 'Clinic', niche: 'dental' });
-      expect(await code(Business.create({ domain: 'clinic1.example', originalUrl: 'https://www.clinic1.example', businessName: 'Again', niche: 'dental' }))).toBe(11000);
+      await Business.create({
+        domain: 'clinic1.example',
+        originalUrl: 'https://clinic1.example',
+        businessName: 'Clinic',
+        niche: 'dental',
+      });
+      expect(
+        await code(
+          Business.create({
+            domain: 'clinic1.example',
+            originalUrl: 'https://www.clinic1.example',
+            businessName: 'Again',
+            niche: 'dental',
+          }),
+        ),
+      ).toBe(11000);
       expect(await Business.countDocuments()).toBe(1);
     });
 
     it('lowercases the domain and requires it', async () => {
-      const business = await Business.create({ domain: 'Clinic2.Example', originalUrl: 'https://clinic2.example', businessName: 'C', niche: 'dental' });
+      const business = await Business.create({
+        domain: 'Clinic2.Example',
+        originalUrl: 'https://clinic2.example',
+        businessName: 'C',
+        niche: 'dental',
+      });
       expect(business.domain).toBe('clinic2.example');
-      await expect(Business.create({ originalUrl: 'https://x.example', businessName: 'C', niche: 'dental' })).rejects.toThrow(/domain/i);
+      await expect(
+        Business.create({ originalUrl: 'https://x.example', businessName: 'C', niche: 'dental' }),
+      ).rejects.toThrow(/domain/i);
     });
 
     it('lets one studio have one lead per business, and two studios share a business', async () => {
-      const business = await Business.create({ domain: 'clinic3.example', originalUrl: 'https://clinic3.example', businessName: 'C', niche: 'dental' });
+      const business = await Business.create({
+        domain: 'clinic3.example',
+        originalUrl: 'https://clinic3.example',
+        businessName: 'C',
+        niche: 'dental',
+      });
       const studioA = new Types.ObjectId();
       const studioB = new Types.ObjectId();
       await Lead.create(lead(3, { tenantId: studioA, businessId: business._id }));
-      expect(await code(Lead.create(lead(3, { tenantId: studioA, businessId: business._id })))).toBe(11000);
+      expect(
+        await code(Lead.create(lead(3, { tenantId: studioA, businessId: business._id }))),
+      ).toBe(11000);
       await Lead.create(lead(3, { tenantId: studioB, businessId: business._id }));
-      const other = await Business.create({ domain: 'clinic4.example', originalUrl: 'https://clinic4.example', businessName: 'D', niche: 'dental' });
+      const other = await Business.create({
+        domain: 'clinic4.example',
+        originalUrl: 'https://clinic4.example',
+        businessName: 'D',
+        niche: 'dental',
+      });
       await Lead.create(lead(4, { tenantId: studioA, businessId: other._id }));
       expect(await Lead.countDocuments()).toBe(3);
     });
 
     it('does not restrict leads made before the split: any number without a tenant or a business', async () => {
       const studio = new Types.ObjectId();
-      const business = await Business.create({ domain: 'clinic5.example', originalUrl: 'https://clinic5.example', businessName: 'C', niche: 'dental' });
-      await Lead.create([lead(5), lead(5), lead(5, { businessId: business._id }), lead(5, { businessId: business._id }), lead(5, { tenantId: studio }), lead(5, { tenantId: studio })]);
+      const business = await Business.create({
+        domain: 'clinic5.example',
+        originalUrl: 'https://clinic5.example',
+        businessName: 'C',
+        niche: 'dental',
+      });
+      await Lead.create([
+        lead(5),
+        lead(5),
+        lead(5, { businessId: business._id }),
+        lead(5, { businessId: business._id }),
+        lead(5, { tenantId: studio }),
+        lead(5, { tenantId: studio }),
+      ]);
       expect(await Lead.countDocuments()).toBe(6);
     });
 
     it('stores the business of an audit', async () => {
-      const business = await Business.create({ domain: 'clinic6.example', originalUrl: 'https://clinic6.example', businessName: 'C', niche: 'dental' });
-      const audit = await Audit.create({ leadId: new Types.ObjectId(), businessId: business._id, status: 'COMPLETED' });
-      expect(String((await Audit.findById(audit._id).lean())?.businessId)).toBe(String(business._id));
+      const business = await Business.create({
+        domain: 'clinic6.example',
+        originalUrl: 'https://clinic6.example',
+        businessName: 'C',
+        niche: 'dental',
+      });
+      const audit = await Audit.create({
+        leadId: new Types.ObjectId(),
+        businessId: business._id,
+        status: 'COMPLETED',
+      });
+      expect(String((await Audit.findById(audit._id).lean())?.businessId)).toBe(
+        String(business._id),
+      );
     });
   });
   describe('addLeadToBusiness (REV-208)', () => {
@@ -1136,8 +1630,16 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       set: { totalScore: audit.scores?.total, onePageBrochure: false },
       clearsEmailGuess: false,
     });
-    const add = (domain: string, tenantId: Types.ObjectId | undefined, extra: Record<string, unknown> = {}) =>
-      addLeadToBusiness({ tenantId, lead: leadOf(domain, extra), deriveFromAudit: derive as never });
+    const add = (
+      domain: string,
+      tenantId: Types.ObjectId | undefined,
+      extra: Record<string, unknown> = {},
+    ) =>
+      addLeadToBusiness({
+        tenantId,
+        lead: leadOf(domain, extra),
+        deriveFromAudit: derive as never,
+      });
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-addlead-test' });
@@ -1159,13 +1661,25 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(result.audit).toMatchObject({ status: 'QUEUED' });
       expect(String(result.audit!.leadId)).toBe(String(result.lead._id));
       expect(String(result.audit!.businessId)).toBe(String(result.business._id));
-      expect(await Promise.all([Business.countDocuments(), Lead.countDocuments(), Audit.countDocuments()])).toEqual([1, 1, 1]);
+      expect(
+        await Promise.all([
+          Business.countDocuments(),
+          Lead.countDocuments(),
+          Audit.countDocuments(),
+        ]),
+      ).toEqual([1, 1, 1]);
     });
 
     it('leaves nothing behind when the audit insert fails', async () => {
       vi.spyOn(Audit, 'create').mockRejectedValueOnce(new Error('audit insert failed'));
       await expect(add('harbor.example', studioA)).rejects.toThrow('audit insert failed');
-      expect(await Promise.all([Business.countDocuments(), Lead.countDocuments(), Audit.countDocuments()])).toEqual([0, 0, 0]);
+      expect(
+        await Promise.all([
+          Business.countDocuments(),
+          Lead.countDocuments(),
+          Audit.countDocuments(),
+        ]),
+      ).toEqual([0, 0, 0]);
       vi.restoreAllMocks();
     });
 
@@ -1179,25 +1693,45 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(second.lead.totalScore).toBe(71);
       expect(String(second.business._id)).toBe(String(first.business._id));
       expect(String(second.lead.tenantId)).toBe(String(studioB));
-      expect(await Promise.all([Business.countDocuments(), Lead.countDocuments(), Audit.countDocuments()])).toEqual([1, 2, 1]);
+      expect(
+        await Promise.all([
+          Business.countDocuments(),
+          Lead.countDocuments(),
+          Audit.countDocuments(),
+        ]),
+      ).toEqual([1, 2, 1]);
     });
 
-    it.each(['QUEUED', 'PROCESSING', 'FAILED'])('a business whose audit is %s gives the second studio a normal QUEUED lead with its own audit', async (status) => {
-      const first = await add('harbor.example', studioA);
-      await Audit.updateOne({ _id: first.audit!._id }, { status });
-      const second = await add('harbor.example', studioB);
-      expect(second.reused).toBe(false);
-      expect(second.lead.status).toBe('QUEUED');
-      expect(String(second.audit!.leadId)).toBe(String(second.lead._id));
-      expect(await Audit.countDocuments()).toBe(2);
-    });
+    it.each(['QUEUED', 'PROCESSING', 'FAILED'])(
+      'a business whose audit is %s gives the second studio a normal QUEUED lead with its own audit',
+      async (status) => {
+        const first = await add('harbor.example', studioA);
+        await Audit.updateOne({ _id: first.audit!._id }, { status });
+        const second = await add('harbor.example', studioB);
+        expect(second.reused).toBe(false);
+        expect(second.lead.status).toBe('QUEUED');
+        expect(String(second.audit!.leadId)).toBe(String(second.lead._id));
+        expect(await Audit.countDocuments()).toBe(2);
+      },
+    );
 
     it('takes the newest completed audit of the business', async () => {
       const first = await add('harbor.example', studioA);
       // `createdAt` is immutable through Mongoose, so the dates are written straight to the collection
-      await Audit.collection.updateOne({ _id: first.audit!._id }, { $set: { status: 'COMPLETED', 'scores.total': 40, createdAt: new Date('2026-01-01') } });
-      const newer = await Audit.create({ leadId: first.lead._id, businessId: first.business._id, status: 'COMPLETED', scores: { total: 88 } });
-      await Audit.collection.updateOne({ _id: newer._id }, { $set: { createdAt: new Date('2026-06-01') } });
+      await Audit.collection.updateOne(
+        { _id: first.audit!._id },
+        { $set: { status: 'COMPLETED', 'scores.total': 40, createdAt: new Date('2026-01-01') } },
+      );
+      const newer = await Audit.create({
+        leadId: first.lead._id,
+        businessId: first.business._id,
+        status: 'COMPLETED',
+        scores: { total: 88 },
+      });
+      await Audit.collection.updateOne(
+        { _id: newer._id },
+        { $set: { createdAt: new Date('2026-06-01') } },
+      );
       expect((await add('harbor.example', studioB)).lead.totalScore).toBe(88);
     });
 
@@ -1223,7 +1757,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     it('keeps one business and one lead per studio when two studios race 20 adds of a new site', async () => {
       const studios = Array.from({ length: 4 }, () => new Types.ObjectId());
-      const results = await Promise.allSettled(Array.from({ length: 20 }, (_, i) => add('race.example', studios[i % 4])));
+      const results = await Promise.allSettled(
+        Array.from({ length: 20 }, (_, i) => add('race.example', studios[i % 4])),
+      );
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(4);
       for (const r of results.filter((r) => r.status === 'rejected')) {
         expect((r as PromiseRejectedResult).reason).toBeInstanceOf(LeadAlreadyExistsError);
@@ -1236,8 +1772,14 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await Audit.updateOne({ _id: first.audit!._id }, { status: 'COMPLETED', 'scores.total': 55 });
       const result = await addLeadToBusiness({
         tenantId: studioB,
-        lead: leadOf('harbor.example', { contactEmail: 'info@harbor.example', tags: ['email-guessed', 'manual'] }),
-        deriveFromAudit: () => ({ set: { contactEmail: 'hello@harbor.example' }, clearsEmailGuess: true }),
+        lead: leadOf('harbor.example', {
+          contactEmail: 'info@harbor.example',
+          tags: ['email-guessed', 'manual'],
+        }),
+        deriveFromAudit: () => ({
+          set: { contactEmail: 'hello@harbor.example' },
+          clearsEmailGuess: true,
+        }),
       });
       expect(result.lead.contactEmail).toBe('hello@harbor.example');
       expect(result.lead.tags).toEqual(['manual']);
@@ -1249,8 +1791,15 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     const t0 = new Date('2026-11-01T00:00:00Z');
     const studioA = new Types.ObjectId();
     const studioB = new Types.ObjectId();
-    const derive = (audit: { scores?: { total?: number } }) => ({ set: { totalScore: audit.scores?.total }, clearsEmailGuess: false });
-    const add = (domain: string, tenantId: Types.ObjectId | undefined, opts: { claim?: boolean; now?: Date; email?: string } = {}) =>
+    const derive = (audit: { scores?: { total?: number } }) => ({
+      set: { totalScore: audit.scores?.total },
+      clearsEmailGuess: false,
+    });
+    const add = (
+      domain: string,
+      tenantId: Types.ObjectId | undefined,
+      opts: { claim?: boolean; now?: Date; email?: string } = {},
+    ) =>
       addLeadToBusiness({
         tenantId,
         lead: {
@@ -1262,18 +1811,32 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           ...(opts.email ? { contactEmail: opts.email } : {}),
         },
         deriveFromAudit: derive as never,
-        ...(opts.claim === false ? {} : { contactRight: { durations, source: 'ADD_LEAD' as const, now: opts.now ?? t0 } }),
+        ...(opts.claim === false
+          ? {}
+          : { contactRight: { durations, source: 'ADD_LEAD' as const, now: opts.now ?? t0 } }),
       });
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-addlead-right-test' });
-      await Promise.all([Business.init(), Lead.init(), Audit.init(), ContactRight.init(), SuppressedAddress.init()]);
+      await Promise.all([
+        Business.init(),
+        Lead.init(),
+        Audit.init(),
+        ContactRight.init(),
+        SuppressedAddress.init(),
+      ]);
     });
     afterAll(async () => {
       await mongoose.disconnect();
     });
     beforeEach(async () => {
-      await Promise.all([Business.deleteMany({}), Lead.deleteMany({}), Audit.deleteMany({}), ContactRight.deleteMany({}), SuppressedAddress.deleteMany({})]);
+      await Promise.all([
+        Business.deleteMany({}),
+        Lead.deleteMany({}),
+        Audit.deleteMany({}),
+        ContactRight.deleteMany({}),
+        SuppressedAddress.deleteMany({}),
+      ]);
     });
 
     it('a free business gives the studio a right for rightDays, copied into the hold', async () => {
@@ -1314,7 +1877,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     it('an opted-out business refuses with opted_out', async () => {
-      await Business.create({ domain: 'out.example', originalUrl: 'https://out.example', businessName: 'Out', optedOutAt: t0 });
+      await Business.create({
+        domain: 'out.example',
+        originalUrl: 'https://out.example',
+        businessName: 'Out',
+        optedOutAt: t0,
+      });
       const error = await add('out.example', studioA).catch((e) => e);
       expect(error).toBeInstanceOf(ContactRightRefusedError);
       expect(error.reason).toBe('opted_out');
@@ -1323,35 +1891,59 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     it('a refused add leaves no lead, no audit and no new business', async () => {
       await SuppressedAddress.create({ hash: hashAddress('stop@fresh.example') });
-      const error = await add('fresh.example', studioA, { email: 'stop@fresh.example' }).catch((e) => e);
+      const error = await add('fresh.example', studioA, { email: 'stop@fresh.example' }).catch(
+        (e) => e,
+      );
       expect(error).toBeInstanceOf(ContactRightRefusedError);
       expect(error.reason).toBe('opted_out');
       expect(await Business.countDocuments({ domain: 'fresh.example' })).toBe(0);
-      expect(await Promise.all([Lead.countDocuments(), Audit.countDocuments(), ContactRight.countDocuments()])).toEqual([0, 0, 0]);
+      expect(
+        await Promise.all([
+          Lead.countDocuments(),
+          Audit.countDocuments(),
+          ContactRight.countDocuments(),
+        ]),
+      ).toEqual([0, 0, 0]);
     });
 
     it('two studios adding one new site at once: one lead, one right, one CONTACT_RIGHT_HELD', async () => {
-      const results = await Promise.allSettled([add('both.example', studioA), add('both.example', studioB)]);
+      const results = await Promise.allSettled([
+        add('both.example', studioA),
+        add('both.example', studioB),
+      ]);
       const ok = results.filter((r) => r.status === 'fulfilled');
       const refused = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
       expect(ok).toHaveLength(1);
       expect(refused).toHaveLength(1);
       expect(refused[0]!.reason).toBeInstanceOf(ContactRightRefusedError);
       expect(refused[0]!.reason.reason).toBe('held');
-      expect(await Promise.all([Lead.countDocuments(), ContactRight.countDocuments(), Business.countDocuments()])).toEqual([1, 1, 1]);
+      expect(
+        await Promise.all([
+          Lead.countDocuments(),
+          ContactRight.countDocuments(),
+          Business.countDocuments(),
+        ]),
+      ).toEqual([1, 1, 1]);
     });
 
     it('without contactRight (a script) no right is written', async () => {
       const result = await add('script.example', studioA, { claim: false });
       expect(result.contactRight).toBeUndefined();
       expect(await ContactRight.countDocuments()).toBe(0);
-      expect((await Business.findOne({ domain: 'script.example' }).lean())?.contactHold).toBeUndefined();
+      expect(
+        (await Business.findOne({ domain: 'script.example' }).lean())?.contactHold,
+      ).toBeUndefined();
     });
   });
   describe('contactAvailabilityByDomain (REV-225)', () => {
     const day = 24 * 60 * 60 * 1000;
     const now = new Date('2026-11-10T00:00:00Z');
-    const hold = (expiresAt: Date, cooldownUntil: Date) => ({ rightId: new Types.ObjectId(), tenantId: new Types.ObjectId(), expiresAt, cooldownUntil });
+    const hold = (expiresAt: Date, cooldownUntil: Date) => ({
+      rightId: new Types.ObjectId(),
+      tenantId: new Types.ObjectId(),
+      expiresAt,
+      cooldownUntil,
+    });
     const make = (domain: string, extra: Record<string, unknown> = {}) =>
       Business.create({ domain, originalUrl: `https://${domain}`, businessName: domain, ...extra });
 
@@ -1373,12 +1965,22 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await make('cool.test', { contactHold: hold(new Date(now.getTime() - day), cooldownEnd) });
       await make('flag.test', { optedOutAt: now });
       await make('free.test');
-      await make('over.test', { contactHold: hold(new Date(now.getTime() - 40 * day), new Date(now.getTime() - 10 * day)) });
+      await make('over.test', {
+        contactHold: hold(new Date(now.getTime() - 40 * day), new Date(now.getTime() - 10 * day)),
+      });
       await make('mail.test');
       await SuppressedAddress.create({ hash: hashAddress('Stop@mail.test') });
 
       const map = await contactAvailabilityByDomain(
-        [{ domain: 'held.test' }, { domain: 'cool.test' }, { domain: 'flag.test' }, { domain: 'free.test' }, { domain: 'over.test' }, { domain: 'unknown.test' }, { domain: 'mail.test', email: 'stop@mail.test' }],
+        [
+          { domain: 'held.test' },
+          { domain: 'cool.test' },
+          { domain: 'flag.test' },
+          { domain: 'free.test' },
+          { domain: 'over.test' },
+          { domain: 'unknown.test' },
+          { domain: 'mail.test', email: 'stop@mail.test' },
+        ],
         now,
       );
       expect(map.get('held.test')).toEqual({ reason: 'held', until: expires });
@@ -1389,8 +1991,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     it('an opt-out wins over a hold, and an empty list reads nothing', async () => {
-      await make('both.test', { optedOutAt: now, contactHold: hold(new Date(now.getTime() + day), new Date(now.getTime() + 9 * day)) });
-      expect((await contactAvailabilityByDomain([{ domain: 'both.test' }], now)).get('both.test')).toEqual({ reason: 'opted_out' });
+      await make('both.test', {
+        optedOutAt: now,
+        contactHold: hold(new Date(now.getTime() + day), new Date(now.getTime() + 9 * day)),
+      });
+      expect(
+        (await contactAvailabilityByDomain([{ domain: 'both.test' }], now)).get('both.test'),
+      ).toEqual({ reason: 'opted_out' });
       expect((await contactAvailabilityByDomain([], now)).size).toBe(0);
     });
   });
@@ -1400,8 +2007,19 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     const domain = 'lookup.example';
     const derive = () => ({ set: {}, clearsEmailGuess: false });
     const add = (tenantId: Types.ObjectId) =>
-      addLeadToBusiness({ tenantId, lead: { businessName: 'Lookup', originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'QUEUED' }, deriveFromAudit: derive as never });
-    const finish = (id: unknown, total: number) => Audit.updateOne({ _id: id }, { status: 'COMPLETED', 'scores.total': total });
+      addLeadToBusiness({
+        tenantId,
+        lead: {
+          businessName: 'Lookup',
+          originalUrl: `https://${domain}`,
+          domain,
+          niche: 'dental',
+          status: 'QUEUED',
+        },
+        deriveFromAudit: derive as never,
+      });
+    const finish = (id: unknown, total: number) =>
+      Audit.updateOne({ _id: id }, { status: 'COMPLETED', 'scores.total': total });
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-lookup-test' });
@@ -1418,7 +2036,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const a = await add(studioA);
       expect(String((await findAuditForLead(a.lead))!._id)).toBe(String(a.audit!._id));
       await finish(a.audit!._id, 70);
-      const retry = await Audit.create({ leadId: a.lead._id, businessId: a.business._id, status: 'FAILED' });
+      const retry = await Audit.create({
+        leadId: a.lead._id,
+        businessId: a.business._id,
+        status: 'FAILED',
+      });
       expect(String((await findAuditForLead(a.lead))!._id)).toBe(String(retry._id));
     });
 
@@ -1445,7 +2067,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await finish(a.audit!._id, 70);
       const b = await add(studioB);
       await Audit.create({ leadId: b.lead._id, businessId: b.business._id, status: 'QUEUED' });
-      expect(String((await findAuditForLead(b.lead, { completedOnly: true }))!._id)).toBe(String(a.audit!._id));
+      expect(String((await findAuditForLead(b.lead, { completedOnly: true }))!._id)).toBe(
+        String(a.audit!._id),
+      );
       expect((await findAuditForLead(b.lead))!.status).toBe('QUEUED');
     });
 
@@ -1456,12 +2080,25 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     it('treats a lead made before the split (no business) as before: its own audits only', async () => {
-      const legacy = await Lead.create({ businessName: 'Old', originalUrl: 'https://old.example', domain: 'old.example', niche: 'dental' });
+      const legacy = await Lead.create({
+        businessName: 'Old',
+        originalUrl: 'https://old.example',
+        domain: 'old.example',
+        niche: 'dental',
+      });
       expect(await findAuditForLead(legacy)).toBeNull();
       const own = await Audit.create({ leadId: legacy._id, status: 'COMPLETED' });
-      expect(String((await findAuditForLead(legacy, { completedOnly: true }))!._id)).toBe(String(own._id));
-      const other = await Audit.create({ leadId: new Types.ObjectId(), businessId: new Types.ObjectId(), status: 'COMPLETED' });
-      expect(String((await findAuditForLead(legacy, { completedOnly: true }))!._id)).not.toBe(String(other._id));
+      expect(String((await findAuditForLead(legacy, { completedOnly: true }))!._id)).toBe(
+        String(own._id),
+      );
+      const other = await Audit.create({
+        leadId: new Types.ObjectId(),
+        businessId: new Types.ObjectId(),
+        status: 'COMPLETED',
+      });
+      expect(String((await findAuditForLead(legacy, { completedOnly: true }))!._id)).not.toBe(
+        String(other._id),
+      );
     });
 
     it('auditBelongsToLead: own audit and an audit of its business yes, another business no', async () => {
@@ -1470,13 +2107,21 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const b = await add(studioB);
       expect(await auditBelongsToLead(a.audit!._id, a.lead)).toBe(true);
       expect(await auditBelongsToLead(a.audit!._id, b.lead)).toBe(true);
-      const stranger = await Audit.create({ leadId: new Types.ObjectId(), businessId: new Types.ObjectId(), status: 'COMPLETED' });
+      const stranger = await Audit.create({
+        leadId: new Types.ObjectId(),
+        businessId: new Types.ObjectId(),
+        status: 'COMPLETED',
+      });
       expect(await auditBelongsToLead(stranger._id, b.lead)).toBe(false);
       expect(await auditBelongsToLead(new Types.ObjectId(), b.lead)).toBe(false);
     });
   });
   describe('migrateBusinesses (REV-208)', () => {
-    const legacyLead = (domain: string, createdAt: string, extra: Record<string, unknown> = {}) => ({
+    const legacyLead = (
+      domain: string,
+      createdAt: string,
+      extra: Record<string, unknown> = {},
+    ) => ({
       businessName: `Clinic ${domain}`,
       originalUrl: `https://${domain}`,
       domain,
@@ -1505,7 +2150,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         legacyLead('a.example', '2026-02-01', { businessName: 'Second copy' }),
         legacyLead('b.example', '2026-03-01'),
       ];
-      const inserted = await Lead.collection.insertMany(docs.map((d) => ({ ...d, updatedAt: d.createdAt })));
+      const inserted = await Lead.collection.insertMany(
+        docs.map((d) => ({ ...d, updatedAt: d.createdAt })),
+      );
       const ids = Object.values(inserted.insertedIds);
       await Audit.collection.insertMany([
         { leadId: ids[0], status: 'COMPLETED', createdAt: new Date(), updatedAt: new Date() },
@@ -1518,24 +2165,48 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('a dry run reports what it would do and writes nothing', async () => {
       await seedLegacy();
       const report = await migrateBusinesses({ apply: false });
-      expect(report).toMatchObject({ applied: false, leadsToLink: 3, businessesToCreate: 2, auditsToLink: 3 });
-      expect(await Promise.all([Business.countDocuments(), Lead.countDocuments({ businessId: { $exists: true } }), Audit.countDocuments({ businessId: { $exists: true } })])).toEqual([0, 0, 0]);
+      expect(report).toMatchObject({
+        applied: false,
+        leadsToLink: 3,
+        businessesToCreate: 2,
+        auditsToLink: 3,
+      });
+      expect(
+        await Promise.all([
+          Business.countDocuments(),
+          Lead.countDocuments({ businessId: { $exists: true } }),
+          Audit.countDocuments({ businessId: { $exists: true } }),
+        ]),
+      ).toEqual([0, 0, 0]);
     });
 
     it('applying gives leads that share a domain one business, from the oldest lead, and links the audits', async () => {
       const ids = await seedLegacy();
       const report = await migrateBusinesses({ apply: true });
-      expect(report).toMatchObject({ applied: true, leadsToLink: 3, businessesToCreate: 2, auditsToLink: 3 });
+      expect(report).toMatchObject({
+        applied: true,
+        leadsToLink: 3,
+        businessesToCreate: 2,
+        auditsToLink: 3,
+      });
       const businesses = await Business.find().sort({ domain: 1 }).lean();
       expect(businesses.map((b) => b.domain)).toEqual(['a.example', 'b.example']);
-      expect(businesses[0]).toMatchObject({ businessName: 'Clinic a.example', originalUrl: 'https://a.example', niche: 'dental', city: 'Gdansk' });
+      expect(businesses[0]).toMatchObject({
+        businessName: 'Clinic a.example',
+        originalUrl: 'https://a.example',
+        niche: 'dental',
+        city: 'Gdansk',
+      });
       const leads = await Lead.find({ _id: { $in: ids } }).lean();
-      const businessOf = (id: unknown) => String(leads.find((l) => String(l._id) === String(id))!.businessId);
+      const businessOf = (id: unknown) =>
+        String(leads.find((l) => String(l._id) === String(id))!.businessId);
       expect(businessOf(ids[0])).toBe(String(businesses[0]!._id));
       expect(businessOf(ids[1])).toBe(String(businesses[0]!._id));
       expect(businessOf(ids[2])).toBe(String(businesses[1]!._id));
       expect(await Audit.countDocuments({ businessId: { $exists: false } })).toBe(0);
-      expect(await Audit.countDocuments({ leadId: ids[0], businessId: businesses[0]!._id })).toBe(2);
+      expect(await Audit.countDocuments({ leadId: ids[0], businessId: businesses[0]!._id })).toBe(
+        2,
+      );
       // No tenant is assigned here: that is REV-210
       expect(await Lead.countDocuments({ tenantId: { $exists: true } })).toBe(0);
     });
@@ -1550,10 +2221,21 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     it('reuses a business that already exists for the domain and leaves already linked leads and audits alone', async () => {
-      const existing = await Business.create({ domain: 'a.example', originalUrl: 'https://a.example', businessName: 'Kept', niche: 'dental' });
-      const linked = await Lead.create({ ...legacyLead('a.example', '2026-01-01'), businessId: existing._id });
+      const existing = await Business.create({
+        domain: 'a.example',
+        originalUrl: 'https://a.example',
+        businessName: 'Kept',
+        niche: 'dental',
+      });
+      const linked = await Lead.create({
+        ...legacyLead('a.example', '2026-01-01'),
+        businessId: existing._id,
+      });
       await Audit.create({ leadId: linked._id, businessId: existing._id, status: 'COMPLETED' });
-      await Lead.collection.insertOne({ ...legacyLead('a.example', '2026-04-01'), updatedAt: new Date() });
+      await Lead.collection.insertOne({
+        ...legacyLead('a.example', '2026-04-01'),
+        updatedAt: new Date(),
+      });
       const report = await migrateBusinesses({ apply: true });
       expect(report).toMatchObject({ leadsToLink: 1, businessesToCreate: 0, auditsToLink: 0 });
       expect(await Business.countDocuments()).toBe(1);
@@ -1571,15 +2253,30 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     it('links an audit that has no business although its lead is linked (an old API during a rolling deploy)', async () => {
-      const business = await Business.create({ domain: 'a.example', originalUrl: 'https://a.example', businessName: 'A', niche: 'dental' });
-      const lead = await Lead.create({ ...legacyLead('a.example', '2026-01-01'), businessId: business._id });
-      await Audit.collection.insertOne({ leadId: lead._id, status: 'COMPLETED', createdAt: new Date(), updatedAt: new Date() });
+      const business = await Business.create({
+        domain: 'a.example',
+        originalUrl: 'https://a.example',
+        businessName: 'A',
+        niche: 'dental',
+      });
+      const lead = await Lead.create({
+        ...legacyLead('a.example', '2026-01-01'),
+        businessId: business._id,
+      });
+      await Audit.collection.insertOne({
+        leadId: lead._id,
+        status: 'COMPLETED',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
       const warnings = await checkBusinessLinks(mongoose.connection);
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain('1 audit(s)');
       const report = await migrateBusinesses({ apply: true });
       expect(report).toMatchObject({ leadsToLink: 0, businessesToCreate: 0, auditsToLink: 1 });
-      expect(String((await Audit.findOne({ leadId: lead._id }).lean())!.businessId)).toBe(String(business._id));
+      expect(String((await Audit.findOne({ leadId: lead._id }).lean())!.businessId)).toBe(
+        String(business._id),
+      );
       expect(await checkBusinessLinks(mongoose.connection)).toEqual([]);
     });
 
@@ -1587,11 +2284,16 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await seedLegacy();
       const original = Business.findOneAndUpdate.bind(Business);
       let raced = false;
-      vi.spyOn(Business, 'findOneAndUpdate').mockImplementation(((...args: Parameters<typeof original>) => {
+      vi.spyOn(Business, 'findOneAndUpdate').mockImplementation(((
+        ...args: Parameters<typeof original>
+      ) => {
         if (!raced) {
           raced = true;
           // Another process wins the unique domain between the lookup and the upsert
-          return { lean: () => Promise.reject(Object.assign(new Error('E11000 duplicate key'), { code: 11000 })) } as never;
+          return {
+            lean: () =>
+              Promise.reject(Object.assign(new Error('E11000 duplicate key'), { code: 11000 })),
+          } as never;
         }
         return original(...args);
       }) as never);
@@ -1611,28 +2313,67 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-review-fixes-test' });
-      await Promise.all([Business.init(), Lead.init(), Audit.init(), Organization.init(), User.init(), Membership.init()]);
+      await Promise.all([
+        Business.init(),
+        Lead.init(),
+        Audit.init(),
+        Organization.init(),
+        User.init(),
+        Membership.init(),
+      ]);
     });
     afterAll(async () => {
       await mongoose.disconnect();
     });
     beforeEach(async () => {
-      await Promise.all([Business.deleteMany({}), Lead.deleteMany({}), Audit.deleteMany({}), Organization.deleteMany({}), User.deleteMany({}), Membership.deleteMany({})]);
+      await Promise.all([
+        Business.deleteMany({}),
+        Lead.deleteMany({}),
+        Audit.deleteMany({}),
+        Organization.deleteMany({}),
+        User.deleteMany({}),
+        Membership.deleteMany({}),
+      ]);
     });
 
     it('audits are indexed by business, status and date: the lookups of a shared audit do not scan every completed audit', async () => {
       const indexes = await Audit.collection.indexes();
-      expect(indexes.some((i) => JSON.stringify(i.key) === JSON.stringify({ businessId: 1, status: 1, createdAt: -1 }))).toBe(true);
+      expect(
+        indexes.some(
+          (i) =>
+            JSON.stringify(i.key) === JSON.stringify({ businessId: 1, status: 1, createdAt: -1 }),
+        ),
+      ).toBe(true);
     });
 
     it('a studio with other leads still gets LEAD_ALREADY_EXISTS (not a raw duplicate-key error) when its adds of one new site race', async () => {
       // The studio already has leads of other sites: a fallback that picks "any lead of the studio" would pick one of those
       for (const domain of ['one.example', 'two.example', 'three.example']) {
-        await addLeadToBusiness({ tenantId: studio, deriveFromAudit: derive as never, lead: { businessName: domain, originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'QUEUED' } });
+        await addLeadToBusiness({
+          tenantId: studio,
+          deriveFromAudit: derive as never,
+          lead: {
+            businessName: domain,
+            originalUrl: `https://${domain}`,
+            domain,
+            niche: 'dental',
+            status: 'QUEUED',
+          },
+        });
       }
       const results = await Promise.allSettled(
         Array.from({ length: 12 }, () =>
-          addLeadToBusiness({ tenantId: studio, deriveFromAudit: derive as never, lead: { businessName: 'New', originalUrl: 'https://new.example', domain: 'new.example', niche: 'dental', status: 'QUEUED' } }),
+          addLeadToBusiness({
+            tenantId: studio,
+            deriveFromAudit: derive as never,
+            lead: {
+              businessName: 'New',
+              originalUrl: 'https://new.example',
+              domain: 'new.example',
+              niche: 'dental',
+              status: 'QUEUED',
+            },
+          }),
         ),
       );
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
@@ -1652,7 +2393,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         await Lead.updateMany({}, { $unset: { businessId: 1, tenantId: 1 } });
         await Audit.updateMany({}, { $unset: { businessId: 1 } });
         await migrateBusinesses({ apply: true });
-        expect(await Business.countDocuments({ _id: { $in: ds.businesses.map((b) => b._id) } })).toBe(0);
+        expect(
+          await Business.countDocuments({ _id: { $in: ds.businesses.map((b) => b._id) } }),
+        ).toBe(0);
       };
 
       it('a plain run keeps the backfilled businesses, and a demo lead it has to insert points at them', async () => {
@@ -1666,7 +2409,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const reinserted = await Lead.findById(gone._id).lean();
         const business = await Business.findOne({ domain: gone.domain }).lean();
         expect(String(reinserted!.businessId)).toBe(String(business!._id));
-        expect(String((await Audit.findOne({ leadId: gone._id }).lean())!.businessId)).toBe(String(business!._id));
+        expect(String((await Audit.findOne({ leadId: gone._id }).lean())!.businessId)).toBe(
+          String(business!._id),
+        );
       });
 
       it('a reset replaces the backfilled businesses of the demo domains with the seed ones, leaving none behind', async () => {
@@ -1682,8 +2427,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('a reset leaves the business and the lead of a real studio alone', async () => {
         await preSplitThenBackfilled();
-        const real = await Lead.create({ businessName: 'Real', originalUrl: 'https://real.example', domain: 'real.example', niche: 'dental' });
-        const realBusiness = await Business.create({ domain: 'real.example', originalUrl: 'https://real.example', businessName: 'Real', niche: 'dental' });
+        const real = await Lead.create({
+          businessName: 'Real',
+          originalUrl: 'https://real.example',
+          domain: 'real.example',
+          niche: 'dental',
+        });
+        const realBusiness = await Business.create({
+          domain: 'real.example',
+          originalUrl: 'https://real.example',
+          businessName: 'Real',
+          niche: 'dental',
+        });
         await Lead.updateOne({ _id: real._id }, { businessId: realBusiness._id });
         await seedDemoDataset(ds, { reset: true });
         expect(await Business.findById(realBusiness._id).lean()).not.toBeNull();
@@ -1698,7 +2453,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-tenant-index-test' });
-      await Promise.all([Lead.init(), MvpProject.init(), EmailCampaign.init(), AnalyticsEvent.init()]);
+      await Promise.all([
+        Lead.init(),
+        MvpProject.init(),
+        EmailCampaign.init(),
+        AnalyticsEvent.init(),
+      ]);
     });
     afterAll(async () => {
       await mongoose.disconnect();
@@ -1712,7 +2472,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(keyOf(leads, { tenantId: 1, onePageBrochure: -1, createdAt: -1 })).toBe(true);
       expect(keyOf(leads, { tenantId: 1, status: 1 })).toBe(true);
       for (const model of [MvpProject, EmailCampaign, AnalyticsEvent]) {
-        expect(keyOf(await model.collection.indexes(), { tenantId: 1 }), model.modelName).toBe(true);
+        expect(keyOf(await model.collection.indexes(), { tenantId: 1 }), model.modelName).toBe(
+          true,
+        );
       }
     });
 
@@ -1732,7 +2494,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       );
       // Only the winning plan counts: the planner also lists the plans it rejected
       const plan = async (query: ReturnType<typeof Lead.find>) =>
-        JSON.stringify(((await query.explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } }).queryPlanner.winningPlan);
+        JSON.stringify(
+          ((await query.explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } })
+            .queryPlanner.winningPlan,
+        );
       const list = await plan(Lead.find({ tenantId: studioA }).sort(SORT).limit(20));
       expect(list).toContain('tenantId_1_onePageBrochure_-1_createdAt_-1');
       expect(list).not.toContain('"stage":"SORT"');
@@ -1747,19 +2512,41 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-tenant-migration-test' });
-      await Promise.all([Lead.init(), MvpProject.init(), EmailCampaign.init(), AnalyticsEvent.init(), Organization.init()]);
+      await Promise.all([
+        Lead.init(),
+        MvpProject.init(),
+        EmailCampaign.init(),
+        AnalyticsEvent.init(),
+        Organization.init(),
+      ]);
     });
     afterAll(async () => {
       await mongoose.disconnect();
     });
     beforeEach(async () => {
-      await Promise.all([Lead.deleteMany({}), MvpProject.deleteMany({}), EmailCampaign.deleteMany({}), AnalyticsEvent.deleteMany({}), Organization.deleteMany({})]);
+      await Promise.all([
+        Lead.deleteMany({}),
+        MvpProject.deleteMany({}),
+        EmailCampaign.deleteMany({}),
+        AnalyticsEvent.deleteMany({}),
+        Organization.deleteMany({}),
+      ]);
       // createdAt is immutable through Mongoose updates: the age is written through the collection
       older = new Types.ObjectId();
       newer = new Types.ObjectId();
       await Organization.collection.insertMany([
-        { _id: newer, name: 'Newer Studio', createdAt: new Date('2026-06-01'), updatedAt: new Date('2026-06-01') },
-        { _id: older, name: 'Older Studio', createdAt: new Date('2026-01-01'), updatedAt: new Date('2026-01-01') },
+        {
+          _id: newer,
+          name: 'Newer Studio',
+          createdAt: new Date('2026-06-01'),
+          updatedAt: new Date('2026-06-01'),
+        },
+        {
+          _id: older,
+          name: 'Older Studio',
+          createdAt: new Date('2026-01-01'),
+          updatedAt: new Date('2026-01-01'),
+        },
       ]);
     });
 
@@ -1776,8 +2563,14 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     /** Records as they were before the tenants: none has a studio */
     const seedLegacy = async () => {
-      const [a, b] = Object.values((await Lead.collection.insertMany([leadDoc('a.example'), leadDoc('b.example')])).insertedIds);
-      await MvpProject.collection.insertMany([{ leadId: a, ...mvpFields(1) }, { leadId: b, ...mvpFields(2) }]);
+      const [a, b] = Object.values(
+        (await Lead.collection.insertMany([leadDoc('a.example'), leadDoc('b.example')]))
+          .insertedIds,
+      );
+      await MvpProject.collection.insertMany([
+        { leadId: a, ...mvpFields(1) },
+        { leadId: b, ...mvpFields(2) },
+      ]);
       await EmailCampaign.collection.insertOne({ leadId: a, ...campaignFields(1) });
       await AnalyticsEvent.collection.insertMany([
         { leadId: a, eventType: 'open', timestamp: new Date() },
@@ -1789,8 +2582,22 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('a dry run reports what it would do and writes nothing', async () => {
       await seedLegacy();
       const report = await migrateTenants({ apply: false });
-      expect(report).toMatchObject({ applied: false, conflicts: [], organizationId: String(older), leadsToAssign: 2, mvpsToAssign: 2, campaignsToAssign: 1, eventsToAssign: 1 });
-      expect(await Promise.all([Lead, MvpProject, EmailCampaign, AnalyticsEvent].map((m) => m.countDocuments({ tenantId: { $exists: true } })))).toEqual([0, 0, 0, 0]);
+      expect(report).toMatchObject({
+        applied: false,
+        conflicts: [],
+        organizationId: String(older),
+        leadsToAssign: 2,
+        mvpsToAssign: 2,
+        campaignsToAssign: 1,
+        eventsToAssign: 1,
+      });
+      expect(
+        await Promise.all(
+          [Lead, MvpProject, EmailCampaign, AnalyticsEvent].map((m) =>
+            m.countDocuments({ tenantId: { $exists: true } }),
+          ),
+        ),
+      ).toEqual([0, 0, 0, 0]);
     });
 
     it('gives the leads to the oldest organization by default, and each child the studio of its lead', async () => {
@@ -1801,10 +2608,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(String((await Lead.findById(a).lean())?.tenantId)).toBe(String(older));
       // b kept the studio it had; its MVP follows it, not the chosen organization
       expect(String((await Lead.findById(b).lean())?.tenantId)).toBe(String(newer));
-      expect(String((await MvpProject.findOne({ leadId: a }).lean())?.tenantId)).toBe(String(older));
-      expect(String((await MvpProject.findOne({ leadId: b }).lean())?.tenantId)).toBe(String(newer));
-      expect(String((await EmailCampaign.findOne({ leadId: a }).lean())?.tenantId)).toBe(String(older));
-      expect(String((await AnalyticsEvent.findOne({ leadId: a }).lean())?.tenantId)).toBe(String(older));
+      expect(String((await MvpProject.findOne({ leadId: a }).lean())?.tenantId)).toBe(
+        String(older),
+      );
+      expect(String((await MvpProject.findOne({ leadId: b }).lean())?.tenantId)).toBe(
+        String(newer),
+      );
+      expect(String((await EmailCampaign.findOne({ leadId: a }).lean())?.tenantId)).toBe(
+        String(older),
+      );
+      expect(String((await AnalyticsEvent.findOne({ leadId: a }).lean())?.tenantId)).toBe(
+        String(older),
+      );
     });
 
     it('uses the organization it is given', async () => {
@@ -1817,42 +2632,75 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await seedLegacy();
       await MvpProject.collection.insertOne({ leadId: new Types.ObjectId(), ...mvpFields(3) });
       await migrateTenants({ apply: true });
-      expect(await AnalyticsEvent.countDocuments({ leadId: { $exists: false }, tenantId: { $exists: true } })).toBe(0);
+      expect(
+        await AnalyticsEvent.countDocuments({
+          leadId: { $exists: false },
+          tenantId: { $exists: true },
+        }),
+      ).toBe(0);
       expect(await MvpProject.countDocuments({ tenantId: { $exists: false } })).toBe(0);
     });
 
     it('is idempotent: a second run changes nothing', async () => {
       await seedLegacy();
       await migrateTenants({ apply: true });
-      const before = await Promise.all([Lead, MvpProject, EmailCampaign, AnalyticsEvent].map((m) => m.find().lean()));
+      const before = await Promise.all(
+        [Lead, MvpProject, EmailCampaign, AnalyticsEvent].map((m) => m.find().lean()),
+      );
       const report = await migrateTenants({ apply: true });
-      expect(report).toMatchObject({ leadsToAssign: 0, mvpsToAssign: 0, campaignsToAssign: 0, eventsToAssign: 0 });
-      expect(await Promise.all([Lead, MvpProject, EmailCampaign, AnalyticsEvent].map((m) => m.find().lean()))).toEqual(before);
+      expect(report).toMatchObject({
+        leadsToAssign: 0,
+        mvpsToAssign: 0,
+        campaignsToAssign: 0,
+        eventsToAssign: 0,
+      });
+      expect(
+        await Promise.all(
+          [Lead, MvpProject, EmailCampaign, AnalyticsEvent].map((m) => m.find().lean()),
+        ),
+      ).toEqual(before);
     });
 
     it('reports two leads on one business as a conflict and refuses to apply, writing nothing (the unique { tenantId, businessId } index)', async () => {
       const business = new Types.ObjectId();
-      const [x, y] = Object.values((await Lead.collection.insertMany([leadDoc('dup.example', { businessId: business }), leadDoc('dup.example', { businessId: business })])).insertedIds);
+      const [x, y] = Object.values(
+        (
+          await Lead.collection.insertMany([
+            leadDoc('dup.example', { businessId: business }),
+            leadDoc('dup.example', { businessId: business }),
+          ])
+        ).insertedIds,
+      );
       const report = await migrateTenants({ apply: false });
-      expect(report.conflicts).toEqual([{ businessId: String(business), leadIds: [String(x), String(y)] }]);
+      expect(report.conflicts).toEqual([
+        { businessId: String(business), leadIds: [String(x), String(y)] },
+      ]);
       await expect(migrateTenants({ apply: true })).rejects.toBeInstanceOf(TenantMigrationError);
       expect(await Lead.countDocuments({ tenantId: { $exists: true } })).toBe(0);
     });
 
     it('also finds a conflict with a lead the target organization already has', async () => {
       const business = new Types.ObjectId();
-      await Lead.collection.insertOne(leadDoc('own.example', { businessId: business, tenantId: older }));
+      await Lead.collection.insertOne(
+        leadDoc('own.example', { businessId: business, tenantId: older }),
+      );
       await Lead.collection.insertOne(leadDoc('own.example', { businessId: business }));
       const report = await migrateTenants({ apply: false });
       expect(report.conflicts).toHaveLength(1);
       // Another organization as the target has no conflict
-      expect((await migrateTenants({ apply: false, organizationId: String(newer) })).conflicts).toEqual([]);
+      expect(
+        (await migrateTenants({ apply: false, organizationId: String(newer) })).conflicts,
+      ).toEqual([]);
     });
 
     it('refuses an unknown organization, an invalid id, and a database with no organization, writing nothing', async () => {
       await seedLegacy();
-      await expect(migrateTenants({ apply: true, organizationId: String(new Types.ObjectId()) })).rejects.toBeInstanceOf(TenantMigrationError);
-      await expect(migrateTenants({ apply: true, organizationId: 'nope' })).rejects.toBeInstanceOf(TenantMigrationError);
+      await expect(
+        migrateTenants({ apply: true, organizationId: String(new Types.ObjectId()) }),
+      ).rejects.toBeInstanceOf(TenantMigrationError);
+      await expect(migrateTenants({ apply: true, organizationId: 'nope' })).rejects.toBeInstanceOf(
+        TenantMigrationError,
+      );
       expect(await Lead.countDocuments({ tenantId: { $exists: true } })).toBe(0);
       await Organization.deleteMany({});
       await expect(migrateTenants({ apply: true })).rejects.toThrow('No organization exists');
@@ -1880,27 +2728,44 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await Lead.deleteMany({});
     });
 
-    const fields = { businessName: 'W', originalUrl: 'https://w.test', domain: 'w.test', niche: 'other' };
+    const fields = {
+      businessName: 'W',
+      originalUrl: 'https://w.test',
+      domain: 'w.test',
+      niche: 'other',
+    };
 
     it("a status update filtered by the job's studio, given as a string, leaves another studio's lead and a lead with no studio alone", async () => {
       const a = new Types.ObjectId();
       const b = new Types.ObjectId();
       const own = await Lead.create({ ...fields, tenantId: a, status: 'AUDITING' });
-      const foreign = await Lead.create({ ...fields, domain: 'x.test', tenantId: b, status: 'AUDITING' });
+      const foreign = await Lead.create({
+        ...fields,
+        domain: 'x.test',
+        tenantId: b,
+        status: 'AUDITING',
+      });
       const legacy = await Lead.create({ ...fields, domain: 'y.test', status: 'AUDITING' });
       for (const lead of [own, foreign, legacy]) {
         // The failure handlers pass the job's tenantId as the string it travels as
-        await Lead.findOneAndUpdate({ _id: lead._id, status: 'AUDITING', tenantId: String(a) }, { $set: { status: 'AUDIT_FAILED' } });
+        await Lead.findOneAndUpdate(
+          { _id: lead._id, status: 'AUDITING', tenantId: String(a) },
+          { $set: { status: 'AUDIT_FAILED' } },
+        );
       }
       expect((await Lead.findById(own._id).lean())?.status).toBe('AUDIT_FAILED');
       expect((await Lead.findById(foreign._id).lean())?.status).toBe('AUDITING');
       expect((await Lead.findById(legacy._id).lean())?.status).toBe('AUDITING');
     });
 
-    it('the audit worker\'s foreign-lead probe { tenantId: { $ne } } finds another studio\'s lead and a lead with no studio, not its own', async () => {
+    it("the audit worker's foreign-lead probe { tenantId: { $ne } } finds another studio's lead and a lead with no studio, not its own", async () => {
       const a = new Types.ObjectId();
       const own = await Lead.create({ ...fields, tenantId: a });
-      const foreign = await Lead.create({ ...fields, domain: 'x.test', tenantId: new Types.ObjectId() });
+      const foreign = await Lead.create({
+        ...fields,
+        domain: 'x.test',
+        tenantId: new Types.ObjectId(),
+      });
       const legacy = await Lead.create({ ...fields, domain: 'y.test' });
       const probe = (id: Types.ObjectId) => Lead.exists({ _id: id, tenantId: { $ne: a } });
       expect(await probe(own._id)).toBeNull();
@@ -1923,12 +2788,24 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await mongoose.disconnect();
     });
     beforeEach(async () => {
-      await Promise.all([Business.deleteMany({}), ContactRight.deleteMany({}), SuppressedAddress.deleteMany({})]);
+      await Promise.all([
+        Business.deleteMany({}),
+        ContactRight.deleteMany({}),
+        SuppressedAddress.deleteMany({}),
+      ]);
     });
 
     const makeBusiness = (n = 1, extra: Record<string, unknown> = {}) =>
-      Business.create({ domain: `b${n}.test`, originalUrl: `https://b${n}.test`, businessName: `B${n}`, ...extra });
-    const grant = (businessId: Types.ObjectId, extra: Partial<Parameters<typeof grantContactRight>[0]> = {}) =>
+      Business.create({
+        domain: `b${n}.test`,
+        originalUrl: `https://b${n}.test`,
+        businessName: `B${n}`,
+        ...extra,
+      });
+    const grant = (
+      businessId: Types.ObjectId,
+      extra: Partial<Parameters<typeof grantContactRight>[0]> = {},
+    ) =>
       grantContactRight({
         tenantId: new Types.ObjectId(),
         businessId,
@@ -1973,9 +2850,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const business = await makeBusiness();
       const first = await grant(business._id);
       expect(first.granted).toBe(true);
-      expect(await grant(business._id, { now: new Date(expires.getTime() - 1) })).toMatchObject({ granted: false, reason: 'held' });
-      expect(await grant(business._id, { now: expires })).toEqual({ granted: false, reason: 'cooldown', availableAt: cooldownEnd });
-      expect(await grant(business._id, { now: new Date(cooldownEnd.getTime() - 1) })).toMatchObject({ granted: false, reason: 'cooldown' });
+      expect(await grant(business._id, { now: new Date(expires.getTime() - 1) })).toMatchObject({
+        granted: false,
+        reason: 'held',
+      });
+      expect(await grant(business._id, { now: expires })).toEqual({
+        granted: false,
+        reason: 'cooldown',
+        availableAt: cooldownEnd,
+      });
+      expect(await grant(business._id, { now: new Date(cooldownEnd.getTime() - 1) })).toMatchObject(
+        { granted: false, reason: 'cooldown' },
+      );
       const next = await grant(business._id, { now: cooldownEnd });
       expect(next.granted).toBe(true);
       if (!next.granted) return;
@@ -1988,7 +2874,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const business = await makeBusiness();
       const tenantId = new Types.ObjectId();
       await grant(business._id, { tenantId });
-      expect(await grant(business._id, { tenantId, now: new Date(expires.getTime() + day) })).toMatchObject({ granted: false, reason: 'cooldown' });
+      expect(
+        await grant(business._id, { tenantId, now: new Date(expires.getTime() + day) }),
+      ).toMatchObject({ granted: false, reason: 'cooldown' });
     });
 
     it('refuses an opted-out business', async () => {
@@ -2002,7 +2890,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const business = await makeBusiness();
       await grant(business._id);
       await Business.updateOne({ _id: business._id }, { $set: { optedOutAt: t0 } });
-      expect(await grant(business._id, { now: new Date(t0.getTime() + day) })).toEqual({ granted: false, reason: 'opted_out' });
+      expect(await grant(business._id, { now: new Date(t0.getTime() + day) })).toEqual({
+        granted: false,
+        reason: 'opted_out',
+      });
     });
 
     it('refuses a lead whose contact email is suppressed under another business', async () => {
@@ -2029,7 +2920,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         ),
       );
       expect(results.filter((r) => r.status === 'rejected')).toEqual([]);
-      const values = results.map((r) => (r as PromiseFulfilledResult<Awaited<ReturnType<typeof grant>>>).value);
+      const values = results.map(
+        (r) => (r as PromiseFulfilledResult<Awaited<ReturnType<typeof grant>>>).value,
+      );
       expect(values.filter((v) => v.granted)).toHaveLength(1);
       expect(values.filter((v) => !v.granted && v.reason === 'held')).toHaveLength(19);
       expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(1);
@@ -2065,12 +2958,23 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const result = await grant(business._id, { tenantId, leadId });
       if (!result.granted) throw new Error('expected a grant');
       const during = new Date(t0.getTime() + day);
-      expect(String((await findActiveContactRight({ tenantId, businessId: business._id }, during))?._id)).toBe(String(result.right._id));
-      expect(String((await findActiveContactRight({ leadId }, during))?._id)).toBe(String(result.right._id));
-      expect(await findActiveContactRight({ tenantId: new Types.ObjectId(), businessId: business._id }, during)).toBeNull();
+      expect(
+        String((await findActiveContactRight({ tenantId, businessId: business._id }, during))?._id),
+      ).toBe(String(result.right._id));
+      expect(String((await findActiveContactRight({ leadId }, during))?._id)).toBe(
+        String(result.right._id),
+      );
+      expect(
+        await findActiveContactRight(
+          { tenantId: new Types.ObjectId(), businessId: business._id },
+          during,
+        ),
+      ).toBeNull();
       expect(await findActiveContactRight({ leadId }, new Date(t0.getTime() - 1))).toBeNull();
       expect(await findActiveContactRight({ leadId }, expires)).toBeNull();
-      expect(await findActiveContactRight({ leadId }, new Date(expires.getTime() + day))).toBeNull();
+      expect(
+        await findActiveContactRight({ leadId }, new Date(expires.getTime() + day)),
+      ).toBeNull();
     });
 
     it('findActiveContactRight returns null after endContactRight, and the cooldown starts at the end time', async () => {
@@ -2087,7 +2991,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const hold = (await Business.findById(business._id).lean())?.contactHold;
       expect(hold?.expiresAt).toEqual(end);
       expect(hold?.cooldownUntil).toEqual(new Date(end.getTime() + 30 * day));
-      expect(await grant(business._id, { now: end })).toMatchObject({ granted: false, reason: 'cooldown' });
+      expect(await grant(business._id, { now: end })).toMatchObject({
+        granted: false,
+        reason: 'cooldown',
+      });
     });
   });
   describe('migrateContactRights and checkContactRights (REV-224)', () => {
@@ -2097,19 +3004,38 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-contact-migration-test' });
-      await Promise.all([Business.init(), ContactRight.init(), SuppressedAddress.init(), Lead.init()]);
+      await Promise.all([
+        Business.init(),
+        ContactRight.init(),
+        SuppressedAddress.init(),
+        Lead.init(),
+      ]);
     });
     afterAll(async () => {
       await mongoose.disconnect();
     });
     beforeEach(async () => {
-      await Promise.all([Business.deleteMany({}), ContactRight.deleteMany({}), SuppressedAddress.deleteMany({}), Lead.deleteMany({})]);
+      await Promise.all([
+        Business.deleteMany({}),
+        ContactRight.deleteMany({}),
+        SuppressedAddress.deleteMany({}),
+        Lead.deleteMany({}),
+      ]);
     });
 
     const studioA = new Types.ObjectId();
     const studioB = new Types.ObjectId();
-    const business = (n: number) => Business.create({ domain: `m${n}.test`, originalUrl: `https://m${n}.test`, businessName: `M${n}` });
-    const lead = (b: { _id: Types.ObjectId }, tenantId: Types.ObjectId | undefined, extra: Record<string, unknown> = {}) =>
+    const business = (n: number) =>
+      Business.create({
+        domain: `m${n}.test`,
+        originalUrl: `https://m${n}.test`,
+        businessName: `M${n}`,
+      });
+    const lead = (
+      b: { _id: Types.ObjectId },
+      tenantId: Types.ObjectId | undefined,
+      extra: Record<string, unknown> = {},
+    ) =>
       Lead.create({
         businessName: 'L',
         originalUrl: 'https://l.test',
@@ -2132,7 +3058,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         createdAt: at('2026-10-03T00:00:00Z'),
       });
       // Mongoose stamps updatedAt on create; set it directly
-      await Lead.collection.updateOne({ _id: goneLead._id }, { $set: { updatedAt: at('2026-10-20T00:00:00Z') } });
+      await Lead.collection.updateOne(
+        { _id: goneLead._id },
+        { $set: { updatedAt: at('2026-10-20T00:00:00Z') } },
+      );
       const legacy = await business(4);
       await lead(legacy, undefined);
       return { shared, older, newer, solo, soloLead, gone, goneLead, legacy };
@@ -2141,17 +3070,32 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('a dry run reports and writes nothing', async () => {
       await seedWorld();
       const report = await migrateContactRights({ apply: false, durations, now });
-      expect(report).toMatchObject({ applied: false, rightsToGrant: 2, businessesToOptOut: 1, addressesToSuppress: 1 });
+      expect(report).toMatchObject({
+        applied: false,
+        rightsToGrant: 2,
+        businessesToOptOut: 1,
+        addressesToSuppress: 1,
+      });
       expect(await ContactRight.countDocuments()).toBe(0);
       expect(await SuppressedAddress.countDocuments()).toBe(0);
-      expect(await Business.countDocuments({ $or: [{ contactHold: { $exists: true } }, { optedOutAt: { $exists: true } }] })).toBe(0);
+      expect(
+        await Business.countDocuments({
+          $or: [{ contactHold: { $exists: true } }, { optedOutAt: { $exists: true } }],
+        }),
+      ).toBe(0);
     });
 
     it('an apply grants the oldest studio lead of each business and lists the other studio lead as a conflict', async () => {
       const w = await seedWorld();
       const report = await migrateContactRights({ apply: true, durations, now });
       expect(report.applied).toBe(true);
-      expect(report.conflicts).toEqual([{ businessId: String(w.shared._id), keptLeadId: String(w.older._id), otherLeadIds: [String(w.newer._id)] }]);
+      expect(report.conflicts).toEqual([
+        {
+          businessId: String(w.shared._id),
+          keptLeadId: String(w.older._id),
+          otherLeadIds: [String(w.newer._id)],
+        },
+      ]);
       const rights = await ContactRight.find().lean();
       expect(rights).toHaveLength(2);
       const sharedRight = rights.find((r) => String(r.businessId) === String(w.shared._id))!;
@@ -2160,8 +3104,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(sharedRight.source).toBe('MIGRATION');
       expect(sharedRight.grantedAt).toEqual(now);
       expect(sharedRight.expiresAt).toEqual(new Date(now.getTime() + 14 * day));
-      expect(String(rights.find((r) => String(r.businessId) === String(w.solo._id))?.leadId)).toBe(String(w.soloLead._id));
-      expect((await Business.findById(w.shared._id).lean())?.contactHold?.rightId).toEqual(sharedRight._id);
+      expect(String(rights.find((r) => String(r.businessId) === String(w.solo._id))?.leadId)).toBe(
+        String(w.soloLead._id),
+      );
+      expect((await Business.findById(w.shared._id).lean())?.contactHold?.rightId).toEqual(
+        sharedRight._id,
+      );
       // a lead without a studio is skipped
       expect((await Business.findById(w.legacy._id).lean())?.contactHold).toBeUndefined();
     });
@@ -2187,7 +3135,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       };
       const later = new Date(now.getTime() + day);
       const report = await migrateContactRights({ apply: true, durations, now: later });
-      expect(report).toMatchObject({ rightsToGrant: 0, businessesToOptOut: 0, addressesToSuppress: 0, conflicts: [] });
+      expect(report).toMatchObject({
+        rightsToGrant: 0,
+        businessesToOptOut: 0,
+        addressesToSuppress: 0,
+        conflicts: [],
+      });
       expect({
         rights: await ContactRight.find().sort({ _id: 1 }).lean(),
         businesses: await Business.find().sort({ _id: 1 }).lean(),
@@ -2199,7 +3152,14 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const held = await business(5);
       const mine = await lead(held, studioA);
       await lead(held, studioB);
-      const granted = await grantContactRight({ tenantId: studioB, businessId: held._id, leadId: mine._id, source: 'ADD_LEAD', durations, now });
+      const granted = await grantContactRight({
+        tenantId: studioB,
+        businessId: held._id,
+        leadId: mine._id,
+        source: 'ADD_LEAD',
+        durations,
+        now,
+      });
       expect(granted.granted).toBe(true);
       const report = await migrateContactRights({ apply: true, durations, now });
       expect(report).toMatchObject({ rightsToGrant: 0, conflicts: [] });
@@ -2210,7 +3170,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const x = await business(6);
       const studioC = new Types.ObjectId();
       await lead(x, studioA, { status: 'REJECTED', createdAt: at('2026-10-01T00:00:00Z') });
-      const live = await lead(x, studioC, { status: 'NEEDS_APPROVAL', createdAt: at('2026-10-05T00:00:00Z') });
+      const live = await lead(x, studioC, {
+        status: 'NEEDS_APPROVAL',
+        createdAt: at('2026-10-05T00:00:00Z'),
+      });
       const report = await migrateContactRights({ apply: true, durations, now });
       expect(report.conflicts).toEqual([]);
       const right = await ContactRight.findOne({ businessId: x._id }).lean();
@@ -2245,14 +3208,31 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     const day = 24 * 60 * 60 * 1000;
     const t0 = at('2026-11-01T00:00:00Z');
     const optOutAt = at('2026-11-03T00:00:00Z');
-    const statuses = ['QUEUED', 'AUDITING', 'AUDITED', 'GENERATING', 'NEEDS_APPROVAL', 'SCHEDULED', 'SENT', 'OPENED', 'CLICKED', 'ENGAGED'] as const;
+    const statuses = [
+      'QUEUED',
+      'AUDITING',
+      'AUDITED',
+      'GENERATING',
+      'NEEDS_APPROVAL',
+      'SCHEDULED',
+      'SENT',
+      'OPENED',
+      'CLICKED',
+      'ENGAGED',
+    ] as const;
     const studioA = new Types.ObjectId();
     const studioC = new Types.ObjectId();
     const studioD = new Types.ObjectId();
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-optout-test' });
-      await Promise.all([Business.init(), Lead.init(), EmailCampaign.init(), ContactRight.init(), SuppressedAddress.init()]);
+      await Promise.all([
+        Business.init(),
+        Lead.init(),
+        EmailCampaign.init(),
+        ContactRight.init(),
+        SuppressedAddress.init(),
+      ]);
     });
     afterAll(async () => {
       await mongoose.disconnect();
@@ -2267,8 +3247,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       ]);
     });
 
-    const makeBusiness = (n: number) => Business.create({ domain: `x${n}.test`, originalUrl: `https://x${n}.test`, businessName: `X${n}` });
-    const makeLead = (business: { _id: Types.ObjectId }, tenantId: Types.ObjectId, status: string) =>
+    const makeBusiness = (n: number) =>
+      Business.create({
+        domain: `x${n}.test`,
+        originalUrl: `https://x${n}.test`,
+        businessName: `X${n}`,
+      });
+    const makeLead = (
+      business: { _id: Types.ObjectId },
+      tenantId: Types.ObjectId,
+      status: string,
+    ) =>
       Lead.create({
         businessName: 'X',
         originalUrl: 'https://x.test',
@@ -2277,8 +3266,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         tenantId,
         status,
       });
-    const makeCampaign = (lead: { _id: Types.ObjectId }, tenantId: Types.ObjectId, status: string, n: number) =>
-      EmailCampaign.create({ ...campaignFields(n), leadId: lead._id, tenantId, status });
+    const makeCampaign = (
+      lead: { _id: Types.ObjectId },
+      tenantId: Types.ObjectId,
+      status: string,
+      n: number,
+    ) => EmailCampaign.create({ ...campaignFields(n), leadId: lead._id, tenantId, status });
 
     it("an opt-out closes every studio's lead and open campaign of the business", async () => {
       const x = await makeBusiness(1);
@@ -2298,7 +3291,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         now: optOutAt,
       });
 
-      expect(result).toMatchObject({ newlyOptedOut: true, leadsUnsubscribed: 3, campaignsClosed: 1, addressSuppressed: true });
+      expect(result).toMatchObject({
+        newlyOptedOut: true,
+        leadsUnsubscribed: 3,
+        campaignsClosed: 1,
+        addressSuppressed: true,
+      });
       expect((await Business.findById(x._id).lean())?.optedOutAt).toEqual(optOutAt);
       for (const lead of [leadA, leadC, leadD]) {
         const stored = await Lead.findById(lead._id).lean();
@@ -2327,7 +3325,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       });
       expect(granted.granted).toBe(true);
 
-      const result = await recordBusinessOptOut({ businessId: x._id, recipientEmail: 'o@example.com', unsubscribableStatuses: statuses, now: optOutAt });
+      const result = await recordBusinessOptOut({
+        businessId: x._id,
+        recipientEmail: 'o@example.com',
+        unsubscribableStatuses: statuses,
+        now: optOutAt,
+      });
 
       expect(result.rightEnded).toBe(true);
       const hold = (await Business.findById(x._id).lean())?.contactHold;
@@ -2336,7 +3339,16 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(await findActiveContactRight({ leadId: lead._id }, optOutAt)).toBeNull();
       // the opt-out outlasts the cooldown
       const later = new Date(optOutAt.getTime() + 60 * day);
-      expect(await grantContactRight({ tenantId: studioC, businessId: x._id, leadId: new Types.ObjectId(), source: 'ADD_LEAD', durations, now: later })).toEqual({
+      expect(
+        await grantContactRight({
+          tenantId: studioC,
+          businessId: x._id,
+          leadId: new Types.ObjectId(),
+          source: 'ADD_LEAD',
+          durations,
+          now: later,
+        }),
+      ).toEqual({
         granted: false,
         reason: 'opted_out',
       });
@@ -2344,7 +3356,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     it('stores only the hash of the address', async () => {
       const x = await makeBusiness(1);
-      await recordBusinessOptOut({ businessId: x._id, recipientEmail: 'Owner@Example.com ', unsubscribableStatuses: statuses, now: optOutAt });
+      await recordBusinessOptOut({
+        businessId: x._id,
+        recipientEmail: 'Owner@Example.com ',
+        unsubscribableStatuses: statuses,
+        now: optOutAt,
+      });
       const docs = await SuppressedAddress.find({}).lean();
       expect(docs).toHaveLength(1);
       expect(docs[0]?.hash).toBe(hashAddress('owner@example.com'));
@@ -2357,17 +3374,35 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const x = await makeBusiness(1);
       const lead = await makeLead(x, studioC, 'SCHEDULED');
       await makeCampaign(lead, studioC, 'SCHEDULED', 1);
-      const input = { businessId: x._id, recipientEmail: 'owner@example.com', unsubscribableStatuses: statuses };
+      const input = {
+        businessId: x._id,
+        recipientEmail: 'owner@example.com',
+        unsubscribableStatuses: statuses,
+      };
       await recordBusinessOptOut({ ...input, now: optOutAt });
-      const again = await recordBusinessOptOut({ ...input, now: new Date(optOutAt.getTime() + day) });
-      expect(again).toEqual({ newlyOptedOut: false, rightEnded: false, leadsUnsubscribed: 0, campaignsClosed: 0, addressSuppressed: false });
+      const again = await recordBusinessOptOut({
+        ...input,
+        now: new Date(optOutAt.getTime() + day),
+      });
+      expect(again).toEqual({
+        newlyOptedOut: false,
+        rightEnded: false,
+        leadsUnsubscribed: 0,
+        campaignsClosed: 0,
+        addressSuppressed: false,
+      });
       expect((await Business.findById(x._id).lean())?.optedOutAt).toEqual(optOutAt);
       expect(await SuppressedAddress.countDocuments()).toBe(1);
     });
 
     it('isAddressSuppressed normalizes the address, and is false without one', async () => {
       const x = await makeBusiness(1);
-      await recordBusinessOptOut({ businessId: x._id, recipientEmail: 'owner@example.com', unsubscribableStatuses: statuses, now: optOutAt });
+      await recordBusinessOptOut({
+        businessId: x._id,
+        recipientEmail: 'owner@example.com',
+        unsubscribableStatuses: statuses,
+        now: optOutAt,
+      });
       expect(await isAddressSuppressed(' Owner@Example.COM ')).toBe(true);
       expect(await isAddressSuppressed('other@example.com')).toBe(false);
       expect(await isAddressSuppressed(undefined)).toBe(false);
@@ -2380,8 +3415,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('without a businessId only the address is suppressed', async () => {
       const x = await makeBusiness(1);
       const lead = await makeLead(x, studioA, 'SCHEDULED');
-      const result = await recordBusinessOptOut({ recipientEmail: 'legacy@example.com', unsubscribableStatuses: statuses, now: optOutAt });
-      expect(result).toEqual({ newlyOptedOut: false, rightEnded: false, leadsUnsubscribed: 0, campaignsClosed: 0, addressSuppressed: true });
+      const result = await recordBusinessOptOut({
+        recipientEmail: 'legacy@example.com',
+        unsubscribableStatuses: statuses,
+        now: optOutAt,
+      });
+      expect(result).toEqual({
+        newlyOptedOut: false,
+        rightEnded: false,
+        leadsUnsubscribed: 0,
+        campaignsClosed: 0,
+        addressSuppressed: true,
+      });
       expect(await isAddressSuppressed('legacy@example.com')).toBe(true);
       expect((await Lead.findById(lead._id).lean())?.status).toBe('SCHEDULED');
       expect((await Business.findById(x._id).lean())?.optedOutAt).toBeUndefined();
@@ -2393,14 +3438,35 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     const day = 24 * 60 * 60 * 1000;
     const t0 = at('2026-11-01T00:00:00Z');
     const studioA = new Types.ObjectId();
-    const price = { amountCents: 5000, currency: 'EUR', need: 0.6, band: 'B' as const, signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] };
+    const price = {
+      amountCents: 5000,
+      currency: 'EUR',
+      need: 0.6,
+      band: 'B' as const,
+      signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }],
+    };
     const platform = (domain: string, city = 'Vilnius') =>
-      createPlatformAudit({ domain, originalUrl: `https://${domain}`, businessName: 'Lot Co', niche: 'dental', city });
-    const derive = (audit: { scores?: { total?: number } }) => ({ set: { totalScore: audit.scores?.total }, clearsEmailGuess: false });
+      createPlatformAudit({
+        domain,
+        originalUrl: `https://${domain}`,
+        businessName: 'Lot Co',
+        niche: 'dental',
+        city,
+      });
+    const derive = (audit: { scores?: { total?: number } }) => ({
+      set: { totalScore: audit.scores?.total },
+      clearsEmailGuess: false,
+    });
     const addAsStudio = (domain: string, tenantId: Types.ObjectId, now = t0) =>
       addLeadToBusiness({
         tenantId,
-        lead: { businessName: 'Lot Co', originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'QUEUED' },
+        lead: {
+          businessName: 'Lot Co',
+          originalUrl: `https://${domain}`,
+          domain,
+          niche: 'dental',
+          status: 'QUEUED',
+        },
         deriveFromAudit: derive as never,
         contactRight: { durations, source: 'ADD_LEAD', now },
         withdrawLots: { statuses: ['DRAFT', 'OPEN'], now },
@@ -2419,13 +3485,27 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-lots-test' });
-      await Promise.all([Business.init(), Lead.init(), Audit.init(), ContactRight.init(), SuppressedAddress.init(), Lot.init()]);
+      await Promise.all([
+        Business.init(),
+        Lead.init(),
+        Audit.init(),
+        ContactRight.init(),
+        SuppressedAddress.init(),
+        Lot.init(),
+      ]);
     });
     afterAll(async () => {
       await mongoose.disconnect();
     });
     beforeEach(async () => {
-      await Promise.all([Business.deleteMany({}), Lead.deleteMany({}), Audit.deleteMany({}), ContactRight.deleteMany({}), SuppressedAddress.deleteMany({}), Lot.deleteMany({})]);
+      await Promise.all([
+        Business.deleteMany({}),
+        Lead.deleteMany({}),
+        Audit.deleteMany({}),
+        ContactRight.deleteMany({}),
+        SuppressedAddress.deleteMany({}),
+        Lot.deleteMany({}),
+      ]);
     });
 
     describe('createPlatformAudit', () => {
@@ -2460,7 +3540,14 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('does not reuse a QUEUED audit of a studio lead, and keeps an existing city', async () => {
         const lead = await addLeadToBusiness({
           tenantId: studioA,
-          lead: { businessName: 'Lot Co', originalUrl: 'https://own.example', domain: 'own.example', niche: 'dental', status: 'QUEUED', city: 'Kaunas' },
+          lead: {
+            businessName: 'Lot Co',
+            originalUrl: 'https://own.example',
+            domain: 'own.example',
+            niche: 'dental',
+            status: 'QUEUED',
+            city: 'Kaunas',
+          },
           deriveFromAudit: derive as never,
         });
         const r = await platform('own.example', 'Vilnius');
@@ -2476,26 +3563,47 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           const first = await platform(domain);
           await Audit.updateOne({ _id: first.audit._id }, { status });
           const later = new Date(Date.now() + PLATFORM_AUDIT_STALE_MS + 60_000);
-          const again = await createPlatformAudit({ domain, originalUrl: `https://${domain}`, businessName: 'Lot Co', niche: 'dental', city: 'Vilnius', now: later });
+          const again = await createPlatformAudit({
+            domain,
+            originalUrl: `https://${domain}`,
+            businessName: 'Lot Co',
+            niche: 'dental',
+            city: 'Vilnius',
+            now: later,
+          });
           expect(again.queued).toBe(true);
           expect(String(again.audit._id)).not.toBe(String(first.audit._id));
           expect(again.audit.status).toBe('QUEUED');
           const old = await Audit.findById(first.audit._id).lean();
-          expect(old).toMatchObject({ status: 'FAILED', errorMessage: 'The platform audit did not finish in time; a new one was queued' });
+          expect(old).toMatchObject({
+            status: 'FAILED',
+            errorMessage: 'The platform audit did not finish in time; a new one was queued',
+          });
         }
       });
 
       it('a fresh running audit is still returned with queued false', async () => {
         const first = await platform('fresh.example');
         const soon = new Date(Date.now() + PLATFORM_AUDIT_STALE_MS - 60_000);
-        const again = await createPlatformAudit({ domain: 'fresh.example', originalUrl: 'https://fresh.example', businessName: 'Lot Co', niche: 'dental', city: 'Vilnius', now: soon });
+        const again = await createPlatformAudit({
+          domain: 'fresh.example',
+          originalUrl: 'https://fresh.example',
+          businessName: 'Lot Co',
+          niche: 'dental',
+          city: 'Vilnius',
+          now: soon,
+        });
         expect(again.queued).toBe(false);
         expect(String(again.audit._id)).toBe(String(first.audit._id));
         expect((await Audit.findById(first.audit._id).lean())?.status).toBe('QUEUED');
       });
 
       it('sets the city on a business that has none', async () => {
-        await Business.create({ domain: 'nocity.example', originalUrl: 'https://nocity.example', businessName: 'N' });
+        await Business.create({
+          domain: 'nocity.example',
+          originalUrl: 'https://nocity.example',
+          businessName: 'N',
+        });
         await platform('nocity.example', 'Riga');
         expect((await Business.findOne({ domain: 'nocity.example' }).lean())?.city).toBe('Riga');
       });
@@ -2516,12 +3624,37 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it.each([
         ['opted out', { optedOutAt: t0 }],
-        ['held', { contactHold: { rightId: new Types.ObjectId(), tenantId: studioA, expiresAt: new Date(t0.getTime() + day), cooldownUntil: new Date(t0.getTime() + 31 * day) } }],
-        ['in cooldown', { contactHold: { rightId: new Types.ObjectId(), tenantId: studioA, expiresAt: new Date(t0.getTime() - day), cooldownUntil: new Date(t0.getTime() + day) } }],
+        [
+          'held',
+          {
+            contactHold: {
+              rightId: new Types.ObjectId(),
+              tenantId: studioA,
+              expiresAt: new Date(t0.getTime() + day),
+              cooldownUntil: new Date(t0.getTime() + 31 * day),
+            },
+          },
+        ],
+        [
+          'in cooldown',
+          {
+            contactHold: {
+              rightId: new Types.ObjectId(),
+              tenantId: studioA,
+              expiresAt: new Date(t0.getTime() - day),
+              cooldownUntil: new Date(t0.getTime() + day),
+            },
+          },
+        ],
       ])('refuses a business that is %s', async (_name, patch) => {
         const { business, audit } = await completedBusiness('refused.example');
         await Business.updateOne({ _id: business._id }, { $set: patch });
-        const error = await createLot({ businessId: business._id, auditId: audit._id, price, now: t0 }).catch((e) => e);
+        const error = await createLot({
+          businessId: business._id,
+          auditId: audit._id,
+          price,
+          now: t0,
+        }).catch((e) => e);
         expect(error).toBeInstanceOf(LotError);
         expect(error.code).toBe('LOT_NOT_ELIGIBLE');
         expect(await Lot.countDocuments()).toBe(0);
@@ -2529,23 +3662,54 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('accepts a business whose cooldown passed', async () => {
         const { business, audit } = await completedBusiness('after.example');
-        await Business.updateOne({ _id: business._id }, { $set: { contactHold: { rightId: new Types.ObjectId(), tenantId: studioA, expiresAt: new Date(t0.getTime() - 40 * day), cooldownUntil: new Date(t0.getTime() - day) } } });
-        const lot = await createLot({ businessId: business._id, auditId: audit._id, price, now: t0 });
+        await Business.updateOne(
+          { _id: business._id },
+          {
+            $set: {
+              contactHold: {
+                rightId: new Types.ObjectId(),
+                tenantId: studioA,
+                expiresAt: new Date(t0.getTime() - 40 * day),
+                cooldownUntil: new Date(t0.getTime() - day),
+              },
+            },
+          },
+        );
+        const lot = await createLot({
+          businessId: business._id,
+          auditId: audit._id,
+          price,
+          now: t0,
+        });
         expect(lot.status).toBe('DRAFT');
       });
 
       it('refuses a business without a city and a missing business', async () => {
-        const business = await Business.create({ domain: 'nocity2.example', originalUrl: 'https://nocity2.example', businessName: 'N' });
-        const e1 = await createLot({ businessId: business._id, auditId: new Types.ObjectId(), price }).catch((e) => e);
+        const business = await Business.create({
+          domain: 'nocity2.example',
+          originalUrl: 'https://nocity2.example',
+          businessName: 'N',
+        });
+        const e1 = await createLot({
+          businessId: business._id,
+          auditId: new Types.ObjectId(),
+          price,
+        }).catch((e) => e);
         expect(e1.code).toBe('LOT_NOT_ELIGIBLE');
-        const e2 = await createLot({ businessId: new Types.ObjectId(), auditId: new Types.ObjectId(), price }).catch((e) => e);
+        const e2 = await createLot({
+          businessId: new Types.ObjectId(),
+          auditId: new Types.ObjectId(),
+          price,
+        }).catch((e) => e);
         expect(e2.code).toBe('LOT_NOT_ELIGIBLE');
       });
 
       it('five concurrent creates for one business: one winner, the rest LOT_ALREADY_LIVE', async () => {
         const { business, audit } = await completedBusiness('race.example');
         const results = await Promise.allSettled(
-          Array.from({ length: 5 }, () => createLot({ businessId: business._id, auditId: audit._id, price })),
+          Array.from({ length: 5 }, () =>
+            createLot({ businessId: business._id, auditId: audit._id, price }),
+          ),
         );
         expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
         const rejected = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
@@ -2567,20 +3731,34 @@ describe('real MongoDB (mongodb-memory-server)', () => {
             createLot({ businessId: business._id, auditId: audit._id, price, now }),
             addLeadToBusiness({
               tenantId: studioA,
-              lead: { businessName: 'Lot Co', originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'QUEUED' },
+              lead: {
+                businessName: 'Lot Co',
+                originalUrl: `https://${domain}`,
+                domain,
+                niche: 'dental',
+                status: 'QUEUED',
+              },
               deriveFromAudit: derive as never,
               contactRight: { durations, source: 'ADD_LEAD', now },
               withdrawLots: { statuses: ['DRAFT', 'OPEN'], now },
             }),
           ]);
-          expect(await holdsRight(business._id), `round ${round}: the add must win the hold`).toBe(true);
-          expect(await Lot.countDocuments({ businessId: business._id, live: true }), `round ${round}: live lot on a held business`).toBe(0);
+          expect(await holdsRight(business._id), `round ${round}: the add must win the hold`).toBe(
+            true,
+          );
+          expect(
+            await Lot.countDocuments({ businessId: business._id, live: true }),
+            `round ${round}: live lot on a held business`,
+          ).toBe(0);
         }
       });
 
       it('a WITHDRAWN lot does not block a new one', async () => {
         const { business, audit, lot } = await lotFor('again.example');
-        await transitionLot(lot._id, 'WITHDRAWN', { allowedFrom: ['DRAFT', 'OPEN', 'RESERVED'], set: { withdrawReason: 'admin' } });
+        await transitionLot(lot._id, 'WITHDRAWN', {
+          allowedFrom: ['DRAFT', 'OPEN', 'RESERVED'],
+          set: { withdrawReason: 'admin' },
+        });
         const next = await createLot({ businessId: business._id, auditId: audit._id, price });
         expect(String(next._id)).not.toBe(String(lot._id));
         expect(await Lot.countDocuments({ businessId: business._id })).toBe(2);
@@ -2596,9 +3774,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const other = await lotFor('optout-other.example', 'OPEN');
         const now = at('2026-12-03T00:00:00Z');
         for (const x of [a, b, c]) {
-          await recordBusinessOptOut({ businessId: x.business._id, unsubscribableStatuses: ['QUEUED'], withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now });
+          await recordBusinessOptOut({
+            businessId: x.business._id,
+            unsubscribableStatuses: ['QUEUED'],
+            withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'],
+            now,
+          });
           const lot = await Lot.findById(x.lot._id).lean();
-          expect(lot).toMatchObject({ status: 'WITHDRAWN', withdrawReason: 'opted_out', withdrawnAt: now });
+          expect(lot).toMatchObject({
+            status: 'WITHDRAWN',
+            withdrawReason: 'opted_out',
+            withdrawnAt: now,
+          });
           expect(lot?.live).toBeUndefined();
         }
         const untouched = await Lot.findById(other.lot._id).lean();
@@ -2608,7 +3795,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('without withdrawLotStatuses the lots stay (existing callers)', async () => {
         const a = await lotFor('optout-keep.example', 'OPEN');
-        await recordBusinessOptOut({ businessId: a.business._id, unsubscribableStatuses: ['QUEUED'] });
+        await recordBusinessOptOut({
+          businessId: a.business._id,
+          unsubscribableStatuses: ['QUEUED'],
+        });
         expect((await Lot.findById(a.lot._id).lean())?.status).toBe('OPEN');
       });
     });
@@ -2617,7 +3807,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('DRAFT to OPEN sets releaseAt', async () => {
         const { lot } = await lotFor('open.example');
         const releaseAt = at('2026-12-01T10:00:00Z');
-        const opened = await transitionLot(lot._id, 'OPEN', { allowedFrom: ['DRAFT'], set: { releaseAt } });
+        const opened = await transitionLot(lot._id, 'OPEN', {
+          allowedFrom: ['DRAFT'],
+          set: { releaseAt },
+        });
         expect(opened?.status).toBe('OPEN');
         expect(opened?.releaseAt).toEqual(releaseAt);
         expect(opened?.live).toBe(true);
@@ -2626,7 +3819,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('OPEN to WITHDRAWN unsets live and records the reason', async () => {
         const { lot } = await lotFor('wd.example', 'OPEN');
         const now = at('2026-12-02T00:00:00Z');
-        const out = await transitionLot(lot._id, 'WITHDRAWN', { allowedFrom: ['DRAFT', 'OPEN', 'RESERVED'], set: { withdrawReason: 'admin' }, now });
+        const out = await transitionLot(lot._id, 'WITHDRAWN', {
+          allowedFrom: ['DRAFT', 'OPEN', 'RESERVED'],
+          set: { withdrawReason: 'admin' },
+          now,
+        });
         expect(out?.status).toBe('WITHDRAWN');
         expect(out?.live).toBeUndefined();
         expect(out?.withdrawReason).toBe('admin');
@@ -2636,7 +3833,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('a wrong allowedFrom returns null and writes nothing', async () => {
         const { lot } = await lotFor('wrong.example', 'OPEN');
         expect(await transitionLot(lot._id, 'OPEN', { allowedFrom: ['DRAFT'] })).toBeNull();
-        expect(await transitionLot(new Types.ObjectId(), 'OPEN', { allowedFrom: ['DRAFT'] })).toBeNull();
+        expect(
+          await transitionLot(new Types.ObjectId(), 'OPEN', { allowedFrom: ['DRAFT'] }),
+        ).toBeNull();
         const fresh = await Lot.findById(lot._id).lean();
         expect(fresh?.status).toBe('OPEN');
         expect(fresh?.live).toBe(true);
@@ -2704,7 +3903,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('a RESERVED lot is not touched: the add is held until its reservation ends (REV-234)', async () => {
         const { lot } = await lotFor('reserved.example', 'OPEN');
         const endsAt = at('2026-11-01T00:10:00Z');
-        await Lot.updateOne({ _id: lot._id }, { status: 'RESERVED', reservation: { id: new Types.ObjectId(), tenantId: studioA, expiresAt: endsAt } });
+        await Lot.updateOne(
+          { _id: lot._id },
+          {
+            status: 'RESERVED',
+            reservation: { id: new Types.ObjectId(), tenantId: studioA, expiresAt: endsAt },
+          },
+        );
         const error = await addAsStudio('reserved.example', studioA).catch((e) => e);
         expect(error).toBeInstanceOf(ContactRightRefusedError);
         expect(error).toMatchObject({ reason: 'held', until: endsAt });
@@ -2726,7 +3931,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const { lot } = await lotFor('keep.example', 'OPEN');
         const result = await addLeadToBusiness({
           tenantId: studioA,
-          lead: { businessName: 'Lot Co', originalUrl: 'https://keep.example', domain: 'keep.example', niche: 'dental', status: 'QUEUED' },
+          lead: {
+            businessName: 'Lot Co',
+            originalUrl: 'https://keep.example',
+            domain: 'keep.example',
+            niche: 'dental',
+            status: 'QUEUED',
+          },
           deriveFromAudit: derive as never,
           contactRight: { durations, source: 'ADD_LEAD', now: t0 },
         });
@@ -2741,8 +3952,16 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         // a lot needs a completed audit: make one from another business, then point the lot at this business
         const other = await completedBusiness('other2.example');
         await Lot.create({
-          businessId: business._id, auditId: other.audit._id, niche: 'dental', city: 'Vilnius', priceCents: 1500,
-          currency: 'EUR', band: 'D', need: 0.1, status: 'OPEN', live: true,
+          businessId: business._id,
+          auditId: other.audit._id,
+          niche: 'dental',
+          city: 'Vilnius',
+          priceCents: 1500,
+          currency: 'EUR',
+          band: 'D',
+          need: 0.1,
+          status: 'OPEN',
+          live: true,
         });
         const result = await addAsStudio('own2.example', studioA);
         expect(result.reused).toBe(false);
@@ -2773,7 +3992,8 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     const many = async (n: number, over: Record<string, unknown> = {}) => {
       for (let i = 0; i < n; i++) await mk(over);
     };
-    const list = (over: Record<string, unknown> = {}) => listMaskedLots({ page: 1, limit: 20, minGroup: 3, now, ...over });
+    const list = (over: Record<string, unknown> = {}) =>
+      listMaskedLots({ page: 1, limit: 20, minGroup: 3, now, ...over });
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-masked-lots-test' });
@@ -2862,13 +4082,25 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('projects exactly the allow-listed keys, signals carry only signal and need', async () => {
       await many(3);
       const { items } = await list();
-      expect(Object.keys(items[0]!).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'origin', 'priceCents', 'releaseAt', 'signals', 'verifiedOwnerRequest']);
+      expect(Object.keys(items[0]!).sort()).toEqual([
+        'band',
+        'city',
+        'currency',
+        'id',
+        'niche',
+        'origin',
+        'priceCents',
+        'releaseAt',
+        'signals',
+        'verifiedOwnerRequest',
+      ]);
       expect(items[0]!.signals).toEqual([{ signal: 'siteEra', need: 0.6 }]);
       expect(typeof items[0]!.id).toBe('string');
     });
 
     describe('inbound lots (REV-257)', () => {
-      const inboundLot = (over: Record<string, unknown> = {}) => mk({ origin: 'INBOUND', ownerRequestId: new Types.ObjectId(), priceCents: 14900, ...over });
+      const inboundLot = (over: Record<string, unknown> = {}) =>
+        mk({ origin: 'INBOUND', ownerRequestId: new Types.ObjectId(), priceCents: 14900, ...over });
 
       it('an inbound lot is listed alone in its group (below k)', async () => {
         await inboundLot();
@@ -2896,8 +4128,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('a lot without origin (made before REV-257) counts as PLATFORM', async () => {
         const old = (n: number) =>
           Lot.collection.insertOne({
-            businessId: new Types.ObjectId(), auditId: new Types.ObjectId(), niche: 'dental', city: 'Vilnius', priceCents: 2000 + n, currency: 'EUR',
-            band: 'B', need: 0.6, priceSignals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }], status: 'OPEN', live: true, releaseAt: past,
+            businessId: new Types.ObjectId(),
+            auditId: new Types.ObjectId(),
+            niche: 'dental',
+            city: 'Vilnius',
+            priceCents: 2000 + n,
+            currency: 'EUR',
+            band: 'B',
+            need: 0.6,
+            priceSignals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }],
+            status: 'OPEN',
+            live: true,
+            releaseAt: past,
           });
         await old(1);
         await old(2);
@@ -2911,7 +4153,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         await many(3);
         const result = await list();
         expect(result.items.every((i) => i.verifiedOwnerRequest === false)).toBe(true);
-        expect(Object.keys(result.items[0]!).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'origin', 'priceCents', 'releaseAt', 'signals', 'verifiedOwnerRequest']);
+        expect(Object.keys(result.items[0]!).sort()).toEqual([
+          'band',
+          'city',
+          'currency',
+          'id',
+          'niche',
+          'origin',
+          'priceCents',
+          'releaseAt',
+          'signals',
+          'verifiedOwnerRequest',
+        ]);
       });
 
       it('an unreleased inbound lot is not listed', async () => {
@@ -2925,7 +4178,16 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     const day = 24 * 60 * 60 * 1000;
     const t0 = at('2026-12-01T10:00:00Z');
     const ask = (over: Record<string, unknown> = {}) =>
-      requestScan({ niche: 'dental', city: 'Vilnius', cityKey: 'vilnius', trigger: 'demand', demandStudios: 3, now: t0, repeatDays: 7, ...over } as never);
+      requestScan({
+        niche: 'dental',
+        city: 'Vilnius',
+        cityKey: 'vilnius',
+        trigger: 'demand',
+        demandStudios: 3,
+        now: t0,
+        repeatDays: 7,
+        ...over,
+      } as never);
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-scans-test' });
@@ -2940,7 +4202,14 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     it('creates a QUEUED scan with zero counts', async () => {
       const scan = await ask();
-      expect(scan).toMatchObject({ niche: 'dental', city: 'Vilnius', cityKey: 'vilnius', trigger: 'demand', status: 'QUEUED', demandStudios: 3 });
+      expect(scan).toMatchObject({
+        niche: 'dental',
+        city: 'Vilnius',
+        cityKey: 'vilnius',
+        trigger: 'demand',
+        status: 'QUEUED',
+        demandStudios: 3,
+      });
       expect(scan.counts).toMatchObject({ found: 0, eligible: 0, audited: 0, skipped: 0, lots: 0 });
     });
 
@@ -2966,7 +4235,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const error = await ask({ now: new Date(t0.getTime() + 2 * day) }).catch((e) => e);
       expect(error).toBeInstanceOf(ScanError);
       expect(error).toMatchObject({ code: 'SCAN_TOO_RECENT' });
-      expect(error.details.availableAt.toISOString()).toBe(new Date(t0.getTime() + 7 * day).toISOString());
+      expect(error.details.availableAt.toISOString()).toBe(
+        new Date(t0.getTime() + 7 * day).toISOString(),
+      );
       await expect(ask({ now: new Date(t0.getTime() + 7 * day + 1000) })).resolves.toBeDefined();
     });
 
@@ -2982,8 +4253,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const soon = new Date(t0.getTime() + 3600_000);
       const error = await ask({ now: soon, failedBackoffHours: 24 }).catch((e) => e);
       expect(error).toMatchObject({ code: 'SCAN_TOO_RECENT' });
-      expect(error.details.availableAt.toISOString()).toBe(new Date(t0.getTime() + 24 * 3600_000).toISOString());
-      await expect(ask({ now: new Date(t0.getTime() + 24 * 3600_000 + 1000), failedBackoffHours: 24 })).resolves.toBeDefined();
+      expect(error.details.availableAt.toISOString()).toBe(
+        new Date(t0.getTime() + 24 * 3600_000).toISOString(),
+      );
+      await expect(
+        ask({ now: new Date(t0.getTime() + 24 * 3600_000 + 1000), failedBackoffHours: 24 }),
+      ).resolves.toBeDefined();
     });
 
     it('does not back off after a failure to queue the job, and an admin skips the backoff (REV-237)', async () => {
@@ -2991,8 +4266,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await failScan(queued._id, SCAN_QUEUE_ERROR, t0);
       const again = await ask({ now: new Date(t0.getTime() + 1000), failedBackoffHours: 24 });
       await failScan(again._id, 'Location not found', new Date(t0.getTime() + 2000));
-      await expect(ask({ now: new Date(t0.getTime() + 3000), failedBackoffHours: 24 })).rejects.toMatchObject({ code: 'SCAN_TOO_RECENT' });
-      await expect(ask({ now: new Date(t0.getTime() + 3000), failedBackoffHours: 24, trigger: 'admin', requestedBy: new Types.ObjectId() })).resolves.toBeDefined();
+      await expect(
+        ask({ now: new Date(t0.getTime() + 3000), failedBackoffHours: 24 }),
+      ).rejects.toMatchObject({ code: 'SCAN_TOO_RECENT' });
+      await expect(
+        ask({
+          now: new Date(t0.getTime() + 3000),
+          failedBackoffHours: 24,
+          trigger: 'admin',
+          requestedBy: new Types.ObjectId(),
+        }),
+      ).resolves.toBeDefined();
     });
 
     it('fails a scan that stopped moving before it blocks the area, and keeps a fresh active scan (REV-237)', async () => {
@@ -3001,8 +4285,15 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const later = new Date(t0.getTime() + 61 * 60_000);
       await PlatformScan.collection.updateOne({ _id: stuck._id }, { $set: { updatedAt: t0 } });
       // 59 minutes later it is still fresh
-      await expect(ask({ now: new Date(t0.getTime() + 59 * 60_000), staleMinutes: 60 })).rejects.toMatchObject({ code: 'SCAN_ALREADY_ACTIVE' });
-      const fresh = await ask({ now: later, staleMinutes: 60, trigger: 'admin', requestedBy: new Types.ObjectId() });
+      await expect(
+        ask({ now: new Date(t0.getTime() + 59 * 60_000), staleMinutes: 60 }),
+      ).rejects.toMatchObject({ code: 'SCAN_ALREADY_ACTIVE' });
+      const fresh = await ask({
+        now: later,
+        staleMinutes: 60,
+        trigger: 'admin',
+        requestedBy: new Types.ObjectId(),
+      });
       expect(fresh.status).toBe('QUEUED');
       const old = await PlatformScan.findById(stuck._id).lean();
       expect(old).toMatchObject({ status: 'FAILED', error: 'The scan stopped before it finished' });
@@ -3014,24 +4305,34 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const other = await ask({ niche: 'auto' });
       const later = new Date(t0.getTime() + 2 * 3600_000);
       await PlatformScan.collection.updateMany({}, { $set: { updatedAt: t0 } });
-      await expect(ask({ now: later, staleMinutes: 60, trigger: 'admin', requestedBy: new Types.ObjectId() })).resolves.toBeDefined();
+      await expect(
+        ask({ now: later, staleMinutes: 60, trigger: 'admin', requestedBy: new Types.ObjectId() }),
+      ).resolves.toBeDefined();
       expect((await PlatformScan.findById(queued._id).lean())?.status).toBe('FAILED');
       expect((await PlatformScan.findById(other._id).lean())?.status).toBe('QUEUED');
     });
 
     it('lets an admin scan an area inside the window but not one that is active', async () => {
       const first = await ask();
-      await expect(ask({ trigger: 'admin', requestedBy: new Types.ObjectId() })).rejects.toMatchObject({ code: 'SCAN_ALREADY_ACTIVE' });
+      await expect(
+        ask({ trigger: 'admin', requestedBy: new Types.ObjectId() }),
+      ).rejects.toMatchObject({ code: 'SCAN_ALREADY_ACTIVE' });
       await startScan(first._id);
       await finishScan(first._id, {}, t0);
-      const admin = await ask({ trigger: 'admin', requestedBy: new Types.ObjectId(), now: new Date(t0.getTime() + day) });
+      const admin = await ask({
+        trigger: 'admin',
+        requestedBy: new Types.ObjectId(),
+        now: new Date(t0.getTime() + day),
+      });
       expect(admin.trigger).toBe('admin');
       expect(admin.requestedBy).toBeDefined();
     });
 
     it('shares an area between spellings of the city that have one key', async () => {
       await ask({ city: 'Vilnius', cityKey: 'vilnius' });
-      await expect(ask({ city: '  VILNIUS ', cityKey: 'vilnius' })).rejects.toMatchObject({ code: 'SCAN_ALREADY_ACTIVE' });
+      await expect(ask({ city: '  VILNIUS ', cityKey: 'vilnius' })).rejects.toMatchObject({
+        code: 'SCAN_ALREADY_ACTIVE',
+      });
     });
 
     it('moves QUEUED to RUNNING to DONE once and never backwards', async () => {
@@ -3040,9 +4341,19 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(await startScan(scan._id)).toBeNull();
       await incrementScanCounts(scan._id, { lots: 1, skipped: 2 });
       await incrementScanCounts(scan._id, { lots: 1 });
-      const done = await finishScan(scan._id, { found: 5, eligible: 3, audited: 2, skipped: 1 }, t0);
+      const done = await finishScan(
+        scan._id,
+        { found: 5, eligible: 3, audited: 2, skipped: 1 },
+        t0,
+      );
       expect(done).toMatchObject({ status: 'DONE' });
-      expect(done!.counts).toMatchObject({ found: 5, eligible: 3, audited: 2, skipped: 3, lots: 2 });
+      expect(done!.counts).toMatchObject({
+        found: 5,
+        eligible: 3,
+        audited: 2,
+        skipped: 3,
+        lots: 2,
+      });
       expect(done!.finishedAt).toEqual(t0);
       expect(await finishScan(scan._id, {})).toBeNull();
       expect(await failScan(scan._id, 'late')).toBeNull();
@@ -3053,7 +4364,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('does not finish a QUEUED scan, and fails a QUEUED or RUNNING one with its error', async () => {
       const queued = await ask();
       expect(await finishScan(queued._id, {})).toBeNull();
-      expect(await failScan(queued._id, 'Could not queue the scan', t0)).toMatchObject({ status: 'FAILED', error: 'Could not queue the scan' });
+      expect(await failScan(queued._id, 'Could not queue the scan', t0)).toMatchObject({
+        status: 'FAILED',
+        error: 'Could not queue the scan',
+      });
       const running = await ask();
       await startScan(running._id);
       expect(await failScan(running._id, 'boom')).toMatchObject({ status: 'FAILED' });
@@ -3072,7 +4386,14 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     const studio = new Types.ObjectId();
     const user = new Types.ObjectId();
     const make = (over: Record<string, unknown> = {}) =>
-      Interest.create({ tenantId: studio, niche: 'dental', city: 'Vilnius', cityKey: 'vilnius', createdBy: user, ...over });
+      Interest.create({
+        tenantId: studio,
+        niche: 'dental',
+        city: 'Vilnius',
+        cityKey: 'vilnius',
+        createdBy: user,
+        ...over,
+      });
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-interests-test' });
@@ -3134,8 +4455,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('returns a 43 character token and stores only its hash', async () => {
       const { request, viewToken } = await createOwnerRequest(base());
       expect(viewToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
-      expect(await OwnerRequest.findOne({ viewTokenHash: hashOwnerToken(viewToken) })).not.toBeNull();
-      const raw = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<string, unknown>;
+      expect(
+        await OwnerRequest.findOne({ viewTokenHash: hashOwnerToken(viewToken) }),
+      ).not.toBeNull();
+      const raw = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<
+        string,
+        unknown
+      >;
       expect(Object.values(raw).map(String)).not.toContain(viewToken);
       expect(raw['requesterIpHash']).toMatch(/^[a-f0-9]{64}$/);
       expect(JSON.stringify(raw)).not.toContain('203.0.113.9');
@@ -3154,7 +4480,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const completed = await createOwnerRequest({ ...base(), auditStatus: 'COMPLETED', now });
       const queued = await createOwnerRequest({ ...base(), auditStatus: 'QUEUED', now });
       const failed = await createOwnerRequest({ ...base(), auditStatus: 'FAILED', now });
-      expect([completed.request.status, queued.request.status, failed.request.status]).toEqual(['AUDITED', 'AUDITING', 'FAILED']);
+      expect([completed.request.status, queued.request.status, failed.request.status]).toEqual([
+        'AUDITED',
+        'AUDITING',
+        'FAILED',
+      ]);
       expect(queued.request.expiresAt.toISOString()).toBe('2026-12-30T10:00:00.000Z');
     });
 
@@ -3168,29 +4498,45 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     it('refuses a duplicate view token hash', async () => {
       const { request } = await createOwnerRequest(base());
-      const copy = { ...base(), viewTokenHash: request.viewTokenHash, requesterIpHash: request.requesterIpHash, expiresAt: request.expiresAt };
+      const copy = {
+        ...base(),
+        viewTokenHash: request.viewTokenHash,
+        requesterIpHash: request.requesterIpHash,
+        expiresAt: request.expiresAt,
+      };
       await expect(OwnerRequest.create(copy)).rejects.toMatchObject({ code: 11000 });
     });
 
     describe('findOwnerRequestByViewToken', () => {
       it('answers null for an unknown token and the request for a valid one', async () => {
         const { request, viewToken } = await createOwnerRequest(base());
-        expect(await findOwnerRequestByViewToken('x'.repeat(43), { expirable: EXPIRABLE })).toBeNull();
-        expect(String((await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE }))?._id)).toBe(String(request._id));
+        expect(
+          await findOwnerRequestByViewToken('x'.repeat(43), { expirable: EXPIRABLE }),
+        ).toBeNull();
+        expect(
+          String((await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE }))?._id),
+        ).toBe(String(request._id));
       });
 
       it('answers null past expiresAt and stores EXPIRED', async () => {
         const { request, viewToken } = await createOwnerRequest(base());
         const now = new Date(request.expiresAt.getTime() + 1);
-        expect(await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE, now })).toBeNull();
+        expect(
+          await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE, now }),
+        ).toBeNull();
         expect((await OwnerRequest.findById(request._id))?.status).toBe('EXPIRED');
         expect(await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE })).toBeNull();
       });
 
       it('expires a FAILED request past its date too', async () => {
-        const { request, viewToken } = await createOwnerRequest({ ...base(), auditStatus: 'FAILED' });
+        const { request, viewToken } = await createOwnerRequest({
+          ...base(),
+          auditStatus: 'FAILED',
+        });
         const now = new Date(request.expiresAt.getTime() + 1);
-        expect(await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE, now })).toBeNull();
+        expect(
+          await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE, now }),
+        ).toBeNull();
         expect((await OwnerRequest.findById(request._id))?.status).toBe('EXPIRED');
       });
 
@@ -3198,7 +4544,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const { request, viewToken } = await createOwnerRequest(base());
         await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'CONSENTED' } });
         const now = new Date(request.expiresAt.getTime() + 1);
-        expect((await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE, now }))?.status).toBe('CONSENTED');
+        expect(
+          (await findOwnerRequestByViewToken(viewToken, { expirable: EXPIRABLE, now }))?.status,
+        ).toBe('CONSENTED');
       });
     });
 
@@ -3206,24 +4554,38 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('moves AUDITING to AUDITED with a COMPLETED audit and to FAILED with a FAILED one', async () => {
         const a = await createOwnerRequest(base());
         const b = await createOwnerRequest(base());
-        expect((await syncOwnerRequestWithAudit(a.request._id, 'COMPLETED', INTO))?.status).toBe('AUDITED');
-        expect((await syncOwnerRequestWithAudit(b.request._id, 'FAILED', INTO))?.status).toBe('FAILED');
+        expect((await syncOwnerRequestWithAudit(a.request._id, 'COMPLETED', INTO))?.status).toBe(
+          'AUDITED',
+        );
+        expect((await syncOwnerRequestWithAudit(b.request._id, 'FAILED', INTO))?.status).toBe(
+          'FAILED',
+        );
       });
 
       it('leaves an AUDITING request while its audit still runs', async () => {
         const { request } = await createOwnerRequest(base());
-        expect((await syncOwnerRequestWithAudit(request._id, 'PROCESSING', INTO))?.status).toBe('AUDITING');
+        expect((await syncOwnerRequestWithAudit(request._id, 'PROCESSING', INTO))?.status).toBe(
+          'AUDITING',
+        );
       });
 
       it('never moves an EXPIRED request', async () => {
         const { request } = await createOwnerRequest(base());
         await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'EXPIRED' } });
-        expect((await syncOwnerRequestWithAudit(request._id, 'COMPLETED', INTO))?.status).toBe('EXPIRED');
+        expect((await syncOwnerRequestWithAudit(request._id, 'COMPLETED', INTO))?.status).toBe(
+          'EXPIRED',
+        );
       });
     });
 
     describe('createPlatformAudit with reuseCompleted owner-checks (REV-254)', () => {
-      const input = { domain: 'owner-reuse.test', originalUrl: 'https://owner-reuse.test/', businessName: 'owner-reuse.test', niche: 'dental' as const, city: 'Vilnius' };
+      const input = {
+        domain: 'owner-reuse.test',
+        originalUrl: 'https://owner-reuse.test/',
+        businessName: 'owner-reuse.test',
+        niche: 'dental' as const,
+        city: 'Vilnius',
+      };
 
       beforeAll(async () => {
         await Promise.all([Business.init(), Audit.init()]);
@@ -3237,7 +4599,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('does not reuse a COMPLETED lead audit: it queues a fresh platform audit', async () => {
         const business = await seedBusiness();
         await Audit.deleteMany({});
-        const leadAudit = await Audit.create({ businessId: business._id, leadId: new Types.ObjectId(), status: 'COMPLETED' });
+        const leadAudit = await Audit.create({
+          businessId: business._id,
+          leadId: new Types.ObjectId(),
+          status: 'COMPLETED',
+        });
         const result = await createPlatformAudit(input, { reuseCompleted: 'owner-checks' });
         expect(result.queued).toBe(true);
         expect(String(result.audit._id)).not.toBe(String(leadAudit._id));
@@ -3258,7 +4624,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const audit = await Audit.findOne({ businessId: business._id });
         await Audit.updateOne({ _id: audit!._id }, { $set: { status: 'COMPLETED' } });
         await OwnerRequest.deleteMany({});
-        await createOwnerRequest({ businessId: business._id, auditId: audit!._id, domain: input.domain, niche: 'dental', city: 'Vilnius', auditStatus: 'COMPLETED', requesterIp: '1.1.1.1', ttlDays: 30, ipHashKey: 'k' });
+        await createOwnerRequest({
+          businessId: business._id,
+          auditId: audit!._id,
+          domain: input.domain,
+          niche: 'dental',
+          city: 'Vilnius',
+          auditStatus: 'COMPLETED',
+          requesterIp: '1.1.1.1',
+          ttlDays: 30,
+          ipHashKey: 'k',
+        });
         const result = await createPlatformAudit(input, { reuseCompleted: 'owner-checks' });
         expect(result.queued).toBe(false);
         expect(String(result.audit._id)).toBe(String(audit!._id));
@@ -3283,8 +4659,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
   describe('lot purchase (REV-234)', () => {
     const durations = { rightDays: 14, cooldownDays: 30 };
     const t0 = at('2026-11-01T00:00:00Z');
-    const price = { amountCents: 5000, currency: 'EUR', need: 0.6, band: 'B' as const, signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] };
-    const derive = (() => ({ set: { totalScore: 60, contactEmail: 'owner@buy.test' }, clearsEmailGuess: false })) as never;
+    const price = {
+      amountCents: 5000,
+      currency: 'EUR',
+      need: 0.6,
+      band: 'B' as const,
+      signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }],
+    };
+    const derive = (() => ({
+      set: { totalScore: 60, contactEmail: 'owner@buy.test' },
+      clearsEmailGuess: false,
+    })) as never;
     const studioA = new Types.ObjectId();
     const studioB = new Types.ObjectId();
     const user = new Types.ObjectId();
@@ -3292,14 +4677,35 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     const openLot = async (releaseAt: Date | undefined = at('2026-10-31T00:00:00Z')) => {
       const domain = `buy-${++seq}.example`;
-      const { business, audit } = await createPlatformAudit({ domain, originalUrl: `https://${domain}`, businessName: 'Buy Co', niche: 'dental', city: 'Vilnius' });
+      const { business, audit } = await createPlatformAudit({
+        domain,
+        originalUrl: `https://${domain}`,
+        businessName: 'Buy Co',
+        niche: 'dental',
+        city: 'Vilnius',
+      });
       await Audit.updateOne({ _id: audit._id }, { status: 'COMPLETED', 'scores.total': 60 });
       const lot = await createLot({ businessId: business._id, auditId: audit._id, price });
-      await transitionLot(lot._id, 'OPEN', { allowedFrom: ['DRAFT'], set: releaseAt ? { releaseAt } : {} });
+      await transitionLot(lot._id, 'OPEN', {
+        allowedFrom: ['DRAFT'],
+        set: releaseAt ? { releaseAt } : {},
+      });
       return { business, audit, lot };
     };
-    const reserve = (lotId: Types.ObjectId | string, tenantId = studioA, over: Record<string, unknown> = {}) =>
-      reserveLot({ lotId, tenantId, userId: user, now: t0, minutes: 10, maxPurchasedRights: 10, ...over });
+    const reserve = (
+      lotId: Types.ObjectId | string,
+      tenantId = studioA,
+      over: Record<string, unknown> = {},
+    ) =>
+      reserveLot({
+        lotId,
+        tenantId,
+        userId: user,
+        now: t0,
+        minutes: 10,
+        maxPurchasedRights: 10,
+        ...over,
+      });
     let piSeq = 0;
     const reserveWithIntent = async (lotId: Types.ObjectId | string, tenantId = studioA) => {
       const { reservation } = await reserve(lotId, tenantId);
@@ -3309,11 +4715,29 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     };
     // The webhook step (REV-235): PENDING to PAID
     const pay = (paymentIntentId: string, over: Record<string, unknown> = {}) =>
-      markReservationPaid({ paymentIntentId, eventId: `evt_${++piSeq}`, amountCents: 5000, currency: 'eur', now: at('2026-11-01T00:05:00Z'), inbound: inboundSettings, ...over });
+      markReservationPaid({
+        paymentIntentId,
+        eventId: `evt_${++piSeq}`,
+        amountCents: 5000,
+        currency: 'eur',
+        now: at('2026-11-01T00:05:00Z'),
+        inbound: inboundSettings,
+        ...over,
+      });
     // The worker step: the grant from PAID
     const grant = (reservationId: Types.ObjectId | string, over: Record<string, unknown> = {}) =>
-      completeLotPurchase({ reservationId, durations, deriveFromAudit: derive, now: at('2026-11-01T00:06:00Z'), inbound: inboundSettings, ...over });
-    const payAndGrant = async (r: { reservation: { _id: Types.ObjectId }; paymentIntentId: string }) => {
+      completeLotPurchase({
+        reservationId,
+        durations,
+        deriveFromAudit: derive,
+        now: at('2026-11-01T00:06:00Z'),
+        inbound: inboundSettings,
+        ...over,
+      });
+    const payAndGrant = async (r: {
+      reservation: { _id: Types.ObjectId };
+      paymentIntentId: string;
+    }) => {
       const paid = await pay(r.paymentIntentId);
       if (paid.outcome !== 'paid') throw new Error(`not paid: ${paid.outcome}`);
       return grant(r.reservation._id);
@@ -3321,25 +4745,48 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-purchase-test' });
-      await Promise.all([Business.init(), Lead.init(), Audit.init(), ContactRight.init(), SuppressedAddress.init(), Lot.init(), LotReservation.init(), LedgerEntry.init(), RightRefund.init()]);
+      await Promise.all([
+        Business.init(),
+        Lead.init(),
+        Audit.init(),
+        ContactRight.init(),
+        SuppressedAddress.init(),
+        Lot.init(),
+        LotReservation.init(),
+        LedgerEntry.init(),
+        RightRefund.init(),
+      ]);
     });
     afterAll(async () => {
       await mongoose.disconnect();
     });
     beforeEach(async () => {
       await Promise.all([
-        Business.deleteMany({}), Lead.deleteMany({}), Audit.deleteMany({}), ContactRight.deleteMany({}), SuppressedAddress.deleteMany({}),
-        Lot.deleteMany({}), LotReservation.deleteMany({}), LedgerEntry.collection.deleteMany({}), Organization.deleteMany({}), RightRefund.deleteMany({}),
+        Business.deleteMany({}),
+        Lead.deleteMany({}),
+        Audit.deleteMany({}),
+        ContactRight.deleteMany({}),
+        SuppressedAddress.deleteMany({}),
+        Lot.deleteMany({}),
+        LotReservation.deleteMany({}),
+        LedgerEntry.collection.deleteMany({}),
+        Organization.deleteMany({}),
+        RightRefund.deleteMany({}),
       ]);
       // The studios exist: the limit check writes the studio's document to serialize its own reservations
-      await Organization.create([{ _id: studioA, name: 'Studio A' }, { _id: studioB, name: 'Studio B' }]);
+      await Organization.create([
+        { _id: studioA, name: 'Studio A' },
+        { _id: studioB, name: 'Studio B' },
+      ]);
     });
 
     describe('reserveLot', () => {
       it('of five simultaneous reservations exactly one wins, the rest see LOT_NOT_AVAILABLE', async () => {
         const { lot } = await openLot();
         const studios = [studioA, studioB, new Types.ObjectId(), new Types.ObjectId(), studioA];
-        const results = await Promise.allSettled(studios.map((tenantId) => reserve(lot._id, tenantId)));
+        const results = await Promise.allSettled(
+          studios.map((tenantId) => reserve(lot._id, tenantId)),
+        );
         expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
         for (const r of results.filter((x) => x.status === 'rejected')) {
           expect((r as PromiseRejectedResult).reason).toMatchObject({ code: 'LOT_NOT_AVAILABLE' });
@@ -3347,15 +4794,23 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(await LotReservation.countDocuments({ lotId: lot._id })).toBe(1);
         const after = await Lot.findById(lot._id).lean();
         expect(after?.status).toBe('RESERVED');
-        expect(String(after?.reservation?.id)).toBe(String((await LotReservation.findOne({ lotId: lot._id }))?._id));
+        expect(String(after?.reservation?.id)).toBe(
+          String((await LotReservation.findOne({ lotId: lot._id }))?._id),
+        );
       });
 
       it('writes the reservation with the lot price and an end time, and the lot with its reservation', async () => {
         const { lot } = await openLot();
         const { reservation } = await reserve(lot._id);
-        expect(reservation).toMatchObject({ status: 'PENDING', amountCents: 5000, currency: 'EUR' });
+        expect(reservation).toMatchObject({
+          status: 'PENDING',
+          amountCents: 5000,
+          currency: 'EUR',
+        });
         expect(reservation.expiresAt).toEqual(at('2026-11-01T00:10:00Z'));
-        expect((await Lot.findById(lot._id).lean())?.reservation?.expiresAt).toEqual(reservation.expiresAt);
+        expect((await Lot.findById(lot._id).lean())?.reservation?.expiresAt).toEqual(
+          reservation.expiresAt,
+        );
       });
 
       describe('reserveLot price (REV-242)', () => {
@@ -3371,19 +4826,25 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           expect((await reserve(lot._id)).reservation.amountCents).toBe(5000);
         });
 
-        it.each([5500, -1, 3500.5, Number.NaN])('refuses a price of %s and writes nothing', async (bad) => {
-          const { lot } = await openLot();
-          await expect(reserve(lot._id, studioA, { priceOf: () => bad })).rejects.toThrow();
-          expect((await Lot.findById(lot._id).lean())?.status).toBe('OPEN');
-          expect(await LotReservation.countDocuments({})).toBe(0);
-        });
+        it.each([5500, -1, 3500.5, Number.NaN])(
+          'refuses a price of %s and writes nothing',
+          async (bad) => {
+            const { lot } = await openLot();
+            await expect(reserve(lot._id, studioA, { priceOf: () => bad })).rejects.toThrow();
+            expect((await Lot.findById(lot._id).lean())?.status).toBe('OPEN');
+            expect(await LotReservation.countDocuments({})).toBe(0);
+          },
+        );
 
         it('passes the lot and the reservation time to priceOf', async () => {
           const { lot } = await openLot();
           const priceOf = vi.fn(() => 4000);
           await reserve(lot._id, studioA, { priceOf });
           expect(priceOf).toHaveBeenCalledTimes(1);
-          const [seenLot, seenNow] = priceOf.mock.calls[0] as unknown as [{ priceCents: number; releaseAt?: Date }, Date];
+          const [seenLot, seenNow] = priceOf.mock.calls[0] as unknown as [
+            { priceCents: number; releaseAt?: Date },
+            Date,
+          ];
           expect(seenNow).toEqual(t0);
           expect(seenLot.priceCents).toBe(5000);
           expect(seenLot.releaseAt).toEqual(at('2026-10-31T00:00:00Z'));
@@ -3408,7 +4869,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('refuses a lot whose business is held, cooling down or opted out', async () => {
         const held = await openLot();
-        await Business.updateOne({ _id: held.business._id }, { contactHold: { rightId: new Types.ObjectId(), tenantId: studioB, expiresAt: at('2026-11-10T00:00:00Z'), cooldownUntil: at('2026-12-10T00:00:00Z') } });
+        await Business.updateOne(
+          { _id: held.business._id },
+          {
+            contactHold: {
+              rightId: new Types.ObjectId(),
+              tenantId: studioB,
+              expiresAt: at('2026-11-10T00:00:00Z'),
+              cooldownUntil: at('2026-12-10T00:00:00Z'),
+            },
+          },
+        );
         await expect(reserve(held.lot._id)).rejects.toMatchObject({ code: 'LOT_NOT_AVAILABLE' });
         const out = await openLot();
         await Business.updateOne({ _id: out.business._id }, { optedOutAt: t0 });
@@ -3422,19 +4893,34 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         await reserve(first.lot._id, studioA, { maxPurchasedRights: 2 });
         // An ADD_LEAD right, an ended right and an expired right do not count
         const other = (source: 'ADD_LEAD' | 'PURCHASE', over: Record<string, unknown>) =>
-          ContactRight.create({ tenantId: studioA, businessId: new Types.ObjectId(), leadId: new Types.ObjectId(), source, grantedAt: at('2026-10-01T00:00:00Z'), expiresAt: at('2026-12-01T00:00:00Z'), cooldownUntil: at('2027-01-01T00:00:00Z'), ...over });
+          ContactRight.create({
+            tenantId: studioA,
+            businessId: new Types.ObjectId(),
+            leadId: new Types.ObjectId(),
+            source,
+            grantedAt: at('2026-10-01T00:00:00Z'),
+            expiresAt: at('2026-12-01T00:00:00Z'),
+            cooldownUntil: at('2027-01-01T00:00:00Z'),
+            ...over,
+          });
         await other('ADD_LEAD', {});
         await other('PURCHASE', { endedAt: at('2026-10-02T00:00:00Z'), endReason: 'opted_out' });
         await other('PURCHASE', { expiresAt: at('2026-10-20T00:00:00Z') });
         const ok = await reserve(second.lot._id, studioA, { maxPurchasedRights: 2 });
         expect(ok.reservation.status).toBe('PENDING');
         const third = await openLot();
-        await expect(reserve(third.lot._id, studioA, { maxPurchasedRights: 2 })).rejects.toMatchObject({ code: 'RIGHTS_LIMIT_REACHED' });
+        await expect(
+          reserve(third.lot._id, studioA, { maxPurchasedRights: 2 }),
+        ).rejects.toMatchObject({ code: 'RIGHTS_LIMIT_REACHED' });
         // Another studio is not affected, and an active PURCHASE right counts
-        await expect(reserve(third.lot._id, studioB, { maxPurchasedRights: 2 })).resolves.toBeDefined();
+        await expect(
+          reserve(third.lot._id, studioB, { maxPurchasedRights: 2 }),
+        ).resolves.toBeDefined();
         await other('PURCHASE', {});
         const fourth = await openLot();
-        await expect(reserve(fourth.lot._id, studioA, { maxPurchasedRights: 3 })).rejects.toMatchObject({ code: 'RIGHTS_LIMIT_REACHED' });
+        await expect(
+          reserve(fourth.lot._id, studioA, { maxPurchasedRights: 3 }),
+        ).rejects.toMatchObject({ code: 'RIGHTS_LIMIT_REACHED' });
         expect((await Lot.findById(third.lot._id).lean())?.status).toBe('RESERVED');
         expect((await Lot.findById(fourth.lot._id).lean())?.status).toBe('OPEN');
       });
@@ -3442,7 +4928,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('lets one studio with a limit of 1 reserve only one of two simultaneous lots', async () => {
         const a = await openLot();
         const b = await openLot();
-        const results = await Promise.allSettled([reserve(a.lot._id, studioA, { maxPurchasedRights: 1 }), reserve(b.lot._id, studioA, { maxPurchasedRights: 1 })]);
+        const results = await Promise.allSettled([
+          reserve(a.lot._id, studioA, { maxPurchasedRights: 1 }),
+          reserve(b.lot._id, studioA, { maxPurchasedRights: 1 }),
+        ]);
         expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
         expect(await LotReservation.countDocuments({ tenantId: studioA })).toBe(1);
       });
@@ -3463,11 +4952,19 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const { lot, business } = await openLot();
         const { reservation, paymentIntentId } = await reserveWithIntent(lot._id);
         const same = { eventId: 'evt_same' };
-        const paid = await Promise.all([pay(paymentIntentId, same), pay(paymentIntentId, same), pay(paymentIntentId, same)]);
+        const paid = await Promise.all([
+          pay(paymentIntentId, same),
+          pay(paymentIntentId, same),
+          pay(paymentIntentId, same),
+        ]);
         paid.push(await pay(paymentIntentId, { eventId: 'evt_other' }));
         expect(paid.filter((r) => r.outcome === 'paid')).toHaveLength(1);
         expect(paid.filter((r) => r.outcome === 'already')).toHaveLength(3);
-        const results = await Promise.all([grant(reservation._id), grant(reservation._id), grant(reservation._id)]);
+        const results = await Promise.all([
+          grant(reservation._id),
+          grant(reservation._id),
+          grant(reservation._id),
+        ]);
         results.push(await grant(reservation._id));
         expect(results.filter((r) => r.outcome === 'granted')).toHaveLength(1);
         expect(results.filter((r) => r.outcome === 'already_done')).toHaveLength(3);
@@ -3475,7 +4972,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const rights = await ContactRight.find({ businessId: business._id }).lean();
         expect(rights).toHaveLength(1);
         expect(rights[0]).toMatchObject({ source: 'PURCHASE', tenantId: studioA });
-        expect(await LedgerEntry.countDocuments({ reservationId: reservation._id, type: 'PAYMENT_SUCCEEDED' })).toBe(1);
+        expect(
+          await LedgerEntry.countDocuments({
+            reservationId: reservation._id,
+            type: 'PAYMENT_SUCCEEDED',
+          }),
+        ).toBe(1);
         const done = await LotReservation.findById(reservation._id).lean();
         expect(done?.status).toBe('SUCCEEDED');
         expect(String(done?.rightId)).toBe(String(rights[0]!._id));
@@ -3483,7 +4985,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(sold?.status).toBe('SOLD');
         expect(sold?.live).toBeUndefined();
         expect(sold?.reservation).toBeUndefined();
-        expect((await Business.findById(business._id).lean())?.contactHold?.tenantId).toEqual(studioA);
+        expect((await Business.findById(business._id).lean())?.contactHold?.tenantId).toEqual(
+          studioA,
+        );
       });
 
       it('creates the lead AUDITED with the business, the audit-derived fields and the purchased tag', async () => {
@@ -3491,14 +4995,28 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const r = await reserveWithIntent(lot._id);
         const result = await payAndGrant(r);
         if (result.outcome !== 'granted') throw new Error(result.outcome);
-        expect(result.lead).toMatchObject({ businessName: 'Buy Co', domain: business.domain, status: 'AUDITED', source: 'manual', totalScore: 60, contactEmail: 'owner@buy.test' });
+        expect(result.lead).toMatchObject({
+          businessName: 'Buy Co',
+          domain: business.domain,
+          status: 'AUDITED',
+          source: 'manual',
+          totalScore: 60,
+          contactEmail: 'owner@buy.test',
+        });
         expect(result.lead.tags).toContain('purchased');
         expect(String(result.right.leadId)).toBe(String(result.lead._id));
       });
 
       it('reuses the studio lead of the business without changing its status', async () => {
         const { lot, business } = await openLot();
-        const existing = await Lead.create({ tenantId: studioA, businessId: business._id, businessName: 'Buy Co', originalUrl: 'https://x.test', domain: business.domain, status: 'REJECTED' });
+        const existing = await Lead.create({
+          tenantId: studioA,
+          businessId: business._id,
+          businessName: 'Buy Co',
+          originalUrl: 'https://x.test',
+          domain: business.domain,
+          status: 'REJECTED',
+        });
         const r = await reserveWithIntent(lot._id);
         const result = await payAndGrant(r);
         if (result.outcome !== 'granted') throw new Error(result.outcome);
@@ -3510,32 +5028,60 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('refunds a payment that arrives after the reservation expired and leaves the studio that re-reserved the lot alone', async () => {
         const { lot } = await openLot();
         const first = await reserveWithIntent(lot._id, studioA);
-        expect((await expireLotReservation(first.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound: inboundSettings })).ended).toBe(true);
+        expect(
+          (
+            await expireLotReservation(first.reservation._id, {
+              now: at('2026-11-01T00:11:00Z'),
+              inbound: inboundSettings,
+            })
+          ).ended,
+        ).toBe(true);
         const second = await reserveWithIntent(lot._id, studioB);
         const late = await pay(first.paymentIntentId);
         expect(late).toMatchObject({ outcome: 'refund', reason: 'expired' });
         expect(await ContactRight.countDocuments({})).toBe(0);
         expect(await Lead.countDocuments({})).toBe(0);
-        expect((await LotReservation.findById(first.reservation._id).lean())).toMatchObject({ status: 'REFUNDING', refundReason: 'expired' });
-        expect((await LotReservation.findById(second.reservation._id).lean())?.status).toBe('PENDING');
+        expect(await LotReservation.findById(first.reservation._id).lean()).toMatchObject({
+          status: 'REFUNDING',
+          refundReason: 'expired',
+        });
+        expect((await LotReservation.findById(second.reservation._id).lean())?.status).toBe(
+          'PENDING',
+        );
         const lotNow = await Lot.findById(lot._id).lean();
         expect(lotNow?.status).toBe('RESERVED');
         expect(String(lotNow?.reservation?.id)).toBe(String(second.reservation._id));
-        expect(await LedgerEntry.countDocuments({ reservationId: first.reservation._id, type: 'PAYMENT_SUCCEEDED' })).toBe(1);
+        expect(
+          await LedgerEntry.countDocuments({
+            reservationId: first.reservation._id,
+            type: 'PAYMENT_SUCCEEDED',
+          }),
+        ).toBe(1);
       });
 
       it('refunds a payment for a canceled reservation', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
         await cancelLotReservation(r.reservation._id, studioA, { inbound: inboundSettings });
-        expect(await pay(r.paymentIntentId)).toMatchObject({ outcome: 'refund', reason: 'canceled' });
+        expect(await pay(r.paymentIntentId)).toMatchObject({
+          outcome: 'refund',
+          reason: 'canceled',
+        });
       });
 
       it('refunds a payment after an opt-out withdrew the RESERVED lot (opted_out)', async () => {
         const { lot, business } = await openLot();
         const r = await reserveWithIntent(lot._id);
-        await recordBusinessOptOut({ businessId: business._id, unsubscribableStatuses: ['QUEUED'], withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now: at('2026-11-01T00:02:00Z') });
-        expect(await pay(r.paymentIntentId)).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+        await recordBusinessOptOut({
+          businessId: business._id,
+          unsubscribableStatuses: ['QUEUED'],
+          withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'],
+          now: at('2026-11-01T00:02:00Z'),
+        });
+        expect(await pay(r.paymentIntentId)).toMatchObject({
+          outcome: 'refund',
+          reason: 'opted_out',
+        });
         expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(0);
         expect((await Lot.findById(lot._id).lean())?.status).toBe('WITHDRAWN');
       });
@@ -3543,14 +5089,23 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('refunds with lot_unavailable when an admin withdrew the lot', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
-        await transitionLot(lot._id, 'WITHDRAWN', { allowedFrom: ['OPEN', 'RESERVED'], set: { withdrawReason: 'admin' } });
-        expect(await pay(r.paymentIntentId)).toMatchObject({ outcome: 'refund', reason: 'lot_unavailable' });
+        await transitionLot(lot._id, 'WITHDRAWN', {
+          allowedFrom: ['OPEN', 'RESERVED'],
+          set: { withdrawReason: 'admin' },
+        });
+        expect(await pay(r.paymentIntentId)).toMatchObject({
+          outcome: 'refund',
+          reason: 'lot_unavailable',
+        });
       });
 
       it('refunds an amount or currency mismatch and reopens the lot', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
-        expect(await pay(r.paymentIntentId, { amountCents: 4999 })).toMatchObject({ outcome: 'refund', reason: 'lot_unavailable' });
+        expect(await pay(r.paymentIntentId, { amountCents: 4999 })).toMatchObject({
+          outcome: 'refund',
+          reason: 'lot_unavailable',
+        });
         const reopened = await Lot.findById(lot._id).lean();
         expect(reopened?.status).toBe('OPEN');
         expect(reopened?.reservation).toBeUndefined();
@@ -3567,7 +5122,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(await Lead.countDocuments({ businessId: business._id })).toBe(0);
         expect(await ContactRight.countDocuments({})).toBe(0);
         expect((await Business.findById(business._id).lean())?.contactHold).toBeFalsy();
-        expect(await LotReservation.findById(r.reservation._id).lean()).toMatchObject({ status: 'REFUNDING', refundReason: 'opted_out' });
+        expect(await LotReservation.findById(r.reservation._id).lean()).toMatchObject({
+          status: 'REFUNDING',
+          refundReason: 'opted_out',
+        });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('WITHDRAWN');
       });
 
@@ -3577,11 +5135,21 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         await cancelLotReservation(r.reservation._id, studioA, { inbound: inboundSettings });
         expect((await pay(r.paymentIntentId)).outcome).toBe('refund');
         expect((await pay(r.paymentIntentId)).outcome).toBe('already');
-        expect(await LedgerEntry.countDocuments({ reservationId: r.reservation._id, type: 'PAYMENT_SUCCEEDED' })).toBe(1);
+        expect(
+          await LedgerEntry.countDocuments({
+            reservationId: r.reservation._id,
+            type: 'PAYMENT_SUCCEEDED',
+          }),
+        ).toBe(1);
         expect(await markRefunded(r.reservation._id, 're_1')).toBe(true);
         expect(await markRefunded(r.reservation._id, 're_1')).toBe(false);
         expect((await pay(r.paymentIntentId)).outcome).toBe('already');
-        expect(await LedgerEntry.countDocuments({ reservationId: r.reservation._id, type: 'REFUND_SUCCEEDED' })).toBe(1);
+        expect(
+          await LedgerEntry.countDocuments({
+            reservationId: r.reservation._id,
+            type: 'REFUND_SUCCEEDED',
+          }),
+        ).toBe(1);
       });
 
       it('throws for a payment no reservation has', async () => {
@@ -3597,13 +5165,25 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         if (paid.outcome !== 'paid') throw new Error(paid.outcome);
         return { ...made, ...r };
       };
-      const invalid = (reservationId: Types.ObjectId | string, reason?: 'unreachable' | 'closed' | 'redesigned' | 'blocked') =>
-        markReservationInvalid({ reservationId, ...(reason ? { reason } : {}), now: at('2026-11-01T00:07:00Z'), inbound: inboundSettings });
+      const invalid = (
+        reservationId: Types.ObjectId | string,
+        reason?: 'unreachable' | 'closed' | 'redesigned' | 'blocked',
+      ) =>
+        markReservationInvalid({
+          reservationId,
+          ...(reason ? { reason } : {}),
+          now: at('2026-11-01T00:07:00Z'),
+          inbound: inboundSettings,
+        });
 
       it('moves PENDING to PAID once, keeps the lot RESERVED and writes one PAYMENT_SUCCEEDED when the webhook arrives twice', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
-        const results = await Promise.all([pay(r.paymentIntentId, { eventId: 'evt_a' }), pay(r.paymentIntentId, { eventId: 'evt_a' }), pay(r.paymentIntentId, { eventId: 'evt_b' })]);
+        const results = await Promise.all([
+          pay(r.paymentIntentId, { eventId: 'evt_a' }),
+          pay(r.paymentIntentId, { eventId: 'evt_a' }),
+          pay(r.paymentIntentId, { eventId: 'evt_b' }),
+        ]);
         expect(results.filter((x) => x.outcome === 'paid')).toHaveLength(1);
         expect(results.filter((x) => x.outcome === 'already')).toHaveLength(2);
         const reservation = await LotReservation.findById(r.reservation._id).lean();
@@ -3612,7 +5192,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(held?.status).toBe('RESERVED');
         // PAID itself holds the lot: the lot's hold is not extended
         expect(held?.reservation?.expiresAt).toEqual(at('2026-11-01T00:10:00Z'));
-        expect(await LedgerEntry.countDocuments({ reservationId: r.reservation._id, type: 'PAYMENT_SUCCEEDED' })).toBe(1);
+        expect(
+          await LedgerEntry.countDocuments({
+            reservationId: r.reservation._id,
+            type: 'PAYMENT_SUCCEEDED',
+          }),
+        ).toBe(1);
         expect(await ContactRight.countDocuments({})).toBe(0);
         expect(await Lead.countDocuments({})).toBe(0);
       });
@@ -3620,17 +5205,28 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('refunds a payment for an expired reservation straight from the webhook step', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
-        await expireLotReservation(r.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound: inboundSettings });
-        expect(await pay(r.paymentIntentId)).toMatchObject({ outcome: 'refund', reason: 'expired' });
+        await expireLotReservation(r.reservation._id, {
+          now: at('2026-11-01T00:11:00Z'),
+          inbound: inboundSettings,
+        });
+        expect(await pay(r.paymentIntentId)).toMatchObject({
+          outcome: 'refund',
+          reason: 'expired',
+        });
       });
 
       it('lets the expiry job change nothing for a PAID reservation and keeps the lot RESERVED', async () => {
         const { lot, reservation } = await paidReservation();
-        const late = await expireLotReservation(reservation._id, { now: at('2026-11-01T01:00:00Z'), inbound: inboundSettings });
+        const late = await expireLotReservation(reservation._id, {
+          now: at('2026-11-01T01:00:00Z'),
+          inbound: inboundSettings,
+        });
         expect(late).toMatchObject({ ended: false, status: 'PAID' });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
         expect((await LotReservation.findById(reservation._id).lean())?.status).toBe('PAID');
-        await expect(cancelLotReservation(reservation._id, studioA, { inbound: inboundSettings })).resolves.toMatchObject({ ended: false, status: 'PAID' });
+        await expect(
+          cancelLotReservation(reservation._id, studioA, { inbound: inboundSettings }),
+        ).resolves.toMatchObject({ ended: false, status: 'PAID' });
       });
 
       it('refuses to grant a reservation that was never paid', async () => {
@@ -3643,23 +5239,44 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('marks a PAID reservation invalid once: REFUNDING, lot WITHDRAWN, one BUSINESS_INVALID, no right and no lead', async () => {
         const { lot, reservation, business } = await paidReservation();
-        const results = await Promise.all([invalid(reservation._id, 'closed'), invalid(reservation._id, 'closed'), invalid(reservation._id, 'unreachable')]);
+        const results = await Promise.all([
+          invalid(reservation._id, 'closed'),
+          invalid(reservation._id, 'closed'),
+          invalid(reservation._id, 'unreachable'),
+        ]);
         expect(results.filter((x) => x.moved)).toHaveLength(1);
         const done = await LotReservation.findById(reservation._id).lean();
         // Whichever verdict won the race is the one recorded, on the reservation and in the ledger alike
         const winner = done?.invalidReason;
         expect(['closed', 'unreachable']).toContain(winner);
         expect(done).toMatchObject({ status: 'REFUNDING', refundReason: 'invalid_business' });
-        expect(await Lot.findById(lot._id).lean()).toMatchObject({ status: 'WITHDRAWN', withdrawReason: 'invalid_business', withdrawnAt: at('2026-11-01T00:07:00Z') });
+        expect(await Lot.findById(lot._id).lean()).toMatchObject({
+          status: 'WITHDRAWN',
+          withdrawReason: 'invalid_business',
+          withdrawnAt: at('2026-11-01T00:07:00Z'),
+        });
         expect((await Lot.findById(lot._id).lean())?.reservation).toBeUndefined();
-        const entries = await LedgerEntry.find({ reservationId: reservation._id, type: 'BUSINESS_INVALID' }).lean();
+        const entries = await LedgerEntry.find({
+          reservationId: reservation._id,
+          type: 'BUSINESS_INVALID',
+        }).lean();
         expect(entries).toHaveLength(1);
-        expect(entries[0]).toMatchObject({ reason: winner, amountCents: 5000, currency: 'EUR', tenantId: studioA });
+        expect(entries[0]).toMatchObject({
+          reason: winner,
+          amountCents: 5000,
+          currency: 'EUR',
+          tenantId: studioA,
+        });
         expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(0);
         expect(await Lead.countDocuments({ businessId: business._id })).toBe(0);
         // A second call changes nothing
         expect((await invalid(reservation._id, 'closed')).moved).toBe(false);
-        expect(await LedgerEntry.countDocuments({ reservationId: reservation._id, type: 'BUSINESS_INVALID' })).toBe(1);
+        expect(
+          await LedgerEntry.countDocuments({
+            reservationId: reservation._id,
+            type: 'BUSINESS_INVALID',
+          }),
+        ).toBe(1);
       });
 
       it('marks verification_failed with no invalid reason and no BUSINESS_INVALID entry', async () => {
@@ -3674,12 +5291,20 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(reopened?.reservation).toBeUndefined();
         expect(reopened?.withdrawReason).toBeUndefined();
         expect(reopened?.live).toBe(true);
-        expect(await LedgerEntry.countDocuments({ reservationId: reservation._id, type: 'BUSINESS_INVALID' })).toBe(0);
+        expect(
+          await LedgerEntry.countDocuments({
+            reservationId: reservation._id,
+            type: 'BUSINESS_INVALID',
+          }),
+        ).toBe(0);
       });
 
       it('lets exactly one of a grant and an invalid verdict win a race, with no right when the verdict wins', async () => {
         const { reservation, business } = await paidReservation();
-        const [g, i] = await Promise.allSettled([grant(reservation._id), invalid(reservation._id, 'redesigned')]);
+        const [g, i] = await Promise.allSettled([
+          grant(reservation._id),
+          invalid(reservation._id, 'redesigned'),
+        ]);
         const status = (await LotReservation.findById(reservation._id).lean())?.status;
         const rights = await ContactRight.countDocuments({ businessId: business._id });
         if (status === 'SUCCEEDED') {
@@ -3695,17 +5320,30 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('answers refund for a grant after the verdict and does not move a SUCCEEDED reservation', async () => {
         const { reservation } = await paidReservation();
         await invalid(reservation._id, 'blocked');
-        expect(await grant(reservation._id)).toMatchObject({ outcome: 'refund', reason: 'invalid_business' });
+        expect(await grant(reservation._id)).toMatchObject({
+          outcome: 'refund',
+          reason: 'invalid_business',
+        });
         const second = await paidReservation();
         expect((await grant(second.reservation._id)).outcome).toBe('granted');
         expect((await invalid(second.reservation._id, 'closed')).moved).toBe(false);
-        expect((await LotReservation.findById(second.reservation._id).lean())?.status).toBe('SUCCEEDED');
+        expect((await LotReservation.findById(second.reservation._id).lean())?.status).toBe(
+          'SUCCEEDED',
+        );
       });
 
       it('refunds a PAID reservation whose lot an opt-out withdrew during the check', async () => {
         const { lot, reservation, business } = await paidReservation();
-        await recordBusinessOptOut({ businessId: business._id, unsubscribableStatuses: ['QUEUED'], withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now: at('2026-11-01T00:06:00Z') });
-        expect(await grant(reservation._id)).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+        await recordBusinessOptOut({
+          businessId: business._id,
+          unsubscribableStatuses: ['QUEUED'],
+          withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'],
+          now: at('2026-11-01T00:06:00Z'),
+        });
+        expect(await grant(reservation._id)).toMatchObject({
+          outcome: 'refund',
+          reason: 'opted_out',
+        });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('WITHDRAWN');
         expect(await ContactRight.countDocuments({})).toBe(0);
       });
@@ -3716,8 +5354,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
         const due = at('2026-11-01T00:10:00Z');
-        expect(await expireLotReservation(r.reservation._id, { now: due, inbound: inboundSettings })).toMatchObject({ ended: true, paymentIntentId: r.paymentIntentId, status: 'EXPIRED' });
-        expect(await expireLotReservation(r.reservation._id, { now: due, inbound: inboundSettings })).toMatchObject({ ended: false, status: 'EXPIRED' });
+        expect(
+          await expireLotReservation(r.reservation._id, { now: due, inbound: inboundSettings }),
+        ).toMatchObject({ ended: true, paymentIntentId: r.paymentIntentId, status: 'EXPIRED' });
+        expect(
+          await expireLotReservation(r.reservation._id, { now: due, inbound: inboundSettings }),
+        ).toMatchObject({ ended: false, status: 'EXPIRED' });
         const reopened = await Lot.findById(lot._id).lean();
         expect(reopened?.status).toBe('OPEN');
         expect(reopened?.reservation).toBeUndefined();
@@ -3727,8 +5369,15 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('changes nothing before the reservation is due', async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
-        const early = await expireLotReservation(r.reservation._id, { now: at('2026-11-01T00:09:59Z'), inbound: inboundSettings });
-        expect(early).toMatchObject({ ended: false, status: 'PENDING', expiresAt: r.reservation.expiresAt });
+        const early = await expireLotReservation(r.reservation._id, {
+          now: at('2026-11-01T00:09:59Z'),
+          inbound: inboundSettings,
+        });
+        expect(early).toMatchObject({
+          ended: false,
+          status: 'PENDING',
+          expiresAt: r.reservation.expiresAt,
+        });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
         expect((await LotReservation.findById(r.reservation._id).lean())?.status).toBe('PENDING');
       });
@@ -3737,28 +5386,47 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id);
         await payAndGrant(r);
-        expect(await expireLotReservation(r.reservation._id, { now: at('2026-12-01T00:00:00Z'), inbound: inboundSettings })).toMatchObject({ ended: false, status: 'SUCCEEDED' });
+        expect(
+          await expireLotReservation(r.reservation._id, {
+            now: at('2026-12-01T00:00:00Z'),
+            inbound: inboundSettings,
+          }),
+        ).toMatchObject({ ended: false, status: 'SUCCEEDED' });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('SOLD');
       });
 
       it('does not reopen a lot another studio reserved in the meantime', async () => {
         const { lot } = await openLot();
         const first = await reserveWithIntent(lot._id, studioA);
-        await expireLotReservation(first.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound: inboundSettings });
+        await expireLotReservation(first.reservation._id, {
+          now: at('2026-11-01T00:11:00Z'),
+          inbound: inboundSettings,
+        });
         const second = await reserveWithIntent(lot._id, studioB);
         // A repeated expiry of the first reservation
-        await expireLotReservation(first.reservation._id, { now: at('2026-11-01T00:12:00Z'), inbound: inboundSettings });
-        expect(String((await Lot.findById(lot._id).lean())?.reservation?.id)).toBe(String(second.reservation._id));
+        await expireLotReservation(first.reservation._id, {
+          now: at('2026-11-01T00:12:00Z'),
+          inbound: inboundSettings,
+        });
+        expect(String((await Lot.findById(lot._id).lean())?.reservation?.id)).toBe(
+          String(second.reservation._id),
+        );
       });
 
-      it('cancels only the studio\'s own PENDING reservation', async () => {
+      it("cancels only the studio's own PENDING reservation", async () => {
         const { lot } = await openLot();
         const r = await reserveWithIntent(lot._id, studioA);
-        expect(await cancelLotReservation(r.reservation._id, studioB, { inbound: inboundSettings })).toEqual({ ended: false });
+        expect(
+          await cancelLotReservation(r.reservation._id, studioB, { inbound: inboundSettings }),
+        ).toEqual({ ended: false });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('RESERVED');
-        expect(await cancelLotReservation(r.reservation._id, studioA, { inbound: inboundSettings })).toMatchObject({ ended: true, status: 'CANCELED', paymentIntentId: r.paymentIntentId });
+        expect(
+          await cancelLotReservation(r.reservation._id, studioA, { inbound: inboundSettings }),
+        ).toMatchObject({ ended: true, status: 'CANCELED', paymentIntentId: r.paymentIntentId });
         expect((await Lot.findById(lot._id).lean())?.status).toBe('OPEN');
-        expect(await cancelLotReservation(r.reservation._id, studioA, { inbound: inboundSettings })).toMatchObject({ ended: false, status: 'CANCELED' });
+        expect(
+          await cancelLotReservation(r.reservation._id, studioA, { inbound: inboundSettings }),
+        ).toMatchObject({ ended: false, status: 'CANCELED' });
       });
     });
 
@@ -3766,13 +5434,24 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const addLead = (domain: string, now: Date, heldMinutes?: number) =>
         addLeadToBusiness({
           tenantId: studioA,
-          lead: { businessName: 'Buy Co', originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'QUEUED' },
+          lead: {
+            businessName: 'Buy Co',
+            originalUrl: `https://${domain}`,
+            domain,
+            niche: 'dental',
+            status: 'QUEUED',
+          },
           deriveFromAudit: derive,
-          contactRight: { durations, source: 'ADD_LEAD', now, ...(heldMinutes ? { heldMinutes } : {}) },
+          contactRight: {
+            durations,
+            source: 'ADD_LEAD',
+            now,
+            ...(heldMinutes ? { heldMinutes } : {}),
+          },
           withdrawLots: { statuses: ['DRAFT', 'OPEN'], now },
         }).catch((e: unknown) => e);
 
-      it('is held until now plus the reservation window when the reservation\'s own end is already past, never until a past date', async () => {
+      it("is held until now plus the reservation window when the reservation's own end is already past, never until a past date", async () => {
         const { lot, business } = await openLot();
         const r = await reserveWithIntent(lot._id, studioB);
         await pay(r.paymentIntentId);
@@ -3783,7 +5462,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(await Lead.countDocuments({})).toBe(0);
       });
 
-      it('still reports the reservation\'s own end while it is in the future', async () => {
+      it("still reports the reservation's own end while it is in the future", async () => {
         const { lot, business } = await openLot();
         const r = await reserveWithIntent(lot._id, studioB);
         await pay(r.paymentIntentId);
@@ -3798,7 +5477,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const { reservation } = await reserve(lot._id, studioB);
         const error = await addLeadToBusiness({
           tenantId: studioA,
-          lead: { businessName: 'Buy Co', originalUrl: `https://${business.domain}`, domain: business.domain, niche: 'dental', status: 'QUEUED' },
+          lead: {
+            businessName: 'Buy Co',
+            originalUrl: `https://${business.domain}`,
+            domain: business.domain,
+            niche: 'dental',
+            status: 'QUEUED',
+          },
           deriveFromAudit: derive,
           contactRight: { durations, source: 'ADD_LEAD', now: t0 },
           withdrawLots: { statuses: ['DRAFT', 'OPEN'], now: t0 },
@@ -3812,19 +5497,38 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     describe('the ledger is append-only', () => {
-      const entry = () => ({ tenantId: studioA, reservationId: new Types.ObjectId(), lotId: new Types.ObjectId(), type: 'PAYMENT_FAILED' as const, amountCents: 5000, currency: 'EUR' });
+      const entry = () => ({
+        tenantId: studioA,
+        reservationId: new Types.ObjectId(),
+        lotId: new Types.ObjectId(),
+        type: 'PAYMENT_FAILED' as const,
+        amountCents: 5000,
+        currency: 'EUR',
+      });
 
       it('refuses every update and delete path', async () => {
         const written = await appendLedgerEntry(entry());
         if (written.duplicate) throw new Error('duplicate');
         const id = written.entry._id;
-        await expect(LedgerEntry.updateOne({ _id: id }, { $set: { amountCents: 1 } })).rejects.toBeInstanceOf(LedgerAppendOnlyError);
-        await expect(LedgerEntry.updateMany({}, { $set: { amountCents: 1 } })).rejects.toBeInstanceOf(LedgerAppendOnlyError);
-        await expect(LedgerEntry.findOneAndUpdate({ _id: id }, { $set: { amountCents: 1 } })).rejects.toBeInstanceOf(LedgerAppendOnlyError);
-        await expect(LedgerEntry.replaceOne({ _id: id }, entry())).rejects.toBeInstanceOf(LedgerAppendOnlyError);
-        await expect(LedgerEntry.deleteOne({ _id: id })).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(
+          LedgerEntry.updateOne({ _id: id }, { $set: { amountCents: 1 } }),
+        ).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(
+          LedgerEntry.updateMany({}, { $set: { amountCents: 1 } }),
+        ).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(
+          LedgerEntry.findOneAndUpdate({ _id: id }, { $set: { amountCents: 1 } }),
+        ).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(LedgerEntry.replaceOne({ _id: id }, entry())).rejects.toBeInstanceOf(
+          LedgerAppendOnlyError,
+        );
+        await expect(LedgerEntry.deleteOne({ _id: id })).rejects.toBeInstanceOf(
+          LedgerAppendOnlyError,
+        );
         await expect(LedgerEntry.deleteMany({})).rejects.toBeInstanceOf(LedgerAppendOnlyError);
-        await expect(LedgerEntry.findOneAndDelete({ _id: id })).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(LedgerEntry.findOneAndDelete({ _id: id })).rejects.toBeInstanceOf(
+          LedgerAppendOnlyError,
+        );
         const doc = await LedgerEntry.findById(id);
         doc!.amountCents = 1;
         await expect(doc!.save()).rejects.toBeInstanceOf(LedgerAppendOnlyError);
@@ -3846,8 +5550,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           expect((await appendLedgerEntry({ ...base, type })).duplicate).toBe(false);
           expect((await appendLedgerEntry({ ...base, type })).duplicate).toBe(true);
         }
-        expect((await appendLedgerEntry({ ...base, type: 'PAYMENT_FAILED' })).duplicate).toBe(false);
-        expect((await appendLedgerEntry({ ...base, type: 'PAYMENT_FAILED' })).duplicate).toBe(false);
+        expect((await appendLedgerEntry({ ...base, type: 'PAYMENT_FAILED' })).duplicate).toBe(
+          false,
+        );
+        expect((await appendLedgerEntry({ ...base, type: 'PAYMENT_FAILED' })).duplicate).toBe(
+          false,
+        );
       });
 
       it('has no updatedAt', async () => {
@@ -3863,7 +5571,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const inbound = inboundSettings;
       const consentAt = t0;
       let rSeq = 0;
-      const confirmedFor = async (business: { _id: Types.ObjectId; domain?: string }, audit: { _id: Types.ObjectId }, email = 'owner@shop.example') => {
+      const confirmedFor = async (
+        business: { _id: Types.ObjectId; domain?: string },
+        audit: { _id: Types.ObjectId },
+        email = 'owner@shop.example',
+      ) => {
         const n = ++rSeq;
         return OwnerRequest.create({
           businessId: business._id,
@@ -3886,15 +5598,37 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       };
       const consentFor = (requestId: Types.ObjectId | string, now = consentAt) =>
         recordOwnerConsent({
-          requestId, into: ['CONFIRMED'], textVersion: 'v1', text: 'I agree for owner@shop.example', ipHash: 'c'.repeat(64),
-          lotPrice: { amountCents: 14900, currency: 'EUR', need: 0.6, band: 'B', signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] },
-          settings: inbound, now,
+          requestId,
+          into: ['CONFIRMED'],
+          textVersion: 'v1',
+          text: 'I agree for owner@shop.example',
+          ipHash: 'c'.repeat(64),
+          lotPrice: {
+            amountCents: 14900,
+            currency: 'EUR',
+            need: 0.6,
+            band: 'B',
+            signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }],
+          },
+          settings: inbound,
+          now,
         });
-      const invalid = (reservationId: Types.ObjectId | string, reason?: 'unreachable' | 'closed' | 'redesigned' | 'blocked') =>
-        markReservationInvalid({ reservationId, ...(reason ? { reason } : {}), now: at('2026-11-01T00:07:00Z'), inbound });
-      const storedRequest = async (id: Types.ObjectId) => (await OwnerRequest.collection.findOne({ _id: id })) as Record<string, any>;
-      const lotsOf = async (businessId: Types.ObjectId) => (await Lot.collection.find({ businessId }).toArray()) as Record<string, any>[];
-      const inboundLotOf = async (businessId: Types.ObjectId) => (await lotsOf(businessId)).find((l) => l.origin === 'INBOUND');
+      const invalid = (
+        reservationId: Types.ObjectId | string,
+        reason?: 'unreachable' | 'closed' | 'redesigned' | 'blocked',
+      ) =>
+        markReservationInvalid({
+          reservationId,
+          ...(reason ? { reason } : {}),
+          now: at('2026-11-01T00:07:00Z'),
+          inbound,
+        });
+      const storedRequest = async (id: Types.ObjectId) =>
+        (await OwnerRequest.collection.findOne({ _id: id })) as Record<string, any>;
+      const lotsOf = async (businessId: Types.ObjectId) =>
+        (await Lot.collection.find({ businessId }).toArray()) as Record<string, any>[];
+      const inboundLotOf = async (businessId: Types.ObjectId) =>
+        (await lotsOf(businessId)).find((l) => l.origin === 'INBOUND');
 
       beforeEach(async () => {
         await OwnerRequest.deleteMany({});
@@ -3910,10 +5644,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           expect((await storedRequest(request._id)).consent.placement).toBe('PENDING_RESERVATION');
           return { business, audit, lot, r, request };
         };
-        const expectSuperseded = async (setup: Awaited<ReturnType<typeof pendingSetup>>, platformStatus = 'WITHDRAWN', platformReason = 'superseded_by_inbound') => {
+        const expectSuperseded = async (
+          setup: Awaited<ReturnType<typeof pendingSetup>>,
+          platformStatus = 'WITHDRAWN',
+          platformReason = 'superseded_by_inbound',
+        ) => {
           const lots = await lotsOf(setup.business._id);
           const platform = lots.find((l) => String(l._id) === String(setup.lot._id))!;
-          expect([platform.status, platform.withdrawReason]).toEqual([platformStatus, platformReason]);
+          expect([platform.status, platform.withdrawReason]).toEqual([
+            platformStatus,
+            platformReason,
+          ]);
           const created = lots.find((l) => l.origin === 'INBOUND')!;
           expect(created).toMatchObject({ status: 'OPEN', live: true, priceCents: 14900 });
           const doc = await storedRequest(setup.request._id);
@@ -3923,13 +5664,22 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
         it('expireLotReservation: the reopened platform lot is superseded and the inbound lot is created in the same transaction', async () => {
           const setup = await pendingSetup();
-          expect((await expireLotReservation(setup.r.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound })).ended).toBe(true);
+          expect(
+            (
+              await expireLotReservation(setup.r.reservation._id, {
+                now: at('2026-11-01T00:11:00Z'),
+                inbound,
+              })
+            ).ended,
+          ).toBe(true);
           await expectSuperseded(setup);
         });
 
         it('cancelLotReservation: the same', async () => {
           const setup = await pendingSetup();
-          expect((await cancelLotReservation(setup.r.reservation._id, studioA, { inbound })).ended).toBe(true);
+          expect(
+            (await cancelLotReservation(setup.r.reservation._id, studioA, { inbound })).ended,
+          ).toBe(true);
           await expectSuperseded(setup);
         });
 
@@ -3965,25 +5715,40 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           const doc = await storedRequest(setup.request._id);
           expect(doc.consent.placement).toBe('LINKED_TO_RIGHT');
           expect(String(doc.rightId)).toBe(String(out.right._id));
-          const lead = (await Lead.collection.findOne({ _id: out.lead._id })) as Record<string, any>;
+          const lead = (await Lead.collection.findOne({ _id: out.lead._id })) as Record<
+            string,
+            any
+          >;
           expect(String(lead.ownerRequestId)).toBe(String(setup.request._id));
           expect(lead.ownerConsentEmail).toBe('owner@shop.example');
           // The buyer's own contact address (from the audit) is not replaced by the owner's
           expect(lead.contactEmail).toBe('owner@buy.test');
-          const right = (await ContactRight.collection.findOne({ _id: out.right._id })) as Record<string, any>;
-          expect([right.source, String(right.ownerRequestId)]).toEqual(['PURCHASE', String(setup.request._id)]);
+          const right = (await ContactRight.collection.findOne({ _id: out.right._id })) as Record<
+            string,
+            any
+          >;
+          expect([right.source, String(right.ownerRequestId)]).toEqual([
+            'PURCHASE',
+            String(setup.request._id),
+          ]);
         });
 
         it('completeLotPurchase opted out after consent: refund, platform lot WITHDRAWN, consent BLOCKED_OPTED_OUT, no inbound lot', async () => {
           const setup = await pendingSetup();
           await pay(setup.r.paymentIntentId);
           await recordBusinessOptOut({
-            businessId: setup.business._id, recipientEmail: 'optout@shop.example', unsubscribableStatuses: ['AUDITED'], withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now: at('2026-11-01T00:05:30Z'),
+            businessId: setup.business._id,
+            recipientEmail: 'optout@shop.example',
+            unsubscribableStatuses: ['AUDITED'],
+            withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'],
+            now: at('2026-11-01T00:05:30Z'),
           });
           const out = await grant(setup.r.reservation._id);
           expect(out).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
           expect(await inboundLotOf(setup.business._id)).toBeUndefined();
-          expect((await storedRequest(setup.request._id)).consent.placement).toBe('BLOCKED_OPTED_OUT');
+          expect((await storedRequest(setup.request._id)).consent.placement).toBe(
+            'BLOCKED_OPTED_OUT',
+          );
         });
 
         it('completeLotPurchase refused by the grant: the refund transaction withdraws the lot and the hook creates the inbound lot', async () => {
@@ -4000,17 +5765,33 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         it('an expired reservation whose lot was withdrawn by an opt-out still resolves the pending consent', async () => {
           const setup = await pendingSetup();
           await recordBusinessOptOut({
-            businessId: setup.business._id, recipientEmail: 'optout@shop.example', unsubscribableStatuses: ['AUDITED'], withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now: at('2026-11-01T00:02:00Z'),
+            businessId: setup.business._id,
+            recipientEmail: 'optout@shop.example',
+            unsubscribableStatuses: ['AUDITED'],
+            withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'],
+            now: at('2026-11-01T00:02:00Z'),
           });
-          await expireLotReservation(setup.r.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound });
-          expect((await storedRequest(setup.request._id)).consent.placement).toBe('BLOCKED_OPTED_OUT');
+          await expireLotReservation(setup.r.reservation._id, {
+            now: at('2026-11-01T00:11:00Z'),
+            inbound,
+          });
+          expect((await storedRequest(setup.request._id)).consent.placement).toBe(
+            'BLOCKED_OPTED_OUT',
+          );
           expect(await inboundLotOf(setup.business._id)).toBeUndefined();
         });
 
         it('without a pending consent the functions behave exactly as before', async () => {
           const { business, lot } = await openLot();
           const r = await reserveWithIntent(lot._id);
-          expect((await expireLotReservation(r.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound })).ended).toBe(true);
+          expect(
+            (
+              await expireLotReservation(r.reservation._id, {
+                now: at('2026-11-01T00:11:00Z'),
+                inbound,
+              })
+            ).ended,
+          ).toBe(true);
           const lots = await lotsOf(business._id);
           expect(lots).toHaveLength(1);
           expect(lots[0]!.status).toBe('OPEN');
@@ -4018,12 +5799,20 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
         it('a pending consent of a request that is no longer CONSENTED is not placed', async () => {
           const setup = await pendingSetup();
-          await OwnerRequest.updateOne({ _id: setup.request._id }, { $set: { status: 'WITHDRAWN' } });
-          await expireLotReservation(setup.r.reservation._id, { now: at('2026-11-01T00:11:00Z'), inbound });
+          await OwnerRequest.updateOne(
+            { _id: setup.request._id },
+            { $set: { status: 'WITHDRAWN' } },
+          );
+          await expireLotReservation(setup.r.reservation._id, {
+            now: at('2026-11-01T00:11:00Z'),
+            inbound,
+          });
           expect(await inboundLotOf(setup.business._id)).toBeUndefined();
           const platform = (await lotsOf(setup.business._id))[0]!;
           expect(platform.status).toBe('OPEN');
-          expect((await storedRequest(setup.request._id)).consent.placement).toBe('PENDING_RESERVATION');
+          expect((await storedRequest(setup.request._id)).consent.placement).toBe(
+            'PENDING_RESERVATION',
+          );
         });
       });
 
@@ -4036,7 +5825,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
             const { business, audit, lot } = await openLot();
             const r = await reserveWithIntent(lot._id);
             const request = await confirmedFor(business, audit);
-            await Promise.all([consentFor(request._id, at('2026-11-01T00:01:00Z')), end(r.reservation._id)]);
+            await Promise.all([
+              consentFor(request._id, at('2026-11-01T00:01:00Z')),
+              end(r.reservation._id),
+            ]);
             const doc = await storedRequest(request._id);
             const lots = await lotsOf(business._id);
             const platform = lots.find((l) => String(l._id) === String(lot._id))!;
@@ -4053,7 +5845,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         };
 
         it('a consent racing expireLotReservation is never left pending on an OPEN lot', async () => {
-          await race((id) => expireLotReservation(id, { now: at('2026-11-01T00:11:00Z'), inbound }));
+          await race((id) =>
+            expireLotReservation(id, { now: at('2026-11-01T00:11:00Z'), inbound }),
+          );
         });
 
         it('a consent racing cancelLotReservation is never left pending on an OPEN lot', async () => {
@@ -4070,7 +5864,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           const request = await confirmedFor(business, audit, email);
           await consentFor(request._id);
           const lot = (await inboundLotOf(business._id))!;
-          await Lot.updateOne({ _id: lot._id }, { $set: { releaseAt: at('2026-10-31T00:00:00Z') } });
+          await Lot.updateOne(
+            { _id: lot._id },
+            { $set: { releaseAt: at('2026-10-31T00:00:00Z') } },
+          );
           return { business, audit, request, lot };
         };
         const buyInbound = async (lotId: Types.ObjectId, tenantId = studioA) => {
@@ -4088,10 +5885,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           const out = await grant(bought.reservation._id);
           expect(out.outcome).toBe('granted');
           if (out.outcome !== 'granted') return;
-          const right = (await ContactRight.collection.findOne({ _id: out.right._id })) as Record<string, any>;
-          expect([right.source, String(right.ownerRequestId)]).toEqual(['INBOUND', String(request._id)]);
+          const right = (await ContactRight.collection.findOne({ _id: out.right._id })) as Record<
+            string,
+            any
+          >;
+          expect([right.source, String(right.ownerRequestId)]).toEqual([
+            'INBOUND',
+            String(request._id),
+          ]);
           expect(String((await storedRequest(request._id)).rightId)).toBe(String(out.right._id));
-          expect(((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status).toBe('SOLD');
+          expect(
+            ((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status,
+          ).toBe('SOLD');
         });
 
         it('a new buyer lead gets contactEmail = the confirmed address, the consent fields and no email-guessed tag', async () => {
@@ -4099,8 +5904,16 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           const bought = await buyInbound(lot._id);
           const out = await grant(bought.reservation._id);
           if (out.outcome !== 'granted') throw new Error('not granted');
-          const lead = (await Lead.collection.findOne({ _id: out.lead._id })) as Record<string, any>;
-          expect(lead).toMatchObject({ status: 'AUDITED', contactEmail: OWNER, ownerConsentEmail: OWNER, tags: ['purchased'] });
+          const lead = (await Lead.collection.findOne({ _id: out.lead._id })) as Record<
+            string,
+            any
+          >;
+          expect(lead).toMatchObject({
+            status: 'AUDITED',
+            contactEmail: OWNER,
+            ownerConsentEmail: OWNER,
+            tags: ['purchased'],
+          });
           expect(String(lead.ownerRequestId)).toBe(String(request._id));
           expect(lead.ownerConsentedAt).toEqual(consentAt);
         });
@@ -4108,14 +5921,24 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         it('an existing UNSUBSCRIBED buyer lead returns to AUDITED through the new edge, loses the unsubscribed tag and outreachError, and gets the confirmed address', async () => {
           const { business, lot } = await inboundLot();
           const existing = await Lead.create({
-            tenantId: studioA, businessId: business._id, businessName: 'Buy Co', originalUrl: 'https://buy.example', domain: business.domain, niche: 'dental',
-            status: 'UNSUBSCRIBED', tags: ['purchased', 'unsubscribed', EMAIL_GUESSED_TAG], contactEmail: 'info@buy.example',
+            tenantId: studioA,
+            businessId: business._id,
+            businessName: 'Buy Co',
+            originalUrl: 'https://buy.example',
+            domain: business.domain,
+            niche: 'dental',
+            status: 'UNSUBSCRIBED',
+            tags: ['purchased', 'unsubscribed', EMAIL_GUESSED_TAG],
+            contactEmail: 'info@buy.example',
             outreachError: { code: 'CONTACT_OPTED_OUT', message: 'opted out', at: t0 },
           });
           const bought = await buyInbound(lot._id);
           const out = await grant(bought.reservation._id);
           if (out.outcome !== 'granted') throw new Error('not granted');
-          const lead = (await Lead.collection.findOne({ _id: existing._id })) as Record<string, any>;
+          const lead = (await Lead.collection.findOne({ _id: existing._id })) as Record<
+            string,
+            any
+          >;
           expect(lead.status).toBe('AUDITED');
           expect(lead.tags).toEqual(['purchased']);
           expect(lead.outreachError).toBeUndefined();
@@ -4125,23 +5948,40 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         it('an existing buyer lead in another status keeps its status and gets the confirmed address', async () => {
           const { business, lot } = await inboundLot();
           const existing = await Lead.create({
-            tenantId: studioA, businessId: business._id, businessName: 'Buy Co', originalUrl: 'https://buy.example', domain: business.domain, niche: 'dental',
-            status: 'REJECTED', contactEmail: 'info@buy.example',
+            tenantId: studioA,
+            businessId: business._id,
+            businessName: 'Buy Co',
+            originalUrl: 'https://buy.example',
+            domain: business.domain,
+            niche: 'dental',
+            status: 'REJECTED',
+            contactEmail: 'info@buy.example',
           });
           const bought = await buyInbound(lot._id);
           const out = await grant(bought.reservation._id);
           if (out.outcome !== 'granted') throw new Error('not granted');
-          const lead = (await Lead.collection.findOne({ _id: existing._id })) as Record<string, any>;
-          expect([lead.status, lead.contactEmail, lead.ownerConsentEmail]).toEqual(['REJECTED', OWNER, OWNER]);
+          const lead = (await Lead.collection.findOne({ _id: existing._id })) as Record<
+            string,
+            any
+          >;
+          expect([lead.status, lead.contactEmail, lead.ownerConsentEmail]).toEqual([
+            'REJECTED',
+            OWNER,
+            OWNER,
+          ]);
         });
 
         it('exactly-once grant for an inbound lot: five concurrent completeLotPurchase calls give one right, one lead and four already_done', async () => {
           const { business, lot } = await inboundLot();
           const bought = await buyInbound(lot._id);
-          const outs = await Promise.all(Array.from({ length: 5 }, () => grant(bought.reservation._id)));
+          const outs = await Promise.all(
+            Array.from({ length: 5 }, () => grant(bought.reservation._id)),
+          );
           expect(outs.filter((o) => o.outcome === 'granted')).toHaveLength(1);
           expect(outs.filter((o) => o.outcome === 'already_done')).toHaveLength(4);
-          expect(await ContactRight.countDocuments({ businessId: business._id, source: 'INBOUND' })).toBe(1);
+          expect(
+            await ContactRight.countDocuments({ businessId: business._id, source: 'INBOUND' }),
+          ).toBe(1);
           expect(await Lead.countDocuments({ businessId: business._id })).toBe(1);
         });
 
@@ -4149,19 +5989,41 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           const { business, request, lot } = await inboundLot();
           const bought = await buyInbound(lot._id);
           await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'WITHDRAWN' } });
-          expect(await grant(bought.reservation._id)).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+          expect(await grant(bought.reservation._id)).toMatchObject({
+            outcome: 'refund',
+            reason: 'opted_out',
+          });
           expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(0);
           expect(await Lead.countDocuments({ businessId: business._id })).toBe(0);
-          expect(((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status).toBe('WITHDRAWN');
+          expect(
+            ((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status,
+          ).toBe('WITHDRAWN');
         });
 
         // REV-258: the owner's withdrawal against the sale of the inbound lot
         const withdrawInbound = async (requestId: Types.ObjectId) => {
           const withdrawToken = generateOwnerToken();
-          await OwnerRequest.updateOne({ _id: requestId }, { $set: { 'confirmation.withdrawTokenHash': hashOwnerToken(withdrawToken) } });
+          await OwnerRequest.updateOne(
+            { _id: requestId },
+            { $set: { 'confirmation.withdrawTokenHash': hashOwnerToken(withdrawToken) } },
+          );
           return withdrawOwnerConsent({
-            withdrawToken, into: ['CONSENTED'], withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now: at('2026-11-01T00:06:30Z'),
-            unsubscribableStatuses: ['QUEUED', 'AUDITING', 'AUDITED', 'GENERATING', 'NEEDS_APPROVAL', 'SCHEDULED', 'SENT', 'OPENED', 'CLICKED', 'ENGAGED'],
+            withdrawToken,
+            into: ['CONSENTED'],
+            withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'],
+            now: at('2026-11-01T00:06:30Z'),
+            unsubscribableStatuses: [
+              'QUEUED',
+              'AUDITING',
+              'AUDITED',
+              'GENERATING',
+              'NEEDS_APPROVAL',
+              'SCHEDULED',
+              'SENT',
+              'OPENED',
+              'CLICKED',
+              'ENGAGED',
+            ],
           });
         };
 
@@ -4169,7 +6031,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           const { business, request, lot } = await inboundLot();
           const bought = await buyInbound(lot._id);
           expect((await withdrawInbound(request._id)).withdrawn).toBe(true);
-          expect(await grant(bought.reservation._id)).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+          expect(await grant(bought.reservation._id)).toMatchObject({
+            outcome: 'refund',
+            reason: 'opted_out',
+          });
           expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(0);
           expect(await RightRefund.countDocuments()).toBe(0);
         });
@@ -4178,7 +6043,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           for (let round = 0; round < 10; round++) {
             const { business, request, lot } = await inboundLot();
             const bought = await buyInbound(lot._id);
-            const [granted] = await Promise.all([grant(bought.reservation._id), withdrawInbound(request._id)]);
+            const [granted] = await Promise.all([
+              grant(bought.reservation._id),
+              withdrawInbound(request._id),
+            ]);
             const right = await ContactRight.findOne({ businessId: business._id }).lean();
             if (granted.outcome === 'granted') {
               expect(right?.endedAt).toBeDefined();
@@ -4197,18 +6065,38 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           const { business, lot } = await inboundLot();
           const bought = await buyInbound(lot._id);
           await SuppressedAddress.create({ hash: hashAddress(OWNER) });
-          expect(await grant(bought.reservation._id)).toMatchObject({ outcome: 'refund', reason: 'opted_out' });
+          expect(await grant(bought.reservation._id)).toMatchObject({
+            outcome: 'refund',
+            reason: 'opted_out',
+          });
           expect(await ContactRight.countDocuments({ businessId: business._id })).toBe(0);
         });
 
         it('INBOUND rights count toward MAX_PURCHASED_RIGHTS_PER_STUDIO', async () => {
           const { lot } = await openLot();
-          const base = { tenantId: studioA, grantedAt: t0, expiresAt: at('2026-11-10T00:00:00Z'), cooldownUntil: at('2026-12-10T00:00:00Z') };
+          const base = {
+            tenantId: studioA,
+            grantedAt: t0,
+            expiresAt: at('2026-11-10T00:00:00Z'),
+            cooldownUntil: at('2026-12-10T00:00:00Z'),
+          };
           await ContactRight.create([
-            { ...base, businessId: new Types.ObjectId(), leadId: new Types.ObjectId(), source: 'INBOUND' },
-            { ...base, businessId: new Types.ObjectId(), leadId: new Types.ObjectId(), source: 'PURCHASE' },
+            {
+              ...base,
+              businessId: new Types.ObjectId(),
+              leadId: new Types.ObjectId(),
+              source: 'INBOUND',
+            },
+            {
+              ...base,
+              businessId: new Types.ObjectId(),
+              leadId: new Types.ObjectId(),
+              source: 'PURCHASE',
+            },
           ]);
-          await expect(reserve(lot._id, studioA, { maxPurchasedRights: 2 })).rejects.toMatchObject({ code: 'RIGHTS_LIMIT_REACHED' });
+          await expect(reserve(lot._id, studioA, { maxPurchasedRights: 2 })).rejects.toMatchObject({
+            code: 'RIGHTS_LIMIT_REACHED',
+          });
         });
 
         it('reserveLot hands the lot origin to priceOf and charges the stored price of an inbound lot', async () => {
@@ -4229,7 +6117,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const add = (domain: string, now = t0) =>
           addLeadToBusiness({
             tenantId: studioA,
-            lead: { businessName: 'Buy Co', originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'QUEUED' },
+            lead: {
+              businessName: 'Buy Co',
+              originalUrl: `https://${domain}`,
+              domain,
+              niche: 'dental',
+              status: 'QUEUED',
+            },
             deriveFromAudit: derive,
             contactRight: { durations, source: 'ADD_LEAD', now, heldMinutes: 15 },
             withdrawLots: { statuses: ['DRAFT', 'OPEN'], now },
@@ -4243,11 +6137,24 @@ describe('real MongoDB (mongodb-memory-server)', () => {
             return { ...made, request, lot: (await inboundLotOf(made.business._id))! };
           })();
           // Not yet released
-          await expect(add(business.domain)).rejects.toMatchObject({ code: 'CONTACT_RIGHT_REFUSED', reason: 'held', until: undefined });
+          await expect(add(business.domain)).rejects.toMatchObject({
+            code: 'CONTACT_RIGHT_REFUSED',
+            reason: 'held',
+            until: undefined,
+          });
           // Released
-          await Lot.updateOne({ _id: lot._id }, { $set: { releaseAt: at('2026-10-31T00:00:00Z') } });
-          await expect(add(business.domain)).rejects.toMatchObject({ code: 'CONTACT_RIGHT_REFUSED', reason: 'held', until: undefined });
-          expect(((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status).toBe('OPEN');
+          await Lot.updateOne(
+            { _id: lot._id },
+            { $set: { releaseAt: at('2026-10-31T00:00:00Z') } },
+          );
+          await expect(add(business.domain)).rejects.toMatchObject({
+            code: 'CONTACT_RIGHT_REFUSED',
+            reason: 'held',
+            until: undefined,
+          });
+          expect(
+            ((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status,
+          ).toBe('OPEN');
           expect(await Lead.countDocuments({ businessId: business._id })).toBe(0);
           expect(request.status).toBe('CONFIRMED');
         });
@@ -4255,14 +6162,20 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         it('Add lead still withdraws a DRAFT/OPEN platform lot (REV-232 ruling unchanged)', async () => {
           const { business, lot } = await openLot();
           await add(business.domain);
-          expect(((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).withdrawReason).toBe('claimed_by_studio');
+          expect(
+            ((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>)
+              .withdrawReason,
+          ).toBe('claimed_by_studio');
         });
 
         it('consent racing Add lead: either the consent links to the new right or Add lead is refused held, never both a hold and an inbound lot', async () => {
           for (let round = 0; round < 10; round++) {
             const made = await openLot();
             const request = await confirmedFor(made.business, made.audit);
-            const [added] = await Promise.allSettled([add(made.business.domain), consentFor(request._id)]);
+            const [added] = await Promise.allSettled([
+              add(made.business.domain),
+              consentFor(request._id),
+            ]);
             const live = (await lotsOf(made.business._id)).filter((l) => l.live);
             const placement = (await storedRequest(request._id)).consent.placement;
             if (added.status === 'fulfilled') {
@@ -4297,8 +6210,19 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       ttlDays: 30,
     });
     const tokenOf = (text: string): string => /#([A-Za-z0-9_-]{43})/.exec(text)![1]!;
-    const record = (requestId: unknown, email = 'info@example.com', extra: { now?: Date; into?: readonly ('AUDITED' | 'CONFIRMATION_SENT' | 'AUDITING')[] } = {}) =>
-      recordOwnerConfirmation({ requestId: requestId as Types.ObjectId, email, message, ttlHours: 24, into: extra.into ?? RECORD_INTO, ...(extra.now ? { now: extra.now } : {}) });
+    const record = (
+      requestId: unknown,
+      email = 'info@example.com',
+      extra: { now?: Date; into?: readonly ('AUDITED' | 'CONFIRMATION_SENT' | 'AUDITING')[] } = {},
+    ) =>
+      recordOwnerConfirmation({
+        requestId: requestId as Types.ObjectId,
+        email,
+        message,
+        ttlHours: 24,
+        into: extra.into ?? RECORD_INTO,
+        ...(extra.now ? { now: extra.now } : {}),
+      });
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-owner-confirm-test' });
@@ -4317,32 +6241,61 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const seen: string[] = [];
       const withMessage = {
         ...message,
-        text: (token: string, _expiresAt: Date, withdrawToken: string) => `confirm #${token} withdraw #${withdrawToken}`,
+        text: (token: string, _expiresAt: Date, withdrawToken: string) =>
+          `confirm #${token} withdraw #${withdrawToken}`,
         html: (token: string, _expiresAt: Date, withdrawToken: string) => {
           seen.push(withdrawToken);
           return `<a>${token}</a><a>${withdrawToken}</a>`;
         },
       };
       const { request } = await createOwnerRequest(base());
-      const out = await recordOwnerConfirmation({ requestId: request._id, email: 'info@example.com', message: withMessage, ttlHours: 24, into: RECORD_INTO });
-      const [, confirmToken, withdrawToken] = /confirm #([A-Za-z0-9_-]{43}) withdraw #([A-Za-z0-9_-]{43})/.exec(out!.email.text)!;
+      const out = await recordOwnerConfirmation({
+        requestId: request._id,
+        email: 'info@example.com',
+        message: withMessage,
+        ttlHours: 24,
+        into: RECORD_INTO,
+      });
+      const [, confirmToken, withdrawToken] =
+        /confirm #([A-Za-z0-9_-]{43}) withdraw #([A-Za-z0-9_-]{43})/.exec(out!.email.text)!;
       expect(withdrawToken).not.toBe(confirmToken);
       expect(seen).toEqual([withdrawToken]);
-      const stored = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<string, any>;
+      const stored = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<
+        string,
+        any
+      >;
       expect(stored.confirmation.withdrawTokenHash).toBe(hashOwnerToken(withdrawToken!));
       expect(JSON.stringify(stored)).not.toContain(withdrawToken!);
     });
 
     it('a resend replaces the withdrawal token: the old one no longer finds the request (REV-258)', async () => {
-      const withMessage = { ...message, text: (_t: string, _e: Date, w: string) => `w #${w}`, html: (_t: string, _e: Date, w: string) => `w #${w}` };
+      const withMessage = {
+        ...message,
+        text: (_t: string, _e: Date, w: string) => `w #${w}`,
+        html: (_t: string, _e: Date, w: string) => `w #${w}`,
+      };
       const { request } = await createOwnerRequest(base());
-      const first = await recordOwnerConfirmation({ requestId: request._id, email: 'a@example.com', message: withMessage, ttlHours: 24, into: RECORD_INTO });
-      const second = await recordOwnerConfirmation({ requestId: request._id, email: 'b@example.com', message: withMessage, ttlHours: 24, into: RECORD_INTO });
+      const first = await recordOwnerConfirmation({
+        requestId: request._id,
+        email: 'a@example.com',
+        message: withMessage,
+        ttlHours: 24,
+        into: RECORD_INTO,
+      });
+      const second = await recordOwnerConfirmation({
+        requestId: request._id,
+        email: 'b@example.com',
+        message: withMessage,
+        ttlHours: 24,
+        into: RECORD_INTO,
+      });
       const oldToken = tokenOf(first!.email.text);
       const newToken = tokenOf(second!.email.text);
       expect(oldToken).not.toBe(newToken);
       expect(await findOwnerRequestByWithdrawToken(oldToken)).toBeNull();
-      expect(String((await findOwnerRequestByWithdrawToken(newToken))?._id)).toBe(String(request._id));
+      expect(String((await findOwnerRequestByWithdrawToken(newToken))?._id)).toBe(
+        String(request._id),
+      );
     });
 
     it('records the confirmation from AUDITED: status, a hashed token, and a simulated message holding the raw token', async () => {
@@ -4352,7 +6305,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(result).not.toBeNull();
       expect(result!.request.status).toBe('CONFIRMATION_SENT');
       expect(result!.request.confirmation?.email).toBe('info@example.com');
-      expect(result!.request.confirmation?.expiresAt.toISOString()).toBe('2026-12-01T10:00:00.000Z');
+      expect(result!.request.confirmation?.expiresAt.toISOString()).toBe(
+        '2026-12-01T10:00:00.000Z',
+      );
       expect(result!.email.deliveryMode).toBe('SIMULATED');
       expect(result!.email.kind).toBe('OWNER_CONFIRMATION');
       expect(result!.email.to).toBe('info@example.com');
@@ -4360,7 +6315,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const token = tokenOf(result!.email.text);
       expect(result!.email.html).toContain(token);
       expect(result!.request.confirmation?.tokenHash).toBe(hashOwnerToken(token));
-      const raw = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<string, unknown>;
+      const raw = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<
+        string,
+        unknown
+      >;
       expect(JSON.stringify(raw)).not.toContain(token);
     });
 
@@ -4371,19 +6329,30 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(second!.request.status).toBe('CONFIRMATION_SENT');
       expect(second!.request.confirmation?.email).toBe('b@example.com');
       expect(await PlatformEmail.countDocuments({ ownerRequestId: request._id })).toBe(2);
-      expect(await confirmOwnerAddress(tokenOf(first!.email.text), { into: CONFIRM_INTO })).toBeNull();
+      expect(
+        await confirmOwnerAddress(tokenOf(first!.email.text), { into: CONFIRM_INTO }),
+      ).toBeNull();
       expect((await OwnerRequest.findById(request._id))?.status).toBe('CONFIRMATION_SENT');
-      expect(await confirmOwnerAddress(tokenOf(second!.email.text), { into: CONFIRM_INTO })).not.toBeNull();
+      expect(
+        await confirmOwnerAddress(tokenOf(second!.email.text), { into: CONFIRM_INTO }),
+      ).not.toBeNull();
     });
 
     it('records nothing from AUDITING, CONFIRMED or an expired request, and writes no message', async () => {
       const auditing = await createOwnerRequest({ ...base(), auditStatus: 'QUEUED' });
       expect(await record(auditing.request._id)).toBeNull();
       const confirmed = await createOwnerRequest(base());
-      await OwnerRequest.updateOne({ _id: confirmed.request._id }, { $set: { status: 'CONFIRMED' } });
+      await OwnerRequest.updateOne(
+        { _id: confirmed.request._id },
+        { $set: { status: 'CONFIRMED' } },
+      );
       expect(await record(confirmed.request._id)).toBeNull();
       const old = await createOwnerRequest(base());
-      expect(await record(old.request._id, 'info@example.com', { now: new Date(old.request.expiresAt.getTime() + 1) })).toBeNull();
+      expect(
+        await record(old.request._id, 'info@example.com', {
+          now: new Date(old.request.expiresAt.getTime() + 1),
+        }),
+      ).toBeNull();
       expect(await PlatformEmail.countDocuments({})).toBe(0);
       expect((await OwnerRequest.findById(old.request._id))?.status).toBe('AUDITED');
     });
@@ -4392,7 +6361,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const { request } = await createOwnerRequest(base());
       const recorded = await record(request._id);
       const now = new Date();
-      const confirmed = await confirmOwnerAddress(tokenOf(recorded!.email.text), { into: CONFIRM_INTO, now });
+      const confirmed = await confirmOwnerAddress(tokenOf(recorded!.email.text), {
+        into: CONFIRM_INTO,
+        now,
+      });
       expect(confirmed?.status).toBe('CONFIRMED');
       expect(confirmed?.confirmation?.confirmedAt?.getTime()).toBe(now.getTime());
       expect((await OwnerRequest.findById(request._id))?.status).toBe('CONFIRMED');
@@ -4409,7 +6381,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('lets exactly one of two racing confirms win', async () => {
       const { request } = await createOwnerRequest(base());
       const token = tokenOf((await record(request._id))!.email.text);
-      const results = await Promise.all([confirmOwnerAddress(token, { into: CONFIRM_INTO }), confirmOwnerAddress(token, { into: CONFIRM_INTO })]);
+      const results = await Promise.all([
+        confirmOwnerAddress(token, { into: CONFIRM_INTO }),
+        confirmOwnerAddress(token, { into: CONFIRM_INTO }),
+      ]);
       expect(results.filter((r) => r !== null)).toHaveLength(1);
     });
 
@@ -4417,10 +6392,20 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const { request } = await createOwnerRequest(base());
       const token = tokenOf((await record(request._id))!.email.text);
       const stored = (await OwnerRequest.findById(request._id))!;
-      expect(await confirmOwnerAddress(token, { into: CONFIRM_INTO, now: new Date(stored.confirmation!.expiresAt.getTime() + 1) })).toBeNull();
+      expect(
+        await confirmOwnerAddress(token, {
+          into: CONFIRM_INTO,
+          now: new Date(stored.confirmation!.expiresAt.getTime() + 1),
+        }),
+      ).toBeNull();
       // A token still inside its 24 hours, on a request that expires sooner
-      await OwnerRequest.updateOne({ _id: request._id }, { $set: { expiresAt: new Date(Date.now() + 1000) } });
-      expect(await confirmOwnerAddress(token, { into: CONFIRM_INTO, now: new Date(Date.now() + 5000) })).toBeNull();
+      await OwnerRequest.updateOne(
+        { _id: request._id },
+        { $set: { expiresAt: new Date(Date.now() + 1000) } },
+      );
+      expect(
+        await confirmOwnerAddress(token, { into: CONFIRM_INTO, now: new Date(Date.now() + 5000) }),
+      ).toBeNull();
       expect((await OwnerRequest.findById(request._id))?.status).toBe('CONFIRMATION_SENT');
     });
 
@@ -4433,7 +6418,8 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     it('lists the outbox newest first, paged', async () => {
       const { request } = await createOwnerRequest(base());
-      for (let i = 0; i < 5; i++) await record(request._id, `u${i}@example.com`, { now: new Date(Date.now() + i) });
+      for (let i = 0; i < 5; i++)
+        await record(request._id, `u${i}@example.com`, { now: new Date(Date.now() + i) });
       const page1 = await listPlatformEmails({ page: 1, limit: 2 });
       const page3 = await listPlatformEmails({ page: 3, limit: 2 });
       expect(page1.total).toBe(5);
@@ -4442,10 +6428,23 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     it('refuses a message over 20000 characters and an unknown kind', async () => {
-      const bad = { kind: 'OWNER_CONFIRMATION', deliveryMode: 'SIMULATED', from: 'a', to: 'b', subject: 's', text: 't', html: 'h', ownerRequestId: new Types.ObjectId() };
-      await expect(PlatformEmail.create({ ...bad, text: 'x'.repeat(20001) })).rejects.toThrow(/text/);
+      const bad = {
+        kind: 'OWNER_CONFIRMATION',
+        deliveryMode: 'SIMULATED',
+        from: 'a',
+        to: 'b',
+        subject: 's',
+        text: 't',
+        html: 'h',
+        ownerRequestId: new Types.ObjectId(),
+      };
+      await expect(PlatformEmail.create({ ...bad, text: 'x'.repeat(20001) })).rejects.toThrow(
+        /text/,
+      );
       await expect(PlatformEmail.create({ ...bad, kind: 'OTHER' })).rejects.toThrow(/kind/);
-      await expect(PlatformEmail.create({ ...bad, deliveryMode: undefined })).rejects.toThrow(/deliveryMode/);
+      await expect(PlatformEmail.create({ ...bad, deliveryMode: undefined })).rejects.toThrow(
+        /deliveryMode/,
+      );
     });
   });
 
@@ -4470,19 +6469,43 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       ipHashKey: 'test-ip-hash-key',
       ttlDays: 30,
     });
-    const confirmed = async (opts: { businessId?: Types.ObjectId; now?: Date; ttlDays?: number } = {}) => {
-      const { request } = await createOwnerRequest({ ...base(opts.businessId), ttlDays: opts.ttlDays ?? 30, ...(opts.now ? { now: opts.now } : {}) });
+    const confirmed = async (
+      opts: { businessId?: Types.ObjectId; now?: Date; ttlDays?: number } = {},
+    ) => {
+      const { request } = await createOwnerRequest({
+        ...base(opts.businessId),
+        ttlDays: opts.ttlDays ?? 30,
+        ...(opts.now ? { now: opts.now } : {}),
+      });
       await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'CONFIRMED' } });
       return request;
     };
-    const storage = (id: Types.ObjectId) => `owner-previews/${id.toString()}/${'A'.repeat(22)}/index.html`;
-    const readyAt = async (requestId: Types.ObjectId, when: Date, extra: Record<string, unknown> = {}) => {
+    const storage = (id: Types.ObjectId) =>
+      `owner-previews/${id.toString()}/${'A'.repeat(22)}/index.html`;
+    const readyAt = async (
+      requestId: Types.ObjectId,
+      when: Date,
+      extra: Record<string, unknown> = {},
+    ) => {
       await OwnerRequest.updateOne(
         { _id: requestId },
-        { $set: { preview: { status: 'READY', attempts: 1, queuedAt: when, readyAt: when, storagePath: storage(requestId), url: 'http://files/x', ...extra } } },
+        {
+          $set: {
+            preview: {
+              status: 'READY',
+              attempts: 1,
+              queuedAt: when,
+              readyAt: when,
+              storagePath: storage(requestId),
+              url: 'http://files/x',
+              ...extra,
+            },
+          },
+        },
       );
     };
-    const stored = async (id: Types.ObjectId) => (await OwnerRequest.collection.findOne({ _id: id })) as Record<string, any>;
+    const stored = async (id: Types.ObjectId) =>
+      (await OwnerRequest.collection.findOne({ _id: id })) as Record<string, any>;
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-owner-preview-test' });
@@ -4515,7 +6538,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await OwnerRequest.updateOne({ _id: expired._id }, { $set: { status: 'EXPIRED' } });
       const past = await confirmed({ now: at('2026-01-01T00:00:00.000Z'), ttlDays: 1 });
       for (const r of [audited, expired, past]) {
-        expect(await queueOwnerPreview(r._id, { requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: at('2026-12-01T00:00:00.000Z') })).toBeNull();
+        expect(
+          await queueOwnerPreview(r._id, {
+            requestStatuses: REQUEST_OK,
+            expirable: EXPIRABLE,
+            now: at('2026-12-01T00:00:00.000Z'),
+          }),
+        ).toBeNull();
         expect((await stored(r._id)).preview).toBeUndefined();
       }
     });
@@ -4524,9 +6553,23 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const request = await confirmed();
       await OwnerRequest.updateOne(
         { _id: request._id },
-        { $set: { preview: { status: 'FAILED', attempts: 3, queuedAt: new Date(), error: { code: 'call_failed', message: 'x', at: new Date() } } } },
+        {
+          $set: {
+            preview: {
+              status: 'FAILED',
+              attempts: 3,
+              queuedAt: new Date(),
+              error: { code: 'call_failed', message: 'x', at: new Date() },
+            },
+          },
+        },
       );
-      const opts = { into: INTO_QUEUED, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, maxAttempts: 3 };
+      const opts = {
+        into: INTO_QUEUED,
+        requestStatuses: REQUEST_OK,
+        expirable: EXPIRABLE,
+        maxAttempts: 3,
+      };
       expect(await retryOwnerPreview(request._id, opts)).toBeNull();
       await OwnerRequest.updateOne({ _id: request._id }, { $set: { 'preview.attempts': 1 } });
       const retried = await retryOwnerPreview(request._id, opts);
@@ -4541,20 +6584,46 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const request = await confirmed();
       await OwnerRequest.updateOne(
         { _id: request._id },
-        { $set: { preview: { status: 'FAILED', attempts: 0, queuedAt: new Date(), error: { code: 'demo_data', message: 'x', at: new Date() } } } },
+        {
+          $set: {
+            preview: {
+              status: 'FAILED',
+              attempts: 0,
+              queuedAt: new Date(),
+              error: { code: 'demo_data', message: 'x', at: new Date() },
+            },
+          },
+        },
       );
-      expect(await retryOwnerPreview(request._id, { into: INTO_QUEUED, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, maxAttempts: 3 })).toBeNull();
+      expect(
+        await retryOwnerPreview(request._id, {
+          into: INTO_QUEUED,
+          requestStatuses: REQUEST_OK,
+          expirable: EXPIRABLE,
+          maxAttempts: 3,
+        }),
+      ).toBeNull();
     });
 
     it('claimOwnerPreview increments attempts and refuses READY', async () => {
       const request = await confirmed();
       await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK, expirable: EXPIRABLE });
-      const first = await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK, expirable: EXPIRABLE });
+      const first = await claimOwnerPreview(request._id, {
+        into: INTO_GENERATING,
+        requestStatuses: REQUEST_OK,
+        expirable: EXPIRABLE,
+      });
       expect(first?.preview?.status).toBe('GENERATING');
       expect(first?.preview?.attempts).toBe(1);
       expect(first?.preview?.startedAt).toBeInstanceOf(Date);
       await readyAt(request._id, new Date());
-      expect(await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK, expirable: EXPIRABLE })).toBeNull();
+      expect(
+        await claimOwnerPreview(request._id, {
+          into: INTO_GENERATING,
+          requestStatuses: REQUEST_OK,
+          expirable: EXPIRABLE,
+        }),
+      ).toBeNull();
     });
 
     it('markOwnerPreviewWaiting sets the time and failOwnerPreview cuts the message', async () => {
@@ -4564,27 +6633,53 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const waiting = await markOwnerPreviewWaiting(request._id, until, { into: INTO_WAITING });
       expect(waiting?.preview?.status).toBe('WAITING');
       expect(waiting?.preview?.waitingUntil?.toISOString()).toBe(until.toISOString());
-      const failed = await failOwnerPreview(request._id, { code: 'call_failed', message: 'm'.repeat(500), into: INTO_FAILED });
+      const failed = await failOwnerPreview(request._id, {
+        code: 'call_failed',
+        message: 'm'.repeat(500),
+        into: INTO_FAILED,
+      });
       expect(failed?.preview?.status).toBe('FAILED');
       expect(failed?.preview?.error?.message).toHaveLength(300);
       expect((await stored(request._id)).preview.waitingUntil).toBeUndefined();
       // READY is not failable
       await readyAt(request._id, new Date());
-      expect(await failOwnerPreview(request._id, { code: 'stalled', message: 'x', into: INTO_FAILED })).toBeNull();
+      expect(
+        await failOwnerPreview(request._id, { code: 'stalled', message: 'x', into: INTO_FAILED }),
+      ).toBeNull();
     });
 
     it('finishOwnerPreview sets READY, and refuses an expired request', async () => {
       const request = await confirmed();
       await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK, expirable: EXPIRABLE });
-      await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK, expirable: EXPIRABLE });
-      const done = await finishOwnerPreview(request._id, { storagePath: storage(request._id), url: 'http://files/x', into: INTO_READY, requestStatuses: REQUEST_OK, expirable: EXPIRABLE });
+      await claimOwnerPreview(request._id, {
+        into: INTO_GENERATING,
+        requestStatuses: REQUEST_OK,
+        expirable: EXPIRABLE,
+      });
+      const done = await finishOwnerPreview(request._id, {
+        storagePath: storage(request._id),
+        url: 'http://files/x',
+        into: INTO_READY,
+        requestStatuses: REQUEST_OK,
+        expirable: EXPIRABLE,
+      });
       expect(done?.preview?.status).toBe('READY');
       expect(done?.preview?.url).toBe('http://files/x');
 
       const late = await confirmed({ now: at('2026-01-01T00:00:00.000Z'), ttlDays: 1 });
-      await OwnerRequest.updateOne({ _id: late._id }, { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: new Date() } } });
+      await OwnerRequest.updateOne(
+        { _id: late._id },
+        { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: new Date() } } },
+      );
       expect(
-        await finishOwnerPreview(late._id, { storagePath: storage(late._id), url: 'u', into: INTO_READY, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: at('2026-12-01T00:00:00.000Z') }),
+        await finishOwnerPreview(late._id, {
+          storagePath: storage(late._id),
+          url: 'u',
+          into: INTO_READY,
+          requestStatuses: REQUEST_OK,
+          expirable: EXPIRABLE,
+          now: at('2026-12-01T00:00:00.000Z'),
+        }),
       ).toBeNull();
       expect((await stored(late._id)).preview.status).toBe('GENERATING');
     });
@@ -4601,15 +6696,30 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const expired = await confirmed({ businessId, now });
       await readyAt(recent._id, new Date(now.getTime() - 10 * day));
       await readyAt(old._id, new Date(now.getTime() - 40 * day));
-      await OwnerRequest.updateOne({ _id: failed._id }, { $set: { preview: { status: 'FAILED', attempts: 1, queuedAt: now } } });
+      await OwnerRequest.updateOne(
+        { _id: failed._id },
+        { $set: { preview: { status: 'FAILED', attempts: 1, queuedAt: now } } },
+      );
       await readyAt(other._id, new Date(now.getTime() - 1 * day));
       await readyAt(expired._id, new Date(now.getTime() - 2 * day));
       await OwnerRequest.updateOne({ _id: expired._id }, { $set: { status: 'EXPIRED' } });
       await readyAt(self._id, new Date(now.getTime() - 1 * day));
 
-      const found = await findReusableOwnerPreview({ businessId, excludeRequestId: self._id, since: new Date(now.getTime() - 30 * day), now });
+      const found = await findReusableOwnerPreview({
+        businessId,
+        excludeRequestId: self._id,
+        since: new Date(now.getTime() - 30 * day),
+        now,
+      });
       expect(found?._id.toString()).toBe(recent._id.toString());
-      expect(await findReusableOwnerPreview({ businessId, excludeRequestId: recent._id, since: new Date(now.getTime() - 0.5 * day), now })).toBeNull();
+      expect(
+        await findReusableOwnerPreview({
+          businessId,
+          excludeRequestId: recent._id,
+          since: new Date(now.getTime() - 0.5 * day),
+          now,
+        }),
+      ).toBeNull();
     });
 
     it('expireOwnerRequests expires only expirable requests past expiresAt', async () => {
@@ -4619,7 +6729,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const consentedOld = await confirmed({ now: past, ttlDays: 1 });
       await OwnerRequest.updateOne({ _id: consentedOld._id }, { $set: { status: 'CONSENTED' } });
       const fresh = await confirmed({ now });
-      const count = await expireOwnerRequests({ expirable: ['AUDITING', 'AUDITED', 'CONFIRMATION_SENT', 'CONFIRMED', 'FAILED'], now });
+      const count = await expireOwnerRequests({
+        expirable: ['AUDITING', 'AUDITED', 'CONFIRMATION_SENT', 'CONFIRMED', 'FAILED'],
+        now,
+      });
       expect(count).toBe(1);
       expect((await stored(confirmedOld._id)).status).toBe('EXPIRED');
       expect((await stored(consentedOld._id)).status).toBe('CONSENTED');
@@ -4631,7 +6744,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const b = await confirmed();
       const c = await confirmed();
       for (const r of [a, b, c]) await readyAt(r._id, new Date());
-      await OwnerRequest.updateMany({ _id: { $in: [a._id, b._id] } }, { $set: { status: 'EXPIRED' } });
+      await OwnerRequest.updateMany(
+        { _id: { $in: [a._id, b._id] } },
+        { $set: { status: 'EXPIRED' } },
+      );
       await OwnerRequest.updateOne({ _id: b._id }, { $set: { 'preview.status': 'DELETED' } });
       const list = await ownerPreviewsToDelete(10, { requestStatuses: ['EXPIRED'] });
       expect(list.map((r) => r._id.toString())).toEqual([a._id.toString()]);
@@ -4651,7 +6767,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await OwnerRequest.updateOne({ _id: withdrawn._id }, { $set: { status: 'WITHDRAWN' } });
       await OwnerRequest.updateOne({ _id: consented._id }, { $set: { status: 'CONSENTED' } });
       const both = await ownerPreviewsToDelete(10, { requestStatuses: ['EXPIRED', 'WITHDRAWN'] });
-      expect(both.map((r) => r._id.toString()).sort()).toEqual([expired._id.toString(), withdrawn._id.toString()].sort());
+      expect(both.map((r) => r._id.toString()).sort()).toEqual(
+        [expired._id.toString(), withdrawn._id.toString()].sort(),
+      );
       const onlyExpired = await ownerPreviewsToDelete(10, { requestStatuses: ['EXPIRED'] });
       expect(onlyExpired.map((r) => r._id.toString())).toEqual([expired._id.toString()]);
     });
@@ -4660,14 +6778,37 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const queued = await confirmed();
       const waiting = await confirmed();
       const generating = await confirmed();
-      await OwnerRequest.updateOne({ _id: queued._id }, { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: new Date() } } });
-      await OwnerRequest.updateOne({ _id: waiting._id }, { $set: { preview: { status: 'WAITING', attempts: 0, queuedAt: new Date() } } });
-      await OwnerRequest.updateOne({ _id: generating._id }, { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: new Date() } } });
+      await OwnerRequest.updateOne(
+        { _id: queued._id },
+        { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: new Date() } } },
+      );
+      await OwnerRequest.updateOne(
+        { _id: waiting._id },
+        { $set: { preview: { status: 'WAITING', attempts: 0, queuedAt: new Date() } } },
+      );
+      await OwnerRequest.updateOne(
+        { _id: generating._id },
+        { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: new Date() } } },
+      );
       const consented = await confirmed();
-      await OwnerRequest.updateOne({ _id: consented._id }, { $set: { status: 'CONSENTED', preview: { status: 'QUEUED', attempts: 0, queuedAt: new Date() } } });
-      const filter = ownerPreviewRecoveryFilter(new Date(), { previewStatuses: ['QUEUED', 'WAITING'], requestStatuses: ['CONFIRMED', 'CONSENTED'], expirable: EXPIRABLE });
+      await OwnerRequest.updateOne(
+        { _id: consented._id },
+        {
+          $set: {
+            status: 'CONSENTED',
+            preview: { status: 'QUEUED', attempts: 0, queuedAt: new Date() },
+          },
+        },
+      );
+      const filter = ownerPreviewRecoveryFilter(new Date(), {
+        previewStatuses: ['QUEUED', 'WAITING'],
+        requestStatuses: ['CONFIRMED', 'CONSENTED'],
+        expirable: EXPIRABLE,
+      });
       const ids = (await OwnerRequest.find(filter)).map((r) => r._id.toString()).sort();
-      expect(ids).toEqual([queued._id.toString(), waiting._id.toString(), consented._id.toString()].sort());
+      expect(ids).toEqual(
+        [queued._id.toString(), waiting._id.toString(), consented._id.toString()].sort(),
+      );
 
       const businessId = queued.businessId;
       expect(await businessHasDemoLead(businessId)).toBe(false);
@@ -4687,7 +6828,15 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('refuses a storage path that is not an owner-previews key', async () => {
       const request = await confirmed();
       await expect(
-        OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'READY', attempts: 1, queuedAt: new Date(), storagePath: '../x' } } }, { runValidators: true }),
+        OwnerRequest.updateOne(
+          { _id: request._id },
+          {
+            $set: {
+              preview: { status: 'READY', attempts: 1, queuedAt: new Date(), storagePath: '../x' },
+            },
+          },
+          { runValidators: true },
+        ),
       ).rejects.toThrow(/storagePath/);
     });
 
@@ -4703,38 +6852,83 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('claimOwnerPreview claims a QUEUED preview of a CONSENTED request past expiresAt', async () => {
         const request = await made('CONSENTED');
-        await OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: past } } });
-        const claimed = await claimOwnerPreview(request._id, { into: INTO_GENERATING, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: after });
+        await OwnerRequest.updateOne(
+          { _id: request._id },
+          { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: past } } },
+        );
+        const claimed = await claimOwnerPreview(request._id, {
+          into: INTO_GENERATING,
+          requestStatuses: REQUEST_OK,
+          expirable: EXPIRABLE,
+          now: after,
+        });
         expect(claimed?.preview?.status).toBe('GENERATING');
       });
 
       it('queueOwnerPreview queues the CONSENTED request past expiresAt', async () => {
         const request = await made('CONSENTED');
-        const queued = await queueOwnerPreview(request._id, { requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: after });
+        const queued = await queueOwnerPreview(request._id, {
+          requestStatuses: REQUEST_OK,
+          expirable: EXPIRABLE,
+          now: after,
+        });
         expect(queued?.preview?.status).toBe('QUEUED');
       });
 
       it('finishOwnerPreview finishes it', async () => {
         const request = await made('CONSENTED');
-        await OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: past } } });
+        await OwnerRequest.updateOne(
+          { _id: request._id },
+          { $set: { preview: { status: 'GENERATING', attempts: 1, queuedAt: past } } },
+        );
         const done = await finishOwnerPreview(request._id, {
-          storagePath: storage(request._id), url: 'http://files/x', into: INTO_READY, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: after,
+          storagePath: storage(request._id),
+          url: 'http://files/x',
+          into: INTO_READY,
+          requestStatuses: REQUEST_OK,
+          expirable: EXPIRABLE,
+          now: after,
         });
         expect(done?.preview?.status).toBe('READY');
       });
 
       it('retryOwnerPreview retries its FAILED preview', async () => {
         const request = await made('CONSENTED');
-        await OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'FAILED', attempts: 1, queuedAt: past, error: { code: 'call_failed', message: 'x', at: past } } } });
-        const retried = await retryOwnerPreview(request._id, { into: INTO_QUEUED, requestStatuses: REQUEST_OK, expirable: EXPIRABLE, maxAttempts: 3, now: after });
+        await OwnerRequest.updateOne(
+          { _id: request._id },
+          {
+            $set: {
+              preview: {
+                status: 'FAILED',
+                attempts: 1,
+                queuedAt: past,
+                error: { code: 'call_failed', message: 'x', at: past },
+              },
+            },
+          },
+        );
+        const retried = await retryOwnerPreview(request._id, {
+          into: INTO_QUEUED,
+          requestStatuses: REQUEST_OK,
+          expirable: EXPIRABLE,
+          maxAttempts: 3,
+          now: after,
+        });
         expect(retried?.preview?.status).toBe('QUEUED');
       });
 
       it('ownerPreviewRecoveryFilter includes it', async () => {
         const request = await made('CONSENTED');
-        await OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: past } } });
+        await OwnerRequest.updateOne(
+          { _id: request._id },
+          { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: past } } },
+        );
         const found = await OwnerRequest.find(
-          ownerPreviewRecoveryFilter(after, { previewStatuses: ['QUEUED', 'WAITING', 'GENERATING'], requestStatuses: REQUEST_OK, expirable: EXPIRABLE }),
+          ownerPreviewRecoveryFilter(after, {
+            previewStatuses: ['QUEUED', 'WAITING', 'GENERATING'],
+            requestStatuses: REQUEST_OK,
+            expirable: EXPIRABLE,
+          }),
         );
         expect(found.map((r) => String(r._id))).toEqual([String(request._id)]);
       });
@@ -4743,13 +6937,32 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const request = await made('CONFIRMED');
         const opts = { requestStatuses: REQUEST_OK, expirable: EXPIRABLE, now: after };
         expect(await queueOwnerPreview(request._id, opts)).toBeNull();
-        await OwnerRequest.updateOne({ _id: request._id }, { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: past } } });
+        await OwnerRequest.updateOne(
+          { _id: request._id },
+          { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: past } } },
+        );
         expect(await claimOwnerPreview(request._id, { ...opts, into: INTO_GENERATING })).toBeNull();
-        expect(await finishOwnerPreview(request._id, { ...opts, storagePath: storage(request._id), url: 'http://files/x', into: INTO_READY })).toBeNull();
-        await OwnerRequest.updateOne({ _id: request._id }, { $set: { 'preview.status': 'FAILED' } });
-        expect(await retryOwnerPreview(request._id, { ...opts, into: INTO_QUEUED, maxAttempts: 3 })).toBeNull();
+        expect(
+          await finishOwnerPreview(request._id, {
+            ...opts,
+            storagePath: storage(request._id),
+            url: 'http://files/x',
+            into: INTO_READY,
+          }),
+        ).toBeNull();
+        await OwnerRequest.updateOne(
+          { _id: request._id },
+          { $set: { 'preview.status': 'FAILED' } },
+        );
+        expect(
+          await retryOwnerPreview(request._id, { ...opts, into: INTO_QUEUED, maxAttempts: 3 }),
+        ).toBeNull();
         const found = await OwnerRequest.find(
-          ownerPreviewRecoveryFilter(after, { previewStatuses: ['QUEUED', 'FAILED'], requestStatuses: REQUEST_OK, expirable: EXPIRABLE }),
+          ownerPreviewRecoveryFilter(after, {
+            previewStatuses: ['QUEUED', 'FAILED'],
+            requestStatuses: REQUEST_OK,
+            expirable: EXPIRABLE,
+          }),
         );
         expect(found).toHaveLength(0);
       });
@@ -4761,10 +6974,25 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     const grantedAt = at('2026-11-01T00:00:00Z');
     const optOutAt = new Date(grantedAt.getTime() + 30 * day);
     const durations = { rightDays: 90, cooldownDays: 30 };
-    const statuses = ['QUEUED', 'AUDITING', 'AUDITED', 'GENERATING', 'NEEDS_APPROVAL', 'SCHEDULED', 'SENT', 'OPENED', 'CLICKED', 'ENGAGED'] as const;
+    const statuses = [
+      'QUEUED',
+      'AUDITING',
+      'AUDITED',
+      'GENERATING',
+      'NEEDS_APPROVAL',
+      'SCHEDULED',
+      'SENT',
+      'OPENED',
+      'CLICKED',
+      'ENGAGED',
+    ] as const;
     const studio = new Types.ObjectId();
     const optOutInput = (businessId: Types.ObjectId, over: Record<string, unknown> = {}) => ({
-      businessId, recipientEmail: 'owner@example.com', unsubscribableStatuses: statuses, now: optOutAt, ...over,
+      businessId,
+      recipientEmail: 'owner@example.com',
+      unsubscribableStatuses: statuses,
+      now: optOutAt,
+      ...over,
     });
     const intoCreated = ['PENDING'] as const;
     const intoSucceeded = ['CREATED'] as const;
@@ -4772,33 +7000,76 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-partial-refund-test' });
-      await Promise.all([Business.init(), Lead.init(), EmailCampaign.init(), ContactRight.init(), SuppressedAddress.init(), RightRefund.init(), LedgerEntry.init(), LotReservation.init()]);
+      await Promise.all([
+        Business.init(),
+        Lead.init(),
+        EmailCampaign.init(),
+        ContactRight.init(),
+        SuppressedAddress.init(),
+        RightRefund.init(),
+        LedgerEntry.init(),
+        LotReservation.init(),
+      ]);
     });
     afterAll(async () => {
       await mongoose.disconnect();
     });
     beforeEach(async () => {
       await Promise.all([
-        Business.deleteMany({}), Lead.deleteMany({}), EmailCampaign.deleteMany({}), ContactRight.deleteMany({}),
-        SuppressedAddress.deleteMany({}), RightRefund.deleteMany({}), LedgerEntry.collection.deleteMany({}), LotReservation.deleteMany({}),
+        Business.deleteMany({}),
+        Lead.deleteMany({}),
+        EmailCampaign.deleteMany({}),
+        ContactRight.deleteMany({}),
+        SuppressedAddress.deleteMany({}),
+        RightRefund.deleteMany({}),
+        LedgerEntry.collection.deleteMany({}),
+        LotReservation.deleteMany({}),
       ]);
     });
 
     /** A business held by `source`, a SUCCEEDED reservation of `price` for a right granted at `grantedAt` */
-    const setup = async (source: 'PURCHASE' | 'INBOUND' | 'ADD_LEAD' | 'MIGRATION', opts: { reservation?: boolean; price?: number } = {}) => {
+    const setup = async (
+      source: 'PURCHASE' | 'INBOUND' | 'ADD_LEAD' | 'MIGRATION',
+      opts: { reservation?: boolean; price?: number } = {},
+    ) => {
       const n = new Types.ObjectId().toString();
-      const business = await Business.create({ domain: `pr-${n}.test`, originalUrl: `https://pr-${n}.test`, businessName: 'PR' });
-      const lead = await Lead.create({
-        businessName: 'PR', originalUrl: 'https://pr.test', domain: `pr-${n}.test`, businessId: business._id, tenantId: studio, status: 'SCHEDULED',
+      const business = await Business.create({
+        domain: `pr-${n}.test`,
+        originalUrl: `https://pr-${n}.test`,
+        businessName: 'PR',
       });
-      const granted = await grantContactRight({ tenantId: studio, businessId: business._id, leadId: lead._id, source, durations, now: grantedAt });
+      const lead = await Lead.create({
+        businessName: 'PR',
+        originalUrl: 'https://pr.test',
+        domain: `pr-${n}.test`,
+        businessId: business._id,
+        tenantId: studio,
+        status: 'SCHEDULED',
+      });
+      const granted = await grantContactRight({
+        tenantId: studio,
+        businessId: business._id,
+        leadId: lead._id,
+        source,
+        durations,
+        now: grantedAt,
+      });
       if (!granted.granted) throw new Error('grant refused');
       const right = granted.right;
       let reservation;
       if (opts.reservation !== false) {
         reservation = await LotReservation.create({
-          tenantId: studio, lotId: new Types.ObjectId(), businessId: business._id, auditId: new Types.ObjectId(), userId: new Types.ObjectId(),
-          amountCents: opts.price ?? 14900, currency: 'EUR', status: 'SUCCEEDED', paymentIntentId: `pi_${n}`, expiresAt: grantedAt, rightId: right._id,
+          tenantId: studio,
+          lotId: new Types.ObjectId(),
+          businessId: business._id,
+          auditId: new Types.ObjectId(),
+          userId: new Types.ObjectId(),
+          amountCents: opts.price ?? 14900,
+          currency: 'EUR',
+          status: 'SUCCEEDED',
+          paymentIntentId: `pi_${n}`,
+          expiresAt: grantedAt,
+          rightId: right._id,
         });
       }
       return { business, lead, right, reservation };
@@ -4812,14 +7083,27 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const rows = await RightRefund.find({}).lean();
         expect(rows).toHaveLength(1);
         const row = rows[0]!;
-        expect(row).toMatchObject({ status: 'PENDING', cause: 'opt_out', priceCents: 14900, currency: 'EUR', paymentIntentId: reservation!.paymentIntentId });
+        expect(row).toMatchObject({
+          status: 'PENDING',
+          cause: 'opt_out',
+          priceCents: 14900,
+          currency: 'EUR',
+          paymentIntentId: reservation!.paymentIntentId,
+        });
         expect(String(row.rightId)).toBe(String(right._id));
         expect(String(row.reservationId)).toBe(String(reservation!._id));
         expect(String(row.lotId)).toBe(String(reservation!.lotId));
         expect(String(row.tenantId)).toBe(String(studio));
         expect(String(row.businessId)).toBe(String(business._id));
         expect(row.clock).toEqual({ grantedAt, expiresAt: right.expiresAt, endedAt: optOutAt });
-        expect(row.amountCents).toBe(proRataRefundCents({ priceCents: 14900, grantedAt, expiresAt: right.expiresAt, endedAt: optOutAt }));
+        expect(row.amountCents).toBe(
+          proRataRefundCents({
+            priceCents: 14900,
+            grantedAt,
+            expiresAt: right.expiresAt,
+            endedAt: optOutAt,
+          }),
+        );
         expect(row.amountCents).toBe(9933);
         expect(result.rightRefund).toEqual({ id: String(row._id), tenantId: String(studio) });
       });
@@ -4844,7 +7128,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('a right with under one cent left writes no row (zero amount)', async () => {
         const { business, right } = await setup('PURCHASE');
-        const result = await recordBusinessOptOut(optOutInput(business._id, { now: new Date(right.expiresAt.getTime() - 1) }));
+        const result = await recordBusinessOptOut(
+          optOutInput(business._id, { now: new Date(right.expiresAt.getTime() - 1) }),
+        );
         expect(result.rightEnded).toBe(true);
         expect(result.rightRefund).toBeUndefined();
         expect(await RightRefund.countDocuments()).toBe(0);
@@ -4852,7 +7138,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('an expired right is not ended and writes no row', async () => {
         const { business, right } = await setup('PURCHASE');
-        const result = await recordBusinessOptOut(optOutInput(business._id, { now: new Date(right.expiresAt.getTime() + day) }));
+        const result = await recordBusinessOptOut(
+          optOutInput(business._id, { now: new Date(right.expiresAt.getTime() + day) }),
+        );
         expect(result.rightEnded).toBe(false);
         expect(await RightRefund.countDocuments()).toBe(0);
         expect((await ContactRight.findById(right._id).lean())?.endedAt).toBeUndefined();
@@ -4861,7 +7149,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('a repeat opt-out writes no second row and reports no refund', async () => {
         const { business } = await setup('PURCHASE');
         await recordBusinessOptOut(optOutInput(business._id));
-        const again = await recordBusinessOptOut(optOutInput(business._id, { now: new Date(optOutAt.getTime() + day) }));
+        const again = await recordBusinessOptOut(
+          optOutInput(business._id, { now: new Date(optOutAt.getTime() + day) }),
+        );
         expect(again.rightRefund).toBeUndefined();
         expect(await RightRefund.countDocuments()).toBe(1);
       });
@@ -4910,7 +7200,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const { business, right } = await setup('PURCHASE');
         await expect(
           mongoose.connection.transaction(async (session) => {
-            const out = await optOutInSession(optOutInput(business._id) as never, session, optOutAt);
+            const out = await optOutInSession(
+              optOutInput(business._id) as never,
+              session,
+              optOutAt,
+            );
             expect(out.rightRefund).toBeDefined();
             throw new Error('abort');
           }),
@@ -4938,16 +7232,29 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const result = await recordBusinessOptOut(optOutInput(business._id));
         return { id: result.rightRefund!.id, reservation: reservation! };
       };
-      const ledger = (reservationId: unknown) => LedgerEntry.find({ reservationId }).sort({ createdAt: 1 }).lean();
+      const ledger = (reservationId: unknown) =>
+        LedgerEntry.find({ reservationId }).sort({ createdAt: 1 }).lean();
 
       it('markRightRefundCreated moves PENDING to CREATED with refundId and appends PARTIAL_REFUND_CREATED (amount, reservation, lot, studio, cause as reason)', async () => {
         const { id, reservation } = await pending();
-        const row = await markRightRefundCreated({ id, refundId: 're_1', into: intoCreated, now: optOutAt });
+        const row = await markRightRefundCreated({
+          id,
+          refundId: 're_1',
+          into: intoCreated,
+          now: optOutAt,
+        });
         expect(row).toMatchObject({ status: 'CREATED', refundId: 're_1' });
         expect(row?.refundCreatedAt).toEqual(optOutAt);
         const entries = await ledger(reservation._id);
         expect(entries).toHaveLength(1);
-        expect(entries[0]).toMatchObject({ type: 'PARTIAL_REFUND_CREATED', amountCents: 9933, currency: 'EUR', refundId: 're_1', reason: 'opt_out', paymentIntentId: reservation.paymentIntentId });
+        expect(entries[0]).toMatchObject({
+          type: 'PARTIAL_REFUND_CREATED',
+          amountCents: 9933,
+          currency: 'EUR',
+          refundId: 're_1',
+          reason: 'opt_out',
+          paymentIntentId: reservation.paymentIntentId,
+        });
         expect(String(entries[0]!.tenantId)).toBe(String(studio));
         expect(String(entries[0]!.lotId)).toBe(String(reservation.lotId));
       });
@@ -4955,7 +7262,9 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('a second markRightRefundCreated writes nothing and returns null', async () => {
         const { id, reservation } = await pending();
         await markRightRefundCreated({ id, refundId: 're_1', into: intoCreated });
-        expect(await markRightRefundCreated({ id, refundId: 're_2', into: intoCreated })).toBeNull();
+        expect(
+          await markRightRefundCreated({ id, refundId: 're_2', into: intoCreated }),
+        ).toBeNull();
         expect(await ledger(reservation._id)).toHaveLength(1);
         expect((await RightRefund.findById(id).lean())?.refundId).toBe('re_1');
       });
@@ -4963,35 +7272,75 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('markRightRefundSucceeded by refundId moves CREATED to SUCCEEDED with settledAt and appends PARTIAL_REFUND_SUCCEEDED with the event id', async () => {
         const { id, reservation } = await pending();
         await markRightRefundCreated({ id, refundId: 're_1', into: intoCreated });
-        const row = await markRightRefundSucceeded({ refundId: 're_1', stripeEventId: 'evt_1', into: intoSucceeded, now: optOutAt });
+        const row = await markRightRefundSucceeded({
+          refundId: 're_1',
+          stripeEventId: 'evt_1',
+          into: intoSucceeded,
+          now: optOutAt,
+        });
         expect(row).toMatchObject({ status: 'SUCCEEDED' });
         expect(row?.settledAt).toEqual(optOutAt);
         const entries = await ledger(reservation._id);
-        expect(entries.map((e) => e.type)).toEqual(['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED']);
-        expect(entries[1]).toMatchObject({ stripeEventId: 'evt_1', amountCents: 9933, refundId: 're_1' });
+        expect(entries.map((e) => e.type)).toEqual([
+          'PARTIAL_REFUND_CREATED',
+          'PARTIAL_REFUND_SUCCEEDED',
+        ]);
+        expect(entries[1]).toMatchObject({
+          stripeEventId: 'evt_1',
+          amountCents: 9933,
+          refundId: 're_1',
+        });
       });
 
       it('a replayed succeeded event writes nothing', async () => {
         const { id, reservation } = await pending();
         await markRightRefundCreated({ id, refundId: 're_1', into: intoCreated });
-        await markRightRefundSucceeded({ refundId: 're_1', stripeEventId: 'evt_1', into: intoSucceeded });
-        expect(await markRightRefundSucceeded({ refundId: 're_1', stripeEventId: 'evt_1', into: intoSucceeded })).toBeNull();
+        await markRightRefundSucceeded({
+          refundId: 're_1',
+          stripeEventId: 'evt_1',
+          into: intoSucceeded,
+        });
+        expect(
+          await markRightRefundSucceeded({
+            refundId: 're_1',
+            stripeEventId: 'evt_1',
+            into: intoSucceeded,
+          }),
+        ).toBeNull();
         expect(await ledger(reservation._id)).toHaveLength(2);
       });
 
       it('markRightRefundFailed from PENDING (no refund id) and from CREATED appends PARTIAL_REFUND_FAILED with the failure reason', async () => {
         const first = await pending();
-        const failedPending = await markRightRefundFailed({ id: first.id, failure: { code: 'no_payment', message: 'no payment intent' }, into: intoFailed, now: optOutAt });
-        expect(failedPending).toMatchObject({ status: 'FAILED', failure: { code: 'no_payment', message: 'no payment intent' } });
+        const failedPending = await markRightRefundFailed({
+          id: first.id,
+          failure: { code: 'no_payment', message: 'no payment intent' },
+          into: intoFailed,
+          now: optOutAt,
+        });
+        expect(failedPending).toMatchObject({
+          status: 'FAILED',
+          failure: { code: 'no_payment', message: 'no payment intent' },
+        });
         expect(failedPending?.failure?.at).toEqual(optOutAt);
-        expect((await ledger(first.reservation._id)).map((e) => [e.type, e.reason])).toEqual([['PARTIAL_REFUND_FAILED', 'no_payment']]);
+        expect((await ledger(first.reservation._id)).map((e) => [e.type, e.reason])).toEqual([
+          ['PARTIAL_REFUND_FAILED', 'no_payment'],
+        ]);
 
         const second = await pending();
         await markRightRefundCreated({ id: second.id, refundId: 're_9', into: intoCreated });
-        const failedCreated = await markRightRefundFailed({ refundId: 're_9', failure: { code: 'stripe_failed', message: 'card closed' }, stripeEventId: 'evt_9', into: intoFailed });
+        const failedCreated = await markRightRefundFailed({
+          refundId: 're_9',
+          failure: { code: 'stripe_failed', message: 'card closed' },
+          stripeEventId: 'evt_9',
+          into: intoFailed,
+        });
         expect(failedCreated?.status).toBe('FAILED');
         const entries = await ledger(second.reservation._id);
-        expect(entries.map((e) => e.type)).toEqual(['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_FAILED']);
+        expect(entries.map((e) => e.type)).toEqual([
+          'PARTIAL_REFUND_CREATED',
+          'PARTIAL_REFUND_FAILED',
+        ]);
         expect(entries[1]).toMatchObject({ reason: 'stripe_failed', stripeEventId: 'evt_9' });
       });
 
@@ -4999,19 +7348,40 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const a = await pending();
         await markRightRefundCreated({ id: a.id, refundId: 're_s', into: intoCreated });
         await markRightRefundSucceeded({ refundId: 're_s', into: intoSucceeded });
-        const failed = await markRightRefundFailed({ refundId: 're_s', failure: { code: 'stripe_failed', message: 'bounced' }, into: intoFailed });
+        const failed = await markRightRefundFailed({
+          refundId: 're_s',
+          failure: { code: 'stripe_failed', message: 'bounced' },
+          into: intoFailed,
+        });
         expect(failed?.status).toBe('FAILED');
-        expect((await ledger(a.reservation._id)).map((e) => e.type)).toEqual(['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED', 'PARTIAL_REFUND_FAILED']);
+        expect((await ledger(a.reservation._id)).map((e) => e.type)).toEqual([
+          'PARTIAL_REFUND_CREATED',
+          'PARTIAL_REFUND_SUCCEEDED',
+          'PARTIAL_REFUND_FAILED',
+        ]);
       });
 
       it('createdRightRefundsToCheck returns CREATED rows older than the cutoff only (item 4)', async () => {
         const stuck = await pending();
         const fresh = await pending();
         const waiting = await pending();
-        for (const [row, refundId] of [[stuck, 're_k1'], [fresh, 're_k2']] as const) await markRightRefundCreated({ id: row.id, refundId, into: intoCreated });
-        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(stuck.id) }, { $set: { updatedAt: at('2026-12-01T00:00:00Z') } });
-        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(fresh.id) }, { $set: { updatedAt: at('2026-12-01T02:00:00Z') } });
-        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(waiting.id) }, { $set: { updatedAt: at('2026-12-01T00:00:00Z') } });
+        for (const [row, refundId] of [
+          [stuck, 're_k1'],
+          [fresh, 're_k2'],
+        ] as const)
+          await markRightRefundCreated({ id: row.id, refundId, into: intoCreated });
+        await RightRefund.collection.updateOne(
+          { _id: new Types.ObjectId(stuck.id) },
+          { $set: { updatedAt: at('2026-12-01T00:00:00Z') } },
+        );
+        await RightRefund.collection.updateOne(
+          { _id: new Types.ObjectId(fresh.id) },
+          { $set: { updatedAt: at('2026-12-01T02:00:00Z') } },
+        );
+        await RightRefund.collection.updateOne(
+          { _id: new Types.ObjectId(waiting.id) },
+          { $set: { updatedAt: at('2026-12-01T00:00:00Z') } },
+        );
         const rows = await createdRightRefundsToCheck(at('2026-12-01T01:00:00Z'));
         expect(rows.map((r) => String(r._id))).toEqual([stuck.id]);
         expect(await createdRightRefundsToCheck(at('2026-12-01T01:00:00Z'), 0)).toEqual([]);
@@ -5022,9 +7392,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         await markRightRefundCreated({ id: a.id, refundId: 're_a', into: intoCreated });
         await markRightRefundSucceeded({ refundId: 're_a', into: intoSucceeded });
         const b = await pending();
-        await markRightRefundFailed({ id: b.id, failure: { code: 'x', message: 'y' }, into: intoFailed });
-        expect(await markRightRefundCreated({ id: b.id, refundId: 're_b', into: intoCreated })).toBeNull();
-        expect(await markRightRefundSucceeded({ refundId: 're_b', into: intoSucceeded })).toBeNull();
+        await markRightRefundFailed({
+          id: b.id,
+          failure: { code: 'x', message: 'y' },
+          into: intoFailed,
+        });
+        expect(
+          await markRightRefundCreated({ id: b.id, refundId: 're_b', into: intoCreated }),
+        ).toBeNull();
+        expect(
+          await markRightRefundSucceeded({ refundId: 're_b', into: intoSucceeded }),
+        ).toBeNull();
         expect((await RightRefund.findById(b.id).lean())?.status).toBe('FAILED');
       });
 
@@ -5034,9 +7412,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const created = await pending();
         await markRightRefundCreated({ id: created.id, refundId: 're_c', into: intoCreated });
         const cutoff = at('2026-12-01T00:10:00Z');
-        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(old.id) }, { $set: { updatedAt: at('2026-12-01T00:00:00Z') } });
-        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(fresh.id) }, { $set: { updatedAt: at('2026-12-01T00:20:00Z') } });
-        await RightRefund.collection.updateOne({ _id: new Types.ObjectId(created.id) }, { $set: { updatedAt: at('2026-12-01T00:00:00Z') } });
+        await RightRefund.collection.updateOne(
+          { _id: new Types.ObjectId(old.id) },
+          { $set: { updatedAt: at('2026-12-01T00:00:00Z') } },
+        );
+        await RightRefund.collection.updateOne(
+          { _id: new Types.ObjectId(fresh.id) },
+          { $set: { updatedAt: at('2026-12-01T00:20:00Z') } },
+        );
+        await RightRefund.collection.updateOne(
+          { _id: new Types.ObjectId(created.id) },
+          { $set: { updatedAt: at('2026-12-01T00:00:00Z') } },
+        );
         const rows = await pendingRightRefundsToRequeue(cutoff);
         expect(rows.map((r) => String(r._id))).toEqual([old.id]);
         expect(await pendingRightRefundsToRequeue(cutoff, 0)).toEqual([]);
@@ -5052,7 +7439,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       email: 'Owner@Shop.example',
       source: 'public_check',
       ipHash: 'a'.repeat(64),
-      lotPrice: { amountCents: 14900, currency: 'EUR', need: 0.6, band: 'B', signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] },
+      lotPrice: {
+        amountCents: 14900,
+        currency: 'EUR',
+        need: 0.6,
+        band: 'B',
+        signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }],
+      },
       placement: 'LOT_CREATED',
       ...over,
     });
@@ -5079,16 +7472,29 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     it('a lot defaults to origin PLATFORM', async () => {
       const lot = await Lot.create({
-        businessId: new Types.ObjectId(), auditId: new Types.ObjectId(), niche: 'dental', city: 'Vilnius',
-        priceCents: 5000, currency: 'EUR', band: 'B', need: 0.6,
+        businessId: new Types.ObjectId(),
+        auditId: new Types.ObjectId(),
+        niche: 'dental',
+        city: 'Vilnius',
+        priceCents: 5000,
+        currency: 'EUR',
+        band: 'B',
+        need: 0.6,
       });
       expect(lot.origin).toBe('PLATFORM');
     });
 
     it('an INBOUND lot without ownerRequestId fails validation', async () => {
       const fields = {
-        businessId: new Types.ObjectId(), auditId: new Types.ObjectId(), niche: 'dental', city: 'Vilnius',
-        priceCents: 14900, currency: 'EUR', band: 'B', need: 0.6, origin: 'INBOUND',
+        businessId: new Types.ObjectId(),
+        auditId: new Types.ObjectId(),
+        niche: 'dental',
+        city: 'Vilnius',
+        priceCents: 14900,
+        currency: 'EUR',
+        band: 'B',
+        need: 0.6,
+        origin: 'INBOUND',
       };
       await expect(Lot.create(fields)).rejects.toThrow(/ownerRequestId/);
       const lot = await Lot.create({ ...fields, ownerRequestId: new Types.ObjectId() });
@@ -5096,40 +7502,72 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     it('a request with a stored v1 consent still validates and saves (REV-259: v2 is current, v1 stays valid)', async () => {
-      const request = await OwnerRequest.create(requestFields({ consent: consent({ textVersion: 'v1' }) }));
+      const request = await OwnerRequest.create(
+        requestFields({ consent: consent({ textVersion: 'v1' }) }),
+      );
       const loaded = await OwnerRequest.findById(request._id);
       loaded!.city = 'Kaunas';
       await expect(loaded!.save()).resolves.toBeDefined();
       expect((await OwnerRequest.findById(request._id))!.consent?.textVersion).toBe('v1');
-      await expect(OwnerRequest.create(requestFields({ consent: consent({ textVersion: 'v2' }) }))).resolves.toBeDefined();
+      await expect(
+        OwnerRequest.create(requestFields({ consent: consent({ textVersion: 'v2' }) })),
+      ).resolves.toBeDefined();
     });
 
     it('OwnerRequest.consent keeps at, text, textVersion, email, source, ipHash, liftedOptOutAt, lotPrice and placement', async () => {
       const request = await OwnerRequest.create(
-        requestFields({ consent: consent({ liftedOptOutAt: at('2026-11-01T00:00:00Z'), placedAt: at('2026-12-05T10:00:01Z') }) }),
+        requestFields({
+          consent: consent({
+            liftedOptOutAt: at('2026-11-01T00:00:00Z'),
+            placedAt: at('2026-12-05T10:00:01Z'),
+          }),
+        }),
       );
-      const stored = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<string, any>;
+      const stored = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<
+        string,
+        any
+      >;
       expect(stored.consent).toMatchObject({
-        textVersion: 'v1', text: 'I consent', email: 'owner@shop.example', source: 'public_check', placement: 'LOT_CREATED',
+        textVersion: 'v1',
+        text: 'I consent',
+        email: 'owner@shop.example',
+        source: 'public_check',
+        placement: 'LOT_CREATED',
       });
       expect(stored.consent.at).toEqual(at('2026-12-05T10:00:00Z'));
       expect(stored.consent.ipHash).toBe('a'.repeat(64));
       expect(stored.consent.liftedOptOutAt).toEqual(at('2026-11-01T00:00:00Z'));
-      expect(stored.consent.lotPrice).toMatchObject({ amountCents: 14900, currency: 'EUR', need: 0.6, band: 'B' });
+      expect(stored.consent.lotPrice).toMatchObject({
+        amountCents: 14900,
+        currency: 'EUR',
+        need: 0.6,
+        band: 'B',
+      });
       expect(stored.consent.lotPrice.signals).toHaveLength(1);
     });
 
     it('consent.ipHash must be 64 hex characters and consent.source public_check', async () => {
-      await expect(OwnerRequest.create(requestFields({ consent: consent({ ipHash: '203.0.113.9' }) }))).rejects.toThrow(/ipHash/);
-      await expect(OwnerRequest.create(requestFields({ consent: consent({ source: 'email' }) }))).rejects.toThrow(/source/);
-      await expect(OwnerRequest.create(requestFields({ consent: consent({ placement: 'SOMEWHERE' }) }))).rejects.toThrow(/placement/);
+      await expect(
+        OwnerRequest.create(requestFields({ consent: consent({ ipHash: '203.0.113.9' }) })),
+      ).rejects.toThrow(/ipHash/);
+      await expect(
+        OwnerRequest.create(requestFields({ consent: consent({ source: 'email' }) })),
+      ).rejects.toThrow(/source/);
+      await expect(
+        OwnerRequest.create(requestFields({ consent: consent({ placement: 'SOMEWHERE' }) })),
+      ).rejects.toThrow(/placement/);
     });
 
     it('OwnerRequest keeps lotId and rightId', async () => {
       const lotId = new Types.ObjectId();
       const rightId = new Types.ObjectId();
-      const request = await OwnerRequest.create(requestFields({ consent: consent(), lotId, rightId }));
-      const stored = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<string, any>;
+      const request = await OwnerRequest.create(
+        requestFields({ consent: consent(), lotId, rightId }),
+      );
+      const stored = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<
+        string,
+        any
+      >;
       expect(String(stored.lotId)).toBe(String(lotId));
       expect(String(stored.rightId)).toBe(String(rightId));
     });
@@ -5137,10 +7575,19 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('ContactRight accepts source INBOUND and an ownerRequestId', async () => {
       const ownerRequestId = new Types.ObjectId();
       const right = await ContactRight.create({
-        tenantId: new Types.ObjectId(), businessId: new Types.ObjectId(), leadId: new Types.ObjectId(), source: 'INBOUND',
-        grantedAt: at('2026-12-05T10:00:00Z'), expiresAt: at('2026-12-19T10:00:00Z'), cooldownUntil: at('2027-01-18T10:00:00Z'), ownerRequestId,
+        tenantId: new Types.ObjectId(),
+        businessId: new Types.ObjectId(),
+        leadId: new Types.ObjectId(),
+        source: 'INBOUND',
+        grantedAt: at('2026-12-05T10:00:00Z'),
+        expiresAt: at('2026-12-19T10:00:00Z'),
+        cooldownUntil: at('2027-01-18T10:00:00Z'),
+        ownerRequestId,
       });
-      const stored = (await ContactRight.collection.findOne({ _id: right._id })) as Record<string, any>;
+      const stored = (await ContactRight.collection.findOne({ _id: right._id })) as Record<
+        string,
+        any
+      >;
       expect(stored.source).toBe('INBOUND');
       expect(String(stored.ownerRequestId)).toBe(String(ownerRequestId));
     });
@@ -5148,8 +7595,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     it('Lead keeps ownerRequestId, ownerConsentedAt and ownerConsentEmail', async () => {
       const ownerRequestId = new Types.ObjectId();
       const lead = await Lead.create({
-        businessName: 'Consent Co', originalUrl: 'https://consent.example', domain: 'consent.example', niche: 'dental',
-        ownerRequestId, ownerConsentedAt: at('2026-12-05T10:00:00Z'), ownerConsentEmail: 'Owner@Shop.example',
+        businessName: 'Consent Co',
+        originalUrl: 'https://consent.example',
+        domain: 'consent.example',
+        niche: 'dental',
+        ownerRequestId,
+        ownerConsentedAt: at('2026-12-05T10:00:00Z'),
+        ownerConsentEmail: 'Owner@Shop.example',
       });
       const stored = (await Lead.collection.findOne({ _id: lead._id })) as Record<string, any>;
       expect(String(stored.ownerRequestId)).toBe(String(ownerRequestId));
@@ -5169,7 +7621,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       amountCents: 7450,
       priceCents: 14900,
       currency: 'eur',
-      clock: { grantedAt: at('2026-12-01T00:00:00Z'), expiresAt: at('2027-03-01T00:00:00Z'), endedAt: at('2027-01-15T00:00:00Z') },
+      clock: {
+        grantedAt: at('2026-12-01T00:00:00Z'),
+        expiresAt: at('2027-03-01T00:00:00Z'),
+        endedAt: at('2027-01-15T00:00:00Z'),
+      },
       cause: 'opt_out',
       ...over,
     });
@@ -5183,29 +7639,52 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     it('a RightRefund keeps tenantId, rightId, reservationId, lotId, businessId, paymentIntentId, amountCents, priceCents, currency, clock, cause, status, refundId and failure', async () => {
-      const row = await RightRefund.create(refundFields({ refundId: 're_1', failure: { code: 'x', message: 'y', at: at('2027-01-16T00:00:00Z') } }));
-      const stored = (await RightRefund.collection.findOne({ _id: row._id })) as Record<string, any>;
-      expect(stored).toMatchObject({ paymentIntentId: 'pi_test_1', amountCents: 7450, priceCents: 14900, currency: 'EUR', cause: 'opt_out', status: 'PENDING', refundId: 're_1' });
+      const row = await RightRefund.create(
+        refundFields({
+          refundId: 're_1',
+          failure: { code: 'x', message: 'y', at: at('2027-01-16T00:00:00Z') },
+        }),
+      );
+      const stored = (await RightRefund.collection.findOne({ _id: row._id })) as Record<
+        string,
+        any
+      >;
+      expect(stored).toMatchObject({
+        paymentIntentId: 'pi_test_1',
+        amountCents: 7450,
+        priceCents: 14900,
+        currency: 'EUR',
+        cause: 'opt_out',
+        status: 'PENDING',
+        refundId: 're_1',
+      });
       expect(stored.clock.endedAt).toEqual(at('2027-01-15T00:00:00Z'));
       expect(stored.failure).toMatchObject({ code: 'x', message: 'y' });
-      for (const k of ['tenantId', 'rightId', 'reservationId', 'lotId', 'businessId']) expect(stored[k]).toBeInstanceOf(Types.ObjectId);
+      for (const k of ['tenantId', 'rightId', 'reservationId', 'lotId', 'businessId'])
+        expect(stored[k]).toBeInstanceOf(Types.ObjectId);
     });
 
     it('rightId is unique', async () => {
       const rightId = new Types.ObjectId();
       await RightRefund.create(refundFields({ rightId }));
-      await expect(RightRefund.create(refundFields({ rightId }))).rejects.toMatchObject({ code: 11000 });
+      await expect(RightRefund.create(refundFields({ rightId }))).rejects.toMatchObject({
+        code: 11000,
+      });
     });
 
     it('refundId is unique when present, and many rows may have none', async () => {
       await RightRefund.create(refundFields({ refundId: 're_dup' }));
-      await expect(RightRefund.create(refundFields({ refundId: 're_dup' }))).rejects.toMatchObject({ code: 11000 });
+      await expect(RightRefund.create(refundFields({ refundId: 're_dup' }))).rejects.toMatchObject({
+        code: 11000,
+      });
       await RightRefund.create(refundFields());
       await RightRefund.create(refundFields());
     });
 
     it('amountCents must be at least 1', async () => {
-      await expect(RightRefund.create(refundFields({ amountCents: 0 }))).rejects.toThrow(/amountCents/);
+      await expect(RightRefund.create(refundFields({ amountCents: 0 }))).rejects.toThrow(
+        /amountCents/,
+      );
     });
 
     it('status and cause are enums', async () => {
@@ -5214,32 +7693,66 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
 
     it('a second PARTIAL_REFUND_CREATED / _SUCCEEDED / _FAILED of one reservation is a duplicate', async () => {
-      for (const type of ['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED', 'PARTIAL_REFUND_FAILED'] as const) {
-        const entry = { tenantId: new Types.ObjectId(), reservationId: new Types.ObjectId(), lotId: new Types.ObjectId(), type, amountCents: 100, currency: 'EUR' };
+      for (const type of [
+        'PARTIAL_REFUND_CREATED',
+        'PARTIAL_REFUND_SUCCEEDED',
+        'PARTIAL_REFUND_FAILED',
+      ] as const) {
+        const entry = {
+          tenantId: new Types.ObjectId(),
+          reservationId: new Types.ObjectId(),
+          lotId: new Types.ObjectId(),
+          type,
+          amountCents: 100,
+          currency: 'EUR',
+        };
         expect((await appendLedgerEntry(entry)).duplicate).toBe(false);
         expect(await appendLedgerEntry(entry)).toEqual({ duplicate: true });
       }
     });
 
     it('REFUND_FAILED may still repeat for one reservation', async () => {
-      const entry = { tenantId: new Types.ObjectId(), reservationId: new Types.ObjectId(), lotId: new Types.ObjectId(), type: 'REFUND_FAILED' as const, amountCents: 100, currency: 'EUR' };
+      const entry = {
+        tenantId: new Types.ObjectId(),
+        reservationId: new Types.ObjectId(),
+        lotId: new Types.ObjectId(),
+        type: 'REFUND_FAILED' as const,
+        amountCents: 100,
+        currency: 'EUR',
+      };
       expect((await appendLedgerEntry(entry)).duplicate).toBe(false);
       expect((await appendLedgerEntry(entry)).duplicate).toBe(false);
     });
 
     it('confirmation.withdrawTokenHash is stored and unique when present', async () => {
       const base = (over: Record<string, unknown>) => ({
-        businessId: new Types.ObjectId(), auditId: new Types.ObjectId(), domain: `wd-${new Types.ObjectId().toString()}.example`, niche: 'dental', city: 'Vilnius',
-        status: 'CONFIRMATION_SENT', viewTokenHash: new Types.ObjectId().toString().padEnd(64, '1'), requesterIpHash: 'b'.repeat(64), expiresAt: at('2027-01-01T00:00:00Z'), ...over,
+        businessId: new Types.ObjectId(),
+        auditId: new Types.ObjectId(),
+        domain: `wd-${new Types.ObjectId().toString()}.example`,
+        niche: 'dental',
+        city: 'Vilnius',
+        status: 'CONFIRMATION_SENT',
+        viewTokenHash: new Types.ObjectId().toString().padEnd(64, '1'),
+        requesterIpHash: 'b'.repeat(64),
+        expiresAt: at('2027-01-01T00:00:00Z'),
+        ...over,
       });
       const conf = (n: string, withdraw?: string) => ({
-        email: 'o@shop.example', tokenHash: n.repeat(64), expiresAt: at('2027-01-01T00:00:00Z'), sentAt: at('2026-12-01T00:00:00Z'),
+        email: 'o@shop.example',
+        tokenHash: n.repeat(64),
+        expiresAt: at('2027-01-01T00:00:00Z'),
+        sentAt: at('2026-12-01T00:00:00Z'),
         ...(withdraw ? { withdrawTokenHash: withdraw.repeat(64) } : {}),
       });
       const first = await OwnerRequest.create(base({ confirmation: conf('1', 'a') }));
-      const stored = (await OwnerRequest.collection.findOne({ _id: first._id })) as Record<string, any>;
+      const stored = (await OwnerRequest.collection.findOne({ _id: first._id })) as Record<
+        string,
+        any
+      >;
       expect(stored.confirmation.withdrawTokenHash).toBe('a'.repeat(64));
-      await expect(OwnerRequest.create(base({ confirmation: conf('2', 'a') }))).rejects.toMatchObject({ code: 11000 });
+      await expect(
+        OwnerRequest.create(base({ confirmation: conf('2', 'a') })),
+      ).rejects.toMatchObject({ code: 11000 });
       await OwnerRequest.create(base({ confirmation: conf('3') }));
       await OwnerRequest.create(base({ confirmation: conf('4') }));
     });
@@ -5248,8 +7761,20 @@ describe('real MongoDB (mongodb-memory-server)', () => {
   describe('owner consent (REV-257)', () => {
     const durations = { rightDays: 14, cooldownDays: 30 };
     const t0 = at('2026-12-05T10:00:00Z');
-    const lotPrice = { amountCents: 14900, currency: 'EUR', need: 0.6, band: 'B' as const, signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] };
-    const price = { amountCents: 5000, currency: 'EUR', need: 0.6, band: 'B' as const, signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }] };
+    const lotPrice = {
+      amountCents: 14900,
+      currency: 'EUR',
+      need: 0.6,
+      band: 'B' as const,
+      signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }],
+    };
+    const price = {
+      amountCents: 5000,
+      currency: 'EUR',
+      need: 0.6,
+      band: 'B' as const,
+      signals: [{ signal: 'siteEra', value: 4, need: 0.6, weight: 1 }],
+    };
     const nextSlot = nextInboundSlot;
     const settings = inboundSettings;
     const studioA = new Types.ObjectId();
@@ -5258,12 +7783,35 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     const businessWithAudit = async () => {
       const domain = `consent-${++seq}.example`;
-      const { business, audit } = await createPlatformAudit({ domain, originalUrl: `https://${domain}`, businessName: 'Consent Co', niche: 'dental', city: 'Vilnius' });
+      const { business, audit } = await createPlatformAudit({
+        domain,
+        originalUrl: `https://${domain}`,
+        businessName: 'Consent Co',
+        niche: 'dental',
+        city: 'Vilnius',
+      });
       await Audit.updateOne({ _id: audit._id }, { status: 'COMPLETED', 'scores.total': 60 });
       return { business, audit, domain };
     };
-    const confirmedRequest = async (opts: { businessId?: Types.ObjectId; auditId?: Types.ObjectId; domain?: string; email?: string; status?: string; confirmed?: boolean; expiresAt?: Date; withdrawToken?: string; } = {}) => {
-      const base = opts.businessId ? { business: { _id: opts.businessId }, audit: { _id: opts.auditId ?? new Types.ObjectId() }, domain: opts.domain ?? 'x.example' } : await businessWithAudit();
+    const confirmedRequest = async (
+      opts: {
+        businessId?: Types.ObjectId;
+        auditId?: Types.ObjectId;
+        domain?: string;
+        email?: string;
+        status?: string;
+        confirmed?: boolean;
+        expiresAt?: Date;
+        withdrawToken?: string;
+      } = {},
+    ) => {
+      const base = opts.businessId
+        ? {
+            business: { _id: opts.businessId },
+            audit: { _id: opts.auditId ?? new Types.ObjectId() },
+            domain: opts.domain ?? 'x.example',
+          }
+        : await businessWithAudit();
       const n = ++seq;
       return OwnerRequest.create({
         businessId: base.business._id,
@@ -5287,35 +7835,96 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     };
     const consent = (requestId: Types.ObjectId | string, over: Record<string, unknown> = {}) =>
       recordOwnerConsent({
-        requestId, into: ['CONFIRMED'], textVersion: 'v1', text: 'I agree for owner@shop.example', ipHash: 'c'.repeat(64), lotPrice, settings, now: t0, ...over,
+        requestId,
+        into: ['CONFIRMED'],
+        textVersion: 'v1',
+        text: 'I agree for owner@shop.example',
+        ipHash: 'c'.repeat(64),
+        lotPrice,
+        settings,
+        now: t0,
+        ...over,
       });
-    const storedRequest = async (id: Types.ObjectId) => (await OwnerRequest.collection.findOne({ _id: id })) as Record<string, any>;
+    const storedRequest = async (id: Types.ObjectId) =>
+      (await OwnerRequest.collection.findOne({ _id: id })) as Record<string, any>;
     const holderLead = async (businessId: Types.ObjectId, domain: string) => {
-      const lead = await Lead.create({ tenantId: studioA, businessId, businessName: 'Consent Co', originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'AUDITED', contactEmail: 'studio-address@shop.example' });
-      const granted = await grantContactRight({ tenantId: studioA, businessId, leadId: lead._id, source: 'ADD_LEAD', durations, now: t0 });
+      const lead = await Lead.create({
+        tenantId: studioA,
+        businessId,
+        businessName: 'Consent Co',
+        originalUrl: `https://${domain}`,
+        domain,
+        niche: 'dental',
+        status: 'AUDITED',
+        contactEmail: 'studio-address@shop.example',
+      });
+      const granted = await grantContactRight({
+        tenantId: studioA,
+        businessId,
+        leadId: lead._id,
+        source: 'ADD_LEAD',
+        durations,
+        now: t0,
+      });
       if (!granted.granted) throw new Error('not granted');
       return { lead, right: granted.right };
     };
-    const platformLot = async (businessId: Types.ObjectId, auditId: Types.ObjectId, status: 'DRAFT' | 'OPEN' | 'RESERVED') => {
+    const platformLot = async (
+      businessId: Types.ObjectId,
+      auditId: Types.ObjectId,
+      status: 'DRAFT' | 'OPEN' | 'RESERVED',
+    ) => {
       const lot = await createLot({ businessId, auditId, price, now: t0 });
-      if (status !== 'DRAFT') await transitionLot(lot._id, 'OPEN', { allowedFrom: ['DRAFT'], set: { releaseAt: at('2026-12-01T00:00:00Z') } });
+      if (status !== 'DRAFT')
+        await transitionLot(lot._id, 'OPEN', {
+          allowedFrom: ['DRAFT'],
+          set: { releaseAt: at('2026-12-01T00:00:00Z') },
+        });
       if (status === 'RESERVED') {
-        await Lot.updateOne({ _id: lot._id }, { $set: { status: 'RESERVED', reservation: { id: new Types.ObjectId(), tenantId: studioA, expiresAt: at('2026-12-05T10:10:00Z') } } });
+        await Lot.updateOne(
+          { _id: lot._id },
+          {
+            $set: {
+              status: 'RESERVED',
+              reservation: {
+                id: new Types.ObjectId(),
+                tenantId: studioA,
+                expiresAt: at('2026-12-05T10:10:00Z'),
+              },
+            },
+          },
+        );
       }
       return lot;
     };
 
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-consent-test' });
-      await Promise.all([Business.init(), Lead.init(), Audit.init(), ContactRight.init(), SuppressedAddress.init(), Lot.init(), OwnerRequest.init(), LotReservation.init()]);
+      await Promise.all([
+        Business.init(),
+        Lead.init(),
+        Audit.init(),
+        ContactRight.init(),
+        SuppressedAddress.init(),
+        Lot.init(),
+        OwnerRequest.init(),
+        LotReservation.init(),
+      ]);
     });
     afterAll(async () => {
       await mongoose.disconnect();
     });
     beforeEach(async () => {
       await Promise.all([
-        Business.deleteMany({}), Lead.deleteMany({}), Audit.deleteMany({}), ContactRight.deleteMany({}), SuppressedAddress.deleteMany({}),
-        Lot.deleteMany({}), OwnerRequest.deleteMany({}), LotReservation.deleteMany({}), Organization.deleteMany({}),
+        Business.deleteMany({}),
+        Lead.deleteMany({}),
+        Audit.deleteMany({}),
+        ContactRight.deleteMany({}),
+        SuppressedAddress.deleteMany({}),
+        Lot.deleteMany({}),
+        OwnerRequest.deleteMany({}),
+        LotReservation.deleteMany({}),
+        Organization.deleteMany({}),
       ]);
       await Organization.create([{ _id: studioA, name: 'Studio A' }]);
     });
@@ -5328,10 +7937,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const doc = await storedRequest(request._id);
         expect(doc.status).toBe('CONSENTED');
         expect(doc.consent).toMatchObject({
-          textVersion: 'v1', text: 'I agree for owner@shop.example', email: 'owner@shop.example', source: 'public_check', ipHash: 'c'.repeat(64),
+          textVersion: 'v1',
+          text: 'I agree for owner@shop.example',
+          email: 'owner@shop.example',
+          source: 'public_check',
+          ipHash: 'c'.repeat(64),
         });
         expect(doc.consent.at).toEqual(t0);
-        expect(doc.consent.lotPrice).toMatchObject({ amountCents: 14900, currency: 'EUR', band: 'B' });
+        expect(doc.consent.lotPrice).toMatchObject({
+          amountCents: 14900,
+          currency: 'EUR',
+          band: 'B',
+        });
         expect(JSON.stringify(doc)).not.toContain('203.0.113');
       });
 
@@ -5339,7 +7956,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const request = await confirmedRequest();
         expect((await consent(request._id)).recorded).toBe(true);
         const before = await storedRequest(request._id);
-        const again = await consent(request._id, { now: at('2026-12-06T10:00:00Z'), text: 'other text' });
+        const again = await consent(request._id, {
+          now: at('2026-12-06T10:00:00Z'),
+          text: 'other text',
+        });
         expect(again.recorded).toBe(false);
         expect(again.request?.status).toBe('CONSENTED');
         expect(await storedRequest(request._id)).toEqual(before);
@@ -5356,7 +7976,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('refuses a request past expiresAt, an unconfirmed one and one in another status, writing nothing', async () => {
         const expired = await confirmedRequest({ expiresAt: at('2026-12-01T00:00:00Z') });
-        const unconfirmed = await confirmedRequest({ status: 'CONFIRMATION_SENT', confirmed: false });
+        const unconfirmed = await confirmedRequest({
+          status: 'CONFIRMATION_SENT',
+          confirmed: false,
+        });
         const audited = await confirmedRequest({ status: 'AUDITED' });
         const unconfirmedButConfirmedStatus = await confirmedRequest({ confirmed: false });
         for (const request of [expired, unconfirmed, audited, unconfirmedButConfirmedStatus]) {
@@ -5369,10 +7992,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('lifts Business.optedOutAt and records it as liftedOptOutAt', async () => {
         const request = await confirmedRequest();
-        await Business.updateOne({ _id: request.businessId }, { $set: { optedOutAt: at('2026-11-01T00:00:00Z') } });
+        await Business.updateOne(
+          { _id: request.businessId },
+          { $set: { optedOutAt: at('2026-11-01T00:00:00Z') } },
+        );
         await consent(request._id);
-        expect((await storedRequest(request._id)).consent.liftedOptOutAt).toEqual(at('2026-11-01T00:00:00Z'));
-        expect((await Business.collection.findOne({ _id: request.businessId }))!['optedOutAt']).toBeUndefined();
+        expect((await storedRequest(request._id)).consent.liftedOptOutAt).toEqual(
+          at('2026-11-01T00:00:00Z'),
+        );
+        expect(
+          (await Business.collection.findOne({ _id: request.businessId }))!['optedOutAt'],
+        ).toBeUndefined();
       });
 
       it('without an earlier opt-out liftedOptOutAt is absent', async () => {
@@ -5383,9 +8013,14 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('deletes the SuppressedAddress row of the confirmed address only', async () => {
         const request = await confirmedRequest();
-        await SuppressedAddress.create([{ hash: hashAddress('owner@shop.example') }, { hash: hashAddress('other@shop.example') }]);
+        await SuppressedAddress.create([
+          { hash: hashAddress('owner@shop.example') },
+          { hash: hashAddress('other@shop.example') },
+        ]);
         await consent(request._id);
-        expect((await SuppressedAddress.find({}).lean()).map((r) => r.hash)).toEqual([hashAddress('other@shop.example')]);
+        expect((await SuppressedAddress.find({}).lean()).map((r) => r.hash)).toEqual([
+          hashAddress('other@shop.example'),
+        ]);
       });
 
       it('runs the model validators: an IP hash that is not an HMAC writes nothing', async () => {
@@ -5402,7 +8037,14 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         // createLot with `inbound` refuses an ownerRequestId whose request is not CONSENTED in the session
         await expect(
           mongoose.connection.transaction((session) =>
-            createLot({ businessId: request.businessId, auditId: request.auditId, price: lotPrice, now: t0, session, inbound: { ownerRequestId: request._id, releaseAt: nextSlot(t0) } }),
+            createLot({
+              businessId: request.businessId,
+              auditId: request.auditId,
+              price: lotPrice,
+              now: t0,
+              session,
+              inbound: { ownerRequestId: request._id, releaseAt: nextSlot(t0) },
+            }),
           ),
         ).rejects.toMatchObject({ code: 'LOT_NOT_ELIGIBLE' });
         expect(await Lot.countDocuments({})).toBe(0);
@@ -5413,8 +8055,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('no conflict: an OPEN INBOUND lot at the next slot, fixed price, the audit band, ownerRequestId, lotId on the request (LOT_CREATED)', async () => {
         const request = await confirmedRequest();
         await consent(request._id);
-        const lot = (await Lot.collection.findOne({ businessId: request.businessId })) as Record<string, any>;
-        expect(lot).toMatchObject({ origin: 'INBOUND', status: 'OPEN', priceCents: 14900, band: 'B', live: true, city: 'Vilnius' });
+        const lot = (await Lot.collection.findOne({ businessId: request.businessId })) as Record<
+          string,
+          any
+        >;
+        expect(lot).toMatchObject({
+          origin: 'INBOUND',
+          status: 'OPEN',
+          priceCents: 14900,
+          band: 'B',
+          live: true,
+          city: 'Vilnius',
+        });
         expect(lot.releaseAt).toEqual(at('2026-12-05T17:00:00Z'));
         expect(String(lot.ownerRequestId)).toBe(String(request._id));
         const doc = await storedRequest(request._id);
@@ -5431,9 +8083,15 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const doc = await storedRequest(request._id);
         expect(doc.consent.placement).toBe('LINKED_TO_RIGHT');
         expect(String(doc.rightId)).toBe(String(right._id));
-        const storedRight = (await ContactRight.collection.findOne({ _id: right._id })) as Record<string, any>;
+        const storedRight = (await ContactRight.collection.findOne({ _id: right._id })) as Record<
+          string,
+          any
+        >;
         expect(String(storedRight.ownerRequestId)).toBe(String(request._id));
-        const storedLead = (await Lead.collection.findOne({ _id: lead._id })) as Record<string, any>;
+        const storedLead = (await Lead.collection.findOne({ _id: lead._id })) as Record<
+          string,
+          any
+        >;
         expect(String(storedLead.ownerRequestId)).toBe(String(request._id));
         expect(storedLead.ownerConsentedAt).toEqual(t0);
         expect(storedLead.ownerConsentEmail).toBe('owner@shop.example');
@@ -5444,10 +8102,22 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const request = await confirmedRequest();
         await Business.updateOne(
           { _id: request.businessId },
-          { $set: { contactHold: { rightId: new Types.ObjectId(), tenantId: studioA, expiresAt: at('2026-12-01T00:00:00Z'), cooldownUntil: at('2026-12-20T09:00:00Z') } } },
+          {
+            $set: {
+              contactHold: {
+                rightId: new Types.ObjectId(),
+                tenantId: studioA,
+                expiresAt: at('2026-12-01T00:00:00Z'),
+                cooldownUntil: at('2026-12-20T09:00:00Z'),
+              },
+            },
+          },
         );
         await consent(request._id);
-        const lot = (await Lot.collection.findOne({ businessId: request.businessId })) as Record<string, any>;
+        const lot = (await Lot.collection.findOne({ businessId: request.businessId })) as Record<
+          string,
+          any
+        >;
         expect(lot.status).toBe('OPEN');
         expect(lot.releaseAt).toEqual(at('2026-12-20T09:00:00Z'));
         expect((await storedRequest(request._id)).consent.placement).toBe('LOT_CREATED');
@@ -5456,13 +8126,26 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       it('an opted-out business whose right ended: the consent lifts the opt-out and the lot waits for the cooldown', async () => {
         const request = await confirmedRequest();
         const { lead } = await holderLead(request.businessId, 'optout.example');
-        await recordBusinessOptOut({ businessId: request.businessId, recipientEmail: 'owner@shop.example', unsubscribableStatuses: ['AUDITED', 'GENERATING'], now: at('2026-12-02T00:00:00Z') });
+        await recordBusinessOptOut({
+          businessId: request.businessId,
+          recipientEmail: 'owner@shop.example',
+          unsubscribableStatuses: ['AUDITED', 'GENERATING'],
+          now: at('2026-12-02T00:00:00Z'),
+        });
         await consent(request._id);
-        const business = (await Business.collection.findOne({ _id: request.businessId })) as Record<string, any>;
+        const business = (await Business.collection.findOne({ _id: request.businessId })) as Record<
+          string,
+          any
+        >;
         expect(business.optedOutAt).toBeUndefined();
-        const lot = (await Lot.collection.findOne({ businessId: request.businessId })) as Record<string, any>;
+        const lot = (await Lot.collection.findOne({ businessId: request.businessId })) as Record<
+          string,
+          any
+        >;
         // The right ended at the opt-out on Dec 2; the 30 day cooldown ends on Jan 1
-        expect(lot.releaseAt.getTime()).toBeGreaterThanOrEqual(at('2027-01-01T00:00:00Z').getTime());
+        expect(lot.releaseAt.getTime()).toBeGreaterThanOrEqual(
+          at('2027-01-01T00:00:00Z').getTime(),
+        );
         expect(lot.releaseAt.getTime()).toBeLessThan(at('2027-01-02T00:00:00Z').getTime());
         expect(await SuppressedAddress.countDocuments({})).toBe(0);
         // The studio's old lead stays UNSUBSCRIBED and gets no consent
@@ -5471,18 +8154,27 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         expect(stored.ownerRequestId).toBeUndefined();
       });
 
-      it.each(['DRAFT', 'OPEN'] as const)('a live %s platform lot is withdrawn as superseded_by_inbound and replaced', async (status) => {
-        const request = await confirmedRequest();
-        const platform = await platformLot(request.businessId, request.auditId, status);
-        await consent(request._id);
-        const old = (await Lot.collection.findOne({ _id: platform._id })) as Record<string, any>;
-        expect(old).toMatchObject({ status: 'WITHDRAWN', withdrawReason: 'superseded_by_inbound' });
-        expect(old.live).toBeUndefined();
-        expect(old.withdrawnAt).toEqual(t0);
-        const inbound = (await Lot.collection.findOne({ businessId: request.businessId, origin: 'INBOUND' })) as Record<string, any>;
-        expect(inbound.status).toBe('OPEN');
-        expect((await storedRequest(request._id)).consent.placement).toBe('LOT_CREATED');
-      });
+      it.each(['DRAFT', 'OPEN'] as const)(
+        'a live %s platform lot is withdrawn as superseded_by_inbound and replaced',
+        async (status) => {
+          const request = await confirmedRequest();
+          const platform = await platformLot(request.businessId, request.auditId, status);
+          await consent(request._id);
+          const old = (await Lot.collection.findOne({ _id: platform._id })) as Record<string, any>;
+          expect(old).toMatchObject({
+            status: 'WITHDRAWN',
+            withdrawReason: 'superseded_by_inbound',
+          });
+          expect(old.live).toBeUndefined();
+          expect(old.withdrawnAt).toEqual(t0);
+          const inbound = (await Lot.collection.findOne({
+            businessId: request.businessId,
+            origin: 'INBOUND',
+          })) as Record<string, any>;
+          expect(inbound.status).toBe('OPEN');
+          expect((await storedRequest(request._id)).consent.placement).toBe('LOT_CREATED');
+        },
+      );
 
       it('a RESERVED platform lot is left alone and the consent is PENDING_RESERVATION', async () => {
         const request = await confirmedRequest();
@@ -5499,11 +8191,18 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('a second request of the same business joins the live inbound lot (JOINED_INBOUND_LOT), no second lot', async () => {
         const first = await confirmedRequest();
-        const second = await confirmedRequest({ businessId: first.businessId, auditId: first.auditId, email: 'second@shop.example' });
+        const second = await confirmedRequest({
+          businessId: first.businessId,
+          auditId: first.auditId,
+          email: 'second@shop.example',
+        });
         await consent(first._id);
         await consent(second._id, { now: at('2026-12-05T10:05:00Z') });
         expect(await Lot.countDocuments({ origin: 'INBOUND' })).toBe(1);
-        const lot = (await Lot.collection.findOne({ businessId: first.businessId })) as Record<string, any>;
+        const lot = (await Lot.collection.findOne({ businessId: first.businessId })) as Record<
+          string,
+          any
+        >;
         const doc = await storedRequest(second._id);
         expect(doc.consent.placement).toBe('JOINED_INBOUND_LOT');
         expect(String(doc.lotId)).toBe(String(lot._id));
@@ -5512,10 +8211,17 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       it('two requests of one business consenting at once: one LOT_CREATED, one JOINED_INBOUND_LOT', async () => {
         const first = await confirmedRequest();
-        const second = await confirmedRequest({ businessId: first.businessId, auditId: first.auditId, email: 'second@shop.example' });
+        const second = await confirmedRequest({
+          businessId: first.businessId,
+          auditId: first.auditId,
+          email: 'second@shop.example',
+        });
         await Promise.all([consent(first._id), consent(second._id)]);
         expect(await Lot.countDocuments({ origin: 'INBOUND' })).toBe(1);
-        const placements = [(await storedRequest(first._id)).consent.placement, (await storedRequest(second._id)).consent.placement].sort();
+        const placements = [
+          (await storedRequest(first._id)).consent.placement,
+          (await storedRequest(second._id)).consent.placement,
+        ].sort();
         expect(placements).toEqual(['JOINED_INBOUND_LOT', 'LOT_CREATED']);
       });
 
@@ -5524,17 +8230,34 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           const request = await confirmedRequest();
           const platform = await platformLot(request.businessId, request.auditId, 'OPEN');
           const [reserved] = await Promise.allSettled([
-            reserveLot({ lotId: platform._id, tenantId: studioA, userId: user, now: t0, minutes: 10, maxPurchasedRights: 10 }),
+            reserveLot({
+              lotId: platform._id,
+              tenantId: studioA,
+              userId: user,
+              now: t0,
+              minutes: 10,
+              maxPurchasedRights: 10,
+            }),
             consent(request._id),
           ]);
-          const lots = (await Lot.collection.find({ businessId: request.businessId }).toArray()) as Record<string, any>[];
+          const lots = (await Lot.collection
+            .find({ businessId: request.businessId })
+            .toArray()) as Record<string, any>[];
           const live = lots.filter((l) => l.live);
           expect(live).toHaveLength(1);
           const placement = (await storedRequest(request._id)).consent.placement;
           if (reserved.status === 'fulfilled') {
-            expect([live[0]!.status, live[0]!.origin ?? 'PLATFORM', placement]).toEqual(['RESERVED', 'PLATFORM', 'PENDING_RESERVATION']);
+            expect([live[0]!.status, live[0]!.origin ?? 'PLATFORM', placement]).toEqual([
+              'RESERVED',
+              'PLATFORM',
+              'PENDING_RESERVATION',
+            ]);
           } else {
-            expect([live[0]!.status, live[0]!.origin, placement]).toEqual(['OPEN', 'INBOUND', 'LOT_CREATED']);
+            expect([live[0]!.status, live[0]!.origin, placement]).toEqual([
+              'OPEN',
+              'INBOUND',
+              'LOT_CREATED',
+            ]);
             expect(reserved.reason).toMatchObject({ code: 'LOT_NOT_AVAILABLE' });
           }
         }
@@ -5543,25 +8266,75 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
     describe('owner withdrawal (REV-258)', () => {
       const withdrawAt = at('2026-12-07T10:00:00Z');
-      const optStatuses = ['QUEUED', 'AUDITING', 'AUDITED', 'GENERATING', 'NEEDS_APPROVAL', 'SCHEDULED', 'SENT', 'OPENED', 'CLICKED', 'ENGAGED'] as const;
+      const optStatuses = [
+        'QUEUED',
+        'AUDITING',
+        'AUDITED',
+        'GENERATING',
+        'NEEDS_APPROVAL',
+        'SCHEDULED',
+        'SENT',
+        'OPENED',
+        'CLICKED',
+        'ENGAGED',
+      ] as const;
       const withdraw = (find: { withdrawToken: string }, over: Record<string, unknown> = {}) =>
-        withdrawOwnerConsent({ ...find, into: ['CONSENTED'], unsubscribableStatuses: optStatuses, withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'], now: withdrawAt, ...over });
+        withdrawOwnerConsent({
+          ...find,
+          into: ['CONSENTED'],
+          unsubscribableStatuses: optStatuses,
+          withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'],
+          now: withdrawAt,
+          ...over,
+        });
       /** A CONFIRMED request with a known withdrawal token, then consented */
       const consented = async (opts: { email?: string } = {}) => {
         const withdrawToken = generateOwnerToken();
-        const request = await confirmedRequest({ withdrawToken, ...(opts.email ? { email: opts.email } : {}) });
+        const request = await confirmedRequest({
+          withdrawToken,
+          ...(opts.email ? { email: opts.email } : {}),
+        });
         return { request, withdrawToken };
       };
       /** A studio holding the business with a right of `source`, a SUCCEEDED reservation for a bought one */
-      const holderWith = async (businessId: Types.ObjectId, domain: string, source: 'ADD_LEAD' | 'PURCHASE' | 'INBOUND') => {
-        const lead = await Lead.create({ tenantId: studioA, businessId, businessName: 'Consent Co', originalUrl: `https://${domain}`, domain, niche: 'dental', status: 'SCHEDULED', contactEmail: 'studio-address@shop.example' });
-        const granted = await grantContactRight({ tenantId: studioA, businessId, leadId: lead._id, source, durations, now: t0 });
+      const holderWith = async (
+        businessId: Types.ObjectId,
+        domain: string,
+        source: 'ADD_LEAD' | 'PURCHASE' | 'INBOUND',
+      ) => {
+        const lead = await Lead.create({
+          tenantId: studioA,
+          businessId,
+          businessName: 'Consent Co',
+          originalUrl: `https://${domain}`,
+          domain,
+          niche: 'dental',
+          status: 'SCHEDULED',
+          contactEmail: 'studio-address@shop.example',
+        });
+        const granted = await grantContactRight({
+          tenantId: studioA,
+          businessId,
+          leadId: lead._id,
+          source,
+          durations,
+          now: t0,
+        });
         if (!granted.granted) throw new Error('not granted');
         let reservation;
         if (source !== 'ADD_LEAD') {
           reservation = await LotReservation.create({
-            tenantId: studioA, lotId: new Types.ObjectId(), businessId, auditId: new Types.ObjectId(), userId: user, amountCents: 14900, currency: 'EUR',
-            status: 'SUCCEEDED', paymentIntentId: `pi_wd_${++seq}`, expiresAt: t0, rightId: granted.right._id,
+            tenantId: studioA,
+            lotId: new Types.ObjectId(),
+            businessId,
+            auditId: new Types.ObjectId(),
+            userId: user,
+            amountCents: 14900,
+            currency: 'EUR',
+            status: 'SUCCEEDED',
+            paymentIntentId: `pi_wd_${++seq}`,
+            expiresAt: t0,
+            rightId: granted.right._id,
           });
         }
         return { lead, right: granted.right, reservation };
@@ -5577,9 +8350,14 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       describe('the withdrawal token', () => {
         it('findOwnerRequestByWithdrawToken finds a CONSENTED request past expiresAt, and nothing for another token', async () => {
           const withdrawToken = generateOwnerToken();
-          const request = await confirmedRequest({ withdrawToken, expiresAt: at('2026-12-06T00:00:00Z') });
+          const request = await confirmedRequest({
+            withdrawToken,
+            expiresAt: at('2026-12-06T00:00:00Z'),
+          });
           await consent(request._id, { now: at('2026-12-05T00:00:00Z') });
-          expect(String((await findOwnerRequestByWithdrawToken(withdrawToken))?._id)).toBe(String(request._id));
+          expect(String((await findOwnerRequestByWithdrawToken(withdrawToken))?._id)).toBe(
+            String(request._id),
+          );
           expect(await findOwnerRequestByWithdrawToken(generateOwnerToken())).toBeNull();
         });
       });
@@ -5588,7 +8366,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         it('moves CONSENTED to WITHDRAWN with consent.withdrawnAt and runs the opt-out: right ended, leads UNSUBSCRIBED, open campaigns closed, the confirmed address suppressed, the business opted out', async () => {
           const { request, withdrawToken } = await consented();
           const { lead, right } = await holderWith(request.businessId, 'wd.example', 'ADD_LEAD');
-          const campaign = await EmailCampaign.create({ ...campaignFields(1), leadId: lead._id, tenantId: studioA, status: 'SCHEDULED' });
+          const campaign = await EmailCampaign.create({
+            ...campaignFields(1),
+            leadId: lead._id,
+            tenantId: studioA,
+            status: 'SCHEDULED',
+          });
           await consent(request._id);
           const out = await withdraw({ withdrawToken });
           expect(out.withdrawn).toBe(true);
@@ -5605,21 +8388,45 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         it('a sold inbound lot: the INBOUND right is ended and one PENDING RightRefund with cause owner_withdrawal is written', async () => {
           const { request, withdrawToken } = await consented();
           await consent(request._id);
-          const lot = (await Lot.collection.findOne({ businessId: request.businessId, origin: 'INBOUND' })) as Record<string, any>;
-          const { right, reservation } = await holderWith(request.businessId, 'sold.example', 'INBOUND');
+          const lot = (await Lot.collection.findOne({
+            businessId: request.businessId,
+            origin: 'INBOUND',
+          })) as Record<string, any>;
+          const { right, reservation } = await holderWith(
+            request.businessId,
+            'sold.example',
+            'INBOUND',
+          );
           await Lot.updateOne({ _id: lot._id }, { $set: { status: 'SOLD' }, $unset: { live: '' } });
           await OwnerRequest.updateOne({ _id: request._id }, { $set: { rightId: right._id } });
           const out = await withdraw({ withdrawToken });
           expect(out.withdrawn).toBe(true);
           const rows = await RightRefund.find({}).lean();
           expect(rows).toHaveLength(1);
-          expect(rows[0]).toMatchObject({ cause: 'owner_withdrawal', status: 'PENDING', priceCents: 14900 });
+          expect(rows[0]).toMatchObject({
+            cause: 'owner_withdrawal',
+            status: 'PENDING',
+            priceCents: 14900,
+          });
           expect(String(rows[0]!.reservationId)).toBe(String(reservation!._id));
-          expect(rows[0]!.amountCents).toBe(proRataRefundCents({ priceCents: 14900, grantedAt: t0, expiresAt: right.expiresAt, endedAt: withdrawAt }));
-          if (out.withdrawn) expect(out.optOut.rightRefund).toEqual({ id: String(rows[0]!._id), tenantId: String(studioA) });
+          expect(rows[0]!.amountCents).toBe(
+            proRataRefundCents({
+              priceCents: 14900,
+              grantedAt: t0,
+              expiresAt: right.expiresAt,
+              endedAt: withdrawAt,
+            }),
+          );
+          if (out.withdrawn)
+            expect(out.optOut.rightRefund).toEqual({
+              id: String(rows[0]!._id),
+              tenantId: String(studioA),
+            });
           expect((await ContactRight.findById(right._id).lean())?.endedAt).toEqual(withdrawAt);
           // the sold lot stays sold
-          expect(((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status).toBe('SOLD');
+          expect(
+            ((await Lot.collection.findOne({ _id: lot._id })) as Record<string, any>).status,
+          ).toBe('SOLD');
         });
 
         it('consent linked to a holder PURCHASE right: that right is refunded pro rata', async () => {
@@ -5645,7 +8452,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         it('before any sale: the OPEN inbound lot is WITHDRAWN (opted_out), no right, no refund', async () => {
           const { request, withdrawToken } = await consented();
           await consent(request._id);
-          const lot = (await Lot.collection.findOne({ businessId: request.businessId, origin: 'INBOUND' })) as Record<string, any>;
+          const lot = (await Lot.collection.findOne({
+            businessId: request.businessId,
+            origin: 'INBOUND',
+          })) as Record<string, any>;
           expect(lot.status).toBe('OPEN');
           const out = await withdraw({ withdrawToken });
           expect(out.withdrawn).toBe(true);
@@ -5661,16 +8471,27 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           await consent(request._id);
           expect((await storedRequest(request._id)).consent.placement).toBe('PENDING_RESERVATION');
           await withdraw({ withdrawToken });
-          const placed = await mongoose.connection.transaction((session) => applyPendingOwnerConsent(request.businessId, { session, now: at('2026-12-07T11:00:00Z'), settings }));
+          const placed = await mongoose.connection.transaction((session) =>
+            applyPendingOwnerConsent(request.businessId, {
+              session,
+              now: at('2026-12-07T11:00:00Z'),
+              settings,
+            }),
+          );
           expect(placed).toBe(0);
-          expect(await Lot.countDocuments({ businessId: request.businessId, origin: 'INBOUND' })).toBe(0);
+          expect(
+            await Lot.countDocuments({ businessId: request.businessId, origin: 'INBOUND' }),
+          ).toBe(0);
           expect((await storedRequest(request._id)).status).toBe('WITHDRAWN');
         });
 
         it('an admin-withdrawn inbound lot (Q2): withdrawal still opts out and moves to WITHDRAWN, no refund', async () => {
           const { request, withdrawToken } = await consented();
           await consent(request._id);
-          await Lot.updateOne({ businessId: request.businessId, origin: 'INBOUND' }, { $set: { status: 'WITHDRAWN', withdrawReason: 'admin' }, $unset: { live: '' } });
+          await Lot.updateOne(
+            { businessId: request.businessId, origin: 'INBOUND' },
+            { $set: { status: 'WITHDRAWN', withdrawReason: 'admin' }, $unset: { live: '' } },
+          );
           const out = await withdraw({ withdrawToken });
           expect(out.withdrawn).toBe(true);
           expect((await storedRequest(request._id)).status).toBe('WITHDRAWN');
@@ -5680,7 +8501,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
         it('moves every CONSENTED request of the business to WITHDRAWN, not only the one whose link was used (item 6)', async () => {
           const first = await consented();
-          const second = await confirmedRequest({ businessId: first.request.businessId, auditId: first.request.auditId, email: 'second@shop.example' });
+          const second = await confirmedRequest({
+            businessId: first.request.businessId,
+            auditId: first.request.auditId,
+            email: 'second@shop.example',
+          });
           const other = await consented({ email: 'unrelated@shop.example' });
           await consent(first.request._id);
           await consent(second._id);
@@ -5696,25 +8521,38 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         });
 
         it('an unknown token finds no request', async () => {
-          expect(await withdraw({ withdrawToken: generateOwnerToken() })).toEqual({ withdrawn: false, request: null });
+          expect(await withdraw({ withdrawToken: generateOwnerToken() })).toEqual({
+            withdrawn: false,
+            request: null,
+          });
         });
 
         it('a repeat writes nothing and reports withdrawn: false with the WITHDRAWN request', async () => {
           const { request, withdrawToken } = await consented();
           await consent(request._id);
           await withdraw({ withdrawToken });
-          const before = [await storedRequest(request._id), await Business.collection.findOne({ _id: request.businessId })];
+          const before = [
+            await storedRequest(request._id),
+            await Business.collection.findOne({ _id: request.businessId }),
+          ];
           const again = await withdraw({ withdrawToken }, { now: at('2026-12-08T10:00:00Z') });
           expect(again.withdrawn).toBe(false);
           expect(again.request?.status).toBe('WITHDRAWN');
-          expect([await storedRequest(request._id), await Business.collection.findOne({ _id: request.businessId })]).toEqual(before);
+          expect([
+            await storedRequest(request._id),
+            await Business.collection.findOne({ _id: request.businessId }),
+          ]).toEqual(before);
         });
 
         it('two withdrawals at once: exactly one winner', async () => {
           const { request, withdrawToken } = await consented();
           await consent(request._id);
           const results = await Promise.all([
-            withdraw({ withdrawToken }), withdraw({ withdrawToken }), withdraw({ withdrawToken }), withdraw({ withdrawToken }), withdraw({ withdrawToken }),
+            withdraw({ withdrawToken }),
+            withdraw({ withdrawToken }),
+            withdraw({ withdrawToken }),
+            withdraw({ withdrawToken }),
+            withdraw({ withdrawToken }),
           ]);
           expect(results.filter((r) => r.withdrawn)).toHaveLength(1);
           expect((await storedRequest(request._id)).status).toBe('WITHDRAWN');
@@ -5760,13 +8598,27 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const request = await consented();
         await expect(
           mongoose.connection.transaction(async (session) => {
-            await createLot({ businessId: request.businessId, auditId: request.auditId, price: lotPrice, now: t0, session, inbound: { ownerRequestId: request._id, releaseAt: nextSlot(t0) } });
+            await createLot({
+              businessId: request.businessId,
+              auditId: request.auditId,
+              price: lotPrice,
+              now: t0,
+              session,
+              inbound: { ownerRequestId: request._id, releaseAt: nextSlot(t0) },
+            });
             throw new Error('abort');
           }),
         ).rejects.toThrow('abort');
         expect(await Lot.countDocuments({})).toBe(0);
         const lot = await mongoose.connection.transaction((session) =>
-          createLot({ businessId: request.businessId, auditId: request.auditId, price: lotPrice, now: t0, session, inbound: { ownerRequestId: request._id, releaseAt: nextSlot(t0) } }),
+          createLot({
+            businessId: request.businessId,
+            auditId: request.auditId,
+            price: lotPrice,
+            now: t0,
+            session,
+            inbound: { ownerRequestId: request._id, releaseAt: nextSlot(t0) },
+          }),
         );
         expect(lot).toMatchObject({ status: 'OPEN', origin: 'INBOUND', live: true });
         expect(lot.releaseAt).toEqual(at('2026-12-05T17:00:00Z'));
@@ -5777,18 +8629,47 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         const cooldownUntil = at('2026-12-20T09:00:00Z');
         await Business.updateOne(
           { _id: request.businessId },
-          { $set: { contactHold: { rightId: new Types.ObjectId(), tenantId: studioA, expiresAt: at('2026-12-01T00:00:00Z'), cooldownUntil } } },
+          {
+            $set: {
+              contactHold: {
+                rightId: new Types.ObjectId(),
+                tenantId: studioA,
+                expiresAt: at('2026-12-01T00:00:00Z'),
+                cooldownUntil,
+              },
+            },
+          },
         );
-        const make = (releaseAt: Date) => createLot({ businessId: request.businessId, auditId: request.auditId, price: lotPrice, now: t0, inbound: { ownerRequestId: request._id, releaseAt } });
-        await expect(make(at('2026-12-20T08:59:59Z'))).rejects.toMatchObject({ code: 'LOT_NOT_ELIGIBLE' });
+        const make = (releaseAt: Date) =>
+          createLot({
+            businessId: request.businessId,
+            auditId: request.auditId,
+            price: lotPrice,
+            now: t0,
+            inbound: { ownerRequestId: request._id, releaseAt },
+          });
+        await expect(make(at('2026-12-20T08:59:59Z'))).rejects.toMatchObject({
+          code: 'LOT_NOT_ELIGIBLE',
+        });
         expect((await make(cooldownUntil)).status).toBe('OPEN');
       });
 
       it('still refuses an opted-out business, an active hold and a second live lot', async () => {
         const optedOut = await consented();
-        await Business.updateOne({ _id: optedOut.businessId }, { $set: { optedOutAt: at('2026-11-01T00:00:00Z') } });
-        const input = (r: typeof optedOut) => ({ businessId: r.businessId, auditId: r.auditId, price: lotPrice, now: t0, inbound: { ownerRequestId: r._id, releaseAt: nextSlot(t0) } });
-        await expect(createLot(input(optedOut))).rejects.toMatchObject({ code: 'LOT_NOT_ELIGIBLE' });
+        await Business.updateOne(
+          { _id: optedOut.businessId },
+          { $set: { optedOutAt: at('2026-11-01T00:00:00Z') } },
+        );
+        const input = (r: typeof optedOut) => ({
+          businessId: r.businessId,
+          auditId: r.auditId,
+          price: lotPrice,
+          now: t0,
+          inbound: { ownerRequestId: r._id, releaseAt: nextSlot(t0) },
+        });
+        await expect(createLot(input(optedOut))).rejects.toMatchObject({
+          code: 'LOT_NOT_ELIGIBLE',
+        });
 
         const held = await consented();
         await holderLead(held.businessId, 'held.example');

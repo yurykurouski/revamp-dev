@@ -19,7 +19,8 @@ import {
 } from './lib/docker-images.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const USAGE = 'Usage: node scripts/docker-images.mjs <base|build|prune> [--push] [--registry <host/path>] [--repositories a,b]';
+const USAGE =
+  'Usage: node scripts/docker-images.mjs <base|build|prune> [--push] [--registry <host/path>] [--repositories a,b]';
 
 const [command, ...flags] = process.argv.slice(2);
 const flagValue = (name) => {
@@ -29,17 +30,20 @@ const flagValue = (name) => {
 
 try {
   if (command === 'base') {
-    const refs = ensureBase(root, { push: flags.includes('--push'), registry: flagValue('--registry') });
+    const refs = ensureBase(root, {
+      push: flags.includes('--push'),
+      registry: flagValue('--registry'),
+    });
     for (const [key, value] of Object.entries(refs)) console.log(`${key}=${value}`);
   } else if (command === 'build') {
     const hash = baseHash(root, resolveImageIds());
     console.error(`Building the full stack images from base ${hash}`);
-    const result = runStreamed(
-      'docker',
-      ['compose', '-f', 'docker-compose.full.yml', 'build'],
-      { cwd: root, env: { ...process.env, REVAMP_BASE_HASH: hash } },
-    );
-    if (result.status !== 0) throw new Error('`docker compose -f docker-compose.full.yml build` failed.');
+    const result = runStreamed('docker', ['compose', '-f', 'docker-compose.full.yml', 'build'], {
+      cwd: root,
+      env: { ...process.env, REVAMP_BASE_HASH: hash },
+    });
+    if (result.status !== 0)
+      throw new Error('`docker compose -f docker-compose.full.yml build` failed.');
     pruneImages();
   } else if (command === 'prune') {
     const custom = flagValue('--repositories')?.split(',').filter(Boolean);

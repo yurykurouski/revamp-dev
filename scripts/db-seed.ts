@@ -14,26 +14,59 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
-import { CreateBucketCommand, HeadBucketCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { assertLocalSeedTarget, buildDemoDataset, DEMO_OPERATOR_EMAIL, DEMO_OWNER_EMAIL, DEMO_OWNER_PASSWORD, DEMO_VIEWER_EMAIL, DemoPage, redactMongoUri, seedDemoDataset } from '@revamp/db';
+import {
+  CreateBucketCommand,
+  HeadBucketCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import {
+  assertLocalSeedTarget,
+  buildDemoDataset,
+  DEMO_OPERATOR_EMAIL,
+  DEMO_OWNER_EMAIL,
+  DEMO_OWNER_PASSWORD,
+  DEMO_VIEWER_EMAIL,
+  DemoPage,
+  redactMongoUri,
+  seedDemoDataset,
+} from '@revamp/db';
 // @ts-expect-error plain .mjs helper without type declarations
 import { parseEnv } from './lib/dev-stack.mjs';
 
-const KEYS = ['MONGODB_URI', 'NODE_ENV', 'S3_ENDPOINT', 'S3_REGION', 'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'S3_BUCKET_DEMOS', 'S3_FORCE_PATH_STYLE'];
+const KEYS = [
+  'MONGODB_URI',
+  'NODE_ENV',
+  'S3_ENDPOINT',
+  'S3_REGION',
+  'S3_ACCESS_KEY',
+  'S3_SECRET_KEY',
+  'S3_BUCKET_DEMOS',
+  'S3_FORCE_PATH_STYLE',
+];
 
 /** The settings the seed needs: the process environment wins over the .env file */
 function loadSettings(): Record<string, string | undefined> {
   const envFile = process.env.ENV_FILE ?? path.resolve(process.cwd(), '.env');
-  const file: Record<string, string> = fs.existsSync(envFile) ? parseEnv(fs.readFileSync(envFile, 'utf8')) : {};
+  const file: Record<string, string> = fs.existsSync(envFile)
+    ? parseEnv(fs.readFileSync(envFile, 'utf8'))
+    : {};
   return Object.fromEntries(KEYS.map((key) => [key, process.env[key] || file[key] || undefined]));
 }
 
-async function uploadPages(pages: DemoPage[], settings: Record<string, string | undefined>, bucket: string): Promise<void> {
+async function uploadPages(
+  pages: DemoPage[],
+  settings: Record<string, string | undefined>,
+  bucket: string,
+): Promise<void> {
   const client = new S3Client({
     endpoint: settings['S3_ENDPOINT'],
     region: settings['S3_REGION'] ?? 'us-east-1',
     forcePathStyle: settings['S3_FORCE_PATH_STYLE'] !== 'false',
-    credentials: { accessKeyId: settings['S3_ACCESS_KEY'] ?? '', secretAccessKey: settings['S3_SECRET_KEY'] ?? '' },
+    credentials: {
+      accessKeyId: settings['S3_ACCESS_KEY'] ?? '',
+      secretAccessKey: settings['S3_SECRET_KEY'] ?? '',
+    },
   });
   try {
     try {
@@ -43,7 +76,13 @@ async function uploadPages(pages: DemoPage[], settings: Record<string, string | 
     }
     const put = (key: string, html: string) =>
       client.send(
-        new PutObjectCommand({ Bucket: bucket, Key: key, Body: html, ContentType: 'text/html; charset=utf-8', CacheControl: 'no-cache' }),
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Body: html,
+          ContentType: 'text/html; charset=utf-8',
+          CacheControl: 'no-cache',
+        }),
       );
     for (const page of pages) {
       await put(`v/${page.slug}/index.html`, page.indexHtml);
@@ -59,19 +98,29 @@ async function main(): Promise<void> {
   const settings = loadSettings();
   const uri = settings['MONGODB_URI'] ?? '';
   assertLocalSeedTarget(uri, settings['NODE_ENV']);
-  if (!settings['S3_ENDPOINT']) throw new Error('S3_ENDPOINT is not set: the demo MVP pages need the local MinIO.');
+  if (!settings['S3_ENDPOINT'])
+    throw new Error('S3_ENDPOINT is not set: the demo MVP pages need the local MinIO.');
 
   const bucket = settings['S3_BUCKET_DEMOS'] ?? 'revamp-demos';
-  const ds = buildDemoDataset(new Date(), { s3Endpoint: settings['S3_ENDPOINT'], demosBucket: bucket });
-  console.log(`[Seed] ${reset ? 'Resetting' : 'Seeding'} the demo dataset on ${redactMongoUri(uri)}`);
+  const ds = buildDemoDataset(new Date(), {
+    s3Endpoint: settings['S3_ENDPOINT'],
+    demosBucket: bucket,
+  });
+  console.log(
+    `[Seed] ${reset ? 'Resetting' : 'Seeding'} the demo dataset on ${redactMongoUri(uri)}`,
+  );
 
   // Pages first: when MinIO is down nothing reaches the database
   try {
     await uploadPages(ds.pages, settings, bucket);
   } catch (error) {
-    throw new Error(`Could not upload the demo pages to ${settings['S3_ENDPOINT']} (is MinIO running? npm run docker:up): ${describeError(error)}`);
+    throw new Error(
+      `Could not upload the demo pages to ${settings['S3_ENDPOINT']} (is MinIO running? npm run docker:up): ${describeError(error)}`,
+    );
   }
-  console.log(`[Seed] Uploaded ${ds.pages.length} demo MVP page(s) to ${settings['S3_ENDPOINT']}/${bucket}`);
+  console.log(
+    `[Seed] Uploaded ${ds.pages.length} demo MVP page(s) to ${settings['S3_ENDPOINT']}/${bucket}`,
+  );
 
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 10_000 });
   try {
@@ -81,7 +130,9 @@ async function main(): Promise<void> {
     }
     // A local test account (REV-206); the seed never runs against a hosted database
     console.log(`[Seed] Sign in to the dashboard with the password ${DEMO_OWNER_PASSWORD} as`);
-    console.log(`[Seed]   ${DEMO_OWNER_EMAIL} (owner), ${DEMO_OPERATOR_EMAIL} (operator) or ${DEMO_VIEWER_EMAIL} (viewer)`);
+    console.log(
+      `[Seed]   ${DEMO_OWNER_EMAIL} (owner), ${DEMO_OPERATOR_EMAIL} (operator) or ${DEMO_VIEWER_EMAIL} (viewer)`,
+    );
   } finally {
     await mongoose.disconnect();
   }
@@ -96,7 +147,10 @@ export function describeError(error: unknown): string {
 
 function errorParts(error: Error): string[] {
   const code = (error as { code?: unknown }).code;
-  const inner = error instanceof AggregateError ? error.errors.flatMap((e) => (e instanceof Error ? errorParts(e) : [String(e)])) : [];
+  const inner =
+    error instanceof AggregateError
+      ? error.errors.flatMap((e) => (e instanceof Error ? errorParts(e) : [String(e)]))
+      : [];
   return [error.message, typeof code === 'string' ? code : '', ...inner].filter(Boolean);
 }
 

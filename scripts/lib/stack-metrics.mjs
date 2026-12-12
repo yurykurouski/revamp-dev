@@ -11,8 +11,18 @@ export const BEFORE_COMMIT = 'ece9e8f';
 /** The three app images; `warmFile` is the entry file that gets one comment line for the warm build */
 export const APP_IMAGES = [
   { image: 'revamp-api', service: 'api', flavor: 'alpine', warmFile: 'apps/api/src/index.ts' },
-  { image: 'revamp-workers', service: 'workers', flavor: 'bookworm', warmFile: 'apps/workers/src/index.ts' },
-  { image: 'revamp-dashboard', service: 'dashboard', flavor: 'alpine', warmFile: 'apps/dashboard/src/main.tsx' },
+  {
+    image: 'revamp-workers',
+    service: 'workers',
+    flavor: 'bookworm',
+    warmFile: 'apps/workers/src/index.ts',
+  },
+  {
+    image: 'revamp-dashboard',
+    service: 'dashboard',
+    flavor: 'alpine',
+    warmFile: 'apps/dashboard/src/main.tsx',
+  },
 ];
 
 const UNITS = { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, KIB: 1024, MIB: 1024 ** 2, GIB: 1024 ** 3 };
@@ -89,7 +99,10 @@ export function formatSeconds(ms) {
  * `run(cmd, args, { cwd, env? })` resolves `{ status, stdout }`. A failed step puts `error` on that image, leaves its
  * remaining figures out and does not stop the other images.
  */
-export async function measureBuilds({ images, root, beforeRoot, project, envFile, now = Date.now, appendFile = fs.appendFileSync }, run) {
+export async function measureBuilds(
+  { images, root, beforeRoot, project, envFile, now = Date.now, appendFile = fs.appendFileSync },
+  run,
+) {
   const results = [];
   const timed = async (step, args, options) => {
     const start = now();
@@ -101,12 +114,18 @@ export async function measureBuilds({ images, root, beforeRoot, project, envFile
   const sizeOf = async (tag) => {
     const done = await run('docker', ['image', 'inspect', '-f', '{{.Size}}', tag], { cwd: root });
     const bytes = Number.parseInt(String(done.stdout).trim(), 10);
-    if (done.status !== 0 || !Number.isFinite(bytes)) throw new StepFailed(`reading the size of ${tag} failed (exit ${done.status})`);
+    if (done.status !== 0 || !Number.isFinite(bytes))
+      throw new StepFailed(`reading the size of ${tag} failed (exit ${done.status})`);
     return bytes;
   };
   const withBuilder = async (name, work) => {
-    const created = await run('docker', ['buildx', 'create', '--name', name, '--driver', 'docker-container'], { cwd: root });
-    if (created.status !== 0) throw new StepFailed(`creating the builder ${name} failed (exit ${created.status})`);
+    const created = await run(
+      'docker',
+      ['buildx', 'create', '--name', name, '--driver', 'docker-container'],
+      { cwd: root },
+    );
+    if (created.status !== 0)
+      throw new StepFailed(`creating the builder ${name} failed (exit ${created.status})`);
     try {
       return await work();
     } finally {
@@ -119,11 +138,17 @@ export async function measureBuilds({ images, root, beforeRoot, project, envFile
     results.push(result);
     try {
       const builder = `${project}-${image}`;
-      const build = { cwd: root, env: { ...process.env, BUILDX_BUILDER: builder, IMAGE_TAG: 'metrics' } };
+      const build = {
+        cwd: root,
+        env: { ...process.env, BUILDX_BUILDER: builder, IMAGE_TAG: 'metrics' },
+      };
       const composeBuild = [...composeArgs(project, envFile), 'build', service];
       await withBuilder(builder, async () => {
         result.coldMs = await timed(`${image}: cold build`, composeBuild, build);
-        appendFile(path.join(root, warmFile), `\n// stack:metrics warm build ${new Date().toISOString()}\n`);
+        appendFile(
+          path.join(root, warmFile),
+          `\n// stack:metrics warm build ${new Date().toISOString()}\n`,
+        );
         result.warmMs = await timed(`${image}: warm build`, composeBuild, build);
         result.sizeBytes = await sizeOf(`${image}:metrics`);
       });
@@ -139,7 +164,18 @@ export async function measureBuilds({ images, root, beforeRoot, project, envFile
       await withBuilder(builder, async () => {
         result.coldBeforeMs = await timed(
           `${image}: cold build before REV-217`,
-          ['buildx', 'build', '--builder', builder, '--load', '-f', `apps/${service}/Dockerfile`, '-t', tag, '.'],
+          [
+            'buildx',
+            'build',
+            '--builder',
+            builder,
+            '--load',
+            '-f',
+            `apps/${service}/Dockerfile`,
+            '-t',
+            tag,
+            '.',
+          ],
           { cwd: beforeRoot },
         );
         result.sizeBeforeBytes = await sizeOf(tag);
@@ -171,7 +207,11 @@ export function renderReport({ date, machine, command, commit, builds, coldStart
     `Measured ${formatDate(date)} on ${machine}. Command: \`${command}\` at commit \`${String(commit).slice(0, 12)}\`; "before" is \`${BEFORE_COMMIT}\`, the commit before REV-217.`,
     '',
   ];
-  if (builds.length > 0) lines.push('| Image | Size before | Size after | Cold build before | Cold build | Warm build |', '|---|---|---|---|---|---|');
+  if (builds.length > 0)
+    lines.push(
+      '| Image | Size before | Size after | Cold build before | Cold build | Warm build |',
+      '|---|---|---|---|---|---|',
+    );
   const errors = [];
   for (const build of builds) {
     // "failed" only for a step that ran and failed; a before figure that was never asked for is "not measured"
@@ -183,14 +223,19 @@ export function renderReport({ date, machine, command, commit, builds, coldStart
     if (build.error) errors.push(build.error);
   }
   for (const error of errors) lines.push('', `Failed: ${error}`);
-  lines.push('', `Cold start from empty volumes (images built, \`up -d --wait\` until every service is healthy): ${formatSeconds(coldStartMs)}.`, '');
+  lines.push(
+    '',
+    `Cold start from empty volumes (images built, \`up -d --wait\` until every service is healthy): ${formatSeconds(coldStartMs)}.`,
+    '',
+  );
 
   lines.push(
     '| Container | Idle memory | Idle CPU | Memory during the audit (peak) | CPU during the audit (peak) | Limit |',
     '|---|---|---|---|---|---|',
   );
   const services = [...new Set([...Object.keys(idle), ...Object.keys(audit.usage)])].sort();
-  const sum = (summary, key) => services.reduce((total, service) => total + (summary[service]?.[key] ?? 0), 0);
+  const sum = (summary, key) =>
+    services.reduce((total, service) => total + (summary[service]?.[key] ?? 0), 0);
   for (const service of services) {
     const quiet = idle[service];
     const busy = audit.usage[service];

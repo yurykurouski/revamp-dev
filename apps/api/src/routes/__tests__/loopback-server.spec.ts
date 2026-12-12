@@ -13,7 +13,12 @@ const track = (server: Server) => {
   return server;
 };
 const loopbackServer = async (status: number, body: string) => {
-  const server = track(http.createServer((_req, res) => { res.statusCode = status; res.end(body); }));
+  const server = track(
+    http.createServer((_req, res) => {
+      res.statusCode = status;
+      res.end(body);
+    }),
+  );
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   return server;
 };
@@ -51,7 +56,9 @@ describe('listenOnLoopback (REV-74)', () => {
 
   it('refuses a port another 127.0.0.1 listener holds instead of sharing it', async () => {
     const other = await loopbackServer(401, 'other');
-    await expect(listenOnLoopback(app, portOf(other))).rejects.toMatchObject({ code: 'EADDRINUSE' });
+    await expect(listenOnLoopback(app, portOf(other))).rejects.toMatchObject({
+      code: 'EADDRINUSE',
+    });
   });
 
   it('closes the server so its port is released', async () => {

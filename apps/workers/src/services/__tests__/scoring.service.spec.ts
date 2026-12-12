@@ -115,7 +115,10 @@ describe('ScoringService', () => {
     });
 
     it('scores on design alone when every deterministic measurement failed', () => {
-      expect(ScoringService.calculateCompositeScore({ designScore: 42 })).toEqual({ total: 42, design: 42 });
+      expect(ScoringService.calculateCompositeScore({ designScore: 42 })).toEqual({
+        total: 42,
+        design: 42,
+      });
     });
   });
 
@@ -133,7 +136,9 @@ describe('ScoringService', () => {
     });
 
     it('throws when no pillar was measured instead of inventing a total', () => {
-      expect(() => ScoringService.calculateCompositeScore({})).toThrow('No part of the audit could be measured');
+      expect(() => ScoringService.calculateCompositeScore({})).toThrow(
+        'No part of the audit could be measured',
+      );
     });
   });
 

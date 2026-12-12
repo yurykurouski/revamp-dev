@@ -6,7 +6,11 @@
  * facts; `classifySiteComplexity` turns them into a class in Node, where it is unit-testable.
  * No LLM is involved at any step.
  */
-import type { ISiteComplexity, ISiteComplexitySignals, SiteComplexityClass } from '@revamp/shared-types';
+import type {
+  ISiteComplexity,
+  ISiteComplexitySignals,
+  SiteComplexityClass,
+} from '@revamp/shared-types';
 import { SiteComplexitySchema } from '@revamp/validation';
 
 export interface RawComplexitySignals {
@@ -66,7 +70,9 @@ export function collectComplexitySignalsInPage(): RawComplexitySignals {
     rawHrefs.some(
       (href) =>
         !/wp-(login|admin)/.test(href) &&
-        /(^|[/?=_-])(login|log-in|signin|sign-in|my-account|account|logowanie)([/?#._-]|$)/.test(href),
+        /(^|[/?=_-])(login|log-in|signin|sign-in|my-account|account|logowanie)([/?#._-]|$)/.test(
+          href,
+        ),
     );
 
   const hasSearch = has(
@@ -124,7 +130,9 @@ const bareHost = (host: string): string => host.toLowerCase().replace(/^www\./, 
 
 /** Normalizes a path so `/about`, `/about/` and `/about/index.html` count as one page */
 const normalizePath = (pathname: string): string => {
-  let path = pathname.replace(/\/(index|default)\.(html?|php|aspx?)$/i, '/').replace(/\/{2,}/g, '/');
+  let path = pathname
+    .replace(/\/(index|default)\.(html?|php|aspx?)$/i, '/')
+    .replace(/\/{2,}/g, '/');
   if (path.length > 1) path = path.replace(/\/+$/, '');
   return path || '/';
 };
@@ -201,7 +209,9 @@ function classify(raw: RawComplexitySignals | undefined): ISiteComplexity {
   const internalPages = collectInternalPages(raw.pageUrl, raw.links);
   const signals: ISiteComplexitySignals = {
     internalPageCount: internalPages.length,
-    internalPages: internalPages.filter((page) => page.length <= MAX_LISTED_PAGE_LENGTH).slice(0, MAX_LISTED_PAGES),
+    internalPages: internalPages
+      .filter((page) => page.length <= MAX_LISTED_PAGE_LENGTH)
+      .slice(0, MAX_LISTED_PAGES),
     hasEcommerce: Boolean(raw.hasEcommerce),
     hasBooking: Boolean(raw.hasBooking),
     hasLogin: Boolean(raw.hasLogin),
@@ -215,7 +225,8 @@ function classify(raw: RawComplexitySignals | undefined): ISiteComplexity {
   if (signals.hasEcommerce) complex.push('ecommerce');
   if (signals.hasLogin) complex.push('login');
   if (signals.hasAppShell) complex.push('app_shell');
-  if (signals.internalPageCount > SMALL_SITE_MAX_PAGES) complex.push(`internal_pages:${signals.internalPageCount}`);
+  if (signals.internalPageCount > SMALL_SITE_MAX_PAGES)
+    complex.push(`internal_pages:${signals.internalPageCount}`);
   if (complex.length > 0) {
     return { class: 'COMPLEX', signals, reasons: complex };
   }
@@ -238,4 +249,5 @@ function classify(raw: RawComplexitySignals | undefined): ISiteComplexity {
 }
 
 /** Whether a class earns the one-page brochure priority boost */
-export const isOnePageBrochure = (cls: SiteComplexityClass | undefined): boolean => cls === 'ONE_PAGE_BROCHURE';
+export const isOnePageBrochure = (cls: SiteComplexityClass | undefined): boolean =>
+  cls === 'ONE_PAGE_BROCHURE';

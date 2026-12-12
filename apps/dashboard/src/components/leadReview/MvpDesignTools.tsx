@@ -2,7 +2,12 @@ import React, { useState } from 'react';
 import { Alert, Box, Divider, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { usePermissions } from '../../hooks/usePermissions.js';
-import { ApiError, type IAuditDetail, type ILeadItem, type IMvpProjectDetail } from '../../api/client.js';
+import {
+  ApiError,
+  type IAuditDetail,
+  type ILeadItem,
+  type IMvpProjectDetail,
+} from '../../api/client.js';
 import { MvpPageAction, mvpRecordId, useMvpPageMutation } from '../../hooks/useLeads.js';
 import {
   brandColors,
@@ -46,7 +51,8 @@ export function useMvpDesignTools({ lead, audit, mvp }: UseMvpDesignToolsOptions
   const mutation = useMvpPageMutation();
   const [answer, setAnswer] = useState<Answer | null>(null);
   const mine = answer?.leadId === lead.id ? answer : null;
-  const running = mutation.isPending && mutation.variables?.leadId === lead.id ? mutation.variables : undefined;
+  const running =
+    mutation.isPending && mutation.variables?.leadId === lead.id ? mutation.variables : undefined;
 
   /** Sends one action; `onApplied` runs once the page was re-published */
   const run = (action: MvpPageAction, onApplied?: () => void) => {
@@ -54,14 +60,27 @@ export function useMvpDesignTools({ lead, audit, mvp }: UseMvpDesignToolsOptions
     if (!mvpId) return;
     const leadId = lead.id;
     setAnswer(null);
-    mutation.mutate({ ...action, mvpId, leadId }, {
-      onSuccess: (result) => {
-        setAnswer({ leadId, outcome: { text: pageResultText(action.action, result), tone: result.applied ? 'success' : 'info' } });
-        if (result.applied) onApplied?.();
+    mutation.mutate(
+      { ...action, mvpId, leadId },
+      {
+        onSuccess: (result) => {
+          setAnswer({
+            leadId,
+            outcome: {
+              text: pageResultText(action.action, result),
+              tone: result.applied ? 'success' : 'info',
+            },
+          });
+          if (result.applied) onApplied?.();
+        },
+        onError: (err) =>
+          setAnswer({
+            leadId,
+            error: err instanceof Error ? err.message : String(err),
+            timedOut: err instanceof ApiError && err.status === 504,
+          }),
       },
-      onError: (err) =>
-        setAnswer({ leadId, error: err instanceof Error ? err.message : String(err), timedOut: err instanceof ApiError && err.status === 504 }),
-    });
+    );
   };
 
   return {
@@ -105,14 +124,22 @@ export const MvpDesignTools: React.FC<MvpDesignToolsProps> = ({ tools, lead, loc
   const busy = tools.pending !== null;
   // A viewer sees the page and the tools but changes nothing (REV-207)
   const disabled = locked || !canWrite || !tools.canChange || busy;
-  const disabledReason = !canWrite ? t('permissions.readOnly') : busy ? t('mvpEdit.busy') : t('mvpEdit.locked');
+  const disabledReason = !canWrite
+    ? t('permissions.readOnly')
+    : busy
+      ? t('mvpEdit.busy')
+      : t('mvpEdit.locked');
 
   return (
     <FloatingToolsPanel>
       {tools.modelDesigned ? (
         <>
           <MvpEditPrompt
-            edit={{ submit: (instruction, onApplied) => tools.run({ action: 'change', instruction }, onApplied), isPending: tools.pending === 'change' }}
+            edit={{
+              submit: (instruction, onApplied) =>
+                tools.run({ action: 'change', instruction }, onApplied),
+              isPending: tools.pending === 'change',
+            }}
             disabled={disabled}
             disabledReason={disabledReason}
           />
@@ -126,14 +153,28 @@ export const MvpDesignTools: React.FC<MvpDesignToolsProps> = ({ tools, lead, loc
               onReset={() => tools.run({ action: 'controls', controls: { colors: null } })}
             />
           )}
-          <MvpFontControl value={tools.font} disabled={disabled} onChange={(fonts) => tools.run({ action: 'controls', controls: { fonts } })} />
+          <MvpFontControl
+            value={tools.font}
+            disabled={disabled}
+            onChange={(fonts) => tools.run({ action: 'controls', controls: { fonts } })}
+          />
           {tools.outcome && (
-            <Alert severity={tools.outcome.tone} onClose={tools.clearAnswer} data-testid="mvp-page-outcome" sx={{ py: 0 }}>
+            <Alert
+              severity={tools.outcome.tone}
+              onClose={tools.clearAnswer}
+              data-testid="mvp-page-outcome"
+              sx={{ py: 0 }}
+            >
               {String(t(tools.outcome.text.key as never, tools.outcome.text.values as never))}
             </Alert>
           )}
           {tools.error && (
-            <Alert severity={tools.timedOut ? 'warning' : 'error'} onClose={tools.clearAnswer} data-testid="mvp-page-error" sx={{ py: 0 }}>
+            <Alert
+              severity={tools.timedOut ? 'warning' : 'error'}
+              onClose={tools.clearAnswer}
+              data-testid="mvp-page-error"
+              sx={{ py: 0 }}
+            >
               {tools.timedOut ? tools.error : t('mvpEdit.failed', { message: tools.error })}
             </Alert>
           )}
@@ -150,9 +191,10 @@ export const MvpDesignTools: React.FC<MvpDesignToolsProps> = ({ tools, lead, loc
           variant="caption"
           role="status"
           sx={{
-            color: "text.secondary",
-            maxWidth: 280
-          }}>
+            color: 'text.secondary',
+            maxWidth: 280,
+          }}
+        >
           {t('mvpPage.previousGenerator')}
         </Typography>
       )}

@@ -13,7 +13,9 @@ type Tree = { [key: string]: string | Tree };
 /** Every leaf as [dotted key, text] */
 function leaves(tree: Tree, prefix = ''): Array<[string, string]> {
   return Object.entries(tree).flatMap(([key, value]) =>
-    typeof value === 'string' ? [[`${prefix}${key}`, value] as [string, string]] : leaves(value, `${prefix}${key}.`),
+    typeof value === 'string'
+      ? [[`${prefix}${key}`, value] as [string, string]]
+      : leaves(value, `${prefix}${key}.`),
   );
 }
 
@@ -68,7 +70,10 @@ describe('Dashboard translations (REV-24)', () => {
           expect(table?.[signal]?.[level]?.trim(), `${language} ${signal} ${level}`).toBeTruthy();
         }
         // low, medium and high are three different words
-        expect(new Set(NEED_LEVELS.map((level) => table[signal]![level])).size, `${language} ${signal}`).toBe(3);
+        expect(
+          new Set(NEED_LEVELS.map((level) => table[signal]![level])).size,
+          `${language} ${signal}`,
+        ).toBe(3);
       }
     }
   });

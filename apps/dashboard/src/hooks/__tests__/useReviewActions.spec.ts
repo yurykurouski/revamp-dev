@@ -8,7 +8,11 @@ import '../../i18n/index.js';
 import { en } from '../../i18n/locales/en.js';
 import { ApiError, type IEmailDraft, type ILeadItem } from '../../api/client.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
-import { APPROVE_ARM_DELAY_MS, useReviewActions, type ReviewActionsInput } from '../useReviewActions.js';
+import {
+  APPROVE_ARM_DELAY_MS,
+  useReviewActions,
+  type ReviewActionsInput,
+} from '../useReviewActions.js';
 import { renderHook } from './renderHook.js';
 
 const lead: ILeadItem = {
@@ -31,7 +35,12 @@ describe('useReviewActions (REV-247)', () => {
 
   const setRole = (role: OrganizationRole) =>
     useAuthStore.setState({
-      session: { token: 't', user: { id: 'u', email: 'a@studio.test' }, organization: { id: 'o', name: 'S' }, role },
+      session: {
+        token: 't',
+        user: { id: 'u', email: 'a@studio.test' },
+        organization: { id: 'o', name: 'S' },
+        role,
+      },
     });
 
   const input = (extra: Partial<ReviewActionsInput> = {}): ReviewActionsInput => ({
@@ -45,7 +54,8 @@ describe('useReviewActions (REV-247)', () => {
     onRightRefused: onRightRefused as never,
     ...extra,
   });
-  const mount = (extra: Partial<ReviewActionsInput> = {}) => renderHook(useReviewActions, input(extra));
+  const mount = (extra: Partial<ReviewActionsInput> = {}) =>
+    renderHook(useReviewActions, input(extra));
   const arm = () => act(() => vi.advanceTimersByTime(APPROVE_ARM_DELAY_MS + 1));
 
   beforeEach(() => {

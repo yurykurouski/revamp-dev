@@ -44,9 +44,14 @@ function writeCheck(check: RememberedOwnerCheck | null): void {
 }
 
 /** The remembered check while it is younger than `OWNER_CHECK_KEEP_DAYS`, else null */
-export function freshCheck(lastCheck: RememberedOwnerCheck | null, now: number): RememberedOwnerCheck | null {
+export function freshCheck(
+  lastCheck: RememberedOwnerCheck | null,
+  now: number,
+): RememberedOwnerCheck | null {
   if (!lastCheck) return null;
-  return now - Date.parse(lastCheck.savedAt) > OWNER_CHECK_KEEP_DAYS * 24 * 60 * 60 * 1000 ? null : lastCheck;
+  return now - Date.parse(lastCheck.savedAt) > OWNER_CHECK_KEEP_DAYS * 24 * 60 * 60 * 1000
+    ? null
+    : lastCheck;
 }
 
 interface OwnerCheckState {

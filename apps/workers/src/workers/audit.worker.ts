@@ -10,7 +10,12 @@ import { AnalyticsEvent } from '../models/AnalyticsEvent.model.js';
 import { measureSite } from '../services/site-audit.js';
 import { addAiGenerationJob } from '../queues/ai.queue.js';
 import { EMAIL_GUESSED_TAG } from '../services/discovery.constants.js';
-import { isPermanentAuditError, leadFieldsFromAudit, leadStatusesInto, sanitizeAuditError } from '@revamp/validation';
+import {
+  isPermanentAuditError,
+  leadFieldsFromAudit,
+  leadStatusesInto,
+  sanitizeAuditError,
+} from '@revamp/validation';
 import { handleAuditJobFailed, isFinalAuditAttempt, markLeadAuditFailed } from './audit-failure.js';
 import { jobTenant, withTenant } from '../tenant.js';
 import { processPlatformAudit } from './platform-audit.js';
@@ -23,17 +28,23 @@ export const createAuditWorker = (): Worker => {
     QUEUE_NAMES.AUDIT,
     async (queued: Job<IAuditJobData | IPlatformAuditJobData>) => {
       // The platform audit of a business no studio owns yet (REV-232) carries no studio and touches no lead
-      if (queued.name === AUDIT_JOB_NAMES.PLATFORM) return processPlatformAudit(queued as Job<IPlatformAuditJobData>);
+      if (queued.name === AUDIT_JOB_NAMES.PLATFORM)
+        return processPlatformAudit(queued as Job<IPlatformAuditJobData>);
       const job = queued as Job<IAuditJobData>;
       const { leadId, url, niche } = job.data;
-      console.log(`[AuditWorker] Received job ${job.id} for lead: ${leadId}, URL: ${url}, niche: ${niche}`);
+      console.log(
+        `[AuditWorker] Received job ${job.id} for lead: ${leadId}, URL: ${url}, niche: ${niche}`,
+      );
 
       // 1. Move the lead to AUDITING. Only a queued lead (or this job's own earlier attempt) is
       // audited; a lead that was rejected or moved on meanwhile is left alone (REV-62)
       // The job's studio, before anything is written (REV-210)
       const tenant = jobTenant(job.data.tenantId);
       const existingLead = await Lead.findOneAndUpdate(
-        withTenant(tenant, { _id: leadId, status: { $in: leadStatusesInto('AUDITING', { includeSelf: true }) } }),
+        withTenant(tenant, {
+          _id: leadId,
+          status: { $in: leadStatusesInto('AUDITING', { includeSelf: true }) },
+        }),
         { $set: { status: 'AUDITING' }, $unset: { auditError: '' } },
         { new: true },
       ).exec();
@@ -41,7 +52,9 @@ export const createAuditWorker = (): Worker => {
       if (!existingLead) {
         // A lead of another studio (or none) is not this job's to fail: nothing is written (REV-210)
         if (await Lead.exists({ _id: leadId, tenantId: { $ne: tenant } })) {
-          throw new UnrecoverableError(`Lead ${leadId} does not belong to the job's studio; nothing was written`);
+          throw new UnrecoverableError(
+            `Lead ${leadId} does not belong to the job's studio; nothing was written`,
+          );
         }
         const reason = `Lead ${leadId} is missing or no longer waiting for an audit; skipping it.`;
         console.warn(`[AuditWorker] ${reason}`);
@@ -54,7 +67,11 @@ export const createAuditWorker = (): Worker => {
         return { success: false, skipped: true, leadId, reason };
       }
 
-      await Audit.findOneAndUpdate({ leadId }, { status: 'PROCESSING' }, { new: true, ...LATEST_AUDIT }).exec();
+      await Audit.findOneAndUpdate(
+        { leadId },
+        { status: 'PROCESSING' },
+        { new: true, ...LATEST_AUDIT },
+      ).exec();
 
       console.log(`[AuditWorker] Status updated to AUDITING/PROCESSING for lead ${leadId}`);
 
@@ -62,7 +79,11 @@ export const createAuditWorker = (): Worker => {
         // 2-9. The measurement, shared with the platform audit (REV-232): the crawl, scores and the audit update
         const businessName = existingLead?.businessName || 'Business';
         // Record each model call's token usage when the provider reports it
-        const recordTokens = async (stage: string, model: string | undefined, usage: LlmUsage | undefined) => {
+        const recordTokens = async (
+          stage: string,
+          model: string | undefined,
+          usage: LlmUsage | undefined,
+        ) => {
           if (!usage) return;
           try {
             await AnalyticsEvent.create({
@@ -79,7 +100,10 @@ export const createAuditWorker = (): Worker => {
               },
             });
           } catch (eventErr) {
-            console.warn(`[AuditWorker] Failed to record token_usage event for lead ${leadId}:`, eventErr);
+            console.warn(
+              `[AuditWorker] Failed to record token_usage event for lead ${leadId}:`,
+              eventErr,
+            );
           }
         };
         const measured = await measureSite({
@@ -92,14 +116,21 @@ export const createAuditWorker = (): Worker => {
         });
         const { scores, siteComplexity, measurementErrors } = measured;
 
-        const updatedAudit = await Audit.findOneAndUpdate({ leadId }, measured.update, { new: true, ...LATEST_AUDIT }).exec();
+        const updatedAudit = await Audit.findOneAndUpdate({ leadId }, measured.update, {
+          new: true,
+          ...LATEST_AUDIT,
+        }).exec();
 
         // 10. Update Lead status to AUDITED, save totalScore, and enrich contacts if found
         // The same function fills a lead that reuses this audit at add time (REV-208), so the two cannot drift. A
         // guessed email is replaced by the one the site publishes (REV-45)
         const { set: auditedFields, clearsEmailGuess } = leadFieldsFromAudit(
           { scores, siteComplexity, extractedContacts: measured.extractedContacts },
-          { contactPhone: existingLead?.contactPhone, contactEmail: existingLead?.contactEmail, tags: existingLead?.tags },
+          {
+            contactPhone: existingLead?.contactPhone,
+            contactEmail: existingLead?.contactEmail,
+            tags: existingLead?.tags,
+          },
         );
         const leadUpdate: Record<string, unknown> = { status: 'AUDITED', ...auditedFields };
         if (clearsEmailGuess) leadUpdate['$pull'] = { tags: EMAIL_GUESSED_TAG };
@@ -107,11 +138,16 @@ export const createAuditWorker = (): Worker => {
 
         // Only a lead this run is still auditing becomes AUDITED (GENERATING → AUDITED is a failed
         // generation, not an audit); a lead rejected mid-audit stays so (REV-62)
-        const auditedLead = await Lead.findOneAndUpdate(withTenant(tenant, { _id: leadId, status: 'AUDITING' as const }), leadUpdate).exec();
+        const auditedLead = await Lead.findOneAndUpdate(
+          withTenant(tenant, { _id: leadId, status: 'AUDITING' as const }),
+          leadUpdate,
+        ).exec();
 
         // 11. Auto-chain to AI Content Generation Queue
         if (!auditedLead) {
-          console.warn(`[AuditWorker] Lead ${leadId} left AUDITING during the audit; not generating an MVP.`);
+          console.warn(
+            `[AuditWorker] Lead ${leadId} left AUDITING during the audit; not generating an MVP.`,
+          );
         } else {
           try {
             await addAiGenerationJob({
@@ -121,11 +157,16 @@ export const createAuditWorker = (): Worker => {
             });
             console.log(`[AuditWorker] Dispatched AI generation job for lead ${leadId}`);
           } catch (chainErr) {
-            console.error(`[AuditWorker] Failed to dispatch AI generation job for lead ${leadId}:`, chainErr);
+            console.error(
+              `[AuditWorker] Failed to dispatch AI generation job for lead ${leadId}:`,
+              chainErr,
+            );
           }
         }
 
-        console.log(`[AuditWorker] Successfully completed audit for lead ${leadId}:\n${measured.summary}`);
+        console.log(
+          `[AuditWorker] Successfully completed audit for lead ${leadId}:\n${measured.summary}`,
+        );
 
         return {
           success: true,

@@ -24,10 +24,17 @@ export async function contactAvailabilityByDomain(
   const domains = [...new Set(items.map((item) => item.domain.toLowerCase()))];
   if (domains.length === 0) return result;
 
-  const hashes = [...new Set(items.filter((item) => item.email).map((item) => hashAddress(item.email!)))];
+  const hashes = [
+    ...new Set(items.filter((item) => item.email).map((item) => hashAddress(item.email!))),
+  ];
   const [businesses, suppressed] = await Promise.all([
-    Business.find({ domain: { $in: domains } }, { domain: 1, contactHold: 1, optedOutAt: 1 }).lean(),
-    hashes.length > 0 ? SuppressedAddress.find({ hash: { $in: hashes } }, { hash: 1 }).lean() : Promise.resolve([]),
+    Business.find(
+      { domain: { $in: domains } },
+      { domain: 1, contactHold: 1, optedOutAt: 1 },
+    ).lean(),
+    hashes.length > 0
+      ? SuppressedAddress.find({ hash: { $in: hashes } }, { hash: 1 }).lean()
+      : Promise.resolve([]),
   ]);
   const suppressedHashes = new Set(suppressed.map((row) => row.hash));
   const byDomain = new Map(businesses.map((business) => [business.domain, business]));
@@ -41,7 +48,8 @@ export async function contactAvailabilityByDomain(
     }
     const hold = business?.contactHold;
     if (hold && now < hold.expiresAt) result.set(domain, { reason: 'held', until: hold.expiresAt });
-    else if (hold && now < hold.cooldownUntil) result.set(domain, { reason: 'cooldown', until: hold.cooldownUntil });
+    else if (hold && now < hold.cooldownUntil)
+      result.set(domain, { reason: 'cooldown', until: hold.cooldownUntil });
   }
   return result;
 }

@@ -20,7 +20,8 @@ export const RequireAdmin: React.FC = () => {
     authApi
       .me()
       .then((context) => {
-        if (live && useAuthStore.getState().session?.token === token) useAuthStore.getState().updateSession(context);
+        if (live && useAuthStore.getState().session?.token === token)
+          useAuthStore.getState().updateSession(context);
       })
       .catch(() => undefined)
       .finally(() => {

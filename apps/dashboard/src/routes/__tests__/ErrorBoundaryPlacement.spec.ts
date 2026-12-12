@@ -43,9 +43,20 @@ describe('error boundary placement (REV-212)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(apiClient, 'getLeads').mockResolvedValue({ leads: [], total: 0 });
     vi.spyOn(apiClient, 'getLeadStats').mockResolvedValue({ total: 0, byStatus: {} });
-    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({ workersOnline: false, providers: [] });
-    vi.spyOn(senderApi, 'get').mockResolvedValue({ configured: true, name: 'Studio A', address: 'a@studio-a.test' });
-    vi.spyOn(authApi, 'me').mockResolvedValue({ user: SESSION.user, organization: SESSION.organization, role: 'owner' });
+    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({
+      workersOnline: false,
+      providers: [],
+    });
+    vi.spyOn(senderApi, 'get').mockResolvedValue({
+      configured: true,
+      name: 'Studio A',
+      address: 'a@studio-a.test',
+    });
+    vi.spyOn(authApi, 'me').mockResolvedValue({
+      user: SESSION.user,
+      organization: SESSION.organization,
+      role: 'owner',
+    });
     useLeadFilterStore.getState().resetFilters();
     useAuthStore.setState({ session: SESSION });
     container = document.createElement('div');
@@ -69,7 +80,11 @@ describe('error boundary placement (REV-212)', () => {
           React.createElement(
             ThemeProvider,
             { theme: getTheme('dark', 'en') },
-            React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(RoutedApp)),
+            React.createElement(
+              MemoryRouter,
+              { initialEntries: [path] },
+              React.createElement(RoutedApp),
+            ),
           ),
         ),
       );

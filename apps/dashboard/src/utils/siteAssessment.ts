@@ -29,7 +29,13 @@ export const ASSESSMENT_CHIP_COLOR = {
 } as const satisfies Record<AssessmentFilterBucket, string>;
 
 /** Best candidates first; sites not yet judged sit between the maybes and the poor ones */
-const BUCKET_RANK: Record<AssessmentBucket, number> = { good: 0, maybe: 1, failed: 2, none: 3, poor: 4 };
+const BUCKET_RANK: Record<AssessmentBucket, number> = {
+  good: 0,
+  maybe: 1,
+  failed: 2,
+  none: 3,
+  poor: 4,
+};
 
 export function assessmentBucket(assessment: ISiteAssessment | undefined): AssessmentBucket {
   if (!assessment) return 'none';
@@ -37,7 +43,9 @@ export function assessmentBucket(assessment: ISiteAssessment | undefined): Asses
 }
 
 /** New candidates per filter bucket */
-export function countAssessments(candidates: IDiscoveryCandidate[]): Record<AssessmentFilterBucket, number> {
+export function countAssessments(
+  candidates: IDiscoveryCandidate[],
+): Record<AssessmentFilterBucket, number> {
   const counts: Record<AssessmentFilterBucket, number> = { good: 0, maybe: 0, poor: 0, failed: 0 };
   for (const c of candidates) {
     const bucket = assessmentBucket(c.assessment);
@@ -51,7 +59,10 @@ export function hasAssessments(candidates: IDiscoveryCandidate[]): boolean {
 }
 
 /** Rows in the chosen bucket; `all` keeps every row */
-export function filterByAssessment(candidates: IDiscoveryCandidate[], filter: AssessmentFilter): IDiscoveryCandidate[] {
+export function filterByAssessment(
+  candidates: IDiscoveryCandidate[],
+  filter: AssessmentFilter,
+): IDiscoveryCandidate[] {
   if (filter === 'all') return candidates;
   return candidates.filter((c) => assessmentBucket(c.assessment) === filter);
 }
@@ -61,7 +72,8 @@ export function filterByAssessment(candidates: IDiscoveryCandidate[], filter: As
  * order. Stable, so equally rated candidates keep the provider's order.
  */
 export function sortByAssessment(candidates: IDiscoveryCandidate[]): IDiscoveryCandidate[] {
-  const rank = (c: IDiscoveryCandidate) => (c.status === 'new' ? BUCKET_RANK[assessmentBucket(c.assessment)] : 10);
+  const rank = (c: IDiscoveryCandidate) =>
+    c.status === 'new' ? BUCKET_RANK[assessmentBucket(c.assessment)] : 10;
   return candidates
     .map((c, index) => ({ c, index }))
     .sort((a, b) => rank(a.c) - rank(b.c) || a.index - b.index)
@@ -71,7 +83,9 @@ export function sortByAssessment(candidates: IDiscoveryCandidate[]): IDiscoveryC
 /** New businesses start selected, except those rated poor: the operator can still tick them */
 export function defaultSelection(candidates: IDiscoveryCandidate[]): string[] {
   return candidates
-    .filter((c) => c.status === 'new' && !c.unavailable && assessmentBucket(c.assessment) !== 'poor')
+    .filter(
+      (c) => c.status === 'new' && !c.unavailable && assessmentBucket(c.assessment) !== 'poor',
+    )
     .map((c) => c.externalId);
 }
 
@@ -85,7 +99,9 @@ export type AssessmentDetail =
 /** What made the site complex, then its redesign signs; for a failed check, why it failed */
 export function assessmentDetails(assessment: ISiteAssessment): AssessmentDetail[] {
   if (assessment.outcome === 'failed') {
-    return [{ kind: 'failure', failure: assessment.failure, values: { status: assessment.httpStatus } }];
+    return [
+      { kind: 'failure', failure: assessment.failure, values: { status: assessment.httpStatus } },
+    ];
   }
   const details: AssessmentDetail[] = assessment.complexitySigns.map((sign) => ({
     kind: 'complexity',

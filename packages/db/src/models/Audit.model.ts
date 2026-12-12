@@ -2,8 +2,7 @@ import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import { IAudit, AuditStatus, AUDIT_MEASUREMENTS } from '@revamp/shared-types';
 
 export interface IAuditDocument
-  extends Omit<IAudit, '_id' | 'leadId' | 'businessId' | 'createdAt' | 'completedAt'>,
-    Document {
+  extends Omit<IAudit, '_id' | 'leadId' | 'businessId' | 'createdAt' | 'completedAt'>, Document {
   /** Absent on a platform audit, one no studio's lead ran (REV-232) */
   leadId?: Types.ObjectId;
   /** The shared business this audit measured (REV-208); other studios' leads of the business read it too */

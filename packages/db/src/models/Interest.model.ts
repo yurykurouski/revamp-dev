@@ -2,7 +2,18 @@ import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import type { NicheType } from '@revamp/shared-types';
 
 /** Same list as `Business.niche` */
-const NICHES: NicheType[] = ['dental', 'auto', 'legal', 'beauty', 'construction', 'medical', 'restaurant', 'fitness', 'real_estate', 'other'];
+const NICHES: NicheType[] = [
+  'dental',
+  'auto',
+  'legal',
+  'beauty',
+  'construction',
+  'medical',
+  'restaurant',
+  'fitness',
+  'real_estate',
+  'other',
+];
 
 /**
  * REV-236: a studio's private interest in a niche and a city. It gives no right, priority or reserved lot. `city` is
@@ -36,4 +47,5 @@ InterestSchema.index({ tenantId: 1, niche: 1, cityKey: 1 }, { unique: true });
 InterestSchema.index({ niche: 1, cityKey: 1 });
 
 export const Interest: Model<IInterestDocument> =
-  (mongoose.models.Interest as Model<IInterestDocument>) || mongoose.model<IInterestDocument>('Interest', InterestSchema);
+  (mongoose.models.Interest as Model<IInterestDocument>) ||
+  mongoose.model<IInterestDocument>('Interest', InterestSchema);

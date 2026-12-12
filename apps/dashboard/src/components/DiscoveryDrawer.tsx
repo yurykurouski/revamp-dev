@@ -33,7 +33,19 @@ const TITLE_ID = 'discovery-drawer-title';
  */
 export const DiscoveryDrawer: React.FC = () => {
   const search = useDiscoverySearch();
-  const { isOpen, close, activeJobId, status, statusFailed, statusError, finished, step, stepIndex, changeSearch, searchAgainError } = search;
+  const {
+    isOpen,
+    close,
+    activeJobId,
+    status,
+    statusFailed,
+    statusError,
+    finished,
+    step,
+    stepIndex,
+    changeSearch,
+    searchAgainError,
+  } = search;
   const { t } = useTranslation();
   const locationRef = useRef<HTMLInputElement>(null);
 
@@ -46,7 +58,12 @@ export const DiscoveryDrawer: React.FC = () => {
           <Button onClick={close} color="inherit" sx={{ fontWeight: 600 }}>
             {t('discovery.close')}
           </Button>
-          <Button variant="contained" onClick={changeSearch} startIcon={<SearchIcon />} sx={{ px: 2 }}>
+          <Button
+            variant="contained"
+            onClick={changeSearch}
+            startIcon={<SearchIcon />}
+            sx={{ px: 2 }}
+          >
             {t('discovery.changeSearch')}
           </Button>
         </DiscoveryDrawerFooter>
@@ -82,9 +99,10 @@ export const DiscoveryDrawer: React.FC = () => {
           <Typography
             variant="body2"
             sx={{
-              color: "text.secondary",
-              mt: 1.5
-            }}>
+              color: 'text.secondary',
+              mt: 1.5,
+            }}
+          >
             {t('discovery.runningHint')}
           </Typography>
         </Box>,
@@ -92,7 +110,10 @@ export const DiscoveryDrawer: React.FC = () => {
       );
     }
     if (bucket === 'failed' || !result) {
-      return renderReviewNotice(<Alert severity="error">{status.error ?? t('discovery.errors.statusFailed')}</Alert>, true);
+      return renderReviewNotice(
+        <Alert severity="error">{status.error ?? t('discovery.errors.statusFailed')}</Alert>,
+        true,
+      );
     }
     if (!Array.isArray(result.candidates)) {
       // Searches from before REV-29 imported automatically and kept no candidate list
@@ -131,8 +152,9 @@ export const DiscoveryDrawer: React.FC = () => {
           },
         },
         // The focus trap takes focus while the drawer slides in, so the form's first field gets it once it has
-        transition: { onEntered: () => locationRef.current?.focus() }
-      }}>
+        transition: { onEntered: () => locationRef.current?.focus() },
+      }}
+    >
       {/* Header: the title, "Run in background" while a search runs, and close */}
       <Box
         sx={{
@@ -146,7 +168,13 @@ export const DiscoveryDrawer: React.FC = () => {
           borderColor: 'divider',
         }}
       >
-        <Typography id={TITLE_ID} variant="h6" component="h2" sx={{ fontWeight: 700, flexGrow: 1 }} noWrap>
+        <Typography
+          id={TITLE_ID}
+          variant="h6"
+          component="h2"
+          sx={{ fontWeight: 700, flexGrow: 1 }}
+          noWrap
+        >
           {t('discovery.title')}
         </Typography>
         {activeJobId && !finished && !statusFailed && (
@@ -166,7 +194,9 @@ export const DiscoveryDrawer: React.FC = () => {
       >
         {DISCOVERY_STEPS.map((s, idx) => (
           <Step key={s} completed={idx < stepIndex}>
-            <StepLabel aria-current={idx === stepIndex ? 'step' : undefined}>{t(`discovery.steps.${s}`)}</StepLabel>
+            <StepLabel aria-current={idx === stepIndex ? 'step' : undefined}>
+              {t(`discovery.steps.${s}`)}
+            </StepLabel>
           </Step>
         ))}
       </Stepper>

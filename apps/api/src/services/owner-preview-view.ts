@@ -12,11 +12,16 @@ import type { IOwnerPreview } from '../models/OwnerRequest.model.js';
  */
 export function ownerPreviewView(preview: IOwnerPreview): IOwnerPreviewView {
   const attempts = preview.attempts ?? 0;
-  const canRetry = preview.status === 'FAILED' && attempts < OWNER_PREVIEW_MAX_ATTEMPTS && preview.error?.code !== 'demo_data';
+  const canRetry =
+    preview.status === 'FAILED' &&
+    attempts < OWNER_PREVIEW_MAX_ATTEMPTS &&
+    preview.error?.code !== 'demo_data';
   return {
     status: preview.status,
     ...(preview.status === 'READY' && preview.url ? { url: preview.url } : {}),
-    ...(preview.status === 'WAITING' && preview.waitingUntil ? { waitingUntil: preview.waitingUntil.toISOString() } : {}),
+    ...(preview.status === 'WAITING' && preview.waitingUntil
+      ? { waitingUntil: preview.waitingUntil.toISOString() }
+      : {}),
     attempts,
     canRetry,
     ...(preview.status === 'WAITING' ? { message: OWNER_PREVIEW_WAITING_MESSAGE } : {}),

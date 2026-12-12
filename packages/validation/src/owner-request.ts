@@ -17,7 +17,9 @@ export const OwnerRequestStatusSchema = z.enum(OWNER_REQUEST_STATUSES);
  * - CONFIRMATION_SENT, CONFIRMED, CONSENTED: the later tickets' steps. WITHDRAWN: the owner took the consent back.
  * - EXPIRED: the request ran out before consent; CONSENTED never expires, consent outlives the window.
  */
-export const OWNER_REQUEST_TRANSITIONS: Readonly<Record<OwnerRequestStatus, readonly OwnerRequestStatus[]>> = {
+export const OWNER_REQUEST_TRANSITIONS: Readonly<
+  Record<OwnerRequestStatus, readonly OwnerRequestStatus[]>
+> = {
   AUDITING: ['AUDITED', 'FAILED', 'EXPIRED'],
   AUDITED: ['CONFIRMATION_SENT', 'EXPIRED'],
   // The self-edge is a resend (REV-255): a new token replaces the old one
@@ -33,7 +35,10 @@ export const isOwnerRequestStatus = (status: unknown): status is OwnerRequestSta
   (OWNER_REQUEST_STATUSES as readonly unknown[]).includes(status);
 
 /** True when a request in `from` may move to `to` */
-export function canOwnerRequestTransition(from: string | null | undefined, to: OwnerRequestStatus): boolean {
+export function canOwnerRequestTransition(
+  from: string | null | undefined,
+  to: OwnerRequestStatus,
+): boolean {
   return isOwnerRequestStatus(from) && OWNER_REQUEST_TRANSITIONS[from].includes(to);
 }
 
@@ -43,10 +48,12 @@ export function ownerRequestStatusesInto(to: OwnerRequestStatus): OwnerRequestSt
 }
 
 /** The statuses that run out at `expiresAt` */
-export const OWNER_REQUEST_EXPIRABLE: readonly OwnerRequestStatus[] = ownerRequestStatusesInto('EXPIRED');
+export const OWNER_REQUEST_EXPIRABLE: readonly OwnerRequestStatus[] =
+  ownerRequestStatusesInto('EXPIRED');
 
 /** REV-257: the statuses a request may consent from (CONFIRMED only; a ready prototype is not required) */
-export const OWNER_CONSENTABLE: readonly OwnerRequestStatus[] = ownerRequestStatusesInto('CONSENTED');
+export const OWNER_CONSENTABLE: readonly OwnerRequestStatus[] =
+  ownerRequestStatusesInto('CONSENTED');
 
 /** Body of `POST /public/checks/:viewToken/consent`: the owner accepts the shown text version, nothing else */
 export const OwnerConsentSchema = z
@@ -60,7 +67,9 @@ export type OwnerConsent = z.infer<typeof OwnerConsentSchema>;
  * waits again and a stalled run that starts again; FAILED to QUEUED is the owner's retry; any state may be DELETED
  * when the request expires, and READY may only be deleted.
  */
-export const OWNER_PREVIEW_TRANSITIONS: Readonly<Record<OwnerPreviewStatus, readonly OwnerPreviewStatus[]>> = {
+export const OWNER_PREVIEW_TRANSITIONS: Readonly<
+  Record<OwnerPreviewStatus, readonly OwnerPreviewStatus[]>
+> = {
   QUEUED: ['WAITING', 'GENERATING', 'READY', 'FAILED', 'DELETED'],
   WAITING: ['WAITING', 'GENERATING', 'READY', 'FAILED', 'DELETED'],
   GENERATING: ['GENERATING', 'READY', 'FAILED', 'DELETED'],
@@ -73,7 +82,10 @@ export const isOwnerPreviewStatus = (status: unknown): status is OwnerPreviewSta
   (OWNER_PREVIEW_STATUSES as readonly unknown[]).includes(status);
 
 /** True when a preview in `from` may move to `to` */
-export function canOwnerPreviewTransition(from: string | null | undefined, to: OwnerPreviewStatus): boolean {
+export function canOwnerPreviewTransition(
+  from: string | null | undefined,
+  to: OwnerPreviewStatus,
+): boolean {
   return isOwnerPreviewStatus(from) && OWNER_PREVIEW_TRANSITIONS[from].includes(to);
 }
 
@@ -83,22 +95,33 @@ export function ownerPreviewStatusesInto(to: OwnerPreviewStatus): OwnerPreviewSt
 }
 
 /** The previews a run starts from (QUEUED or WAITING): a job that finds any other status has nothing to start, and startup recovery queues these again */
-export const OWNER_PREVIEW_PENDING: readonly OwnerPreviewStatus[] = ownerPreviewStatusesInto('GENERATING').filter((status) => status !== 'GENERATING');
+export const OWNER_PREVIEW_PENDING: readonly OwnerPreviewStatus[] = ownerPreviewStatusesInto(
+  'GENERATING',
+).filter((status) => status !== 'GENERATING');
 
 /**
  * The request statuses the prototype is made and shown in: from the confirmed address on. WITHDRAWN is left out on
  * purpose (REV-258): the view stops showing the prototype and no job claims it; the hourly deletion removes it.
  */
-export const OWNER_PREVIEW_REQUEST_STATUSES: readonly OwnerRequestStatus[] = ['CONFIRMED', 'CONSENTED'];
+export const OWNER_PREVIEW_REQUEST_STATUSES: readonly OwnerRequestStatus[] = [
+  'CONFIRMED',
+  'CONSENTED',
+];
 
 /** REV-258: the request statuses whose prototype the hourly sweep deletes (both final) */
-export const OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES: readonly OwnerRequestStatus[] = ['EXPIRED', 'WITHDRAWN'];
+export const OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES: readonly OwnerRequestStatus[] = [
+  'EXPIRED',
+  'WITHDRAWN',
+];
 
 /** REV-258: the statuses a request may be withdrawn from (CONSENTED only) */
-export const OWNER_WITHDRAWABLE: readonly OwnerRequestStatus[] = ownerRequestStatusesInto('WITHDRAWN');
+export const OWNER_WITHDRAWABLE: readonly OwnerRequestStatus[] =
+  ownerRequestStatusesInto('WITHDRAWN');
 
 /** Body of `POST /public/withdrawals` and `/lookup` (REV-258): the withdrawal token, 32 random bytes as base64url */
-export const OwnerWithdrawalTokenSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid token') }).strict();
+export const OwnerWithdrawalTokenSchema = z
+  .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid token') })
+  .strict();
 export type OwnerWithdrawalToken = z.infer<typeof OwnerWithdrawalTokenSchema>;
 
 /** A view token: 32 random bytes as base64url, 43 characters */

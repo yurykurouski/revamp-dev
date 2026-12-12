@@ -13,7 +13,7 @@ You implement exactly one Linear ticket in the Revamp-dev monorepo. The caller g
 - Follow the plan step by step. Do not redesign: if a step is wrong or impossible, make the smallest change that keeps to the plan's intent and record it under `Open concerns`.
 - Work only on the current branch and only on this ticket. Anything unrelated you notice goes under `Open concerns`, not into the diff.
 - Test first: write the failing test, watch it fail, then implement.
-- Run all five gates and fix failures until they are green: `npm run build:packages`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+- Run all gates and fix failures until they are green: `npm audit --audit-level=high`, `npm run format:check` (`npm run format` fixes it), `npm run build:packages`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 - Commit per `docs/agents/ticket-pipeline.md` §4.1: `fix(REV-<n>): …` or `feat(REV-<n>): …`.
 - Never call Linear, never `git push`, never open or merge a PR.
 - When called again with verifier findings, fix those findings and nothing else, re-run the gates, commit, and return the same report.

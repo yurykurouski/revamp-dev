@@ -76,7 +76,12 @@ describe('Lead identity (REV-35)', () => {
     it('should qualify the listing id with its provider and normalise domain and phone', () => {
       expect(leadExternalId('osm', 'node/1')).toBe('osm:node/1');
       expect(
-        leadMatchKeys({ provider: 'google', externalId: 'ChIJ1', domain: 'WWW.A.lt', phone: '+370 600 00000' }),
+        leadMatchKeys({
+          provider: 'google',
+          externalId: 'ChIJ1',
+          domain: 'WWW.A.lt',
+          phone: '+370 600 00000',
+        }),
       ).toEqual({ externalId: 'google:ChIJ1', domain: 'a.lt', phoneE164: '+37060000000' });
       expect(leadMatchKeys({ provider: 'osm', externalId: 'way/2' })).toEqual({
         externalId: 'osm:way/2',
@@ -119,9 +124,15 @@ describe('Lead identity (REV-35)', () => {
     ]);
 
     it('should match on provider id first, then domain, then phone', () => {
-      expect(match({ externalId: 'osm:node/1', domain: 'a.lt', phoneE164: '+37060000000' })).toBe('by-id');
-      expect(match({ externalId: 'osm:node/9', domain: 'a.lt', phoneE164: '+37060000000' })).toBe('by-domain');
-      expect(match({ externalId: 'osm:node/9', domain: 'b.lt', phoneE164: '+37060000000' })).toBe('by-phone');
+      expect(match({ externalId: 'osm:node/1', domain: 'a.lt', phoneE164: '+37060000000' })).toBe(
+        'by-id',
+      );
+      expect(match({ externalId: 'osm:node/9', domain: 'a.lt', phoneE164: '+37060000000' })).toBe(
+        'by-domain',
+      );
+      expect(match({ externalId: 'osm:node/9', domain: 'b.lt', phoneE164: '+37060000000' })).toBe(
+        'by-phone',
+      );
     });
 
     it('should return undefined when nothing matches', () => {
@@ -131,7 +142,9 @@ describe('Lead identity (REV-35)', () => {
 
     it('should stringify ObjectId-like ids', () => {
       const id = { toString: () => '64f0c0ffee' };
-      expect(createLeadMatcher([{ _id: id, domain: 'a.lt' }])({ externalId: 'x', domain: 'a.lt' })).toBe('64f0c0ffee');
+      expect(
+        createLeadMatcher([{ _id: id, domain: 'a.lt' }])({ externalId: 'x', domain: 'a.lt' }),
+      ).toBe('64f0c0ffee');
     });
   });
 
@@ -145,7 +158,13 @@ describe('Lead identity (REV-35)', () => {
         no_website: 1,
         invalid: 0,
       });
-      expect(countCandidatesByStatus([])).toEqual({ new: 0, existing_lead: 0, duplicate: 0, no_website: 0, invalid: 0 });
+      expect(countCandidatesByStatus([])).toEqual({
+        new: 0,
+        existing_lead: 0,
+        duplicate: 0,
+        no_website: 0,
+        invalid: 0,
+      });
     });
   });
 });

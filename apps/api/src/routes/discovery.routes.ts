@@ -1,5 +1,9 @@
 import { Router } from 'express';
-import { ImportDiscoverySchema, ReverseGeocodeQuerySchema, StartDiscoverySchema } from '@revamp/validation';
+import {
+  ImportDiscoverySchema,
+  ReverseGeocodeQuerySchema,
+  StartDiscoverySchema,
+} from '@revamp/validation';
 import { validateBody, validateQuery } from '../middlewares/validate.js';
 import {
   startDiscovery,

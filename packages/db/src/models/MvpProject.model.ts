@@ -2,7 +2,8 @@ import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import { IMvpProject } from '@revamp/shared-types';
 
 export interface IMvpProjectDocument
-  extends Omit<IMvpProject, '_id' | 'leadId' | 'auditId' | 'tenantId' | 'createdAt' | 'updatedAt'>,
+  extends
+    Omit<IMvpProject, '_id' | 'leadId' | 'auditId' | 'tenantId' | 'createdAt' | 'updatedAt'>,
     Document {
   /** The studio of the lead (REV-209); absent on records made before the migration */
   tenantId?: Types.ObjectId;
@@ -94,4 +95,5 @@ const MvpProjectSchema = new Schema<IMvpProjectDocument>(
 );
 
 export const MvpProject: Model<IMvpProjectDocument> =
-  mongoose.models['MvpProject'] || mongoose.model<IMvpProjectDocument>('MvpProject', MvpProjectSchema);
+  mongoose.models['MvpProject'] ||
+  mongoose.model<IMvpProjectDocument>('MvpProject', MvpProjectSchema);

@@ -6,11 +6,7 @@ import type { Frame, Page } from 'playwright';
  * (accept button matched by its label), `dismissed:overlay` (leftover consent overlay hidden),
  * `not_found`, `timeout` or `error`.
  */
-export type CookieConsentOutcome =
-  | `dismissed:${string}`
-  | 'not_found'
-  | 'timeout'
-  | 'error';
+export type CookieConsentOutcome = `dismissed:${string}` | 'not_found' | 'timeout' | 'error';
 
 export interface CookieConsentOptions {
   /** Hard budget for detection and dismissal. The step never fails or stalls the audit. */
@@ -62,7 +58,10 @@ export const CONSENT_PLATFORMS: ConsentPlatform[] = [
   {
     name: 'quantcast',
     banner: '#qc-cmp2-container, #qc-cmp2-ui',
-    accept: ['#qc-cmp2-ui button[mode="primary"]', '.qc-cmp2-summary-buttons button[mode="primary"]'],
+    accept: [
+      '#qc-cmp2-ui button[mode="primary"]',
+      '.qc-cmp2-summary-buttons button[mode="primary"]',
+    ],
   },
   {
     name: 'usercentrics',
@@ -109,32 +108,106 @@ export const CONSENT_PLATFORMS: ConsentPlatform[] = [
  */
 export const ACCEPT_PHRASES: string[] = [
   // Accept all
-  'accept all', 'accept all cookies', 'allow all', 'allow all cookies', 'accept and close', 'agree and close',
-  'akceptuj wszystkie', 'akceptuję wszystkie', 'zaakceptuj wszystkie', 'zezwól na wszystkie', 'akceptuję wszystkie pliki cookie',
-  'принять все', 'принять всё', 'разрешить все', 'принять все cookie', 'принять все файлы cookie',
-  'прыняць усе', 'дазволіць усе',
-  'priimti visus', 'leisti visus', 'sutinku su visais', 'priimti visus slapukus',
-  'alle akzeptieren', 'alles akzeptieren', 'alle cookies akzeptieren', 'alle zulassen',
-  'tout accepter', 'accepter tout', 'accepter et fermer', 'accepter les cookies',
-  'прийняти все', 'прийняти всі', 'дозволити все', 'дозволити всі',
+  'accept all',
+  'accept all cookies',
+  'allow all',
+  'allow all cookies',
+  'accept and close',
+  'agree and close',
+  'akceptuj wszystkie',
+  'akceptuję wszystkie',
+  'zaakceptuj wszystkie',
+  'zezwól na wszystkie',
+  'akceptuję wszystkie pliki cookie',
+  'принять все',
+  'принять всё',
+  'разрешить все',
+  'принять все cookie',
+  'принять все файлы cookie',
+  'прыняць усе',
+  'дазволіць усе',
+  'priimti visus',
+  'leisti visus',
+  'sutinku su visais',
+  'priimti visus slapukus',
+  'alle akzeptieren',
+  'alles akzeptieren',
+  'alle cookies akzeptieren',
+  'alle zulassen',
+  'tout accepter',
+  'accepter tout',
+  'accepter et fermer',
+  'accepter les cookies',
+  'прийняти все',
+  'прийняти всі',
+  'дозволити все',
+  'дозволити всі',
   // Accept / agree
-  'accept', 'accept cookies', 'i accept', 'agree', 'i agree', 'yes i agree', 'allow', 'allow cookies',
-  'akceptuję', 'akceptuj', 'zaakceptuj', 'zgadzam się', 'zgoda', 'przejdź do serwisu',
-  'принять', 'принимаю', 'согласен', 'согласна', 'я согласен', 'соглашаюсь',
-  'прыняць', 'згодны', 'згодна', 'пагаджаюся',
-  'sutinku', 'priimti', 'leisti',
-  'akzeptieren', 'zustimmen', 'einverstanden', 'ich stimme zu',
-  'accepter', "j'accepte", "d'accord",
-  'прийняти', 'погоджуюсь', 'погоджуюся', 'згоден', 'згодна',
+  'accept',
+  'accept cookies',
+  'i accept',
+  'agree',
+  'i agree',
+  'yes i agree',
+  'allow',
+  'allow cookies',
+  'akceptuję',
+  'akceptuj',
+  'zaakceptuj',
+  'zgadzam się',
+  'zgoda',
+  'przejdź do serwisu',
+  'принять',
+  'принимаю',
+  'согласен',
+  'согласна',
+  'я согласен',
+  'соглашаюсь',
+  'прыняць',
+  'згодны',
+  'згодна',
+  'пагаджаюся',
+  'sutinku',
+  'priimti',
+  'leisti',
+  'akzeptieren',
+  'zustimmen',
+  'einverstanden',
+  'ich stimme zu',
+  'accepter',
+  "j'accepte",
+  "d'accord",
+  'прийняти',
+  'погоджуюсь',
+  'погоджуюся',
+  'згоден',
+  'згодна',
   // Close / acknowledge
-  'got it', 'ok', 'okay', 'understood', 'continue', 'close',
-  'rozumiem', 'zamknij',
-  'понятно', 'хорошо', 'ок', 'закрыть',
-  'зразумела', 'добра', 'зачыніць',
-  'gerai', 'supratau', 'uždaryti',
-  'verstanden', 'schließen',
-  'compris', 'fermer',
-  'зрозуміло', 'добре', 'закрити',
+  'got it',
+  'ok',
+  'okay',
+  'understood',
+  'continue',
+  'close',
+  'rozumiem',
+  'zamknij',
+  'понятно',
+  'хорошо',
+  'ок',
+  'закрыть',
+  'зразумела',
+  'добра',
+  'зачыніць',
+  'gerai',
+  'supratau',
+  'uždaryti',
+  'verstanden',
+  'schließen',
+  'compris',
+  'fermer',
+  'зрозуміло',
+  'добре',
+  'закрити',
 ];
 
 /**
@@ -190,7 +263,8 @@ export function acceptKnownPlatformInPage(platforms: ConsentPlatform[]): string 
   };
   const isVisible = (el: Element): boolean => {
     const style = window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0)
+      return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
   };
@@ -259,7 +333,8 @@ export function clickAcceptByTextInPage(args: {
       .trim();
   const isVisible = (el: Element): boolean => {
     const style = window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0)
+      return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
   };
@@ -307,7 +382,10 @@ export function clickAcceptByTextInPage(args: {
  * In-page step 3: hide fixed/sticky overlays that look like consent UI and lift the scroll lock.
  * Returns the number of overlays hidden.
  */
-export function hideConsentOverlaysInPage(args: { selector: string; contextPattern: string }): number {
+export function hideConsentOverlaysInPage(args: {
+  selector: string;
+  contextPattern: string;
+}): number {
   const context = new RegExp(args.contextPattern, 'i');
   const isVisible = (el: Element): boolean => {
     const style = window.getComputedStyle(el);
@@ -331,7 +409,11 @@ export function hideConsentOverlaysInPage(args: { selector: string; contextPatte
       if (!isPinned(node)) continue;
       const tag = node.tagName.toLowerCase();
       if (tag === 'header' || tag === 'nav') return;
-      if (!isVisible(node) || !context.test(`${node.id} ${node.className} ${node.textContent || ''}`)) return;
+      if (
+        !isVisible(node) ||
+        !context.test(`${node.id} ${node.className} ${node.textContent || ''}`)
+      )
+        return;
       hidden.add(node as HTMLElement);
       return;
     }
@@ -438,7 +520,9 @@ export class CookieConsentService {
 
   /** Steps 1 and 2. Returns the outcome when something was clicked, otherwise null. */
   private async clickPass(page: Page): Promise<CookieConsentOutcome | null> {
-    const platform = await page.evaluate(acceptKnownPlatformInPage, CONSENT_PLATFORMS).catch(() => null);
+    const platform = await page
+      .evaluate(acceptKnownPlatformInPage, CONSENT_PLATFORMS)
+      .catch(() => null);
     if (platform) return `dismissed:cmp:${platform}`;
 
     const mainFrame = page.mainFrame();

@@ -1,5 +1,10 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
-import { EMAIL_DELIVERY_MODES, PLATFORM_EMAIL_KINDS, type EmailDeliveryMode, type PlatformEmailKind } from '@revamp/shared-types';
+import {
+  EMAIL_DELIVERY_MODES,
+  PLATFORM_EMAIL_KINDS,
+  type EmailDeliveryMode,
+  type PlatformEmailKind,
+} from '@revamp/shared-types';
 
 /**
  * REV-255: the platform outbox. Mail the platform itself would send (today the owner's address confirmation) is rendered

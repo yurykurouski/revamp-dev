@@ -25,17 +25,22 @@ const lead: ILeadItem = {
   createdAt: new Date().toISOString(),
 };
 
-
 /** The email step as the review wires it: the draft is shared by the editor and the action bar */
-const EmailStep: React.FC<Omit<React.ComponentProps<typeof ReviewActionBar>, 'step' | 'onBack' | 'onNext' | 'getDraft'>> = (
-  props,
-) => {
+const EmailStep: React.FC<
+  Omit<React.ComponentProps<typeof ReviewActionBar>, 'step' | 'onBack' | 'onNext' | 'getDraft'>
+> = (props) => {
   const draft = useEmailDraft(props.lead);
   return React.createElement(
     React.Fragment,
     null,
     React.createElement(EmailDraftEditor, { lead: props.lead, draft }),
-    React.createElement(ReviewActionBar, { ...props, step: 'email', onBack: () => {}, onNext: () => {}, getDraft: draft.rendered }),
+    React.createElement(ReviewActionBar, {
+      ...props,
+      step: 'email',
+      onBack: () => {},
+      onNext: () => {},
+      getDraft: draft.rendered,
+    }),
   );
 };
 
@@ -55,7 +60,10 @@ describe('lead review approve (REV-72, REV-77)', () => {
     document.body.innerHTML = '';
   });
 
-  const mount = (onApprove: (draft: IEmailDraft) => Promise<void>, onSendTest = vi.fn().mockResolvedValue(undefined)) =>
+  const mount = (
+    onApprove: (draft: IEmailDraft) => Promise<void>,
+    onSendTest = vi.fn().mockResolvedValue(undefined),
+  ) =>
     act(async () => {
       root.render(
         React.createElement(EmailStep, { lead, onApprove, onSendTest, onReject: async () => {} }),
@@ -88,7 +96,9 @@ describe('lead review approve (REV-72, REV-77)', () => {
     await mount(onApprove, onSendTest);
 
     await act(async () => button(en.email.sendTestToMe)!.click());
-    await act(async () => document.body.querySelector<HTMLButtonElement>('[data-testid="send-test-submit"]')!.click());
+    await act(async () =>
+      document.body.querySelector<HTMLButtonElement>('[data-testid="send-test-submit"]')!.click(),
+    );
     await armApprove();
     await act(async () => button(en.email.approve)!.click());
 

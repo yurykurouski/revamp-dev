@@ -39,7 +39,12 @@ function drawEra(rng: Rng): number {
 }
 
 /** Every lot consumes the same number of draws whatever is measured, so a scenario's lots do not depend on sigma */
-export function generateLots(rng: Rng, count: number, valueSigma: number, settings: LotPriceSettings): SimLot[] {
+export function generateLots(
+  rng: Rng,
+  count: number,
+  valueSigma: number,
+  settings: LotPriceSettings,
+): SimLot[] {
   const lots: SimLot[] = [];
   for (let index = 0; index < count; index++) {
     const era = drawEra(rng);
@@ -51,13 +56,16 @@ export function generateLots(rng: Rng, count: number, valueSigma: number, settin
     const missing = LOT_PRICE_SIGNALS.map(() => rng() < MISSING_CHANCE);
     const missingSignals = LOT_PRICE_SIGNALS.filter((_, i) => missing[i]);
     const audit = {} as Record<string, unknown>;
-    if (!missing[0]) audit["siteEra"] = { score: era };
-    if (!missing[1]) audit["a11ySummary"] = { violationsCount: violations };
-    if (!missing[2]) audit["scores"] = { standards };
-    if (!missing[3]) audit["webVitals"] = { lcp };
+    if (!missing[0]) audit['siteEra'] = { score: era };
+    if (!missing[1]) audit['a11ySummary'] = { violationsCount: violations };
+    if (!missing[2]) audit['scores'] = { standards };
+    if (!missing[3]) audit['webVitals'] = { lcp };
     const price = priceFromAudit(audit as unknown as PriceableAudit, settings);
     const value = logNormal(rng, valueSigma);
-    const trueValueCents = Math.max(1, Math.round(BASE_VALUE_CENTS * (0.4 + 1.2 * (price.need ?? 0.5)) * value));
+    const trueValueCents = Math.max(
+      1,
+      Math.round(BASE_VALUE_CENTS * (0.4 + 1.2 * (price.need ?? 0.5)) * value),
+    );
     lots.push({
       index,
       missingSignals,

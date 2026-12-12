@@ -27,18 +27,23 @@ import { AppError } from '../middlewares/errorHandler.js';
 import { tenantIdOf, type TenantScope } from '../data/tenant-scope.js';
 import { LeadService } from './lead.service.js';
 
-
 /**
  * Finds which candidates are already leads, matching on the provider id, domain and phone.
  * Returns the matching lead id per candidate externalId. Only the studio's own leads count (REV-209): a site another
  * studio has is still new here.
  */
-async function findExistingLeadIds(scope: TenantScope, candidates: IDiscoveryCandidate[]): Promise<Map<string, string>> {
+async function findExistingLeadIds(
+  scope: TenantScope,
+  candidates: IDiscoveryCandidate[],
+): Promise<Map<string, string>> {
   const keyed = candidates.map((c) => ({ externalId: c.externalId, keys: leadMatchKeys(c) }));
   const filter = leadMatchFilter(keyed.map((k) => k.keys));
   if (!filter) return new Map();
 
-  const leads = (await scope.leads.find(filter, LEAD_IDENTITY_PROJECTION).lean().exec()) as LeadIdentity[];
+  const leads = (await scope.leads
+    .find(filter, LEAD_IDENTITY_PROJECTION)
+    .lean()
+    .exec()) as LeadIdentity[];
   const match = createLeadMatcher(leads);
   const result = new Map<string, string>();
   for (const { externalId, keys } of keyed) {
@@ -53,8 +58,12 @@ async function findExistingLeadIds(scope: TenantScope, candidates: IDiscoveryCan
  * addresses (reason and date only, never who holds it). The address checked is the candidate's own or the `info@`
  * guess the import would use.
  */
-async function findUnavailable(candidates: IDiscoveryCandidate[]): Promise<Map<string, ContactAvailability>> {
-  const items = candidates.filter((c) => c.domain).map((c) => ({ domain: c.domain!, email: c.email ?? `info@${c.domain}` }));
+async function findUnavailable(
+  candidates: IDiscoveryCandidate[],
+): Promise<Map<string, ContactAvailability>> {
+  const items = candidates
+    .filter((c) => c.domain)
+    .map((c) => ({ domain: c.domain!, email: c.email ?? `info@${c.domain}` }));
   return contactAvailabilityByDomain(items);
 }
 
@@ -81,7 +90,8 @@ async function getOwnedJob(scope: TenantScope, jobId: string) {
 }
 
 /** The search parameters without the studio, which the caller already knows */
-const publicParams = ({ tenantId: _tenantId, ...params }: IDiscoveryJobData): IDiscoveryJobData => params;
+const publicParams = ({ tenantId: _tenantId, ...params }: IDiscoveryJobData): IDiscoveryJobData =>
+  params;
 
 interface NominatimReverseResponse {
   error?: string;
@@ -120,7 +130,7 @@ export class DiscoveryService {
       state,
       params: publicParams(job.data),
       result: await DiscoveryService.withCurrentLeads(scope, job.returnvalue ?? null),
-      error: state === 'failed' ? job.failedReason ?? 'Unknown error' : null,
+      error: state === 'failed' ? (job.failedReason ?? 'Unknown error') : null,
       attemptsMade: job.attemptsMade,
       createdAt: new Date(job.timestamp).toISOString(),
       finishedAt: job.finishedOn ? new Date(job.finishedOn).toISOString() : null,
@@ -131,11 +141,17 @@ export class DiscoveryService {
    * Re-checks `new` candidates against current leads, so imported ones (or leads added since the
    * search) show as existing_lead
    */
-  static async withCurrentLeads(scope: TenantScope, result: IDiscoveryJobResult | null): Promise<IDiscoveryJobResult | null> {
+  static async withCurrentLeads(
+    scope: TenantScope,
+    result: IDiscoveryJobResult | null,
+  ): Promise<IDiscoveryJobResult | null> {
     // Jobs from before REV-29 have no candidate list
     if (!result || !Array.isArray(result.candidates)) return result;
 
-    const leadIds = await findExistingLeadIds(scope, result.candidates.filter((c) => c.status === 'new'));
+    const leadIds = await findExistingLeadIds(
+      scope,
+      result.candidates.filter((c) => c.status === 'new'),
+    );
     const refreshed = result.candidates.map((c): IDiscoveryCandidate => {
       const leadId = c.status === 'new' ? leadIds.get(c.externalId) : undefined;
       return leadId ? { ...c, status: 'existing_lead', leadId } : c;
@@ -143,8 +159,17 @@ export class DiscoveryService {
     // REV-225: a candidate that is still new may be held by another studio, in cooldown or opted out
     const unavailable = await findUnavailable(refreshed.filter((c) => c.status === 'new'));
     const candidates = refreshed.map((c): IDiscoveryCandidate => {
-      const why = c.status === 'new' && c.domain ? unavailable.get(c.domain.toLowerCase()) : undefined;
-      return why ? { ...c, unavailable: { reason: why.reason, ...(why.until ? { until: why.until.toISOString() } : {}) } } : c;
+      const why =
+        c.status === 'new' && c.domain ? unavailable.get(c.domain.toLowerCase()) : undefined;
+      return why
+        ? {
+            ...c,
+            unavailable: {
+              reason: why.reason,
+              ...(why.until ? { until: why.until.toISOString() } : {}),
+            },
+          }
+        : c;
     });
     // `counts` stays as the worker recorded it at search time
     return { ...result, candidates };
@@ -154,7 +179,11 @@ export class DiscoveryService {
    * Imports the operator's selection from a finished discovery job as QUEUED leads with audits.
    * Candidate data always comes from the job's stored result, never from the request.
    */
-  static async importCandidates(scope: TenantScope, jobId: string, dto: ImportDiscoveryDto): Promise<IDiscoveryImportResult> {
+  static async importCandidates(
+    scope: TenantScope,
+    jobId: string,
+    dto: ImportDiscoveryDto,
+  ): Promise<IDiscoveryImportResult> {
     const job = await getOwnedJob(scope, jobId);
     if ((await job.getState()) !== 'completed') {
       throw new AppError(409, 'DISCOVERY_JOB_NOT_COMPLETED', 'Discovery job has not completed yet');
@@ -169,7 +198,11 @@ export class DiscoveryService {
     );
 
     // REV-225: re-checked at import; the grant in the add-lead transaction is still the one rule
-    const unavailable = await findUnavailable(selected.filter((c): c is IDiscoveryCandidate => c?.status === 'new' && !leadIds.has(c.externalId)));
+    const unavailable = await findUnavailable(
+      selected.filter(
+        (c): c is IDiscoveryCandidate => c?.status === 'new' && !leadIds.has(c.externalId),
+      ),
+    );
 
     const results: IDiscoveryImportResult['results'] = [];
     // REV-202: once the audit queue is down, the rest are not created; each would wait out the timeout
@@ -192,7 +225,11 @@ export class DiscoveryService {
 
       const why = unavailable.get(candidate.domain.toLowerCase());
       if (why) {
-        results.push({ externalId, outcome: UNAVAILABLE_OUTCOME[why.reason], ...(why.until ? { until: why.until.toISOString() } : {}) });
+        results.push({
+          externalId,
+          outcome: UNAVAILABLE_OUTCOME[why.reason],
+          ...(why.until ? { until: why.until.toISOString() } : {}),
+        });
         continue;
       }
 
@@ -232,12 +269,18 @@ export class DiscoveryService {
         // The right was refused at the add, after the read above (REV-225): not a failure, and the loop goes on
         const refused = error instanceof AppError ? REFUSAL_OUTCOME[error.code] : undefined;
         if (refused) {
-          const details = error instanceof AppError ? (error.details as { expiresAt?: string; availableAt?: string } | undefined) : undefined;
+          const details =
+            error instanceof AppError
+              ? (error.details as { expiresAt?: string; availableAt?: string } | undefined)
+              : undefined;
           const until = details?.expiresAt ?? details?.availableAt;
           results.push({ externalId, outcome: refused, ...(until ? { until } : {}) });
           continue;
         }
-        console.error(`[Discovery] Failed to import ${candidate.name} (${candidate.domain}):`, error);
+        console.error(
+          `[Discovery] Failed to import ${candidate.name} (${candidate.domain}):`,
+          error,
+        );
         if (error instanceof AppError && error.code === 'AUDIT_QUEUE_UNAVAILABLE') {
           // The lead was saved and is AUDIT_FAILED, so the operator can retry its audit
           queueDown = true;

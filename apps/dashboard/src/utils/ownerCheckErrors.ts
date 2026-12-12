@@ -19,7 +19,9 @@ export function ownerCheckErrorMessage(t: TFunction, error: unknown): string {
         return t('ownerCheck.errors.captchaUnavailable');
       case 'RATE_LIMITED': {
         const seconds = retryAfterSeconds(error);
-        return seconds === undefined ? t('ownerCheck.errors.rateLimitedShortly') : t('ownerCheck.errors.rateLimited', { minutes: Math.ceil(seconds / 60) });
+        return seconds === undefined
+          ? t('ownerCheck.errors.rateLimitedShortly')
+          : t('ownerCheck.errors.rateLimited', { minutes: Math.ceil(seconds / 60) });
       }
       case 'OWNER_ADDRESS_NOT_ALLOWED':
         return t('ownerCheck.errors.addressNotAllowed');

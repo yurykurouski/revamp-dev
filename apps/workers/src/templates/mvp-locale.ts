@@ -10,7 +10,8 @@
 export const MVP_UI_LANGUAGES = ['en', 'ru', 'be', 'pl', 'lt'] as const;
 export type MvpUiLanguage = (typeof MVP_UI_LANGUAGES)[number];
 
-type Niche = 'dental' | 'auto' | 'legal' | 'beauty' | 'restaurant' | 'fitness' | 'real_estate' | 'other';
+type Niche =
+  'dental' | 'auto' | 'legal' | 'beauty' | 'restaurant' | 'fitness' | 'real_estate' | 'other';
 
 export interface MvpStrings {
   // Template chrome
@@ -104,7 +105,8 @@ const en: MvpStrings = {
   sending: 'Sending...',
   successTitle: 'Thank you for reaching out!',
   successDescription: 'Your request has been received. Our specialist will contact you shortly.',
-  successDetail: 'Thank you, {name}! Your request for "{service}" has been received. We will call you back at {phone} shortly.',
+  successDetail:
+    'Thank you, {name}! Your request for "{service}" has been received. We will call you back at {phone} shortly.',
   sendAnother: 'Send another request',
   builtBy: 'Prototype built by the Revamp platform',
   contactsTitle: 'Contacts',
@@ -176,12 +178,14 @@ const ru: MvpStrings = {
   generalConsultation: 'Общая консультация',
   notesLabel: 'Комментарии или пожелания',
   notesPlaceholder: 'Добавьте детали или удобное время визита...',
-  consent: 'Я даю согласие на обработку персональных данных и принимаю политику конфиденциальности.',
+  consent:
+    'Я даю согласие на обработку персональных данных и принимаю политику конфиденциальности.',
   bookNow: 'Записаться',
   sending: 'Отправка...',
   successTitle: 'Спасибо за обращение!',
   successDescription: 'Ваша заявка получена. Наш специалист скоро свяжется с вами.',
-  successDetail: 'Спасибо, {name}! Ваша заявка на «{service}» получена. Мы перезвоним вам по номеру {phone} в ближайшее время.',
+  successDetail:
+    'Спасибо, {name}! Ваша заявка на «{service}» получена. Мы перезвоним вам по номеру {phone} в ближайшее время.',
   sendAnother: 'Отправить ещё одну заявку',
   builtBy: 'Прототип создан платформой Revamp',
   contactsTitle: 'Контакты',
@@ -258,7 +262,8 @@ const be: MvpStrings = {
   sending: 'Адпраўка...',
   successTitle: 'Дзякуй за зварот!',
   successDescription: 'Ваша заяўка атрымана. Наш спецыяліст хутка звяжацца з вамі.',
-  successDetail: 'Дзякуй, {name}! Ваша заяўка на «{service}» атрымана. Мы хутка перазвонім вам па нумары {phone}.',
+  successDetail:
+    'Дзякуй, {name}! Ваша заяўка на «{service}» атрымана. Мы хутка перазвонім вам па нумары {phone}.',
   sendAnother: 'Адправіць яшчэ адну заяўку',
   builtBy: 'Прататып створаны платформай Revamp',
   contactsTitle: 'Кантакты',
@@ -330,12 +335,15 @@ const pl: MvpStrings = {
   generalConsultation: 'Konsultacja ogólna',
   notesLabel: 'Uwagi lub prośby',
   notesPlaceholder: 'Dodaj szczegóły lub preferowany termin wizyty...',
-  consent: 'Wyrażam zgodę na przetwarzanie moich danych osobowych i akceptuję politykę prywatności.',
+  consent:
+    'Wyrażam zgodę na przetwarzanie moich danych osobowych i akceptuję politykę prywatności.',
   bookNow: 'Umów się',
   sending: 'Wysyłanie...',
   successTitle: 'Dziękujemy za kontakt!',
-  successDescription: 'Twoje zgłoszenie zostało przyjęte. Nasz specjalista wkrótce się z Tobą skontaktuje.',
-  successDetail: 'Dziękujemy, {name}! Twoje zgłoszenie dotyczące „{service}” zostało przyjęte. Wkrótce oddzwonimy pod numer {phone}.',
+  successDescription:
+    'Twoje zgłoszenie zostało przyjęte. Nasz specjalista wkrótce się z Tobą skontaktuje.',
+  successDetail:
+    'Dziękujemy, {name}! Twoje zgłoszenie dotyczące „{service}” zostało przyjęte. Wkrótce oddzwonimy pod numer {phone}.',
   sendAnother: 'Wyślij kolejne zgłoszenie',
   builtBy: 'Prototyp stworzony przez platformę Revamp',
   contactsTitle: 'Kontakt',
@@ -412,7 +420,8 @@ const lt: MvpStrings = {
   sending: 'Siunčiama...',
   successTitle: 'Ačiū, kad susisiekėte!',
   successDescription: 'Jūsų užklausa gauta. Mūsų specialistas netrukus su jumis susisieks.',
-  successDetail: 'Ačiū, {name}! Jūsų užklausa „{service}“ gauta. Netrukus paskambinsime numeriu {phone}.',
+  successDetail:
+    'Ačiū, {name}! Jūsų užklausa „{service}“ gauta. Netrukus paskambinsime numeriu {phone}.',
   sendAnother: 'Siųsti kitą užklausą',
   builtBy: 'Prototipą sukūrė Revamp platforma',
   contactsTitle: 'Kontaktai',
@@ -484,7 +493,9 @@ export function sanitizeLanguageTag(raw?: string | null): string | undefined {
 /** Fixed UI text for a site language; languages without a dictionary get English */
 export function getMvpStrings(language?: string | null): MvpStrings {
   const code = parseLanguageTag(language) ?? 'en';
-  return (MVP_UI_LANGUAGES as readonly string[]).includes(code) ? DICTIONARIES[code as MvpUiLanguage] : en;
+  return (MVP_UI_LANGUAGES as readonly string[]).includes(code)
+    ? DICTIONARIES[code as MvpUiLanguage]
+    : en;
 }
 
 /** English name of a language code for LLM instructions ("pl" → "Polish") */

@@ -81,7 +81,11 @@ export function createKeyedRateLimiter(options: KeyedRateLimiterOptions): Reques
         if (count > limit) {
           const retryAfterSeconds = Math.max(1, (windowIndex + 1) * windowSeconds - nowSec);
           res.setHeader('Retry-After', retryAfterSeconds);
-          next(new AppError(429, 'RATE_LIMITED', 'Too many requests, try again later', { retryAfterSeconds }));
+          next(
+            new AppError(429, 'RATE_LIMITED', 'Too many requests, try again later', {
+              retryAfterSeconds,
+            }),
+          );
           return;
         }
         next();
@@ -115,11 +119,17 @@ export function createTenantRateLimiter(options: TenantRateLimiterOptions): Requ
 }
 
 /** The runtime store: one MULTI (INCR, EXPIRE; the key holds the window index, so a repeated EXPIRE is harmless and Redis 6 works) per request; refuses at once while Redis is not ready */
-export function redisRateLimitStore(connection: Pick<Redis, 'status' | 'multi'>, timeoutMs: number): RateLimitStore {
+export function redisRateLimitStore(
+  connection: Pick<Redis, 'status' | 'multi'>,
+  timeoutMs: number,
+): RateLimitStore {
   return {
     async hit(key, windowSeconds) {
       if (connection.status !== 'ready') throw new Error('Redis is not ready');
-      const results = await withDeadline(connection.multi().incr(key).expire(key, windowSeconds).exec(), timeoutMs);
+      const results = await withDeadline(
+        connection.multi().incr(key).expire(key, windowSeconds).exec(),
+        timeoutMs,
+      );
       const [incr] = results ?? [];
       if (!incr || incr[0]) throw incr?.[0] ?? new Error('Redis returned no count');
       return Number(incr[1]);

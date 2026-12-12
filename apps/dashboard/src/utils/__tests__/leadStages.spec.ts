@@ -39,7 +39,15 @@ describe('lead stages (REV-62)', () => {
   });
 
   it('has no column for a status the shared list does not have', () => {
-    for (const removed of ['PENDING', 'MVP_READY', 'AWAITING_APPROVAL', 'APPROVED', 'DISPATCHED', 'REPLIED', '']) {
+    for (const removed of [
+      'PENDING',
+      'MVP_READY',
+      'AWAITING_APPROVAL',
+      'APPROVED',
+      'DISPATCHED',
+      'REPLIED',
+      '',
+    ]) {
       expect(leadStage(removed)).toBeUndefined();
     }
   });
@@ -88,21 +96,43 @@ describe('Review-queue buckets (REV-76)', () => {
 
   it('counts a list of leads per bucket', () => {
     const counts = countLeadsByBucket(
-      ['NEEDS_APPROVAL', 'AUDIT_FAILED', 'QUEUED', 'SENT', 'REJECTED', 'ARCHIVED'].map((status) => ({ status })),
+      ['NEEDS_APPROVAL', 'AUDIT_FAILED', 'QUEUED', 'SENT', 'REJECTED', 'ARCHIVED'].map(
+        (status) => ({ status }),
+      ),
     );
     expect(counts).toEqual({ ALL: 6, needs_you: 2, in_progress: 1, outreach: 1, closed: 1 });
-    expect(countLeadsByBucket([])).toEqual({ ALL: 0, needs_you: 0, in_progress: 0, outreach: 0, closed: 0 });
+    expect(countLeadsByBucket([])).toEqual({
+      ALL: 0,
+      needs_you: 0,
+      in_progress: 0,
+      outreach: 0,
+      closed: 0,
+    });
   });
 
   it('counts the pipeline stats per bucket', () => {
-    expect(countStatsByBucket({ NEEDS_APPROVAL: 3, AUDIT_FAILED: 1, AUDITING: 2, OPENED: 4, ENGAGED: 5 })).toEqual({
+    expect(
+      countStatsByBucket({
+        NEEDS_APPROVAL: 3,
+        AUDIT_FAILED: 1,
+        AUDITING: 2,
+        OPENED: 4,
+        ENGAGED: 5,
+      }),
+    ).toEqual({
       ALL: 15,
       needs_you: 4,
       in_progress: 2,
       outreach: 4,
       closed: 5,
     });
-    expect(countStatsByBucket({})).toEqual({ ALL: 0, needs_you: 0, in_progress: 0, outreach: 0, closed: 0 });
+    expect(countStatsByBucket({})).toEqual({
+      ALL: 0,
+      needs_you: 0,
+      in_progress: 0,
+      outreach: 0,
+      closed: 0,
+    });
   });
 });
 
@@ -118,7 +148,8 @@ describe('status chip colors (REV-79)', () => {
 
   it('knows only the shared statuses', () => {
     for (const status of LEAD_STATUSES) expect(isKnownLeadStatus(status)).toBe(true);
-    for (const unknown of ['ARCHIVED', 'constructor', '']) expect(isKnownLeadStatus(unknown)).toBe(false);
+    for (const unknown of ['ARCHIVED', 'constructor', ''])
+      expect(isKnownLeadStatus(unknown)).toBe(false);
   });
 });
 
@@ -143,7 +174,10 @@ describe('groupLeadsByStage (REV-247)', () => {
   const lead = (id: string, status: string) => ({ id, status }) as ILeadItem;
 
   it('puts every lead in exactly one stage and keeps the order inside it', () => {
-    const leads = LEAD_STATUSES.flatMap((status, i) => [lead(`a${i}`, status), lead(`b${i}`, status)]);
+    const leads = LEAD_STATUSES.flatMap((status, i) => [
+      lead(`a${i}`, status),
+      lead(`b${i}`, status),
+    ]);
     const groups = groupLeadsByStage(leads);
     expect(Object.keys(groups).sort()).toEqual([...STAGES].sort());
     expect(Object.values(groups).flat()).toHaveLength(leads.length);

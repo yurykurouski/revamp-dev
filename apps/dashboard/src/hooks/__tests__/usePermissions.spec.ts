@@ -23,7 +23,11 @@ describe('usePermissions (REV-207)', () => {
   let seen: ReturnType<typeof usePermissions>;
 
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);

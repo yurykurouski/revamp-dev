@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { Counter, Histogram, MetricsRegistry, registerProcessMetrics } from '../src/observability/metrics.js';
+import {
+  Counter,
+  Histogram,
+  MetricsRegistry,
+  registerProcessMetrics,
+} from '../src/observability/metrics.js';
 
 describe('MetricsRegistry (REV-220)', () => {
   it('renders a counter in the Prometheus text format with sorted, escaped labels', async () => {
@@ -9,7 +14,9 @@ describe('MetricsRegistry (REV-220)', () => {
     counter.inc({ queue: 'audit', status: 'completed' }, 2);
     counter.inc({ queue: 'a"b\\c\nd', status: 'failed' });
     const text = await registry.render();
-    expect(text).toContain('# HELP revamp_jobs_total Jobs finished\n# TYPE revamp_jobs_total counter\n');
+    expect(text).toContain(
+      '# HELP revamp_jobs_total Jobs finished\n# TYPE revamp_jobs_total counter\n',
+    );
     expect(text).toContain('revamp_jobs_total{queue="audit",status="completed"} 3\n');
     expect(text).toContain('revamp_jobs_total{queue="a\\"b\\\\c\\nd",status="failed"} 1\n');
     expect(text.endsWith('\n')).toBe(true);
@@ -25,14 +32,23 @@ describe('MetricsRegistry (REV-220)', () => {
 
   it('renders a histogram with cumulative buckets, +Inf, sum and count', async () => {
     const registry = new MetricsRegistry();
-    const histogram = registry.histogram('revamp_http_request_duration_seconds', 'Latency', ['route'], [0.1, 1]);
+    const histogram = registry.histogram(
+      'revamp_http_request_duration_seconds',
+      'Latency',
+      ['route'],
+      [0.1, 1],
+    );
     histogram.observe({ route: '/leads' }, 0.05);
     histogram.observe({ route: '/leads' }, 0.5);
     histogram.observe({ route: '/leads' }, 5);
     const text = await registry.render();
-    expect(text).toContain('revamp_http_request_duration_seconds_bucket{le="0.1",route="/leads"} 1');
+    expect(text).toContain(
+      'revamp_http_request_duration_seconds_bucket{le="0.1",route="/leads"} 1',
+    );
     expect(text).toContain('revamp_http_request_duration_seconds_bucket{le="1",route="/leads"} 2');
-    expect(text).toContain('revamp_http_request_duration_seconds_bucket{le="+Inf",route="/leads"} 3');
+    expect(text).toContain(
+      'revamp_http_request_duration_seconds_bucket{le="+Inf",route="/leads"} 3',
+    );
     expect(text).toContain('revamp_http_request_duration_seconds_sum{route="/leads"} 5.55');
     expect(text).toContain('revamp_http_request_duration_seconds_count{route="/leads"} 3');
   });
@@ -40,7 +56,9 @@ describe('MetricsRegistry (REV-220)', () => {
   it('collects gauges at scrape time and survives a failing collector', async () => {
     const registry = new MetricsRegistry();
     let depth = 4;
-    registry.gauge('revamp_queue_jobs', 'Jobs waiting', ['queue'], (g) => g.set({ queue: 'audit' }, depth));
+    registry.gauge('revamp_queue_jobs', 'Jobs waiting', ['queue'], (g) =>
+      g.set({ queue: 'audit' }, depth),
+    );
     registry.gauge('revamp_broken', 'Always fails', [], () => {
       throw new Error('redis down');
     });
@@ -59,12 +77,21 @@ describe('MetricsRegistry (REV-220)', () => {
     const registry = new MetricsRegistry();
     registerProcessMetrics(registry, 'api');
     const text = await registry.render();
-    for (const name of ['revamp_process_uptime_seconds', 'revamp_process_resident_memory_bytes', 'revamp_process_heap_used_bytes', 'revamp_process_cpu_seconds_total', 'revamp_eventloop_delay_p99_seconds']) {
+    for (const name of [
+      'revamp_process_uptime_seconds',
+      'revamp_process_resident_memory_bytes',
+      'revamp_process_heap_used_bytes',
+      'revamp_process_cpu_seconds_total',
+      'revamp_eventloop_delay_p99_seconds',
+    ]) {
       expect(text).toMatch(new RegExp(`^${name}\\{service="api"\\} [0-9.e+-]+$`, 'm'));
     }
   });
 
   it('keeps Histogram usable on its own', () => {
-    expect(new Histogram('revamp_h', 'h').render()).toEqual(['# HELP revamp_h h', '# TYPE revamp_h histogram']);
+    expect(new Histogram('revamp_h', 'h').render()).toEqual([
+      '# HELP revamp_h h',
+      '# TYPE revamp_h histogram',
+    ]);
   });
 });

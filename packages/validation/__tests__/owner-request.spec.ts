@@ -11,11 +11,25 @@ import {
   ownerPreviewStatusesInto,
   ownerRequestStatusesInto,
 } from '../src/owner-request';
-import { OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES, OWNER_PREVIEW_REQUEST_STATUSES, OWNER_WITHDRAWABLE, OwnerWithdrawalTokenSchema, ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, OWNER_CONSENTABLE, OwnerConsentSchema, CreateOwnerConfirmationSchema, FREE_MAIL_DOMAINS, isOwnerAddressAllowed } from '../src/index';
+import {
+  OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES,
+  OWNER_PREVIEW_REQUEST_STATUSES,
+  OWNER_WITHDRAWABLE,
+  OwnerWithdrawalTokenSchema,
+  ConfirmOwnerAddressSchema,
+  CreateOwnerCheckSchema,
+  OWNER_CONSENTABLE,
+  OwnerConsentSchema,
+  CreateOwnerConfirmationSchema,
+  FREE_MAIL_DOMAINS,
+  isOwnerAddressAllowed,
+} from '../src/index';
 
 describe('owner request status table', () => {
   it('has an entry for every status, and the terminal ones have no moves (a FAILED one may only expire)', () => {
-    expect(Object.keys(OWNER_REQUEST_TRANSITIONS).sort()).toEqual([...OWNER_REQUEST_STATUSES].sort());
+    expect(Object.keys(OWNER_REQUEST_TRANSITIONS).sort()).toEqual(
+      [...OWNER_REQUEST_STATUSES].sort(),
+    );
     expect(OWNER_REQUEST_TRANSITIONS.FAILED).toEqual(['EXPIRED']);
     for (const status of ['WITHDRAWN', 'EXPIRED'] as const) {
       expect(OWNER_REQUEST_TRANSITIONS[status]).toEqual([]);
@@ -23,7 +37,13 @@ describe('owner request status table', () => {
   });
 
   it('lists the expirable statuses as the ones that may move to EXPIRED', () => {
-    expect(ownerRequestStatusesInto('EXPIRED')).toEqual(['AUDITING', 'AUDITED', 'CONFIRMATION_SENT', 'CONFIRMED', 'FAILED']);
+    expect(ownerRequestStatusesInto('EXPIRED')).toEqual([
+      'AUDITING',
+      'AUDITED',
+      'CONFIRMATION_SENT',
+      'CONFIRMED',
+      'FAILED',
+    ]);
     expect([...OWNER_REQUEST_EXPIRABLE]).toEqual(ownerRequestStatusesInto('EXPIRED'));
   });
 
@@ -54,20 +74,36 @@ describe('CreateOwnerCheckSchema', () => {
       { captchaToken: 'x'.repeat(2049) },
     ];
     for (const patch of bad) {
-      expect(CreateOwnerCheckSchema.safeParse({ ...valid, ...patch }).success, JSON.stringify(patch).slice(0, 60)).toBe(false);
+      expect(
+        CreateOwnerCheckSchema.safeParse({ ...valid, ...patch }).success,
+        JSON.stringify(patch).slice(0, 60),
+      ).toBe(false);
     }
   });
 
   it('accepts the boundary lengths', () => {
-    expect(CreateOwnerCheckSchema.safeParse({ ...valid, city: 'c'.repeat(100), captchaToken: 'x'.repeat(2048) }).success).toBe(true);
+    expect(
+      CreateOwnerCheckSchema.safeParse({
+        ...valid,
+        city: 'c'.repeat(100),
+        captchaToken: 'x'.repeat(2048),
+      }).success,
+    ).toBe(true);
   });
 });
 
 describe('OwnerViewTokenParamsSchema', () => {
   it('accepts exactly 43 base64url characters', () => {
     expect(OwnerViewTokenParamsSchema.safeParse({ viewToken: 'a'.repeat(43) }).success).toBe(true);
-    expect(OwnerViewTokenParamsSchema.safeParse({ viewToken: 'A-_'.repeat(14) + 'a' }).success).toBe(true);
-    for (const viewToken of ['a'.repeat(42), 'a'.repeat(44), 'a'.repeat(42) + '+', 'a'.repeat(42) + '/']) {
+    expect(
+      OwnerViewTokenParamsSchema.safeParse({ viewToken: 'A-_'.repeat(14) + 'a' }).success,
+    ).toBe(true);
+    for (const viewToken of [
+      'a'.repeat(42),
+      'a'.repeat(44),
+      'a'.repeat(42) + '+',
+      'a'.repeat(42) + '/',
+    ]) {
       expect(OwnerViewTokenParamsSchema.safeParse({ viewToken }).success).toBe(false);
     }
   });
@@ -121,7 +157,8 @@ describe('isOwnerAddressAllowed: IDN and free-mail domains (REV-255 review)', ()
   });
 
   it('lists the free-mail providers', () => {
-    for (const d of ['gmail.com', 'mail.ru', 'tut.by', 'wp.pl', 'protonmail.com', 'inbox.lv']) expect(FREE_MAIL_DOMAINS).toContain(d);
+    for (const d of ['gmail.com', 'mail.ru', 'tut.by', 'wp.pl', 'protonmail.com', 'inbox.lv'])
+      expect(FREE_MAIL_DOMAINS).toContain(d);
   });
 
   it('for a free-mail business domain allows only the exact site email', () => {
@@ -135,24 +172,48 @@ describe('isOwnerAddressAllowed: IDN and free-mail domains (REV-255 review)', ()
 
 describe('CreateOwnerConfirmationSchema', () => {
   it('accepts IDN addresses and outputs the punycode form', () => {
-    expect(CreateOwnerConfirmationSchema.parse({ email: 'info@xn--e1afmkfd.xn--p1ai' })).toEqual({ email: 'info@xn--e1afmkfd.xn--p1ai' });
-    expect(CreateOwnerConfirmationSchema.parse({ email: ' Info@Пример.РФ ' })).toEqual({ email: 'info@xn--e1afmkfd.xn--p1ai' });
+    expect(CreateOwnerConfirmationSchema.parse({ email: 'info@xn--e1afmkfd.xn--p1ai' })).toEqual({
+      email: 'info@xn--e1afmkfd.xn--p1ai',
+    });
+    expect(CreateOwnerConfirmationSchema.parse({ email: ' Info@Пример.РФ ' })).toEqual({
+      email: 'info@xn--e1afmkfd.xn--p1ai',
+    });
   });
 
   it('rejects quoted local parts, double @, a bare domain, an IP, a trailing dot and bad dots', () => {
-    for (const email of ['"a b"@example.com', 'a@@b.com', 'a@b', 'a@1.2.3.4', 'a@b.com.', '.a@b.com', 'a.@b.com', 'a..b@b.com', `${'a'.repeat(65)}@b.com`, 'a@b.localhost', 'a@[1.2.3.4]', 'a b@b.com', 'a@b.com/x']) {
+    for (const email of [
+      '"a b"@example.com',
+      'a@@b.com',
+      'a@b',
+      'a@1.2.3.4',
+      'a@b.com.',
+      '.a@b.com',
+      'a.@b.com',
+      'a..b@b.com',
+      `${'a'.repeat(65)}@b.com`,
+      'a@b.localhost',
+      'a@[1.2.3.4]',
+      'a b@b.com',
+      'a@b.com/x',
+    ]) {
       expect(CreateOwnerConfirmationSchema.safeParse({ email }).success, email).toBe(false);
     }
-    expect(CreateOwnerConfirmationSchema.safeParse({ email: `${'a'.repeat(64)}@b.com` }).success).toBe(true);
+    expect(
+      CreateOwnerConfirmationSchema.safeParse({ email: `${'a'.repeat(64)}@b.com` }).success,
+    ).toBe(true);
   });
 
   it('trims and lowercases a valid address', () => {
-    expect(CreateOwnerConfirmationSchema.parse({ email: '  Info@Example.COM ' })).toEqual({ email: 'info@example.com' });
+    expect(CreateOwnerConfirmationSchema.parse({ email: '  Info@Example.COM ' })).toEqual({
+      email: 'info@example.com',
+    });
   });
 
   it('rejects a bad address, a missing one and one over 254 characters', () => {
     for (const email of ['', 'nope', 'a@', '@b.com', `${'a'.repeat(250)}@b.co`]) {
-      expect(CreateOwnerConfirmationSchema.safeParse({ email }).success, email.slice(0, 20)).toBe(false);
+      expect(CreateOwnerConfirmationSchema.safeParse({ email }).success, email.slice(0, 20)).toBe(
+        false,
+      );
     }
     expect(CreateOwnerConfirmationSchema.safeParse({}).success).toBe(false);
   });
@@ -170,7 +231,9 @@ describe('ConfirmOwnerAddressSchema', () => {
 
 describe('OWNER_PREVIEW_TRANSITIONS (REV-256)', () => {
   it('lists an entry for every preview status', () => {
-    expect(Object.keys(OWNER_PREVIEW_TRANSITIONS).sort()).toEqual([...OWNER_PREVIEW_STATUSES].sort());
+    expect(Object.keys(OWNER_PREVIEW_TRANSITIONS).sort()).toEqual(
+      [...OWNER_PREVIEW_STATUSES].sort(),
+    );
   });
   it('allows the generation path and the retry', () => {
     expect(canOwnerPreviewTransition('QUEUED', 'GENERATING')).toBe(true);
@@ -182,7 +245,13 @@ describe('OWNER_PREVIEW_TRANSITIONS (REV-256)', () => {
   });
   it('never leaves READY except to DELETED, and DELETED is final', () => {
     expect([...OWNER_PREVIEW_PENDING]).toEqual(['QUEUED', 'WAITING']);
-    expect(ownerPreviewStatusesInto('DELETED').sort()).toEqual(['FAILED', 'GENERATING', 'QUEUED', 'READY', 'WAITING']);
+    expect(ownerPreviewStatusesInto('DELETED').sort()).toEqual([
+      'FAILED',
+      'GENERATING',
+      'QUEUED',
+      'READY',
+      'WAITING',
+    ]);
     expect(OWNER_PREVIEW_TRANSITIONS.READY).toEqual(['DELETED']);
     expect(OWNER_PREVIEW_TRANSITIONS.DELETED).toEqual([]);
     expect(canOwnerPreviewTransition('READY', 'QUEUED')).toBe(false);
@@ -203,10 +272,14 @@ describe('OwnerConsentSchema (REV-257)', () => {
   });
 
   it('refuses accepted false, a missing version, an unknown version and extra keys', () => {
-    expect(OwnerConsentSchema.safeParse({ accepted: false, textVersion: 'v1' }).success).toBe(false);
+    expect(OwnerConsentSchema.safeParse({ accepted: false, textVersion: 'v1' }).success).toBe(
+      false,
+    );
     expect(OwnerConsentSchema.safeParse({ accepted: true }).success).toBe(false);
     expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v3' }).success).toBe(false);
-    expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v1', email: 'a@b.c' }).success).toBe(false);
+    expect(
+      OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v1', email: 'a@b.c' }).success,
+    ).toBe(false);
   });
 
   it('OWNER_CONSENTABLE is CONFIRMED only', () => {
@@ -229,14 +302,17 @@ describe('owner withdrawal (REV-258)', () => {
     expect(OwnerWithdrawalTokenSchema.safeParse({ token }).success).toBe(true);
     expect(OwnerWithdrawalTokenSchema.safeParse({ token: 'A'.repeat(42) }).success).toBe(false);
     expect(OwnerWithdrawalTokenSchema.safeParse({ token: 'A'.repeat(44) }).success).toBe(false);
-    expect(OwnerWithdrawalTokenSchema.safeParse({ token: `${'A'.repeat(42)}+` }).success).toBe(false);
+    expect(OwnerWithdrawalTokenSchema.safeParse({ token: `${'A'.repeat(42)}+` }).success).toBe(
+      false,
+    );
     expect(OwnerWithdrawalTokenSchema.safeParse({}).success).toBe(false);
     expect(OwnerWithdrawalTokenSchema.safeParse({ token, extra: 1 }).success).toBe(false);
   });
 
   it('OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES are EXPIRED and WITHDRAWN, both final', () => {
     expect([...OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES]).toEqual(['EXPIRED', 'WITHDRAWN']);
-    for (const s of OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES) expect(OWNER_REQUEST_TRANSITIONS[s]).toEqual([]);
+    for (const s of OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES)
+      expect(OWNER_REQUEST_TRANSITIONS[s]).toEqual([]);
   });
 
   it('OWNER_PREVIEW_REQUEST_STATUSES still leaves WITHDRAWN out', () => {

@@ -14,7 +14,10 @@ import { AppError } from '../middlewares/errorHandler.js';
 import { createOwner, parseCreateOwnerArgs, passwordFromStdin } from '../services/create-owner.js';
 
 async function readStdin(): Promise<string> {
-  if (process.stdin.isTTY) throw new Error('Pipe the password in on stdin, for example: printf \'%s\' "$PASSWORD" | npm run create-owner ...');
+  if (process.stdin.isTTY)
+    throw new Error(
+      'Pipe the password in on stdin, for example: printf \'%s\' "$PASSWORD" | npm run create-owner ...',
+    );
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
   return Buffer.concat(chunks).toString('utf-8');
@@ -26,12 +29,17 @@ async function main() {
   await mongoose.connect(env.MONGODB_URI);
   console.log(`[CreateOwner] ${redactMongoUri(env.MONGODB_URI)}`);
   const created = await createOwner(args, password);
-  console.log(`[CreateOwner] created ${created.email} as owner of "${created.organizationName}" (${created.organizationId})`);
+  console.log(
+    `[CreateOwner] created ${created.email} as owner of "${created.organizationName}" (${created.organizationId})`,
+  );
 }
 
 main()
   .catch((error: unknown) => {
-    console.error('[CreateOwner] Failed:', error instanceof AppError || error instanceof Error ? error.message : 'unknown error');
+    console.error(
+      '[CreateOwner] Failed:',
+      error instanceof AppError || error instanceof Error ? error.message : 'unknown error',
+    );
     process.exitCode = 1;
   })
   .finally(() => mongoose.disconnect());

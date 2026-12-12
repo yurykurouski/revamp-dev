@@ -75,7 +75,10 @@ export const AddLeadModal: React.FC = () => {
       await createLeadMutation.mutateAsync(validation.data);
       handleClose();
     } catch (err: unknown) {
-      setFormError(refusalMessage(t, err, language) ?? (err instanceof Error ? err.message : t('addLead.submitFailed')));
+      setFormError(
+        refusalMessage(t, err, language) ??
+          (err instanceof Error ? err.message : t('addLead.submitFailed')),
+      );
     }
   };
 
@@ -88,7 +91,7 @@ export const AddLeadModal: React.FC = () => {
       slotProps={{
         paper: {
           sx: { p: 1 },
-        }
+        },
       }}
     >
       <form onSubmit={handleSubmit}>
@@ -111,9 +114,12 @@ export const AddLeadModal: React.FC = () => {
             <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
               {t('addLead.title')}
             </Typography>
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {t('addLead.subtitle')}
             </Typography>
           </Box>
@@ -144,7 +150,7 @@ export const AddLeadModal: React.FC = () => {
                       <LanguageIcon color="action" />
                     </InputAdornment>
                   ),
-                }
+                },
               }}
             />
 
@@ -179,7 +185,7 @@ export const AddLeadModal: React.FC = () => {
                       <EmailOutlinedIcon color="action" />
                     </InputAdornment>
                   ),
-                }
+                },
               }}
             />
           </Box>

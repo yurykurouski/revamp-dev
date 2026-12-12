@@ -13,7 +13,10 @@ import {
 
 const assessedAt = '2026-09-28T10:00:00.000Z';
 
-const assessed = (verdict: 'good' | 'maybe' | 'poor', extra: Partial<ISiteAssessment> = {}): ISiteAssessment =>
+const assessed = (
+  verdict: 'good' | 'maybe' | 'poor',
+  extra: Partial<ISiteAssessment> = {},
+): ISiteAssessment =>
   ({
     outcome: 'assessed',
     verdict,
@@ -75,7 +78,16 @@ describe('siteAssessment utils (REV-98)', () => {
   });
 
   it('sortByAssessment should put new candidates best first, stable, then the other rows in search order', () => {
-    expect(ids(sortByAssessment(list))).toEqual(['good1', 'good2', 'maybe', 'failed', 'none', 'poor', 'existing', 'dup']);
+    expect(ids(sortByAssessment(list))).toEqual([
+      'good1',
+      'good2',
+      'maybe',
+      'failed',
+      'none',
+      'poor',
+      'existing',
+      'dup',
+    ]);
     // The input is not mutated
     expect(ids(list)[0]).toBe('poor');
   });
@@ -88,11 +100,20 @@ describe('siteAssessment utils (REV-98)', () => {
     it('should return the reason with the score and the score needed', () => {
       expect(
         verdictArgument(
-          assessed('poor', { verdictReason: 'complex_few_signs', signScore: 1, signScoreNeeded: 3 } as Partial<ISiteAssessment>),
+          assessed('poor', {
+            verdictReason: 'complex_few_signs',
+            signScore: 1,
+            signScoreNeeded: 3,
+          } as Partial<ISiteAssessment>),
         ),
       ).toEqual({ reason: 'complex_few_signs', values: { score: 1, needed: 3 } });
       expect(
-        verdictArgument(assessed('good', { verdictReason: 'simple_with_signs', signScore: 4 } as Partial<ISiteAssessment>)),
+        verdictArgument(
+          assessed('good', {
+            verdictReason: 'simple_with_signs',
+            signScore: 4,
+          } as Partial<ISiteAssessment>),
+        ),
       ).toEqual({ reason: 'simple_with_signs', values: { score: 4, needed: undefined } });
     });
 
@@ -118,10 +139,26 @@ describe('siteAssessment utils (REV-98)', () => {
       expect(details).toEqual([
         { kind: 'complexity', sign: 'many_pages', values: { count: 14 } },
         { kind: 'complexity', sign: 'login', values: { count: 14 } },
-        { kind: 'bad', sign: 'no_https', values: { year: undefined, seconds: undefined, size: undefined } },
-        { kind: 'bad', sign: 'stale_copyright', values: { year: 2015, seconds: undefined, size: undefined } },
-        { kind: 'bad', sign: 'slow_response', values: { year: undefined, seconds: '4.3', size: undefined } },
-        { kind: 'bad', sign: 'heavy_html', values: { year: undefined, seconds: undefined, size: 612 } },
+        {
+          kind: 'bad',
+          sign: 'no_https',
+          values: { year: undefined, seconds: undefined, size: undefined },
+        },
+        {
+          kind: 'bad',
+          sign: 'stale_copyright',
+          values: { year: 2015, seconds: undefined, size: undefined },
+        },
+        {
+          kind: 'bad',
+          sign: 'slow_response',
+          values: { year: undefined, seconds: '4.3', size: undefined },
+        },
+        {
+          kind: 'bad',
+          sign: 'heavy_html',
+          values: { year: undefined, seconds: undefined, size: 612 },
+        },
       ]);
     });
 
@@ -130,9 +167,14 @@ describe('siteAssessment utils (REV-98)', () => {
     });
 
     it('should give the reason and status of a failed check', () => {
-      expect(assessmentDetails({ outcome: 'failed', failure: 'http_error', httpStatus: 503, assessedAt })).toEqual([
-        { kind: 'failure', failure: 'http_error', values: { status: 503 } },
-      ]);
+      expect(
+        assessmentDetails({
+          outcome: 'failed',
+          failure: 'http_error',
+          httpStatus: 503,
+          assessedAt,
+        }),
+      ).toEqual([{ kind: 'failure', failure: 'http_error', values: { status: 503 } }]);
     });
   });
 });

@@ -98,7 +98,8 @@ describe('EmailWorker (@revamp/workers)', () => {
 
     const mockLead = {
       _id: mockLeadId,
-      tenantId: TENANT, businessId: BUSINESS_ID,
+      tenantId: TENANT,
+      businessId: BUSINESS_ID,
       businessName: 'Listonosz Courier & Logistics',
       domain: 'listonosz.site',
       contactEmail: 'director@listonosz.site',
@@ -145,7 +146,8 @@ describe('EmailWorker (@revamp/workers)', () => {
     const result = await capturedProcessor!({
       id: 'job-email-1',
       data: {
-        tenantId: TENANT, campaignId: mockCampaignId,
+        tenantId: TENANT,
+        campaignId: mockCampaignId,
         leadId: mockLeadId,
       },
     });
@@ -212,7 +214,8 @@ describe('EmailWorker (@revamp/workers)', () => {
     const result = await capturedProcessor!({
       id: 'job-unapproved',
       data: {
-        tenantId: TENANT, campaignId: 'camp-1',
+        tenantId: TENANT,
+        campaignId: 'camp-1',
         leadId: mockLeadId,
       },
     });
@@ -258,7 +261,8 @@ describe('EmailWorker (@revamp/workers)', () => {
 
     const mockLead = {
       _id: mockLeadId,
-      tenantId: TENANT, businessId: BUSINESS_ID,
+      tenantId: TENANT,
+      businessId: BUSINESS_ID,
       businessName: 'Non Existent Company',
       contactEmail: 'info@non-existent-fake-domain-xyz.com',
       status: 'SCHEDULED',
@@ -298,7 +302,8 @@ describe('EmailWorker (@revamp/workers)', () => {
     const result = await capturedProcessor!({
       id: 'job-bad-mx',
       data: {
-        tenantId: TENANT, campaignId: mockCampaignId,
+        tenantId: TENANT,
+        campaignId: mockCampaignId,
         leadId: mockLeadId,
       },
     });
@@ -321,7 +326,11 @@ describe('EmailWorker (@revamp/workers)', () => {
 
     // Verified: Lead marked REJECTED with mx_bounced tag
     expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: mockLeadId, status: { $in: expect.arrayContaining(['SCHEDULED']) }, tenantId: TENANT_ID },
+      {
+        _id: mockLeadId,
+        status: { $in: expect.arrayContaining(['SCHEDULED']) },
+        tenantId: TENANT_ID,
+      },
       expect.objectContaining({
         status: 'REJECTED',
         $addToSet: { tags: 'mx_bounced' },
@@ -340,7 +349,8 @@ describe('EmailWorker (@revamp/workers)', () => {
       capturedProcessor!({
         id: 'job-missing-lead',
         data: {
-          tenantId: TENANT, campaignId: 'camp-1',
+          tenantId: TENANT,
+          campaignId: 'camp-1',
           leadId: 'missing-lead',
         },
       }),
@@ -350,7 +360,14 @@ describe('EmailWorker (@revamp/workers)', () => {
   describe('simulated delivery from the studio sender (REV-221)', () => {
     const leadId = '64f8a1234567890123456789';
     const campaignId = '64f8a9876543210987654321';
-    const lead = { _id: leadId, tenantId: TENANT, businessId: BUSINESS_ID, businessName: 'Biz', contactEmail: 'owner@biz.com', status: 'SCHEDULED' };
+    const lead = {
+      _id: leadId,
+      tenantId: TENANT,
+      businessId: BUSINESS_ID,
+      businessName: 'Biz',
+      contactEmail: 'owner@biz.com',
+      status: 'SCHEDULED',
+    };
     const campaign = {
       _id: campaignId,
       leadId,
@@ -369,9 +386,15 @@ describe('EmailWorker (@revamp/workers)', () => {
       (Lead.findById as any).mockReturnValue(exec(lead));
       (Lead.findOneAndUpdate as any).mockReturnValue(exec(lead));
       (EmailCampaign.findOne as any).mockReturnValue(exec(campaign));
-      (EmailCampaign.findOneAndUpdate as any).mockReturnValue(exec({ ...campaign, status: 'SENDING' }));
+      (EmailCampaign.findOneAndUpdate as any).mockReturnValue(
+        exec({ ...campaign, status: 'SENDING' }),
+      );
       (EmailCampaign.findByIdAndUpdate as any).mockReturnValue(exec(campaign));
-      (mxValidator.validateRecipientDomain as any).mockResolvedValue({ valid: true, domain: 'biz.com', mxRecords: ['mx.biz.com'] });
+      (mxValidator.validateRecipientDomain as any).mockResolvedValue({
+        valid: true,
+        domain: 'biz.com',
+        mxRecords: ['mx.biz.com'],
+      });
       createEmailWorker();
     });
 
@@ -389,16 +412,25 @@ describe('EmailWorker (@revamp/workers)', () => {
           outbox: expect.objectContaining({ from: '"Studio A" <a@studio-a.test>' }),
         }),
       );
-      expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ status: 'SENT' }));
+      expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ status: 'SENT' }),
+      );
     });
 
     it('uses the studio sender current at send time', async () => {
       // The campaign carries the approval-time sender; the owner changed it before the job ran
-      vi.mocked(loadStudioSender).mockResolvedValue({ name: 'Studio A New', address: 'new@studio-a.test' });
+      vi.mocked(loadStudioSender).mockResolvedValue({
+        name: 'Studio A New',
+        address: 'new@studio-a.test',
+      });
 
       await capturedProcessor!(job);
 
-      expect(vi.mocked(simulateDelivery).mock.calls[0]![0].sender).toEqual({ name: 'Studio A New', address: 'new@studio-a.test' });
+      expect(vi.mocked(simulateDelivery).mock.calls[0]![0].sender).toEqual({
+        name: 'Studio A New',
+        address: 'new@studio-a.test',
+      });
       expect(EmailCampaign.findByIdAndUpdate).toHaveBeenCalledWith(
         campaignId,
         expect.objectContaining({ senderEmail: 'new@studio-a.test', senderName: 'Studio A New' }),
@@ -416,7 +448,11 @@ describe('EmailWorker (@revamp/workers)', () => {
 
       const result = await capturedProcessor!(job);
 
-      expect(result).toMatchObject({ success: false, aborted: true, reason: expect.stringContaining('no sender') });
+      expect(result).toMatchObject({
+        success: false,
+        aborted: true,
+        reason: expect.stringContaining('no sender'),
+      });
       expect(revertOutreachApproval).toHaveBeenCalledWith(leadId);
       expect(simulateDelivery).not.toHaveBeenCalled();
       expect(EmailCampaign.findByIdAndUpdate).not.toHaveBeenCalled();
@@ -438,11 +474,19 @@ describe('EmailWorker (@revamp/workers)', () => {
 
         const result = await capturedProcessor!(job);
 
-        expect(result).toMatchObject({ success: false, aborted: true, leadId, reason: expect.stringContaining('right') });
+        expect(result).toMatchObject({
+          success: false,
+          aborted: true,
+          leadId,
+          reason: expect.stringContaining('right'),
+        });
         expect(revertOutreachApproval).toHaveBeenCalledTimes(1);
         const [revertedId, options] = vi.mocked(revertOutreachApproval).mock.calls[0]!;
         expect(revertedId).toBe(leadId);
-        expect(options?.outreachError).toMatchObject({ code: 'CONTACT_RIGHT_EXPIRED', message: expect.any(String) });
+        expect(options?.outreachError).toMatchObject({
+          code: 'CONTACT_RIGHT_EXPIRED',
+          message: expect.any(String),
+        });
         expect(options?.outreachError?.at).toBeInstanceOf(Date);
         expect(LeadOutreachErrorSchema.safeParse(options?.outreachError).success).toBe(true);
         expectNothingWritten();
@@ -453,7 +497,9 @@ describe('EmailWorker (@revamp/workers)', () => {
         vi.mocked(findActiveContactRight).mockResolvedValue(null);
         const result = await capturedProcessor!(job);
         expect(result).toMatchObject({ success: false, aborted: true });
-        expect(vi.mocked(revertOutreachApproval).mock.calls[0]![1]?.outreachError?.code).toBe('CONTACT_RIGHT_EXPIRED');
+        expect(vi.mocked(revertOutreachApproval).mock.calls[0]![1]?.outreachError?.code).toBe(
+          'CONTACT_RIGHT_EXPIRED',
+        );
         expectNothingWritten();
       });
 
@@ -464,7 +510,10 @@ describe('EmailWorker (@revamp/workers)', () => {
         await capturedProcessor!(job);
 
         expect(findActiveContactRight).toHaveBeenCalledTimes(1);
-        expect(vi.mocked(findActiveContactRight).mock.calls[0]![0]).toEqual({ tenantId: TENANT_ID, businessId });
+        expect(vi.mocked(findActiveContactRight).mock.calls[0]![0]).toEqual({
+          tenantId: TENANT_ID,
+          businessId,
+        });
       });
 
       it('returns a lead without a business to review: it has no right', async () => {
@@ -478,7 +527,9 @@ describe('EmailWorker (@revamp/workers)', () => {
 
       it('a delivered campaign finishes as SENT even if the right expired since', async () => {
         vi.mocked(findActiveContactRight).mockResolvedValue(null);
-        (EmailCampaign.findOne as any).mockReturnValue(exec({ ...campaign, status: 'DELIVERED', sentAt: new Date(), outbox: message() }));
+        (EmailCampaign.findOne as any).mockReturnValue(
+          exec({ ...campaign, status: 'DELIVERED', sentAt: new Date(), outbox: message() }),
+        );
 
         const result = await capturedProcessor!(job);
 
@@ -508,11 +559,19 @@ describe('EmailWorker (@revamp/workers)', () => {
 
         const result = await capturedProcessor!(job);
 
-        expect(result).toMatchObject({ success: false, aborted: true, leadId, reason: expect.stringContaining('not to be contacted') });
+        expect(result).toMatchObject({
+          success: false,
+          aborted: true,
+          leadId,
+          reason: expect.stringContaining('not to be contacted'),
+        });
         expect(revertOutreachApproval).toHaveBeenCalledTimes(1);
         const [revertedId, options] = vi.mocked(revertOutreachApproval).mock.calls[0]!;
         expect(revertedId).toBe(leadId);
-        expect(options?.outreachError).toMatchObject({ code: 'CONTACT_OPTED_OUT', message: expect.any(String) });
+        expect(options?.outreachError).toMatchObject({
+          code: 'CONTACT_OPTED_OUT',
+          message: expect.any(String),
+        });
         expect(LeadOutreachErrorSchema.safeParse(options?.outreachError).success).toBe(true);
         // The address is never logged or returned
         expect(JSON.stringify(result)).not.toContain(campaign.recipientEmail);
@@ -521,7 +580,9 @@ describe('EmailWorker (@revamp/workers)', () => {
 
       it('checks the address the email would go to', async () => {
         await capturedProcessor!(job);
-        expect(isAddressSuppressed).toHaveBeenCalledWith(campaign.recipientEmail || lead.contactEmail);
+        expect(isAddressSuppressed).toHaveBeenCalledWith(
+          campaign.recipientEmail || lead.contactEmail,
+        );
       });
 
       it('an UNSUBSCRIBED lead (its business opted out) still aborts at the HITL gate: nothing is sent', async () => {
@@ -544,7 +605,9 @@ describe('EmailWorker (@revamp/workers)', () => {
 
     it('a retry of a delivered campaign leaves the outbox and sentAt as they were', async () => {
       const sentAt = new Date('2026-11-25T10:00:00Z');
-      (EmailCampaign.findOne as any).mockReturnValue(exec({ ...campaign, status: 'DELIVERED', sentAt, outbox: message() }));
+      (EmailCampaign.findOne as any).mockReturnValue(
+        exec({ ...campaign, status: 'DELIVERED', sentAt, outbox: message() }),
+      );
 
       const result = await capturedProcessor!(job);
 
@@ -566,7 +629,14 @@ describe('EmailWorker (@revamp/workers)', () => {
 
     // A campaign and lead whose fake queries behave like MongoDB's, so retries see earlier writes
     beforeEach(() => {
-      lead = { _id: leadId, tenantId: TENANT, businessId: BUSINESS_ID, businessName: 'Biz', contactEmail: 'owner@biz.com', status: 'SCHEDULED' };
+      lead = {
+        _id: leadId,
+        tenantId: TENANT,
+        businessId: BUSINESS_ID,
+        businessName: 'Biz',
+        contactEmail: 'owner@biz.com',
+        status: 'SCHEDULED',
+      };
       campaign = {
         _id: campaignId,
         leadId,
@@ -588,8 +658,12 @@ describe('EmailWorker (@revamp/workers)', () => {
           return { ...lead };
         }),
       );
-      (EmailCampaign.findOne as any).mockImplementation(() => exec(() => campaign && { ...campaign }));
-      (EmailCampaign.findById as any).mockImplementation(() => exec(() => campaign && { ...campaign }));
+      (EmailCampaign.findOne as any).mockImplementation(() =>
+        exec(() => campaign && { ...campaign }),
+      );
+      (EmailCampaign.findById as any).mockImplementation(() =>
+        exec(() => campaign && { ...campaign }),
+      );
       (EmailCampaign.findByIdAndUpdate as any).mockImplementation((_id: string, update: any) =>
         exec(() => Object.assign(campaign, update)),
       );
@@ -602,7 +676,11 @@ describe('EmailWorker (@revamp/workers)', () => {
         }),
       );
 
-      (mxValidator.validateRecipientDomain as any).mockResolvedValue({ valid: true, domain: 'biz.com', mxRecords: ['mx.biz.com'] });
+      (mxValidator.validateRecipientDomain as any).mockResolvedValue({
+        valid: true,
+        domain: 'biz.com',
+        mxRecords: ['mx.biz.com'],
+      });
       createEmailWorker();
     });
 
@@ -679,25 +757,43 @@ describe('EmailWorker (@revamp/workers)', () => {
       ['subject', { subject: '   ' }],
       ['body', { bodyHtml: '' }],
       ['body', { bodyHtml: undefined }],
-    ])('fails without sending default copy when the approved %s is empty', async (_field, patch) => {
-      Object.assign(campaign, patch);
+    ])(
+      'fails without sending default copy when the approved %s is empty',
+      async (_field, patch) => {
+        Object.assign(campaign, patch);
 
-      await expect(capturedProcessor!(job('attempt-1'))).rejects.toThrow('no approved subject or body');
-      expect(simulateDelivery).not.toHaveBeenCalled();
-      expect(campaign['status']).toBe('SCHEDULED');
-    });
+        await expect(capturedProcessor!(job('attempt-1'))).rejects.toThrow(
+          'no approved subject or body',
+        );
+        expect(simulateDelivery).not.toHaveBeenCalled();
+        expect(campaign['status']).toBe('SCHEDULED');
+      },
+    );
   });
   describe("the job's studio (REV-210)", () => {
     const attempt = async (data: Record<string, unknown>, lead: Record<string, unknown> | null) => {
       createEmailWorker();
       (Lead.findById as any).mockReturnValue({ exec: vi.fn().mockResolvedValue(lead) });
-      return capturedProcessor!({ id: 'job-tenant', data: { campaignId: 'camp-1', leadId: 'lead-1', ...data } });
+      return capturedProcessor!({
+        id: 'job-tenant',
+        data: { campaignId: 'camp-1', leadId: 'lead-1', ...data },
+      });
     };
-    const scheduled = { _id: 'lead-1', businessName: 'Biz', status: 'SCHEDULED', contactEmail: 'owner@biz.com' };
+    const scheduled = {
+      _id: 'lead-1',
+      businessName: 'Biz',
+      status: 'SCHEDULED',
+      contactEmail: 'owner@biz.com',
+    };
 
     it.each([
       ['has no tenantId', {}, scheduled, /no valid tenantId/],
-      ["belongs to another studio than its lead", { tenantId: TENANT }, { ...scheduled, tenantId: '5eed0000000000000000000a' }, /another studio/],
+      [
+        'belongs to another studio than its lead',
+        { tenantId: TENANT },
+        { ...scheduled, tenantId: '5eed0000000000000000000a' },
+        /another studio/,
+      ],
       ['has a lead with no studio yet', { tenantId: TENANT }, scheduled, /migrate:tenants/],
     ])('refuses a job that %s: nothing is sent or written', async (_name, data, lead, message) => {
       await expect(attempt(data, lead)).rejects.toThrow(message);
@@ -709,8 +805,12 @@ describe('EmailWorker (@revamp/workers)', () => {
     });
 
     it("looks up the campaign only among the studio's own", async () => {
-      await attempt({ tenantId: TENANT }, { ...scheduled, tenantId: TENANT }).catch(() => undefined);
-      expect(vi.mocked(EmailCampaign.findOne).mock.calls[0]![0]).toMatchObject({ tenantId: TENANT_ID });
+      await attempt({ tenantId: TENANT }, { ...scheduled, tenantId: TENANT }).catch(
+        () => undefined,
+      );
+      expect(vi.mocked(EmailCampaign.findOne).mock.calls[0]![0]).toMatchObject({
+        tenantId: TENANT_ID,
+      });
     });
   });
 });

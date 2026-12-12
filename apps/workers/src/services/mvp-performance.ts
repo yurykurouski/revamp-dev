@@ -28,12 +28,28 @@ export async function measureMvpPerformance(
   try {
     const raw = await read(url);
     const cls = VitalsService.calculateCls(raw.shifts);
-    if (raw.lcpMs === null) return MvpPerformanceSchema.parse({ ...base, webVitals: { cls }, error: NO_LCP_ENTRY }) as IMvpPerformance;
+    if (raw.lcpMs === null)
+      return MvpPerformanceSchema.parse({
+        ...base,
+        webVitals: { cls },
+        error: NO_LCP_ENTRY,
+      }) as IMvpPerformance;
     const lcp = Math.round(raw.lcpMs);
-    const score = VitalsService.calculatePerformanceScore(Math.round((raw.lcpMs / 1000) * 100) / 100, cls);
-    return MvpPerformanceSchema.parse({ ...base, webVitals: { lcp, cls }, score }) as IMvpPerformance;
+    const score = VitalsService.calculatePerformanceScore(
+      Math.round((raw.lcpMs / 1000) * 100) / 100,
+      cls,
+    );
+    return MvpPerformanceSchema.parse({
+      ...base,
+      webVitals: { lcp, cls },
+      score,
+    }) as IMvpPerformance;
   } catch (error) {
     console.warn(`[MvpPerformance] The published MVP at ${url} was not measured:`, error);
-    return { ...base, webVitals: {}, error: sanitizeAuditError(error).slice(0, 300) || 'not measured' };
+    return {
+      ...base,
+      webVitals: {},
+      error: sanitizeAuditError(error).slice(0, 300) || 'not measured',
+    };
   }
 }

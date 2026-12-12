@@ -27,7 +27,9 @@ export function startHeartbeat({
   const beat = (): void => {
     if (!isHealthy()) return;
     write(file, new Date().toISOString()).catch((error: unknown) => {
-      console.warn(`[Workers] Could not write the heartbeat file ${file}: ${(error as Error).message}`);
+      console.warn(
+        `[Workers] Could not write the heartbeat file ${file}: ${(error as Error).message}`,
+      );
     });
   };
   beat();

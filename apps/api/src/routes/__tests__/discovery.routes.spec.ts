@@ -6,8 +6,12 @@ import { createApp } from '../../app.js';
 import { DiscoveryService } from '../../services/discovery.service.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 
-vi.mock('../../data/tenant-scope.js', async () => (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock());
-vi.mock('../../services/membership.service.js', async () => (await import('./authed-request.js')).membershipServiceMock());
+vi.mock('../../data/tenant-scope.js', async () =>
+  (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock(),
+);
+vi.mock('../../services/membership.service.js', async () =>
+  (await import('./authed-request.js')).membershipServiceMock(),
+);
 vi.mock('../../services/discovery.service.js');
 
 describe('Discovery Routes Integration Tests (REV-26)', () => {
@@ -29,13 +33,18 @@ describe('Discovery Routes Integration Tests (REV-26)', () => {
         params: { provider: 'osm', niche: 'dental', location: 'Vilnius', limit: 20 },
       });
 
-      const res = await request(app).post('/api/v1/discovery').send({ niche: 'dental', location: ' Vilnius ' });
+      const res = await request(app)
+        .post('/api/v1/discovery')
+        .send({ niche: 'dental', location: ' Vilnius ' });
 
       expect(res.status).toBe(202);
       expect(res.body).toEqual({
         success: true,
         message: 'Discovery job queued successfully',
-        data: { jobId: 'disc-1', params: { provider: 'osm', niche: 'dental', location: 'Vilnius', limit: 20 } },
+        data: {
+          jobId: 'disc-1',
+          params: { provider: 'osm', niche: 'dental', location: 'Vilnius', limit: 20 },
+        },
       });
       expect(DiscoveryService.startDiscovery).toHaveBeenCalledWith(expect.anything(), {
         provider: 'osm',
@@ -48,7 +57,13 @@ describe('Discovery Routes Integration Tests (REV-26)', () => {
     it('should pass normalised, deduplicated domains to skip (REV-107)', async () => {
       vi.mocked(DiscoveryService.startDiscovery).mockResolvedValue({
         jobId: 'disc-2',
-        params: { provider: 'osm', niche: 'dental', location: 'Vilnius', limit: 20, excludeDomains: ['a.lt', 'b.lt'] },
+        params: {
+          provider: 'osm',
+          niche: 'dental',
+          location: 'Vilnius',
+          limit: 20,
+          excludeDomains: ['a.lt', 'b.lt'],
+        },
       });
 
       const res = await request(app)
@@ -63,9 +78,16 @@ describe('Discovery Routes Integration Tests (REV-26)', () => {
     });
 
     it.each([
-      [{ niche: 'dental', location: 'Vilnius', excludeDomains: ['not a domain'] }, 'malformed domain to skip'],
       [
-        { niche: 'dental', location: 'Vilnius', excludeDomains: Array.from({ length: 1001 }, (_, i) => `s${i}.lt`) },
+        { niche: 'dental', location: 'Vilnius', excludeDomains: ['not a domain'] },
+        'malformed domain to skip',
+      ],
+      [
+        {
+          niche: 'dental',
+          location: 'Vilnius',
+          excludeDomains: Array.from({ length: 1001 }, (_, i) => `s${i}.lt`),
+        },
         'too many domains to skip',
       ],
       [{ niche: 'dental' }, 'missing location'],
@@ -81,7 +103,9 @@ describe('Discovery Routes Integration Tests (REV-26)', () => {
 
     it('should return 500 when the queue is unavailable', async () => {
       vi.mocked(DiscoveryService.startDiscovery).mockRejectedValue(new Error('Redis down'));
-      const res = await request(app).post('/api/v1/discovery').send({ niche: 'auto', location: 'Riga' });
+      const res = await request(app)
+        .post('/api/v1/discovery')
+        .send({ niche: 'auto', location: 'Riga' });
       expect(res.status).toBe(500);
       expect(res.body.success).toBe(false);
     });
@@ -93,7 +117,14 @@ describe('Discovery Routes Integration Tests (REV-26)', () => {
         jobId: 'disc-1',
         state: 'completed',
         params: { provider: 'osm', niche: 'dental', location: 'Vilnius', limit: 20 },
-        result: { found: 5, created: 3, skippedNoWebsite: 1, skippedDuplicate: 1, skippedInvalid: 0, leadIds: ['a', 'b', 'c'] },
+        result: {
+          found: 5,
+          created: 3,
+          skippedNoWebsite: 1,
+          skippedDuplicate: 1,
+          skippedInvalid: 0,
+          leadIds: ['a', 'b', 'c'],
+        },
         error: null,
         attemptsMade: 1,
         createdAt: '2026-09-26T10:00:00.000Z',
@@ -109,7 +140,9 @@ describe('Discovery Routes Integration Tests (REV-26)', () => {
     });
 
     it('should return 404 for an unknown job', async () => {
-      vi.mocked(DiscoveryService.getDiscoveryStatus).mockRejectedValue(new AppError(404, 'DISCOVERY_JOB_NOT_FOUND', 'Discovery job not found'));
+      vi.mocked(DiscoveryService.getDiscoveryStatus).mockRejectedValue(
+        new AppError(404, 'DISCOVERY_JOB_NOT_FOUND', 'Discovery job not found'),
+      );
       const res = await request(app).get('/api/v1/discovery/missing');
       expect(res.status).toBe(404);
       expect(res.body).toEqual({
@@ -127,14 +160,20 @@ describe('Discovery Routes Integration Tests (REV-26)', () => {
         country: 'Lithuania',
       });
 
-      const res = await request(app).get('/api/v1/discovery/reverse-geocode?lat=54.68&lng=25.28&lang=en');
+      const res = await request(app).get(
+        '/api/v1/discovery/reverse-geocode?lat=54.68&lng=25.28&lang=en',
+      );
 
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
         success: true,
         data: { location: 'Vilnius, Lithuania', city: 'Vilnius', country: 'Lithuania' },
       });
-      expect(DiscoveryService.reverseGeocode).toHaveBeenCalledWith({ lat: 54.68, lng: 25.28, lang: 'en' });
+      expect(DiscoveryService.reverseGeocode).toHaveBeenCalledWith({
+        lat: 54.68,
+        lng: 25.28,
+        lang: 'en',
+      });
       // Not swallowed by the /:jobId route
       expect(DiscoveryService.getDiscoveryStatus).not.toHaveBeenCalled();
     });
@@ -152,7 +191,9 @@ describe('Discovery Routes Integration Tests (REV-26)', () => {
       [404, 'PLACE_NOT_FOUND', 'No place found at these coordinates'],
       [502, 'GEOCODING_UNAVAILABLE', 'Reverse geocoding service is unavailable'],
     ] as const)('should pass through %i errors', async (status, code, message) => {
-      vi.mocked(DiscoveryService.reverseGeocode).mockRejectedValue(new AppError(status, code, message));
+      vi.mocked(DiscoveryService.reverseGeocode).mockRejectedValue(
+        new AppError(status, code, message),
+      );
       const res = await request(app).get('/api/v1/discovery/reverse-geocode?lat=1&lng=1');
       expect(res.status).toBe(status);
       expect(res.body.error).toEqual({ code, message });
@@ -170,12 +211,22 @@ describe('Discovery Routes Integration Tests (REV-26)', () => {
       };
       vi.mocked(DiscoveryService.importCandidates).mockResolvedValue(data as any);
 
-      const res = await request(app).post('/api/v1/discovery/disc-1/import').send({ externalIds: ['node/1', 'node/2'] });
+      const res = await request(app)
+        .post('/api/v1/discovery/disc-1/import')
+        .send({ externalIds: ['node/1', 'node/2'] });
 
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ success: true, message: 'Imported 1 of 2 selected businesses', data });
+      expect(res.body).toEqual({
+        success: true,
+        message: 'Imported 1 of 2 selected businesses',
+        data,
+      });
       // The imported leads belong to the caller's studio (REV-208)
-      expect(DiscoveryService.importCandidates).toHaveBeenCalledWith(expect.objectContaining({ tenantId: expect.anything() }), 'disc-1', { externalIds: ['node/1', 'node/2'] });
+      expect(DiscoveryService.importCandidates).toHaveBeenCalledWith(
+        expect.objectContaining({ tenantId: expect.anything() }),
+        'disc-1',
+        { externalIds: ['node/1', 'node/2'] },
+      );
     });
 
     it.each([
@@ -194,8 +245,12 @@ describe('Discovery Routes Integration Tests (REV-26)', () => {
       [404, 'DISCOVERY_JOB_NOT_FOUND', 'Discovery job not found'],
       [409, 'DISCOVERY_JOB_NOT_COMPLETED', 'Discovery job has not completed yet'],
     ] as const)('should pass through %i errors', async (status, code, message) => {
-      vi.mocked(DiscoveryService.importCandidates).mockRejectedValue(new AppError(status, code, message));
-      const res = await request(app).post('/api/v1/discovery/disc-1/import').send({ externalIds: ['node/1'] });
+      vi.mocked(DiscoveryService.importCandidates).mockRejectedValue(
+        new AppError(status, code, message),
+      );
+      const res = await request(app)
+        .post('/api/v1/discovery/disc-1/import')
+        .send({ externalIds: ['node/1'] });
       expect(res.status).toBe(status);
       expect(res.body.error).toEqual({ code, message });
     });

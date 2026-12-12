@@ -63,18 +63,28 @@ export const DiscoveryCandidateRow: React.FC<DiscoveryCandidateRowProps> = ({
         onChange={onToggle}
         sx={{ ml: -1 }}
         slotProps={{
-          input: { 'aria-label': c.name }
+          input: { 'aria-label': c.name },
         }}
       />
       <Box sx={{ minWidth: 0 }}>
         <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap title={c.name}>
           {c.name}
         </Typography>
-        <Typography variant="caption" component="div" noWrap sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="caption"
+          component="div"
+          noWrap
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {c.website && (
-            <Link href={c.website} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
+            <Link
+              href={c.website}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+            >
               {c.domain ?? c.website}
             </Link>
           )}
@@ -83,7 +93,15 @@ export const DiscoveryCandidateRow: React.FC<DiscoveryCandidateRowProps> = ({
         </Typography>
         {c.assessment && <AssessmentDetails assessment={c.assessment} />}
       </Box>
-      <Box sx={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 0.5 }}>
+      <Box
+        sx={{
+          textAlign: 'right',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+          gap: 0.5,
+        }}
+      >
         {c.assessment && <AssessmentVerdictChip assessment={c.assessment} />}
         <Chip
           size="small"
@@ -92,7 +110,12 @@ export const DiscoveryCandidateRow: React.FC<DiscoveryCandidateRowProps> = ({
           label={t(`discovery.candidateStatus.${c.status}`)}
         />
         {c.unavailable && (
-          <Chip size="small" color="warning" data-testid="candidate-unavailable" label={unavailableLabel(t, language, c.unavailable)} />
+          <Chip
+            size="small"
+            color="warning"
+            data-testid="candidate-unavailable"
+            label={unavailableLabel(t, language, c.unavailable)}
+          />
         )}
         {c.status === 'existing_lead' && c.leadId && (
           <Link

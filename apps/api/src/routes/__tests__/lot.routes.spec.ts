@@ -14,7 +14,9 @@ import { currentPriceOfLot } from '../../services/lot.service.js';
 import { createLotRoutes, type LotRoutesDeps } from '../lot.routes.js';
 import { closeServer, listenOnLoopback } from './loopback-server.js';
 
-vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', multi: vi.fn() } }));
+vi.mock('../../queues/connection.js', () => ({
+  redisConnection: { status: 'ready', multi: vi.fn() },
+}));
 
 // REV-233: GET /lots against a real in-memory replica set; the limiter's store is a test double
 let mongo: MongoMemoryReplSet;
@@ -27,8 +29,16 @@ const NAME = 'Secret Dental Clinic';
 const DOMAIN = 'secret-clinic.example';
 
 async function account(email: string) {
-  const { organization, user } = await createOrganizationWithOwner({ email, passwordHash: 'x', organizationName: `Studio ${email}` });
-  const token = signSessionToken({ userId: String(user._id), organizationId: String(organization._id), role: 'owner' });
+  const { organization, user } = await createOrganizationWithOwner({
+    email,
+    passwordHash: 'x',
+    organizationName: `Studio ${email}`,
+  });
+  const token = signSessionToken({
+    userId: String(user._id),
+    organizationId: String(organization._id),
+    role: 'owner',
+  });
   return { token, userId: user._id, organizationId: organization._id };
 }
 
@@ -50,11 +60,30 @@ const get = (server: Server, who: { token: string }, url = '/lots') =>
 
 async function lots(count: number, over: Record<string, unknown> = {}) {
   for (let i = 0; i < count; i++) {
-    const business = await Business.create({ domain: `b${++n}.example`, originalUrl: `https://${DOMAIN}/${n}`, businessName: NAME, niche: 'dental', city: 'Vilnius' });
+    const business = await Business.create({
+      domain: `b${++n}.example`,
+      originalUrl: `https://${DOMAIN}/${n}`,
+      businessName: NAME,
+      niche: 'dental',
+      city: 'Vilnius',
+    });
     await Lot.create({
-      businessId: business._id, auditId: new Types.ObjectId(), niche: 'dental', city: 'Vilnius', priceCents: 2000, currency: 'EUR',
-      band: 'B', need: 0.6, priceSignals: [{ signal: 'lcp', value: 4321, need: 0.5, weight: 1 }, { signal: 'siteEra', value: 5, need: 0.9, weight: 2 }],
-      status: 'OPEN', live: true, releaseAt: new Date(Date.now() - 60_000), ...over,
+      businessId: business._id,
+      auditId: new Types.ObjectId(),
+      niche: 'dental',
+      city: 'Vilnius',
+      priceCents: 2000,
+      currency: 'EUR',
+      band: 'B',
+      need: 0.6,
+      priceSignals: [
+        { signal: 'lcp', value: 4321, need: 0.5, weight: 1 },
+        { signal: 'siteEra', value: 5, need: 0.9, weight: 2 },
+      ],
+      status: 'OPEN',
+      live: true,
+      releaseAt: new Date(Date.now() - 60_000),
+      ...over,
     });
   }
 }
@@ -91,7 +120,17 @@ describe('GET /lots masking (REV-233)', () => {
     const items = res.body.data.items as Record<string, unknown>[];
     expect(items).toHaveLength(3);
     for (const item of items) {
-      expect(Object.keys(item).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals', 'verifiedOwnerRequest']);
+      expect(Object.keys(item).sort()).toEqual([
+        'band',
+        'city',
+        'currency',
+        'id',
+        'niche',
+        'priceCents',
+        'releaseAt',
+        'signals',
+        'verifiedOwnerRequest',
+      ]);
       expect(MaskedLotSchema.safeParse(item).success).toBe(true);
     }
     expect(items[0]!['signals']).toEqual([
@@ -99,16 +138,28 @@ describe('GET /lots masking (REV-233)', () => {
       { signal: 'siteEra', level: needLevel(0.9) },
     ]);
     const body = JSON.stringify(res.body);
-    for (const secret of [NAME, DOMAIN, 'originalUrl', 'businessId', 'auditId', '4321']) expect(body).not.toContain(secret);
+    for (const secret of [NAME, DOMAIN, 'originalUrl', 'businessId', 'auditId', '4321'])
+      expect(body).not.toContain(secret);
   });
 
   it('refuses to send an item with an extra identity field: 500 and the field is not in the body', async () => {
     const leaky = async () => ({
       total: 1,
-      items: [{
-        id: 'a'.repeat(24), niche: 'dental', city: 'Vilnius', band: 'B', priceCents: 1, currency: 'EUR',
-        releaseAt: new Date(), signals: [], origin: 'PLATFORM', verifiedOwnerRequest: false, businessId: 'b'.repeat(24),
-      }],
+      items: [
+        {
+          id: 'a'.repeat(24),
+          niche: 'dental',
+          city: 'Vilnius',
+          band: 'B',
+          priceCents: 1,
+          currency: 'EUR',
+          releaseAt: new Date(),
+          signals: [],
+          origin: 'PLATFORM',
+          verifiedOwnerRequest: false,
+          businessId: 'b'.repeat(24),
+        },
+      ],
     });
     // the schema is strict: the extra key must fail the parse, never be silently dropped
     const res = await get(await serve({ fetchLots: leaky as never }), studioA);
@@ -119,12 +170,17 @@ describe('GET /lots masking (REV-233)', () => {
   it('shows releaseAt truncated to the whole minute', async () => {
     await lots(3, { releaseAt: new Date('2026-11-01T12:34:56.789Z') });
     const res = await get(await serve(), studioA);
-    expect(res.body.data.items.map((i: { releaseAt: string }) => i.releaseAt)).toEqual(Array(3).fill('2026-11-01T12:34:00.000Z'));
+    expect(res.body.data.items.map((i: { releaseAt: string }) => i.releaseAt)).toEqual(
+      Array(3).fill('2026-11-01T12:34:00.000Z'),
+    );
   });
 
   it.each(['owner', 'operator', 'viewer'] as const)('answers 200 for a %s', async (role) => {
     const member = await account(`m-${++n}@studio.test`);
-    await Membership.updateOne({ userId: member.userId, organizationId: member.organizationId }, { role });
+    await Membership.updateOne(
+      { userId: member.userId, organizationId: member.organizationId },
+      { role },
+    );
     expect((await get(await serve(), member)).status).toBe(200);
   });
 });
@@ -155,17 +211,21 @@ describe('GET /lots k threshold, release time and filters', () => {
     expect(page.items).toHaveLength(2);
   });
 
-  it.each(['limit=0', 'limit=51', 'page=0', 'band=E', 'niche=cars', `city=${'x'.repeat(101)}`])('answers 400 VALIDATION_ERROR for %s', async (q) => {
-    const res = await get(await serve(), studioA, `/lots?${q}`);
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('VALIDATION_ERROR');
-  });
+  it.each(['limit=0', 'limit=51', 'page=0', 'band=E', 'niche=cars', `city=${'x'.repeat(101)}`])(
+    'answers 400 VALIDATION_ERROR for %s',
+    async (q) => {
+      const res = await get(await serve(), studioA, `/lots?${q}`);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    },
+  );
 });
 
 describe('GET /lots rate limit', () => {
   it('answers 429 RATE_LIMITED after the limit for one studio while another studio is unaffected, and 400 does not use the budget', async () => {
     const server = await serve({ limit: 30, now: () => 1_700_000_000_000 });
-    for (let i = 0; i < 5; i++) expect((await get(server, studioA, '/lots?limit=0')).status).toBe(400);
+    for (let i = 0; i < 5; i++)
+      expect((await get(server, studioA, '/lots?limit=0')).status).toBe(400);
     for (let i = 0; i < 30; i++) expect((await get(server, studioA)).status).toBe(200);
     const over = await get(server, studioA);
     expect(over.status).toBe(429);
@@ -176,7 +236,13 @@ describe('GET /lots rate limit', () => {
   });
 
   it('answers 503 LISTINGS_UNAVAILABLE when the store rejects', async () => {
-    const server = await serve({ store: { hit: async () => { throw new Error('down'); } } });
+    const server = await serve({
+      store: {
+        hit: async () => {
+          throw new Error('down');
+        },
+      },
+    });
     const res = await get(server, studioA);
     expect(res.status).toBe(503);
     expect(res.body.error.code).toBe('LISTINGS_UNAVAILABLE');
@@ -205,9 +271,22 @@ describe('GET /lots current price (REV-242)', () => {
 
   it('adds no field that reveals the decay', async () => {
     await lots(3, { priceCents: 4000, releaseAt });
-    const res = await get(await serve({ now: () => new Date('2026-11-30T09:00:00Z').getTime() }), studioA);
+    const res = await get(
+      await serve({ now: () => new Date('2026-11-30T09:00:00Z').getTime() }),
+      studioA,
+    );
     for (const item of res.body.data.items) {
-      expect(Object.keys(item).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals', 'verifiedOwnerRequest']);
+      expect(Object.keys(item).sort()).toEqual([
+        'band',
+        'city',
+        'currency',
+        'id',
+        'niche',
+        'priceCents',
+        'releaseAt',
+        'signals',
+        'verifiedOwnerRequest',
+      ]);
     }
   });
 
@@ -221,22 +300,44 @@ describe('GET /lots current price (REV-242)', () => {
 
 describe('inbound lots in the listing (REV-257)', () => {
   const releaseAt = new Date('2026-11-29T09:00:00Z');
-  const inboundOver = { origin: 'INBOUND', ownerRequestId: new Types.ObjectId(), priceCents: 14900, releaseAt };
+  const inboundOver = {
+    origin: 'INBOUND',
+    ownerRequestId: new Types.ObjectId(),
+    priceCents: 14900,
+    releaseAt,
+  };
 
   it('currentPriceOfLot never lowers an inbound lot', () => {
     const later = new Date('2026-12-20T09:00:00Z');
-    expect(currentPriceOfLot({ priceCents: 14900, releaseAt, origin: 'INBOUND' }, later)).toBe(14900);
-    expect(currentPriceOfLot({ priceCents: 4000, releaseAt, origin: 'PLATFORM' }, later)).toBeLessThan(4000);
+    expect(currentPriceOfLot({ priceCents: 14900, releaseAt, origin: 'INBOUND' }, later)).toBe(
+      14900,
+    );
+    expect(
+      currentPriceOfLot({ priceCents: 4000, releaseAt, origin: 'PLATFORM' }, later),
+    ).toBeLessThan(4000);
     expect(currentPriceOfLot({ priceCents: 4000, releaseAt }, later)).toBeLessThan(4000);
   });
 
   it('GET /lots items carry verifiedOwnerRequest and never origin; an inbound lot keeps its price and is listed below k', async () => {
     await lots(1, inboundOver);
-    const res = await get(await serve({ now: () => new Date('2026-12-20T09:00:00Z').getTime() }), studioA);
+    const res = await get(
+      await serve({ now: () => new Date('2026-12-20T09:00:00Z').getTime() }),
+      studioA,
+    );
     expect(res.status).toBe(200);
     expect(res.body.data.items).toHaveLength(1);
     const item = res.body.data.items[0];
-    expect(Object.keys(item).sort()).toEqual(['band', 'city', 'currency', 'id', 'niche', 'priceCents', 'releaseAt', 'signals', 'verifiedOwnerRequest']);
+    expect(Object.keys(item).sort()).toEqual([
+      'band',
+      'city',
+      'currency',
+      'id',
+      'niche',
+      'priceCents',
+      'releaseAt',
+      'signals',
+      'verifiedOwnerRequest',
+    ]);
     expect([item.verifiedOwnerRequest, item.priceCents]).toEqual([true, 14900]);
     expect(JSON.stringify(res.body)).not.toContain('origin');
     expect(JSON.stringify(res.body)).not.toContain('ownerRequestId');
@@ -245,6 +346,10 @@ describe('inbound lots in the listing (REV-257)', () => {
   it('platform items say verifiedOwnerRequest false', async () => {
     await lots(3);
     const res = await get(await serve(), studioA);
-    expect(res.body.data.items.every((i: { verifiedOwnerRequest: boolean }) => i.verifiedOwnerRequest === false)).toBe(true);
+    expect(
+      res.body.data.items.every(
+        (i: { verifiedOwnerRequest: boolean }) => i.verifiedOwnerRequest === false,
+      ),
+    ).toBe(true);
   });
 });

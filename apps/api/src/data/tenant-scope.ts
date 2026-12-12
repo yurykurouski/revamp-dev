@@ -27,12 +27,15 @@ export type TenantId = Types.ObjectId | string | null | undefined;
 function toTenantObjectId(tenantId: TenantId): Types.ObjectId | undefined {
   if (tenantId === null || tenantId === undefined) return undefined;
   if (tenantId instanceof Types.ObjectId) return tenantId;
-  if (typeof tenantId === 'string' && /^[0-9a-f]{24}$/i.test(tenantId)) return new Types.ObjectId(tenantId);
+  if (typeof tenantId === 'string' && /^[0-9a-f]{24}$/i.test(tenantId))
+    return new Types.ObjectId(tenantId);
   throw new TenantScopeError('The studio is not a valid id');
 }
 
 const isPlain = (value: unknown): value is Plain =>
-  typeof value === 'object' && value !== null && (Object.getPrototypeOf(value) === Object.prototype || Array.isArray(value));
+  typeof value === 'object' &&
+  value !== null &&
+  (Object.getPrototypeOf(value) === Object.prototype || Array.isArray(value));
 
 /** Whether a filter, at any depth, names `tenantId`: a request value must never widen or move the scope */
 function namesTenant(value: unknown): boolean {
@@ -41,21 +44,29 @@ function namesTenant(value: unknown): boolean {
   return Object.entries(value).some(([key, inner]) => key === 'tenantId' || namesTenant(inner));
 }
 
-const matchOf = (tenant: Types.ObjectId | undefined): Plain => (tenant ? { tenantId: tenant } : { tenantId: null });
+const matchOf = (tenant: Types.ObjectId | undefined): Plain =>
+  tenant ? { tenantId: tenant } : { tenantId: null };
 
 /** `filter` restricted to the studio's records (or, with no studio, to the records that have none) */
 export function scopedFilter(tenantId: TenantId, filter?: Plain): Plain {
   const match = matchOf(toTenantObjectId(tenantId));
-  if (namesTenant(filter)) throw new TenantScopeError('A filter must not name tenantId: the scope adds it');
+  if (namesTenant(filter))
+    throw new TenantScopeError('A filter must not name tenantId: the scope adds it');
   return filter && Object.keys(filter).length > 0 ? { $and: [match, filter] } : match;
 }
 
 /** The update, refused when it would move a record to another studio; an upsert stamps the studio on what it inserts */
-export function scopedUpdate(tenantId: TenantId, update: Plain, options: { upsert?: boolean } = {}): Plain {
+export function scopedUpdate(
+  tenantId: TenantId,
+  update: Plain,
+  options: { upsert?: boolean } = {},
+): Plain {
   const tenant = toTenantObjectId(tenantId);
-  if (Array.isArray(update)) throw new TenantScopeError('A pipeline update is not allowed in a scope');
+  if (Array.isArray(update))
+    throw new TenantScopeError('A pipeline update is not allowed in a scope');
   for (const [key, value] of Object.entries(update)) {
-    if (key === 'tenantId' || namesTenant(value)) throw new TenantScopeError('An update must not change tenantId');
+    if (key === 'tenantId' || namesTenant(value))
+      throw new TenantScopeError('An update must not change tenantId');
     if (key === '$rename' && isPlain(value) && Object.values(value).includes('tenantId')) {
       throw new TenantScopeError('An update must not change tenantId');
     }
@@ -66,9 +77,13 @@ export function scopedUpdate(tenantId: TenantId, update: Plain, options: { upser
 }
 
 /** The document with the studio on it; a document that names another studio is refused */
-export function stampTenant<T extends Plain>(tenantId: TenantId, doc: T): T & { tenantId?: Types.ObjectId } {
+export function stampTenant<T extends Plain>(
+  tenantId: TenantId,
+  doc: T,
+): T & { tenantId?: Types.ObjectId } {
   const tenant = toTenantObjectId(tenantId);
-  const named = doc['tenantId'] === undefined ? undefined : toTenantObjectId(doc['tenantId'] as TenantId);
+  const named =
+    doc['tenantId'] === undefined ? undefined : toTenantObjectId(doc['tenantId'] as TenantId);
   if (doc['tenantId'] !== undefined && String(named) !== String(tenant)) {
     throw new TenantScopeError('A document must not name another studio');
   }
@@ -84,7 +99,8 @@ export function scopedPipeline(tenantId: TenantId, pipeline: Plain[]): Plain[] {
     if (Object.keys(stage).some((key) => ESCAPING_STAGES.includes(key))) {
       throw new TenantScopeError('This pipeline stage can leave the scope');
     }
-    if (namesTenant(stage)) throw new TenantScopeError('A pipeline must not name tenantId: the scope adds it');
+    if (namesTenant(stage))
+      throw new TenantScopeError('A pipeline must not name tenantId: the scope adds it');
   }
   return [{ $match: match }, ...pipeline];
 }
@@ -93,15 +109,31 @@ type Filter = Plain;
 
 /** One tenant-owned collection as the API sees it: every operation behind the studio, no way to name the studio */
 export interface Repository<D extends Document> {
-  findById(id: unknown, projection?: Plain | string, options?: Plain): Query<D | null, D, {}, D, 'findOne'>;
-  findOne(filter: Filter, projection?: Plain | string, options?: Plain): Query<D | null, D, {}, D, 'findOne'>;
+  findById(
+    id: unknown,
+    projection?: Plain | string,
+    options?: Plain,
+  ): Query<D | null, D, {}, D, 'findOne'>;
+  findOne(
+    filter: Filter,
+    projection?: Plain | string,
+    options?: Plain,
+  ): Query<D | null, D, {}, D, 'findOne'>;
   find(filter?: Filter, projection?: Plain | string, options?: Plain): Query<D[], D, {}, D, 'find'>;
   countDocuments(filter?: Filter): ReturnType<Model<D>['countDocuments']>;
   exists(filter: Filter): ReturnType<Model<D>['exists']>;
   aggregate<R = unknown>(pipeline: Plain[]): Aggregate<R[]>;
-  updateOne(filter: Filter, update: Plain, options?: { upsert?: boolean } & Plain): ReturnType<Model<D>['updateOne']>;
+  updateOne(
+    filter: Filter,
+    update: Plain,
+    options?: { upsert?: boolean } & Plain,
+  ): ReturnType<Model<D>['updateOne']>;
   updateMany(filter: Filter, update: Plain, options?: Plain): ReturnType<Model<D>['updateMany']>;
-  findOneAndUpdate(filter: Filter, update: Plain, options?: { upsert?: boolean } & Plain): Query<D | null, D, {}, D, 'findOneAndUpdate'>;
+  findOneAndUpdate(
+    filter: Filter,
+    update: Plain,
+    options?: { upsert?: boolean } & Plain,
+  ): Query<D | null, D, {}, D, 'findOneAndUpdate'>;
   deleteOne(filter: Filter): ReturnType<Model<D>['deleteOne']>;
   create(doc: Plain): Promise<D>;
 }
@@ -109,22 +141,49 @@ export interface Repository<D extends Document> {
 function repository<D extends Document>(model: Model<D>, tenantId: TenantId): Repository<D> {
   return {
     findById: (id: unknown, projection?: Plain | string, options?: Plain) =>
-      model.findOne(scopedFilter(tenantId, { _id: id }) as never, projection as never, options as never) as never,
+      model.findOne(
+        scopedFilter(tenantId, { _id: id }) as never,
+        projection as never,
+        options as never,
+      ) as never,
     findOne: (filter: Filter, projection?: Plain | string, options?: Plain) =>
-      model.findOne(scopedFilter(tenantId, filter) as never, projection as never, options as never) as never,
+      model.findOne(
+        scopedFilter(tenantId, filter) as never,
+        projection as never,
+        options as never,
+      ) as never,
     find: (filter: Filter = {}, projection?: Plain | string, options?: Plain) =>
-      model.find(scopedFilter(tenantId, filter) as never, projection as never, options as never) as never,
-    countDocuments: (filter: Filter = {}) => model.countDocuments(scopedFilter(tenantId, filter) as never),
+      model.find(
+        scopedFilter(tenantId, filter) as never,
+        projection as never,
+        options as never,
+      ) as never,
+    countDocuments: (filter: Filter = {}) =>
+      model.countDocuments(scopedFilter(tenantId, filter) as never),
     exists: (filter: Filter) => model.exists(scopedFilter(tenantId, filter) as never),
-    aggregate: <R = unknown>(pipeline: Plain[]) => model.aggregate<R>(scopedPipeline(tenantId, pipeline) as never),
+    aggregate: <R = unknown>(pipeline: Plain[]) =>
+      model.aggregate<R>(scopedPipeline(tenantId, pipeline) as never),
     updateOne: (filter: Filter, update: Plain, options: { upsert?: boolean } & Plain = {}) =>
-      model.updateOne(scopedFilter(tenantId, filter) as never, scopedUpdate(tenantId, update, options) as never, options as never),
+      model.updateOne(
+        scopedFilter(tenantId, filter) as never,
+        scopedUpdate(tenantId, update, options) as never,
+        options as never,
+      ),
     updateMany: (filter: Filter, update: Plain, options: Plain = {}) =>
-      model.updateMany(scopedFilter(tenantId, filter) as never, scopedUpdate(tenantId, update) as never, options as never),
+      model.updateMany(
+        scopedFilter(tenantId, filter) as never,
+        scopedUpdate(tenantId, update) as never,
+        options as never,
+      ),
     findOneAndUpdate: (filter: Filter, update: Plain, options: { upsert?: boolean } & Plain = {}) =>
-      model.findOneAndUpdate(scopedFilter(tenantId, filter) as never, scopedUpdate(tenantId, update, options) as never, options as never) as never,
+      model.findOneAndUpdate(
+        scopedFilter(tenantId, filter) as never,
+        scopedUpdate(tenantId, update, options) as never,
+        options as never,
+      ) as never,
     deleteOne: (filter: Filter) => model.deleteOne(scopedFilter(tenantId, filter) as never),
-    create: (doc: Plain) => model.create(stampTenant(tenantId, doc) as never) as unknown as Promise<D>,
+    create: (doc: Plain) =>
+      model.create(stampTenant(tenantId, doc) as never) as unknown as Promise<D>,
   };
 }
 
@@ -152,10 +211,19 @@ export interface TenantScope {
 }
 
 /** A tenant-owned collection the API may only read: no update, delete or create */
-export type ReadRepository<D extends Document> = Pick<Repository<D>, 'findById' | 'findOne' | 'find' | 'countDocuments' | 'exists' | 'aggregate'>;
+export type ReadRepository<D extends Document> = Pick<
+  Repository<D>,
+  'findById' | 'findOne' | 'find' | 'countDocuments' | 'exists' | 'aggregate'
+>;
 
-function readRepository<D extends Document>(model: Model<D>, tenantId: TenantId): ReadRepository<D> {
-  const { findById, findOne, find, countDocuments, exists, aggregate } = repository<D>(model, tenantId);
+function readRepository<D extends Document>(
+  model: Model<D>,
+  tenantId: TenantId,
+): ReadRepository<D> {
+  const { findById, findOne, find, countDocuments, exists, aggregate } = repository<D>(
+    model,
+    tenantId,
+  );
   return { findById, findOne, find, countDocuments, exists, aggregate };
 }
 

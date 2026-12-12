@@ -24,11 +24,25 @@ export interface BusinessMigrationReport {
 const unlinked = { $or: [{ businessId: { $exists: false } }, { businessId: null }] };
 
 /** Plans and, with `apply`, runs the backfill. Idempotent: a second run finds nothing to do */
-export async function migrateBusinesses(options: { apply: boolean }): Promise<BusinessMigrationReport> {
-  const report: BusinessMigrationReport = { applied: options.apply, leadsToLink: 0, businessesToCreate: 0, auditsToLink: 0 };
+export async function migrateBusinesses(options: {
+  apply: boolean;
+}): Promise<BusinessMigrationReport> {
+  const report: BusinessMigrationReport = {
+    applied: options.apply,
+    leadsToLink: 0,
+    businessesToCreate: 0,
+    auditsToLink: 0,
+  };
 
   // The oldest lead of a domain gives the business its name, URL, niche and city
-  const legacy = await Lead.find(unlinked, { domain: 1, originalUrl: 1, businessName: 1, niche: 1, city: 1, createdAt: 1 })
+  const legacy = await Lead.find(unlinked, {
+    domain: 1,
+    originalUrl: 1,
+    businessName: 1,
+    niche: 1,
+    city: 1,
+    createdAt: 1,
+  })
     .sort({ createdAt: 1 })
     .lean();
   const byDomain = new Map<string, typeof legacy>();
@@ -64,10 +78,16 @@ export async function migrateBusinesses(options: { apply: boolean }): Promise<Bu
     report.leadsToLink += leads.length;
     // Audits of these leads that have no business yet
     const leadIds = leads.map((l) => l._id);
-    report.auditsToLink += await Audit.countDocuments({ leadId: { $in: leadIds }, businessId: { $exists: false } });
+    report.auditsToLink += await Audit.countDocuments({
+      leadId: { $in: leadIds },
+      businessId: { $exists: false },
+    });
     if (options.apply && business) {
       await Lead.updateMany({ _id: { $in: leadIds } }, { $set: { businessId: business._id } });
-      await Audit.updateMany({ leadId: { $in: leadIds }, businessId: { $exists: false } }, { $set: { businessId: business._id } });
+      await Audit.updateMany(
+        { leadId: { $in: leadIds }, businessId: { $exists: false } },
+        { $set: { businessId: business._id } },
+      );
     }
   }
   // Audits that still have no business although their lead is linked (an old API during a rolling deploy). The audits
@@ -75,11 +95,28 @@ export async function migrateBusinesses(options: { apply: boolean }): Promise<Bu
   const orphaned = await Audit.find({ businessId: { $exists: false } }, { leadId: 1 }).lean();
   if (orphaned.length > 0) {
     const leadBusiness = new Map(
-      (await Lead.find({ _id: { $in: orphaned.flatMap((a) => (a.leadId ? [a.leadId] : [])) }, businessId: { $exists: true } }, { businessId: 1 }).lean()).map((l) => [String(l._id), l.businessId]),
+      (
+        await Lead.find(
+          {
+            _id: { $in: orphaned.flatMap((a) => (a.leadId ? [a.leadId] : [])) },
+            businessId: { $exists: true },
+          },
+          { businessId: 1 },
+        ).lean()
+      ).map((l) => [String(l._id), l.businessId]),
     );
     const ops = orphaned.flatMap((audit) => {
       const businessId = leadBusiness.get(String(audit.leadId));
-      return businessId ? [{ updateOne: { filter: { _id: audit._id, businessId: { $exists: false } }, update: { $set: { businessId } } } }] : [];
+      return businessId
+        ? [
+            {
+              updateOne: {
+                filter: { _id: audit._id, businessId: { $exists: false } },
+                update: { $set: { businessId } },
+              },
+            },
+          ]
+        : [];
     });
     report.auditsToLink += ops.length;
     if (options.apply && ops.length > 0) await Audit.bulkWrite(ops);
@@ -95,7 +132,9 @@ export async function checkBusinessLinks(connection: mongoose.Connection): Promi
     connection.collection('audits').countDocuments({ businessId: { $exists: false } }),
   ]);
   if (leads === 0 && audits === 0) return [];
-  const what = [leads > 0 ? `${leads} lead(s)` : '', audits > 0 ? `${audits} audit(s)` : ''].filter(Boolean).join(' and ');
+  const what = [leads > 0 ? `${leads} lead(s)` : '', audits > 0 ? `${audits} audit(s)` : '']
+    .filter(Boolean)
+    .join(' and ');
   return [
     `${what} have no shared business yet (REV-208): they keep working, but another studio adding the same site ` +
       `would audit it again. Run \`${MIGRATE_BUSINESSES_COMMAND}\` (dry run), then \`-- --apply\`.`,

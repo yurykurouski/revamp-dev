@@ -26,12 +26,14 @@ describe('assertLocalSeedTarget (REV-199)', () => {
   });
 
   it('refuses a local database when NODE_ENV is production', () => {
-    expect(() => assertLocalSeedTarget('mongodb://localhost:27017/revamp', 'production')).toThrow(/production/);
+    expect(() => assertLocalSeedTarget('mongodb://localhost:27017/revamp', 'production')).toThrow(
+      /production/,
+    );
   });
 
   it('never prints the password in its reason', () => {
-    expect(() => assertLocalSeedTarget('mongodb://u:topsecret@db.example.net/revamp', 'development')).toThrow(
-      expect.objectContaining({ message: expect.not.stringContaining('topsecret') }),
-    );
+    expect(() =>
+      assertLocalSeedTarget('mongodb://u:topsecret@db.example.net/revamp', 'development'),
+    ).toThrow(expect.objectContaining({ message: expect.not.stringContaining('topsecret') }));
   });
 });

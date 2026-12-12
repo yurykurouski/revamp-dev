@@ -33,7 +33,9 @@ describe('dashboard favicon (REV-75)', () => {
       const size = ico.readUInt32LE(entry + 8);
       const offset = ico.readUInt32LE(entry + 12);
       expect(offset + size).toBeLessThanOrEqual(ico.length);
-      expect(ico.subarray(offset, offset + 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      expect(ico.subarray(offset, offset + 8)).toEqual(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      );
     }
   });
 });

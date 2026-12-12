@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { DATE_LOCALES, detectLanguage, formatDate, formatDateTime, formatMoney, isAppLanguage, LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from '../languages.js';
+import {
+  DATE_LOCALES,
+  detectLanguage,
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  isAppLanguage,
+  LANGUAGE_NAMES,
+  SUPPORTED_LANGUAGES,
+} from '../languages.js';
 
 describe('Dashboard language helpers (REV-24)', () => {
   it('recognises only supported language codes', () => {
@@ -45,7 +54,9 @@ describe('Dashboard language helpers (REV-24)', () => {
     expect(DATE_LOCALES.be).toEqual(['be-BY', 'ru-BY']);
     // Chromium negotiates the chain down to ru-BY; Intl picks the first locale it supports
     const date = new Date('2026-03-05T12:00:00.000Z');
-    expect(date.toLocaleDateString(['xx-XX', 'ru-BY'], { day: 'numeric', month: 'short' })).toMatch(/^5 мар/);
+    expect(date.toLocaleDateString(['xx-XX', 'ru-BY'], { day: 'numeric', month: 'short' })).toMatch(
+      /^5 мар/,
+    );
   });
 });
 

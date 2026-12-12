@@ -19,26 +19,52 @@ export const MvpGroundingFlags: React.FC<MvpGroundingFlagsProps> = ({ flags, onS
 
   return (
     <Box sx={{ px: 2, pt: 1.5 }}>
-      <Alert severity="warning" data-testid="mvp-grounding-flags" sx={{ '& .MuiAlert-message': { width: '100%' } }}>
-        <AlertTitle sx={{ fontWeight: 700 }}>{t('mvpPage.flags.title', { count: flags.length })}</AlertTitle>
+      <Alert
+        severity="warning"
+        data-testid="mvp-grounding-flags"
+        sx={{ '& .MuiAlert-message': { width: '100%' } }}
+      >
+        <AlertTitle sx={{ fontWeight: 700 }}>
+          {t('mvpPage.flags.title', { count: flags.length })}
+        </AlertTitle>
         <Typography variant="caption" component="p" sx={{ mb: 1 }}>
           {t('mvpPage.flags.intro')}
         </Typography>
-        <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+        <Box
+          component="ul"
+          sx={{
+            listStyle: 'none',
+            m: 0,
+            p: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 0.75,
+          }}
+        >
           {flags.map((flag, index) => (
-            <Box component="li" key={`${flag.kind}-${flag.text}-${index}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-              <Chip label={t(`mvpPage.flags.kinds.${flag.kind}`)} size="small" color="warning" sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700 }} />
+            <Box
+              component="li"
+              key={`${flag.kind}-${flag.text}-${index}`}
+              sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}
+            >
+              <Chip
+                label={t(`mvpPage.flags.kinds.${flag.kind}`)}
+                size="small"
+                color="warning"
+                sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700 }}
+              />
               <Typography variant="body2" sx={{ fontWeight: 700 }}>
                 {flag.text}
               </Typography>
               <Typography
                 variant="caption"
                 sx={{
-                  color: "text.secondary",
+                  color: 'text.secondary',
                   flexGrow: 1,
                   minWidth: 0,
-                  overflowWrap: 'anywhere'
-                }}>
+                  overflowWrap: 'anywhere',
+                }}
+              >
                 {flag.context}
               </Typography>
               <Button size="small" variant="text" color="inherit" onClick={() => onShow(flag.text)}>

@@ -21,7 +21,11 @@ export const OwnerConfirmPage: React.FC = () => {
   return (
     <PublicPageShell title={t('ownerCheck.waiting.title')} focusKey={state}>
       {state === 'confirming' && (
-        <Box role="status" aria-live="polite" sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+        <Box
+          role="status"
+          aria-live="polite"
+          sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}
+        >
           <CircularProgress size={18} />
           <Typography variant="body2">{t('ownerCheck.confirm.confirming')}</Typography>
         </Box>
@@ -31,7 +35,12 @@ export const OwnerConfirmPage: React.FC = () => {
           <Alert severity="success">{t('ownerCheck.confirm.done')}</Alert>
           <Typography variant="body2">{t('ownerCheck.confirm.goBack')}</Typography>
           {remembered && (
-            <Button component={RouterLink} to={ownerRequestPath(remembered.viewToken)} variant="contained" sx={{ alignSelf: 'flex-start' }}>
+            <Button
+              component={RouterLink}
+              to={ownerRequestPath(remembered.viewToken)}
+              variant="contained"
+              sx={{ alignSelf: 'flex-start' }}
+            >
               {t('ownerCheck.confirm.openRequest')}
             </Button>
           )}

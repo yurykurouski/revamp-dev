@@ -25,19 +25,32 @@ const view = (over: Partial<IOwnerCheckView> = {}): IOwnerCheckView => ({
   audit: { status: 'RUNNING', measurementErrors: [] } as unknown as IOwnerCheckView['audit'],
   ...over,
 });
-const preview = (over: Partial<IOwnerPreviewView> = {}): IOwnerPreviewView => ({ status: 'GENERATING', attempts: 1, canRetry: false, ...over });
+const preview = (over: Partial<IOwnerPreviewView> = {}): IOwnerPreviewView => ({
+  status: 'GENERATING',
+  attempts: 1,
+  canRetry: false,
+  ...over,
+});
 const confirmed = (over: Partial<IOwnerCheckView> = {}) =>
   view({
     status: 'CONFIRMED',
     canConsent: true,
     consentOffer: { textVersion: 'v2', text: 'I agree for a@b.test' },
-    confirmation: { email: 'a@b.test', expiresAt: '2026-12-12T00:00:00.000Z', confirmedAt: '2026-12-10T00:00:00.000Z' },
+    confirmation: {
+      email: 'a@b.test',
+      expiresAt: '2026-12-12T00:00:00.000Z',
+      confirmedAt: '2026-12-10T00:00:00.000Z',
+    },
     ...over,
   });
 
 let client: QueryClient;
 const wrap = (path: string) => (child: React.ReactElement) =>
-  React.createElement(QueryClientProvider, { client }, React.createElement(MemoryRouter, { initialEntries: [path] }, child));
+  React.createElement(
+    QueryClientProvider,
+    { client },
+    React.createElement(MemoryRouter, { initialEntries: [path] }, child),
+  );
 const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 describe('useOwnerRequest (REV-259)', () => {
@@ -48,7 +61,11 @@ describe('useOwnerRequest (REV-259)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     useOwnerCheckStore.setState({ lastCheck: null });
     vi.spyOn(ownerCheckApi, 'view').mockResolvedValue(view());
   });
@@ -65,14 +82,17 @@ describe('useOwnerRequest (REV-259)', () => {
     return hook;
   };
 
-  it.each(['/check/r', '/check/r#short', `/check/r#${TOKEN}x`])('no or malformed fragment (%s): screen invalid and no request', async (path) => {
-    const hook = await open(path);
-    expect(hook.result.current.screen).toBe('invalid');
-    expect(hook.result.current.token).toBeNull();
-    expect(ownerCheckApi.view).not.toHaveBeenCalled();
-  });
+  it.each(['/check/r', '/check/r#short', `/check/r#${TOKEN}x`])(
+    'no or malformed fragment (%s): screen invalid and no request',
+    async (path) => {
+      const hook = await open(path);
+      expect(hook.result.current.screen).toBe('invalid');
+      expect(hook.result.current.token).toBeNull();
+      expect(ownerCheckApi.view).not.toHaveBeenCalled();
+    },
+  );
 
-  it('keeps the fragment in the address bar (it is the owner\'s way back)', async () => {
+  it("keeps the fragment in the address bar (it is the owner's way back)", async () => {
     const replace = vi.spyOn(window.history, 'replaceState');
     const hook = await open();
     expect(replace).not.toHaveBeenCalled();
@@ -81,7 +101,10 @@ describe('useOwnerRequest (REV-259)', () => {
   });
 
   it('AUDITING polls every 10 s; AUDITED stops polling', async () => {
-    vi.mocked(ownerCheckApi.view).mockResolvedValueOnce(view()).mockResolvedValueOnce(view()).mockResolvedValue(view({ status: 'AUDITED' }));
+    vi.mocked(ownerCheckApi.view)
+      .mockResolvedValueOnce(view())
+      .mockResolvedValueOnce(view())
+      .mockResolvedValue(view({ status: 'AUDITED' }));
     const hook = await open();
     expect(hook.result.current.screen).toBe('auditing');
     await tick(10_000);
@@ -96,7 +119,9 @@ describe('useOwnerRequest (REV-259)', () => {
   it('CONFIRMED with a GENERATING preview polls every 15 s; READY stops', async () => {
     vi.mocked(ownerCheckApi.view)
       .mockResolvedValueOnce(confirmed({ preview: preview() }))
-      .mockResolvedValue(confirmed({ preview: preview({ status: 'READY', url: 'https://f.test/p.html' }) }));
+      .mockResolvedValue(
+        confirmed({ preview: preview({ status: 'READY', url: 'https://f.test/p.html' }) }),
+      );
     await open();
     await tick(14_000);
     expect(ownerCheckApi.view).toHaveBeenCalledTimes(1);
@@ -124,8 +149,12 @@ describe('useOwnerRequest (REV-259)', () => {
 
   it('a 429 stops polling and refetches once after retryAfterSeconds; a second 429 waits for the button', async () => {
     vi.mocked(ownerCheckApi.view)
-      .mockRejectedValueOnce(new ApiError('slow down', 429, 'RATE_LIMITED', { retryAfterSeconds: 30 }))
-      .mockRejectedValueOnce(new ApiError('slow down', 429, 'RATE_LIMITED', { retryAfterSeconds: 30 }))
+      .mockRejectedValueOnce(
+        new ApiError('slow down', 429, 'RATE_LIMITED', { retryAfterSeconds: 30 }),
+      )
+      .mockRejectedValueOnce(
+        new ApiError('slow down', 429, 'RATE_LIMITED', { retryAfterSeconds: 30 }),
+      )
       .mockResolvedValue(view({ status: 'AUDITED' }));
     const hook = await open();
     expect(hook.result.current.screen).toBe('error');
@@ -144,7 +173,9 @@ describe('useOwnerRequest (REV-259)', () => {
 
   it('404 gives screen expired and forgets the remembered check of this token', async () => {
     useOwnerCheckStore.getState().remember(TOKEN, 'example.test');
-    vi.mocked(ownerCheckApi.view).mockRejectedValue(new ApiError('gone', 404, 'OWNER_REQUEST_NOT_FOUND'));
+    vi.mocked(ownerCheckApi.view).mockRejectedValue(
+      new ApiError('gone', 404, 'OWNER_REQUEST_NOT_FOUND'),
+    );
     const hook = await open();
     expect(hook.result.current.screen).toBe('expired');
     expect(useOwnerCheckStore.getState().lastCheck).toBeNull();
@@ -152,7 +183,9 @@ describe('useOwnerRequest (REV-259)', () => {
 
   it('a 404 for another token leaves the remembered check', async () => {
     useOwnerCheckStore.getState().remember('z'.repeat(43), 'other.test');
-    vi.mocked(ownerCheckApi.view).mockRejectedValue(new ApiError('gone', 404, 'OWNER_REQUEST_NOT_FOUND'));
+    vi.mocked(ownerCheckApi.view).mockRejectedValue(
+      new ApiError('gone', 404, 'OWNER_REQUEST_NOT_FOUND'),
+    );
     await open();
     expect(useOwnerCheckStore.getState().lastCheck?.domain).toBe('other.test');
   });
@@ -161,7 +194,10 @@ describe('useOwnerRequest (REV-259)', () => {
     vi.mocked(ownerCheckApi.view).mockResolvedValueOnce(view({ status: 'EXPIRED' }));
     expect((await open()).result.current.screen).toBe('expired');
     client.clear();
-    vi.mocked(ownerCheckApi.view).mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(view({ status: 'AUDITED' }));
+    vi.mocked(ownerCheckApi.view)
+      .mockReset()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue(view({ status: 'AUDITED' }));
     const hook = await open();
     expect(hook.result.current.screen).toBe('error');
     act(() => hook.result.current.retry());
@@ -171,13 +207,18 @@ describe('useOwnerRequest (REV-259)', () => {
 
   it('requestConfirmation posts the address and refetches; OWNER_ADDRESS_NOT_ALLOWED becomes the form error', async () => {
     vi.mocked(ownerCheckApi.view).mockResolvedValue(view({ status: 'AUDITED' }));
-    vi.spyOn(ownerCheckApi, 'requestConfirmation').mockResolvedValue({ status: 'CONFIRMATION_SENT', confirmation: { email: 'a@example.test', expiresAt: '2026-12-12T00:00:00.000Z' } });
+    vi.spyOn(ownerCheckApi, 'requestConfirmation').mockResolvedValue({
+      status: 'CONFIRMATION_SENT',
+      confirmation: { email: 'a@example.test', expiresAt: '2026-12-12T00:00:00.000Z' },
+    });
     const hook = await open();
     await act(async () => hook.result.current.requestConfirmation('a@example.test'));
     await tick(0);
     expect(ownerCheckApi.requestConfirmation).toHaveBeenCalledWith(TOKEN, 'a@example.test');
     expect(ownerCheckApi.view).toHaveBeenCalledTimes(2);
-    vi.mocked(ownerCheckApi.requestConfirmation).mockRejectedValue(new ApiError('no', 409, 'OWNER_ADDRESS_NOT_ALLOWED'));
+    vi.mocked(ownerCheckApi.requestConfirmation).mockRejectedValue(
+      new ApiError('no', 409, 'OWNER_ADDRESS_NOT_ALLOWED'),
+    );
     await act(async () => hook.result.current.requestConfirmation('x@evil.test'));
     await tick(0);
     expect(hook.result.current.confirmationError).toBe(en.ownerCheck.errors.addressNotAllowed);
@@ -185,14 +226,18 @@ describe('useOwnerRequest (REV-259)', () => {
   });
 
   it('retryPreview posts and refetches; OWNER_PREVIEW_RETRY_LIMIT shows its text', async () => {
-    vi.mocked(ownerCheckApi.view).mockResolvedValue(confirmed({ preview: preview({ status: 'FAILED', canRetry: true }) }));
+    vi.mocked(ownerCheckApi.view).mockResolvedValue(
+      confirmed({ preview: preview({ status: 'FAILED', canRetry: true }) }),
+    );
     vi.spyOn(ownerCheckApi, 'retryPreview').mockResolvedValue(preview({ status: 'QUEUED' }));
     const hook = await open();
     await act(async () => hook.result.current.retryPreview());
     await tick(0);
     expect(ownerCheckApi.retryPreview).toHaveBeenCalledWith(TOKEN);
     expect(ownerCheckApi.view).toHaveBeenCalledTimes(2);
-    vi.mocked(ownerCheckApi.retryPreview).mockRejectedValue(new ApiError('limit', 409, 'OWNER_PREVIEW_RETRY_LIMIT'));
+    vi.mocked(ownerCheckApi.retryPreview).mockRejectedValue(
+      new ApiError('limit', 409, 'OWNER_PREVIEW_RETRY_LIMIT'),
+    );
     await act(async () => hook.result.current.retryPreview());
     await tick(0);
     expect(hook.result.current.previewError).toBe(en.ownerCheck.errors.previewRetryLimit);
@@ -200,7 +245,16 @@ describe('useOwnerRequest (REV-259)', () => {
 
   it('consent sends consentOffer.textVersion and shows the answer at once, without another read', async () => {
     vi.mocked(ownerCheckApi.view).mockResolvedValue(confirmed());
-    const consented = view({ status: 'CONSENTED', consent: { at: '2026-12-10T10:00:00.000Z', textVersion: 'v2', email: 'a@b.test', text: 'I agree for a@b.test' }, canWithdraw: true });
+    const consented = view({
+      status: 'CONSENTED',
+      consent: {
+        at: '2026-12-10T10:00:00.000Z',
+        textVersion: 'v2',
+        email: 'a@b.test',
+        text: 'I agree for a@b.test',
+      },
+      canWithdraw: true,
+    });
     vi.spyOn(ownerCheckApi, 'consent').mockResolvedValue(consented);
     const hook = await open();
     await act(async () => hook.result.current.consent());
@@ -213,7 +267,9 @@ describe('useOwnerRequest (REV-259)', () => {
 
   it('OWNER_CONSENT_TEXT_OUTDATED refetches and sets textChanged, which the next consent clears', async () => {
     vi.mocked(ownerCheckApi.view).mockResolvedValue(confirmed());
-    vi.spyOn(ownerCheckApi, 'consent').mockRejectedValueOnce(new ApiError('old', 409, 'OWNER_CONSENT_TEXT_OUTDATED', { textVersion: 'v3' }));
+    vi.spyOn(ownerCheckApi, 'consent').mockRejectedValueOnce(
+      new ApiError('old', 409, 'OWNER_CONSENT_TEXT_OUTDATED', { textVersion: 'v3' }),
+    );
     const hook = await open();
     expect(hook.result.current.textChanged).toBe(false);
     await act(async () => hook.result.current.consent());
@@ -221,7 +277,9 @@ describe('useOwnerRequest (REV-259)', () => {
     expect(hook.result.current.textChanged).toBe(true);
     expect(ownerCheckApi.view).toHaveBeenCalledTimes(2);
     expect(hook.result.current.consentError).toBeNull();
-    vi.mocked(ownerCheckApi.consent).mockRejectedValueOnce(new ApiError('no', 409, 'OWNER_CONSENT_NOT_ALLOWED'));
+    vi.mocked(ownerCheckApi.consent).mockRejectedValueOnce(
+      new ApiError('no', 409, 'OWNER_CONSENT_NOT_ALLOWED'),
+    );
     await act(async () => hook.result.current.consent());
     await tick(0);
     expect(hook.result.current.textChanged).toBe(false);

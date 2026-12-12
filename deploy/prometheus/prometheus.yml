@@ -6,13 +6,13 @@ scrape_configs:
   - job_name: revamp-api
     metrics_path: /metrics
     static_configs:
-      - targets: ["api:4000"]
+      - targets: ['api:4000']
         labels: { service: api }
 
   - job_name: revamp-workers
     metrics_path: /metrics
     static_configs:
-      - targets: ["workers:9101"]
+      - targets: ['workers:9101']
         labels: { service: workers }
 
   # REV-269 (monitoring profile): cAdvisor sees every container of the host, other projects' included. Only the series of
@@ -21,9 +21,9 @@ scrape_configs:
   - job_name: cadvisor
     metrics_path: /metrics
     static_configs:
-      - targets: ["cadvisor:8080"]
+      - targets: ['cadvisor:8080']
         labels: { service: cadvisor }
     metric_relabel_configs:
       - source_labels: [container_label_com_docker_compose_project]
-        regex: "__COMPOSE_PROJECT_NAME__"
+        regex: '__COMPOSE_PROJECT_NAME__'
         action: keep

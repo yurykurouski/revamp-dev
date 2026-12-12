@@ -6,15 +6,18 @@ import { QUEUE_NAMES } from './queue.constants.js';
 /** How long the API waits for the workers to report a test send */
 export const EMAIL_TEST_TIMEOUT_MS = 30_000;
 
-export const emailTestQueue = new Queue<IEmailTestJobData, IEmailTestJobResult, string>(QUEUE_NAMES.EMAIL_TEST, {
-  connection: redisConnection,
-  defaultJobOptions: {
-    // The operator is waiting for the answer, so a failure is reported instead of retried
-    attempts: 1,
-    removeOnComplete: { count: 100 },
-    removeOnFail: { count: 100 },
+export const emailTestQueue = new Queue<IEmailTestJobData, IEmailTestJobResult, string>(
+  QUEUE_NAMES.EMAIL_TEST,
+  {
+    connection: redisConnection,
+    defaultJobOptions: {
+      // The operator is waiting for the answer, so a failure is reported instead of retried
+      attempts: 1,
+      removeOnComplete: { count: 100 },
+      removeOnFail: { count: 100 },
+    },
   },
-});
+);
 
 let queueEvents: QueueEvents | null = null;
 const getQueueEvents = (): QueueEvents => {
@@ -55,7 +58,8 @@ export async function sendTestEmailJob(
       return { status: 'failed', reason: error instanceof Error ? error.message : String(error) };
     }
     // Nobody picked it up in time: drop it so the email doesn't arrive long after the operator was told it failed
-    if (state === 'waiting' || state === 'delayed' || state === 'prioritized') await job.remove().catch(() => undefined);
+    if (state === 'waiting' || state === 'delayed' || state === 'prioritized')
+      await job.remove().catch(() => undefined);
     return { status: 'timeout' };
   }
 }

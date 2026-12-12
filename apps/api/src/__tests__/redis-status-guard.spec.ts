@@ -25,7 +25,9 @@ describe('Redis status seam (REV-240)', () => {
   it('no test writes the status of the live Redis connection (REV-240)', () => {
     const offenders = files
       .filter((f) => f.endsWith('.spec.ts') && f !== fileURLToPath(import.meta.url))
-      .filter((f) => /redisConnection(\s+as\s+any\))?\.status\s*=[^=]/.test(readFileSync(f, 'utf8')))
+      .filter((f) =>
+        /redisConnection(\s+as\s+any\))?\.status\s*=[^=]/.test(readFileSync(f, 'utf8')),
+      )
       .map(rel);
     expect(offenders).toEqual([]);
   });

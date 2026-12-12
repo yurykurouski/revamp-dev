@@ -5,10 +5,22 @@ import { join, relative } from 'node:path';
 // Leads, MVPs, campaigns and events belong to a studio; a query written outside the scope can forget the studio filter
 // and show one studio another's records.
 
-const GUARDED = ['Lead', 'MvpProject', 'EmailCampaign', 'AnalyticsEvent', 'ContactRight', 'Interest', 'LotReservation', 'LedgerEntry', 'RightRefund'];
+const GUARDED = [
+  'Lead',
+  'MvpProject',
+  'EmailCampaign',
+  'AnalyticsEvent',
+  'ContactRight',
+  'Interest',
+  'LotReservation',
+  'LedgerEntry',
+  'RightRefund',
+];
 
 /** Any use of a guarded model as a value: a static call (`Lead.find(`), `new Lead(`, or its raw `.collection` */
-const USE = new RegExp(`\\b(?:${GUARDED.join('|')})\\s*\\.\\s*[a-zA-Z]+|\\bnew\\s+(?:${GUARDED.join('|')})\\s*\\(`);
+const USE = new RegExp(
+  `\\b(?:${GUARDED.join('|')})\\s*\\.\\s*[a-zA-Z]+|\\bnew\\s+(?:${GUARDED.join('|')})\\s*\\(`,
+);
 
 export interface Violation {
   file: string;
@@ -44,7 +56,8 @@ export function scanApi(root: string): Violation[] {
       if (statSync(path).isDirectory()) walk(path);
       else if (/\.ts$/.test(name)) {
         const rel = relative(root, path).split('\\').join('/');
-        if (!ALLOWED.some((re) => re.test(rel))) out.push(...findViolations(rel, readFileSync(path, 'utf8')));
+        if (!ALLOWED.some((re) => re.test(rel)))
+          out.push(...findViolations(rel, readFileSync(path, 'utf8')));
       }
     }
   };

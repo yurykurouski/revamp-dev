@@ -10,7 +10,11 @@ export function unavailableLabel(
   { reason, until }: NonNullable<IDiscoveryCandidate['unavailable']>,
 ): string {
   const date = until ? formatDate(until, language, DATE_FORMAT) : undefined;
-  if (reason === 'held') return date ? t('discovery.unavailable.held', { date }) : t('discovery.unavailable.heldNoDate');
-  if (reason === 'cooldown') return date ? t('discovery.unavailable.cooldown', { date }) : t('discovery.unavailable.cooldownNoDate');
+  if (reason === 'held')
+    return date ? t('discovery.unavailable.held', { date }) : t('discovery.unavailable.heldNoDate');
+  if (reason === 'cooldown')
+    return date
+      ? t('discovery.unavailable.cooldown', { date })
+      : t('discovery.unavailable.cooldownNoDate');
   return t('discovery.unavailable.opted_out');
 }

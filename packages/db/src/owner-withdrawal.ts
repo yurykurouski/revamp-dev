@@ -9,10 +9,14 @@ import { hashOwnerToken } from './owner-requests.js';
 // opt-out runs for every studio. `@revamp/db` does not depend on `@revamp/validation`, so the caller passes the status
 // sets of the tables (`OWNER_WITHDRAWABLE`, `leadStatusesInto('UNSUBSCRIBED')`, `LOT_LIVE_STATUSES`).
 
-const filterOf = (withdrawToken: string) => ({ 'confirmation.withdrawTokenHash': hashOwnerToken(withdrawToken) });
+const filterOf = (withdrawToken: string) => ({
+  'confirmation.withdrawTokenHash': hashOwnerToken(withdrawToken),
+});
 
 /** The request behind a withdrawal token, whatever its status or age: consent never expires, so neither does withdrawal */
-export async function findOwnerRequestByWithdrawToken(token: string): Promise<IOwnerRequestDocument | null> {
+export async function findOwnerRequestByWithdrawToken(
+  token: string,
+): Promise<IOwnerRequestDocument | null> {
   return OwnerRequest.findOne(filterOf(token)).exec();
 }
 
@@ -40,7 +44,9 @@ export type WithdrawOwnerConsentResult =
  * `optOutInSession` runs with the confirmed address. Every other `CONSENTED` request of the business moves to `WITHDRAWN` too. Stripe is never called here: a purchased right that ended gets a
  * PENDING `RightRefund` and the caller queues its job after the commit (`result.optOut.rightRefund`).
  */
-export async function withdrawOwnerConsent(input: WithdrawOwnerConsentInput): Promise<WithdrawOwnerConsentResult> {
+export async function withdrawOwnerConsent(
+  input: WithdrawOwnerConsentInput,
+): Promise<WithdrawOwnerConsentResult> {
   const now = input.now ?? new Date();
   let result: WithdrawOwnerConsentResult = { withdrawn: false, request: null };
 
@@ -53,7 +59,11 @@ export async function withdrawOwnerConsent(input: WithdrawOwnerConsentInput): Pr
     const email = current.consent?.email;
     if (!email || !input.into.includes(current.status)) return;
 
-    await Business.updateOne({ _id: current.businessId }, { $set: { updatedAt: now } }, { session, timestamps: false });
+    await Business.updateOne(
+      { _id: current.businessId },
+      { $set: { updatedAt: now } },
+      { session, timestamps: false },
+    );
     const withdrawn = await OwnerRequest.findOneAndUpdate(
       { _id: current._id, status: { $in: [...input.into] }, consent: { $exists: true } },
       { $set: { status: 'WITHDRAWN', 'consent.withdrawnAt': now } },
@@ -62,7 +72,12 @@ export async function withdrawOwnerConsent(input: WithdrawOwnerConsentInput): Pr
     if (!withdrawn) return;
     // Every other consent of the business ends with it: the business is opted out for everyone
     await OwnerRequest.updateMany(
-      { businessId: withdrawn.businessId, _id: { $ne: withdrawn._id }, status: { $in: [...input.into] }, consent: { $exists: true } },
+      {
+        businessId: withdrawn.businessId,
+        _id: { $ne: withdrawn._id },
+        status: { $in: [...input.into] },
+        consent: { $exists: true },
+      },
       { $set: { status: 'WITHDRAWN', 'consent.withdrawnAt': now } },
       { session },
     );

@@ -12,7 +12,15 @@ export const VerifiedOwnerChip: React.FC = () => {
   const hint = t('market.lot.verifiedOwnerHint');
   return (
     <Tooltip title={hint}>
-      <Chip size="small" color="success" variant="outlined" icon={<VerifiedOutlined />} label={t('market.lot.verifiedOwner')} aria-label={`${t('market.lot.verifiedOwner')}. ${hint}`} sx={{ alignSelf: 'flex-start' }} />
+      <Chip
+        size="small"
+        color="success"
+        variant="outlined"
+        icon={<VerifiedOutlined />}
+        label={t('market.lot.verifiedOwner')}
+        aria-label={`${t('market.lot.verifiedOwner')}. ${hint}`}
+        sx={{ alignSelf: 'flex-start' }}
+      />
     </Tooltip>
   );
 };

@@ -17,7 +17,10 @@ export const startDiscovery = async (req: Request, res: Response, next: NextFunc
 
 export const getDiscoveryStatus = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const result = await DiscoveryService.getDiscoveryStatus(req.tenant!, req.params['jobId'] as string);
+    const result = await DiscoveryService.getDiscoveryStatus(
+      req.tenant!,
+      req.params['jobId'] as string,
+    );
     res.status(200).json({
       success: true,
       data: result,
@@ -29,7 +32,9 @@ export const getDiscoveryStatus = async (req: Request, res: Response, next: Next
 
 export const reverseGeocode = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const result = await DiscoveryService.reverseGeocode(req.query as unknown as ReverseGeocodeQuery);
+    const result = await DiscoveryService.reverseGeocode(
+      req.query as unknown as ReverseGeocodeQuery,
+    );
     res.status(200).json({
       success: true,
       data: result,
@@ -39,7 +44,11 @@ export const reverseGeocode = async (req: Request, res: Response, next: NextFunc
   }
 };
 
-export const importDiscoveryCandidates = async (req: Request, res: Response, next: NextFunction) => {
+export const importDiscoveryCandidates = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
   try {
     const result = await DiscoveryService.importCandidates(
       // The job and the imported leads belong to the caller's studio (REV-208, REV-209)

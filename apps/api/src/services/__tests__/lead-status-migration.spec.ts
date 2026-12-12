@@ -5,9 +5,14 @@ import { REMOVED_LEAD_STATUSES } from '../lead-status-migration.js';
 
 describe('lead status migration (REV-62)', () => {
   it('maps every removed status to a status the state machine has', () => {
-    expect(Object.keys(REMOVED_LEAD_STATUSES).sort()).toEqual(
-      ['APPROVED', 'AWAITING_APPROVAL', 'DISPATCHED', 'MVP_READY', 'PENDING', 'REPLIED'],
-    );
+    expect(Object.keys(REMOVED_LEAD_STATUSES).sort()).toEqual([
+      'APPROVED',
+      'AWAITING_APPROVAL',
+      'DISPATCHED',
+      'MVP_READY',
+      'PENDING',
+      'REPLIED',
+    ]);
     for (const [removed, target] of Object.entries(REMOVED_LEAD_STATUSES)) {
       expect(isLeadStatus(removed)).toBe(false);
       expect(isLeadStatus(target)).toBe(true);

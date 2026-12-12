@@ -35,7 +35,8 @@ export const invitePath = (token: string): string => `/invite/${encodeURICompone
  * never sends to a server or a Referer. The API calls that carry it in their path are redacted from the API and nginx
  * logs (`redactTokenSegments`, `$log_uri`), and `logPath` does the same in the dashboard (REV-259).
  */
-export const ownerRequestPath = (viewToken: string): string => `${ROUTES.ownerRequest}#${viewToken}`;
+export const ownerRequestPath = (viewToken: string): string =>
+  `${ROUTES.ownerRequest}#${viewToken}`;
 
 /** Rail entries that are pages; Discovery opens its overlay instead */
 export type RailPage = 'queue' | 'leads' | 'market' | 'settings' | 'team' | 'admin';

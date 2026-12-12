@@ -23,12 +23,15 @@ const routesOf = (stack: Layer[], prefix = ''): string[] =>
         paths.map((path) => `${method.toUpperCase()} ${prefix}${path}`.replace(/\/$/, '')),
       );
     }
-    if (layer.name === 'router' && layer.handle?.stack) return routesOf(layer.handle.stack, prefix + prefixOf(layer));
+    if (layer.name === 'router' && layer.handle?.stack)
+      return routesOf(layer.handle.stack, prefix + prefixOf(layer));
     return [];
   });
 
 /** Every route of the API router, as `METHOD /path` relative to the API prefix */
 export function listApiRoutes(app: unknown): string[] {
-  const api = (app as { _router: { stack: Layer[] } })._router.stack.find((layer) => layer.name === 'router' && layer.handle?.stack)!;
+  const api = (app as { _router: { stack: Layer[] } })._router.stack.find(
+    (layer) => layer.name === 'router' && layer.handle?.stack,
+  )!;
   return routesOf(api.handle!.stack!);
 }

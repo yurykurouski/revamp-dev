@@ -19,9 +19,18 @@ import { DATE_FORMAT } from '../../utils/contactRight.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const params = { provider: 'osm' as const, niche: 'dental' as const, location: 'Vilnius', keyword: 'orthodontist', limit: 10 };
+const params = {
+  provider: 'osm' as const,
+  niche: 'dental' as const,
+  location: 'Vilnius',
+  keyword: 'orthodontist',
+  limit: 10,
+};
 
-const candidate = (externalId: string, status: IDiscoveryCandidate['status']): IDiscoveryCandidate => ({
+const candidate = (
+  externalId: string,
+  status: IDiscoveryCandidate['status'],
+): IDiscoveryCandidate => ({
   provider: 'osm',
   externalId,
   name: `Business ${externalId}`,
@@ -47,7 +56,10 @@ const jobStatus = (
 });
 
 const completed = (candidates: IDiscoveryCandidate[]) =>
-  jobStatus('completed', { candidates, counts: { new: 0, existing_lead: 0, duplicate: 0, no_website: 0, invalid: 0 } } as never);
+  jobStatus('completed', {
+    candidates,
+    counts: { new: 0, existing_lead: 0, duplicate: 0, no_website: 0, invalid: 0 },
+  } as never);
 
 describe('DiscoveryDrawer (REV-78)', () => {
   let container: HTMLDivElement;
@@ -111,7 +123,8 @@ describe('DiscoveryDrawer (REV-78)', () => {
   };
 
   const page = () => document.body.textContent ?? '';
-  const currentStep = () => document.body.querySelector('[aria-current="step"] .MuiStepLabel-label')?.textContent;
+  const currentStep = () =>
+    document.body.querySelector('[aria-current="step"] .MuiStepLabel-label')?.textContent;
   const button = (label: string) =>
     [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
   const click = async (el: HTMLElement | undefined) => {
@@ -120,7 +133,9 @@ describe('DiscoveryDrawer (REV-78)', () => {
     await flush();
   };
   const locationInput = () =>
-    [...document.body.querySelectorAll<HTMLInputElement>('input')].find((i) => i.placeholder === en.discovery.locationPlaceholder);
+    [...document.body.querySelectorAll<HTMLInputElement>('input')].find(
+      (i) => i.placeholder === en.discovery.locationPlaceholder,
+    );
 
   it('opens as a labelled dialog on the Where step with the three steps', async () => {
     await mount();
@@ -149,7 +164,9 @@ describe('DiscoveryDrawer (REV-78)', () => {
   });
 
   it('starts a search, moves to Review and runs it in the background', async () => {
-    const start = vi.spyOn(apiClient, 'startDiscovery').mockResolvedValue({ jobId: 'disc-1' } as never);
+    const start = vi
+      .spyOn(apiClient, 'startDiscovery')
+      .mockResolvedValue({ jobId: 'disc-1' } as never);
     vi.spyOn(apiClient, 'getDiscoveryStatus').mockResolvedValue(jobStatus('active'));
     await mount();
 
@@ -161,7 +178,9 @@ describe('DiscoveryDrawer (REV-78)', () => {
     });
     await click(button(en.discovery.start));
 
-    expect(start).toHaveBeenCalledWith(expect.objectContaining({ location: 'Vilnius', provider: 'osm', niche: 'dental', limit: 20 }));
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ location: 'Vilnius', provider: 'osm', niche: 'dental', limit: 20 }),
+    );
     expect(useDiscoveryStore.getState().activeJobId).toBe('disc-1');
     expect(currentStep()).toBe(en.discovery.steps.review);
     expect(page()).toContain(en.discovery.states.running);
@@ -182,7 +201,9 @@ describe('DiscoveryDrawer (REV-78)', () => {
   });
 
   it('lists the candidates and imports the selection into the Import step', async () => {
-    await mountWithJob(completed([candidate('a', 'new'), candidate('b', 'new'), candidate('c', 'existing_lead')]));
+    await mountWithJob(
+      completed([candidate('a', 'new'), candidate('b', 'new'), candidate('c', 'existing_lead')]),
+    );
     const importSpy = vi.spyOn(apiClient, 'importDiscoveryCandidates').mockResolvedValue({
       imported: 1,
       results: [{ externalId: 'a', outcome: 'imported', leadId: 'lead-a' }],
@@ -212,7 +233,11 @@ describe('DiscoveryDrawer (REV-78)', () => {
 
   describe('site pre-assessment (REV-98)', () => {
     const assessedAt = '2026-09-28T10:00:00.000Z';
-    const assessed = (verdict: 'good' | 'maybe' | 'poor', badSigns: string[], extra: Record<string, unknown> = {}) => ({
+    const assessed = (
+      verdict: 'good' | 'maybe' | 'poor',
+      badSigns: string[],
+      extra: Record<string, unknown> = {},
+    ) => ({
       outcome: 'assessed' as const,
       verdict,
       verdictReason: verdict === 'good' ? 'simple_with_signs' : 'simple_few_signs',
@@ -228,39 +253,63 @@ describe('DiscoveryDrawer (REV-78)', () => {
       assessedAt,
       ...extra,
     });
-    const assessedCandidates = () => [
-      {
-        ...candidate('poor', 'new'),
-        assessment: assessed('poor', ['no_title'], {
-          simple: false,
-          complexitySigns: ['ecommerce'],
-          verdictReason: 'complex_few_signs',
-          signScore: 1,
-          signScoreNeeded: 3,
-        }),
-      },
-      { ...candidate('fail', 'new'), assessment: { outcome: 'failed' as const, failure: 'http_error' as const, httpStatus: 503, assessedAt } },
-      { ...candidate('good', 'new'), assessment: assessed('good', ['no_viewport', 'stale_copyright'], { copyrightYear: 2014 }) },
-      candidate('none', 'new'),
-    ] as IDiscoveryCandidate[];
+    const assessedCandidates = () =>
+      [
+        {
+          ...candidate('poor', 'new'),
+          assessment: assessed('poor', ['no_title'], {
+            simple: false,
+            complexitySigns: ['ecommerce'],
+            verdictReason: 'complex_few_signs',
+            signScore: 1,
+            signScoreNeeded: 3,
+          }),
+        },
+        {
+          ...candidate('fail', 'new'),
+          assessment: {
+            outcome: 'failed' as const,
+            failure: 'http_error' as const,
+            httpStatus: 503,
+            assessedAt,
+          },
+        },
+        {
+          ...candidate('good', 'new'),
+          assessment: assessed('good', ['no_viewport', 'stale_copyright'], { copyrightYear: 2014 }),
+        },
+        candidate('none', 'new'),
+      ] as IDiscoveryCandidate[];
     const rowNames = () =>
       [...document.body.querySelectorAll('[data-testid="discovery-candidate"]')].map(
-        (row) => row.querySelector('p, span.MuiTypography-body2, .MuiTypography-body2')?.textContent,
+        (row) =>
+          row.querySelector('p, span.MuiTypography-body2, .MuiTypography-body2')?.textContent,
       );
     const checked = (name: string) =>
-      document.body.querySelector<HTMLInputElement>(`input[aria-label="Business ${name}"]`)?.checked;
-    const filterChip = (bucket: string) => document.body.querySelector<HTMLElement>(`[data-testid="assessment-filter-${bucket}"]`);
+      document.body.querySelector<HTMLInputElement>(`input[aria-label="Business ${name}"]`)
+        ?.checked;
+    const filterChip = (bucket: string) =>
+      document.body.querySelector<HTMLElement>(`[data-testid="assessment-filter-${bucket}"]`);
 
     it('shows each verdict with its signs, best first, and leaves poor candidates unselected', async () => {
       await mountWithJob(completed(assessedCandidates()));
       const a = en.discovery.assessment;
 
-      expect(rowNames()).toEqual(['Business good', 'Business fail', 'Business none', 'Business poor']);
+      expect(rowNames()).toEqual([
+        'Business good',
+        'Business fail',
+        'Business none',
+        'Business poor',
+      ]);
       expect(page()).toContain(a.verdict.good);
-      expect(page()).toContain(`${a.simple} · ${a.badSign.no_viewport} · ${a.badSign.stale_copyright.replace('{{year}}', '2014')}`);
+      expect(page()).toContain(
+        `${a.simple} · ${a.badSign.no_viewport} · ${a.badSign.stale_copyright.replace('{{year}}', '2014')}`,
+      );
       expect(page()).toContain(`${a.complexitySign.ecommerce} · ${a.badSign.no_title}`);
       // The argument for the poor verdict
-      expect(page()).toContain(a.verdictReason.complex_few_signs.replace('{{score}}', '1').replace('{{needed}}', '3'));
+      expect(page()).toContain(
+        a.verdictReason.complex_few_signs.replace('{{score}}', '1').replace('{{needed}}', '3'),
+      );
       expect(page()).toContain(a.verdictReason.simple_with_signs.replace('{{score}}', '3'));
       expect(page()).toContain(a.scoring);
       // A failed check says so and why, never a verdict
@@ -277,12 +326,19 @@ describe('DiscoveryDrawer (REV-78)', () => {
     it('keeps search order when best-first is off', async () => {
       useDiscoveryStore.setState({ sortByAssessment: false });
       await mountWithJob(completed(assessedCandidates()));
-      expect(rowNames()).toEqual(['Business poor', 'Business fail', 'Business good', 'Business none']);
+      expect(rowNames()).toEqual([
+        'Business poor',
+        'Business fail',
+        'Business good',
+        'Business none',
+      ]);
     });
 
     it('filters by verdict and imports only the listed rows', async () => {
       await mountWithJob(completed(assessedCandidates()));
-      const importSpy = vi.spyOn(apiClient, 'importDiscoveryCandidates').mockResolvedValue({ imported: 1, results: [] });
+      const importSpy = vi
+        .spyOn(apiClient, 'importDiscoveryCandidates')
+        .mockResolvedValue({ imported: 1, results: [] });
 
       expect(filterChip('maybe')).toBeNull();
       await click(filterChip('good')!);
@@ -336,8 +392,12 @@ describe('DiscoveryDrawer (REV-78)', () => {
     const searchAgainButton = () => button(en.discovery.searchAgain);
 
     it('starts the same search without the offered businesses and moves to its Review step', async () => {
-      await mountWithJob(completed([candidate('a', 'new'), candidate('b', 'new'), candidate('c', 'existing_lead')]));
-      const start = vi.spyOn(apiClient, 'startDiscovery').mockResolvedValue({ jobId: 'disc-2' } as never);
+      await mountWithJob(
+        completed([candidate('a', 'new'), candidate('b', 'new'), candidate('c', 'existing_lead')]),
+      );
+      const start = vi
+        .spyOn(apiClient, 'startDiscovery')
+        .mockResolvedValue({ jobId: 'disc-2' } as never);
 
       await click(searchAgainButton());
 
@@ -348,7 +408,9 @@ describe('DiscoveryDrawer (REV-78)', () => {
 
     it('is offered on the Import step too', async () => {
       await mountWithJob(completed([candidate('a', 'new')]));
-      act(() => useDiscoveryStore.getState().setImportResult('disc-1', { imported: 0, results: [] }));
+      act(() =>
+        useDiscoveryStore.getState().setImportResult('disc-1', { imported: 0, results: [] }),
+      );
       await flush();
       expect(currentStep()).toBe(en.discovery.steps.import);
       expect(searchAgainButton()).toBeDefined();
@@ -401,7 +463,9 @@ describe('DiscoveryDrawer (REV-78)', () => {
     expect(currentStep()).toBe(en.discovery.steps.where);
     expect(locationInput()?.value).toBe('Vilnius');
     expect(page()).toContain(en.discovery.keywordLabel);
-    const keyword = [...document.body.querySelectorAll<HTMLInputElement>('input')].find((i) => i.value === 'orthodontist');
+    const keyword = [...document.body.querySelectorAll<HTMLInputElement>('input')].find(
+      (i) => i.value === 'orthodontist',
+    );
     expect(keyword).toBeDefined();
   });
 
@@ -430,11 +494,16 @@ describe('DiscoveryDrawer (REV-78)', () => {
     );
     const rows = [...document.body.querySelectorAll('[data-testid="discovery-candidate"]')];
     const row = (name: string) => rows.find((r) => r.textContent?.includes(name))!;
-    const checkbox = (name: string) => row(name).querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const checkbox = (name: string) =>
+      row(name).querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     const date = formatDate(until, 'en', DATE_FORMAT);
 
-    expect(row('Business held').textContent).toContain(en.discovery.unavailable.held.replace('{{date}}', date));
-    expect(row('Business cool').textContent).toContain(en.discovery.unavailable.cooldown.replace('{{date}}', date));
+    expect(row('Business held').textContent).toContain(
+      en.discovery.unavailable.held.replace('{{date}}', date),
+    );
+    expect(row('Business cool').textContent).toContain(
+      en.discovery.unavailable.cooldown.replace('{{date}}', date),
+    );
     expect(row('Business out').textContent).toContain(en.discovery.unavailable.opted_out);
     for (const name of ['held', 'cool', 'out']) {
       expect(checkbox(`Business ${name}`).disabled).toBe(true);
@@ -444,12 +513,15 @@ describe('DiscoveryDrawer (REV-78)', () => {
     expect(checkbox('Business free').checked).toBe(true);
 
     // Select all picks the available row only; clicking an unavailable row selects nothing
-    const selectAll = [...document.body.querySelectorAll('label')].find((l) => l.textContent === en.discovery.selectAll)!.querySelector<HTMLInputElement>('input')!;
+    const selectAll = [...document.body.querySelectorAll('label')]
+      .find((l) => l.textContent === en.discovery.selectAll)!
+      .querySelector<HTMLInputElement>('input')!;
     await click(selectAll);
     await click(selectAll);
     expect(checkbox('Business free').checked).toBe(true);
     await click(row('Business held') as HTMLElement);
-    for (const name of ['held', 'cool', 'out']) expect(checkbox(`Business ${name}`).checked).toBe(false);
+    for (const name of ['held', 'cool', 'out'])
+      expect(checkbox(`Business ${name}`).checked).toBe(false);
     expect(button(en.discovery.import.replace('{{selected}}', '1'))).toBeDefined();
   });
 });

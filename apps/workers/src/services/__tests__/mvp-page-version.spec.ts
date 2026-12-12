@@ -16,11 +16,20 @@ describe('pageVersionEntry (REV-200)', () => {
       changes: [{ change: 'Headings use a serif font', reason: 'Matches the original logo' }],
       createdAt: at,
     });
-    expect(entry).toMatchObject({ n: 2, kind: 'change', jobId: 'job-1', storagePath: 'v/s/versions/2.html' });
+    expect(entry).toMatchObject({
+      n: 2,
+      kind: 'change',
+      jobId: 'job-1',
+      storagePath: 'v/s/versions/2.html',
+    });
   });
 
   it('throws on an entry the schema refuses', () => {
-    expect(() => pageVersionEntry({ n: 0, kind: 'generate', storagePath: 'x', createdAt: at })).toThrow();
-    expect(() => pageVersionEntry({ n: 1, kind: 'generate', storagePath: '', createdAt: at })).toThrow();
+    expect(() =>
+      pageVersionEntry({ n: 0, kind: 'generate', storagePath: 'x', createdAt: at }),
+    ).toThrow();
+    expect(() =>
+      pageVersionEntry({ n: 1, kind: 'generate', storagePath: '', createdAt: at }),
+    ).toThrow();
   });
 });

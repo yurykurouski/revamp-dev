@@ -1,5 +1,18 @@
-import { useQuery, useMutation, useQueryClient, useIsMutating, keepPreviousData } from '@tanstack/react-query';
-import { ApiError, apiClient, ILeadItem, IEmailDraft, IMvpPageResult, IMvpProjectDetail } from '../api/client.js';
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  useIsMutating,
+  keepPreviousData,
+} from '@tanstack/react-query';
+import {
+  ApiError,
+  apiClient,
+  ILeadItem,
+  IEmailDraft,
+  IMvpPageResult,
+  IMvpProjectDetail,
+} from '../api/client.js';
 import { QuickAddLeadInput, mvpGenerationMode } from '@revamp/validation';
 import { ILeadStats, IMvpControlsUpdate, LeadStatus, LlmProviderId } from '@revamp/shared-types';
 import { useLeadFilterStore } from '../store/useLeadFilterStore.js';
@@ -71,13 +84,8 @@ export const useApproveOutreachMutation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({
-      leadId,
-      emailData,
-    }: {
-      leadId: string;
-      emailData: IEmailDraft;
-    }) => apiClient.approveOutreach(leadId, emailData),
+    mutationFn: ({ leadId, emailData }: { leadId: string; emailData: IEmailDraft }) =>
+      apiClient.approveOutreach(leadId, emailData),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY });
     },
@@ -86,8 +94,15 @@ export const useApproveOutreachMutation = () => {
 
 export const useSendTestEmailMutation = () => {
   return useMutation({
-    mutationFn: ({ leadId, testEmail, draft }: { leadId: string; testEmail: string; draft: IEmailDraft }) =>
-      apiClient.sendTestEmail(leadId, testEmail, draft),
+    mutationFn: ({
+      leadId,
+      testEmail,
+      draft,
+    }: {
+      leadId: string;
+      testEmail: string;
+      draft: IEmailDraft;
+    }) => apiClient.sendTestEmail(leadId, testEmail, draft),
   });
 };
 
@@ -116,8 +131,9 @@ export const useRetryAuditMutation = () => {
 };
 
 /** The MVP record's own id, which PATCH /mvp/:id/tokens expects; never the lead id (REV-65) */
-export const mvpRecordId = (mvp?: Pick<IMvpProjectDetail, 'id' | '_id'> | null): string | undefined =>
-  mvp?.id || mvp?._id || undefined;
+export const mvpRecordId = (
+  mvp?: Pick<IMvpProjectDetail, 'id' | '_id'> | null,
+): string | undefined => mvp?.id || mvp?._id || undefined;
 
 /** One of the operator's changes to a model-designed page (REV-139, REV-140), for the lead it was asked for */
 export type MvpPageAction =
@@ -150,7 +166,8 @@ export const useMvpPageMutation = () => {
       queryClient.setQueryData(['mvp', leadId], result.mvp);
     },
     onError: (error, { leadId }) => {
-      if (error instanceof ApiError && error.status === 504) void queryClient.invalidateQueries({ queryKey: ['mvp', leadId] });
+      if (error instanceof ApiError && error.status === 504)
+        void queryClient.invalidateQueries({ queryKey: ['mvp', leadId] });
     },
   });
 };
@@ -166,7 +183,13 @@ export interface GenerateMvpVariables {
 }
 
 /** Sends a generate or regenerate request (REV-31); exported for tests */
-export const generateMvpRequest = ({ auditId, leadId, forceRegenerate, provider, model }: GenerateMvpVariables) =>
+export const generateMvpRequest = ({
+  auditId,
+  leadId,
+  forceRegenerate,
+  provider,
+  model,
+}: GenerateMvpVariables) =>
   apiClient.generateMvp(auditId, {
     ...(leadId ? { leadId } : {}),
     forceRegenerate: forceRegenerate ?? false,
@@ -207,7 +230,8 @@ export const useIsMvpGenerationPending = (leadId: string | null | undefined): bo
   useIsMutating({
     mutationKey: GENERATE_MVP_MUTATION_KEY,
     predicate: (mutation) =>
-      Boolean(leadId) && (mutation.state.variables as GenerateMvpVariables | undefined)?.leadId === leadId,
+      Boolean(leadId) &&
+      (mutation.state.variables as GenerateMvpVariables | undefined)?.leadId === leadId,
   }) > 0;
 
 /** Whether the dashboard offers "Regenerate MVP" for a lead (REV-31) */
@@ -233,7 +257,10 @@ export const mvpPreviewVersion = (
  * Appends the MVP generation time as a `v` query parameter, so the preview iframe and the banner
  * reload after a regeneration that overwrote the same URL (REV-31).
  */
-export const withPreviewVersion = (url: string | undefined, version: string | undefined): string => {
+export const withPreviewVersion = (
+  url: string | undefined,
+  version: string | undefined,
+): string => {
   if (!url) return '';
   if (!version) return url;
   const stamp = Date.parse(version);

@@ -1,6 +1,12 @@
 import React from 'react';
 import { Box } from '@mui/material';
-import { getShortcut, isMacPlatform, shortcutKeys, type ShortcutDef, type ShortcutId } from '../utils/shortcuts.js';
+import {
+  getShortcut,
+  isMacPlatform,
+  shortcutKeys,
+  type ShortcutDef,
+  type ShortcutId,
+} from '../utils/shortcuts.js';
 
 interface KeyCapsProps {
   /** A registry shortcut, by id or entry */
@@ -12,10 +18,18 @@ interface KeyCapsProps {
 }
 
 /** A shortcut's keys as key caps, e.g. [⌘] [Enter] (REV-97); the one place key caps are drawn */
-export const KeyCaps: React.FC<KeyCapsProps> = ({ shortcut, mac = isMacPlatform(), inTooltip = false }) => {
+export const KeyCaps: React.FC<KeyCapsProps> = ({
+  shortcut,
+  mac = isMacPlatform(),
+  inTooltip = false,
+}) => {
   const def = typeof shortcut === 'string' ? getShortcut(shortcut) : shortcut;
   return (
-    <Box component="span" data-key-caps={def.id} sx={{ display: 'inline-flex', gap: 0.5, flexShrink: 0 }}>
+    <Box
+      component="span"
+      data-key-caps={def.id}
+      sx={{ display: 'inline-flex', gap: 0.5, flexShrink: 0 }}
+    >
       {shortcutKeys(def, mac).map((key) => (
         <Box
           key={key}
@@ -43,7 +57,11 @@ export const KeyCaps: React.FC<KeyCapsProps> = ({ shortcut, mac = isMacPlatform(
 };
 
 /** A tooltip title with the shortcut's key caps after the label, e.g. "Add lead  [N]" */
-export const ShortcutTitle: React.FC<{ label: string; shortcut: ShortcutId; mac?: boolean }> = ({ label, shortcut, mac }) => (
+export const ShortcutTitle: React.FC<{ label: string; shortcut: ShortcutId; mac?: boolean }> = ({
+  label,
+  shortcut,
+  mac,
+}) => (
   <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
     {label}
     <KeyCaps shortcut={shortcut} mac={mac} inTooltip />

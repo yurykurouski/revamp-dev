@@ -7,25 +7,36 @@ const providers = (available: Record<string, boolean>): ILlmProvidersResponse =>
   defaultProvider: 'anthropic',
   defaultModel: 'claude-opus-5',
   providers: LLM_PROVIDER_CATALOG.map((p) =>
-    available[p.id] ? { ...p, available: true } : { ...p, available: false, reason: 'missing_api_key' as const },
+    available[p.id]
+      ? { ...p, available: true }
+      : { ...p, available: false, reason: 'missing_api_key' as const },
   ),
 });
 
 describe('LLM choice helpers (REV-32)', () => {
   describe('effectiveLlmChoice', () => {
     it('sends nothing for the server default', () => {
-      expect(effectiveLlmChoice({ provider: null, model: null }, providers({ anthropic: true }))).toEqual({});
+      expect(
+        effectiveLlmChoice({ provider: null, model: null }, providers({ anthropic: true })),
+      ).toEqual({});
     });
 
     it('sends the remembered provider and model while the workers can run them', () => {
-      expect(effectiveLlmChoice({ provider: 'claude-cli', model: 'opus' }, providers({ 'claude-cli': true }))).toEqual({
+      expect(
+        effectiveLlmChoice(
+          { provider: 'claude-cli', model: 'opus' },
+          providers({ 'claude-cli': true }),
+        ),
+      ).toEqual({
         provider: 'claude-cli',
         model: 'opus',
       });
     });
 
     it('falls back to the server default when the provider is unavailable or unknown', () => {
-      expect(effectiveLlmChoice({ provider: 'openai', model: 'gpt-4o' }, providers({ anthropic: true }))).toEqual({});
+      expect(
+        effectiveLlmChoice({ provider: 'openai', model: 'gpt-4o' }, providers({ anthropic: true })),
+      ).toEqual({});
       expect(effectiveLlmChoice({ provider: 'openai', model: 'gpt-4o' }, undefined)).toEqual({});
     });
   });
@@ -33,7 +44,9 @@ describe('LLM choice helpers (REV-32)', () => {
   describe('describeLlm', () => {
     it('uses catalog labels, including CLI models reported with their prefix', () => {
       expect(describeLlm('anthropic', 'claude-sonnet-5')).toBe('Anthropic API · Claude Sonnet 5');
-      expect(describeLlm('claude-cli', 'claude-cli:opus')).toBe('Local LLM: Claude Code CLI · Opus');
+      expect(describeLlm('claude-cli', 'claude-cli:opus')).toBe(
+        'Local LLM: Claude Code CLI · Opus',
+      );
     });
 
     it('keeps raw ids it does not know', () => {

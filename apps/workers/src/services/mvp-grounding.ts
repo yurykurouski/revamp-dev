@@ -10,7 +10,32 @@ import { PLACEHOLDER_PATTERN } from './mvp-page-check.js';
 // operator to check. Flags never reject the page.
 
 const SKIP = new Set(['SVG', 'STYLE', 'SCRIPT', 'TEMPLATE', 'NOSCRIPT']);
-const INLINE = new Set(['ABBR', 'B', 'BDI', 'BDO', 'BR', 'CITE', 'CODE', 'DATA', 'EM', 'I', 'KBD', 'MARK', 'Q', 'S', 'SAMP', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TIME', 'U', 'VAR', 'WBR']);
+const INLINE = new Set([
+  'ABBR',
+  'B',
+  'BDI',
+  'BDO',
+  'BR',
+  'CITE',
+  'CODE',
+  'DATA',
+  'EM',
+  'I',
+  'KBD',
+  'MARK',
+  'Q',
+  'S',
+  'SAMP',
+  'SMALL',
+  'SPAN',
+  'STRONG',
+  'SUB',
+  'SUP',
+  'TIME',
+  'U',
+  'VAR',
+  'WBR',
+]);
 const CONTEXT_MAX = 80;
 /** MvpGroundingFlagSchema's limit for a flag's text (REV-200) */
 const TEXT_MAX = 200;
@@ -20,7 +45,21 @@ const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’&-]*/gu;
 const NAME = /^\p{Lu}[\p{L}\p{N}&'’-]*$/u;
 const SENTENCE_END = /[.!?…:]$/;
 /** Units a page writes in Title Case: headings, menu links, buttons, list labels */
-const LABEL_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'A', 'BUTTON', 'LI', 'SUMMARY', 'DT', 'TH', 'FIGCAPTION']);
+const LABEL_TAGS = new Set([
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'A',
+  'BUTTON',
+  'LI',
+  'SUMMARY',
+  'DT',
+  'TH',
+  'FIGCAPTION',
+]);
 const TITLE_CASE_MAX_WORDS = 12;
 
 const squash = (text: string) => text.replace(/[\s  ]+/g, ' ').trim();
@@ -41,11 +80,14 @@ function numberReadings(raw: string): Array<{ raw: string; offset: number; value
   const parts = raw.split(/([ \u00a0\u202f.,])/);
   const groups = parts.filter((_, i) => i % 2 === 0);
   const seps = parts.filter((_, i) => i % 2 === 1);
-  const sameSep = seps.every((sep) => sep === seps[0] || (/\s/.test(sep) && /\s/.test(seps[0] ?? '')));
+  const sameSep = seps.every(
+    (sep) => sep === seps[0] || (/\s/.test(sep) && /\s/.test(seps[0] ?? '')),
+  );
   const thousands = groups.length > 1 && groups.slice(1).every((g) => g.length === 3) && sameSep;
   const values = new Set<string>();
   if (thousands) values.add(canonical(groups.join('')));
-  if (groups.length === 2 && (seps[0] === ',' || seps[0] === '.')) values.add(canonical(`${groups[0]}.${groups[1]}`));
+  if (groups.length === 2 && (seps[0] === ',' || seps[0] === '.'))
+    values.add(canonical(`${groups[0]}.${groups[1]}`));
   if (values.size) {
     const kept = [...values].filter((v) => !/^\d$/.test(v));
     return kept.length ? [{ raw, offset: 0, values: kept }] : [];
@@ -64,10 +106,13 @@ function numberReadings(raw: string): Array<{ raw: string; offset: number; value
 }
 
 const numbersIn = (text: string) =>
-  Array.from(text.matchAll(NUMBER)).flatMap((m) => numberReadings(m[0].trim()).map((n) => ({ ...n, index: (m.index ?? 0) + n.offset })));
+  Array.from(text.matchAll(NUMBER)).flatMap((m) =>
+    numberReadings(m[0].trim()).map((n) => ({ ...n, index: (m.index ?? 0) + n.offset })),
+  );
 
 /** Lowercase without diacritics, so inflected and accented forms of a name compare */
-const fold = (word: string) => word.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').toLowerCase();
+const fold = (word: string) =>
+  word.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').toLowerCase();
 
 /** Whether the source holds the word: the same word, or for a longer word one sharing its stem (inflection) */
 function grounded(word: string, source: string[]): boolean {
@@ -107,7 +152,9 @@ function pageUnits(doc: Document): Array<{ text: string; tag: string }> {
       if (value) units.push({ text: value, tag: name.toUpperCase() });
     }
   }
-  return units.map((u) => ({ ...u, text: squash(u.text.replace(PLACEHOLDER_PATTERN, ' ')) })).filter((u) => u.text);
+  return units
+    .map((u) => ({ ...u, text: squash(u.text.replace(PLACEHOLDER_PATTERN, ' ')) }))
+    .filter((u) => u.text);
 }
 
 function sourceText(brief: IMvpSourceBrief): string {
@@ -151,17 +198,25 @@ export function checkMvpGrounding(html: string, brief: IMvpSourceBrief): IMvpGro
       const found: Array<{ index: number; kind: MvpGroundingKind; text: string }> = [];
 
       for (const n of numbersIn(unit)) {
-        if (!n.values.some((v) => sourceNumbers.has(v))) found.push({ index: n.index, kind: 'number', text: n.raw });
+        if (!n.values.some((v) => sourceNumbers.has(v)))
+          found.push({ index: n.index, kind: 'number', text: n.raw });
       }
 
       const words = Array.from(unit.matchAll(WORD), (m) => ({ text: m[0], index: m.index ?? 0 }));
       // A label in Title Case ("Our Dental Services") or all caps has no way to tell names apart
       const titleCase =
-        LABEL_TAGS.has(tag) && words.length <= TITLE_CASE_MAX_WORDS && !words.some((w) => w.text.length >= 4 && /^\p{Ll}/u.test(w.text));
+        LABEL_TAGS.has(tag) &&
+        words.length <= TITLE_CASE_MAX_WORDS &&
+        !words.some((w) => w.text.length >= 4 && /^\p{Ll}/u.test(w.text));
       if (/\p{Ll}/u.test(unit) && !titleCase) {
         let run: Array<{ text: string; index: number; ok: boolean }> = [];
         const close = () => {
-          if (run.length && run.some((w) => !w.ok)) found.push({ index: run[0]!.index, kind: 'name', text: run.map((w) => w.text).join(' ') });
+          if (run.length && run.some((w) => !w.ok))
+            found.push({
+              index: run[0]!.index,
+              kind: 'name',
+              text: run.map((w) => w.text).join(' '),
+            });
           run = [];
         };
         words.forEach((word, i) => {
@@ -172,7 +227,12 @@ export function checkMvpGrounding(html: string, brief: IMvpSourceBrief): IMvpGro
           if (!isName) return close();
           // Only words written next to each other form one name
           const previous = words[i - 1];
-          if (run.length && previous && unit.slice(previous.index + previous.text.length, word.index).trim()) close();
+          if (
+            run.length &&
+            previous &&
+            unit.slice(previous.index + previous.text.length, word.index).trim()
+          )
+            close();
           run.push({ ...word, ok: grounded(word.text, sourceWords) });
         });
         close();

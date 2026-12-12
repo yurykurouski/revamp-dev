@@ -62,9 +62,9 @@ describe.skipIf(!browser)('CookieConsentService (real Chromium fixtures)', () =>
       ${recordClick('#onetrust-accept-btn-handler')}`);
 
     await expect(service.dismiss(page, FAST)).resolves.toBe('dismissed:cmp:onetrust');
-    expect(await page.evaluate(() => (window as unknown as { __accepted: string }).__accepted)).toBe(
-      'onetrust-accept-btn-handler',
-    );
+    expect(
+      await page.evaluate(() => (window as unknown as { __accepted: string }).__accepted),
+    ).toBe('onetrust-accept-btn-handler');
     expect(await page.locator('#onetrust-banner-sdk').count()).toBe(0);
   });
 
@@ -81,7 +81,9 @@ describe.skipIf(!browser)('CookieConsentService (real Chromium fixtures)', () =>
         });
       </script>`);
 
-    await expect(service.dismiss(page, { ...FAST, settleMs: 1500 })).resolves.toBe('dismissed:cmp:onetrust');
+    await expect(service.dismiss(page, { ...FAST, settleMs: 1500 })).resolves.toBe(
+      'dismissed:cmp:onetrust',
+    );
     expect(await page.locator('#onetrust-banner-sdk').isVisible()).toBe(false);
   });
 
@@ -93,7 +95,9 @@ describe.skipIf(!browser)('CookieConsentService (real Chromium fixtures)', () =>
       </script>`);
 
     await expect(service.dismiss(page, FAST)).resolves.toBe('dismissed:cmp:didomi');
-    expect(await page.evaluate(() => (window as unknown as { __apiCalled: boolean }).__apiCalled)).toBe(true);
+    expect(
+      await page.evaluate(() => (window as unknown as { __apiCalled: boolean }).__apiCalled),
+    ).toBe(true);
   });
 
   it('clicks a Polish accept button matched by text', async () => {
@@ -107,7 +111,9 @@ describe.skipIf(!browser)('CookieConsentService (real Chromium fixtures)', () =>
       ${recordClick('#pl-accept')}`);
 
     await expect(service.dismiss(page, FAST)).resolves.toBe('dismissed:text');
-    expect(await page.evaluate(() => (window as unknown as { __accepted: string }).__accepted)).toBe('pl-accept');
+    expect(
+      await page.evaluate(() => (window as unknown as { __accepted: string }).__accepted),
+    ).toBe('pl-accept');
   });
 
   it('clicks a Russian accept button matched by text', async () => {
@@ -119,7 +125,9 @@ describe.skipIf(!browser)('CookieConsentService (real Chromium fixtures)', () =>
       ${recordClick('#ru-accept')}`);
 
     await expect(service.dismiss(page, FAST)).resolves.toBe('dismissed:text');
-    expect(await page.evaluate(() => (window as unknown as { __accepted: string }).__accepted)).toBe('ru-accept');
+    expect(
+      await page.evaluate(() => (window as unknown as { __accepted: string }).__accepted),
+    ).toBe('ru-accept');
   });
 
   it('clicks a styled <div> button whose label lacks diacritics (hand-rolled banner)', async () => {
@@ -131,7 +139,9 @@ describe.skipIf(!browser)('CookieConsentService (real Chromium fixtures)', () =>
       ${recordClick('#div-accept')}`);
 
     await expect(service.dismiss(page, FAST)).resolves.toBe('dismissed:text');
-    expect(await page.evaluate(() => (window as unknown as { __accepted: string }).__accepted)).toBe('div-accept');
+    expect(
+      await page.evaluate(() => (window as unknown as { __accepted: string }).__accepted),
+    ).toBe('div-accept');
   });
 
   it('does not click matching buttons outside consent UI', async () => {
@@ -142,7 +152,9 @@ describe.skipIf(!browser)('CookieConsentService (real Chromium fixtures)', () =>
       </script>`);
 
     await expect(service.dismiss(page, FAST)).resolves.toBe('not_found');
-    expect(await page.evaluate(() => (window as unknown as { __clicked?: boolean }).__clicked)).toBeUndefined();
+    expect(
+      await page.evaluate(() => (window as unknown as { __clicked?: boolean }).__clicked),
+    ).toBeUndefined();
   });
 
   it('clicks an accept button inside a consent iframe', async () => {
@@ -183,7 +195,9 @@ describe.skipIf(!browser)('CookieConsentService (real Chromium fixtures)', () =>
   });
 
   it('is a no-op when the page has no cookie banner', async () => {
-    await page.setContent(`<main><h1>Plumber</h1><p>Call us today.</p><button>Book now</button></main>`);
+    await page.setContent(
+      `<main><h1>Plumber</h1><p>Call us today.</p><button>Book now</button></main>`,
+    );
     const before = await page.content();
 
     await expect(service.dismiss(page, FAST)).resolves.toBe('not_found');
@@ -221,7 +235,11 @@ describe('CookieConsentService (mocked page)', () => {
   });
 
   const mockPage = (evaluate: () => Promise<unknown>) => {
-    const mainFrame = { evaluate: vi.fn(evaluate), isDetached: () => false, url: () => 'https://example.com' };
+    const mainFrame = {
+      evaluate: vi.fn(evaluate),
+      isDetached: () => false,
+      url: () => 'https://example.com',
+    };
     return {
       evaluate: vi.fn(evaluate),
       mainFrame: vi.fn(() => mainFrame),
@@ -248,19 +266,35 @@ describe('CookieConsentService (mocked page)', () => {
     });
     const service = new CookieConsentService();
 
-    await expect(service.dismiss(page as never, { timeoutMs: 500, retryDelayMs: 1 })).resolves.toBe('error');
+    await expect(service.dismiss(page as never, { timeoutMs: 500, retryDelayMs: 1 })).resolves.toBe(
+      'error',
+    );
   });
 
   it('skips uncommitted frames and does not let a stuck frame use up the budget', async () => {
     const page = mockPage(() => Promise.resolve(null));
     page.mainFrame().evaluate.mockResolvedValue(false);
-    const uncommitted = { evaluate: vi.fn(() => new Promise(() => {})), isDetached: () => false, url: () => '' };
-    const stuck = { evaluate: vi.fn(() => new Promise(() => {})), isDetached: () => false, url: () => 'https://ads.example' };
-    const consent = { evaluate: vi.fn(() => Promise.resolve(true)), isDetached: () => false, url: () => 'https://cmp.example' };
+    const uncommitted = {
+      evaluate: vi.fn(() => new Promise(() => {})),
+      isDetached: () => false,
+      url: () => '',
+    };
+    const stuck = {
+      evaluate: vi.fn(() => new Promise(() => {})),
+      isDetached: () => false,
+      url: () => 'https://ads.example',
+    };
+    const consent = {
+      evaluate: vi.fn(() => Promise.resolve(true)),
+      isDetached: () => false,
+      url: () => 'https://cmp.example',
+    };
     page.frames.mockReturnValue([page.mainFrame(), uncommitted, stuck, consent] as never);
     const service = new CookieConsentService();
 
-    await expect(service.dismiss(page as never, { timeoutMs: 3000, settleMs: 0 })).resolves.toBe('dismissed:iframe-text');
+    await expect(service.dismiss(page as never, { timeoutMs: 3000, settleMs: 0 })).resolves.toBe(
+      'dismissed:iframe-text',
+    );
     expect(uncommitted.evaluate).not.toHaveBeenCalled();
     expect(stuck.evaluate).toHaveBeenCalledTimes(1);
   });
@@ -269,12 +303,19 @@ describe('CookieConsentService (mocked page)', () => {
     const page = mockPage(() => Promise.resolve('onetrust'));
     const service = new CookieConsentService();
 
-    await expect(service.dismiss(page as never, { settleMs: 321 })).resolves.toBe('dismissed:cmp:onetrust');
-    expect(page.waitForFunction).toHaveBeenCalledWith(expect.any(Function), undefined, { timeout: 321, polling: 100 });
+    await expect(service.dismiss(page as never, { settleMs: 321 })).resolves.toBe(
+      'dismissed:cmp:onetrust',
+    );
+    expect(page.waitForFunction).toHaveBeenCalledWith(expect.any(Function), undefined, {
+      timeout: 321,
+      polling: 100,
+    });
 
     const noBanner = mockPage(() => Promise.resolve(null));
     noBanner.mainFrame().evaluate.mockResolvedValue(false);
-    await expect(service.dismiss(noBanner as never, { retryDelayMs: 1 })).resolves.toBe('not_found');
+    await expect(service.dismiss(noBanner as never, { retryDelayMs: 1 })).resolves.toBe(
+      'not_found',
+    );
     expect(noBanner.waitForFunction).not.toHaveBeenCalled();
   });
 
@@ -283,15 +324,37 @@ describe('CookieConsentService (mocked page)', () => {
     page.waitForFunction.mockRejectedValue(new Error('Timeout 50ms exceeded'));
     const service = new CookieConsentService();
 
-    await expect(service.dismiss(page as never, { settleMs: 50 })).resolves.toBe('dismissed:cmp:onetrust');
+    await expect(service.dismiss(page as never, { settleMs: 50 })).resolves.toBe(
+      'dismissed:cmp:onetrust',
+    );
   });
 
   it('covers every consent platform and dashboard language named in REV-33', () => {
     expect(CONSENT_PLATFORMS.map((p) => p.name)).toEqual([
-      'onetrust', 'cookiebot', 'didomi', 'quantcast', 'usercentrics', 'cookieyes',
-      'complianz', 'osano', 'iubenda', 'termly', 'trustarc',
+      'onetrust',
+      'cookiebot',
+      'didomi',
+      'quantcast',
+      'usercentrics',
+      'cookieyes',
+      'complianz',
+      'osano',
+      'iubenda',
+      'termly',
+      'trustarc',
     ]);
-    for (const phrase of ['accept all', 'akceptuję', 'zgadzam się', 'принять', 'прыняць', 'sutinku', 'ok', 'alle akzeptieren', 'tout accepter', 'прийняти']) {
+    for (const phrase of [
+      'accept all',
+      'akceptuję',
+      'zgadzam się',
+      'принять',
+      'прыняць',
+      'sutinku',
+      'ok',
+      'alle akzeptieren',
+      'tout accepter',
+      'прийняти',
+    ]) {
       expect(ACCEPT_PHRASES).toContain(phrase);
     }
   });

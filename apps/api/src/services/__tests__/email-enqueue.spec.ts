@@ -7,7 +7,10 @@ import { AppError } from '../../middlewares/errorHandler.js';
 vi.mock('../../models/EmailCampaign.model.js');
 vi.mock('../../queues/email.queue.js');
 const redis = vi.hoisted(() => ({ status: 'ready' }));
-vi.mock('../../queues/connection.js', () => ({ redisConnection: redis, redisStatus: () => redis.status }));
+vi.mock('../../queues/connection.js', () => ({
+  redisConnection: redis,
+  redisStatus: () => redis.status,
+}));
 
 const data = { leadId: 'lead-1', campaignId: 'campaign-1' };
 const isQueueError = (e: unknown) =>

@@ -19,7 +19,8 @@ vi.mock('bullmq', () => ({
   }),
 }));
 
-const { sendTestEmailJob, emailTestQueue, closeEmailTestEvents } = await import('../email-test.queue.js');
+const { sendTestEmailJob, emailTestQueue, closeEmailTestEvents } =
+  await import('../email-test.queue.js');
 const { Queue, QueueEvents } = await import('bullmq');
 // Recorded at import; mock calls are cleared between tests
 const queueConstructorArgs = [...vi.mocked(Queue).mock.calls];
@@ -64,7 +65,10 @@ describe('sendTestEmailJob (REV-60)', () => {
     job.waitUntilFinished.mockRejectedValue(new Error('Resend API error (403)'));
     job.getState.mockResolvedValue('failed');
 
-    await expect(sendTestEmailJob(data)).resolves.toEqual({ status: 'failed', reason: 'Resend API error (403)' });
+    await expect(sendTestEmailJob(data)).resolves.toEqual({
+      status: 'failed',
+      reason: 'Resend API error (403)',
+    });
     expect(job.remove).not.toHaveBeenCalled();
   });
 

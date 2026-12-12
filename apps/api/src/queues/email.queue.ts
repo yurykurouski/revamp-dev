@@ -38,9 +38,6 @@ export const emailQueue = new Queue<IEmailDispatchJobData, unknown, string>(
   },
 );
 
-export const addEmailDispatchJob = async (
-  data: IEmailDispatchJobData,
-  options?: JobsOptions,
-) => {
+export const addEmailDispatchJob = async (data: IEmailDispatchJobData, options?: JobsOptions) => {
   return await emailQueue.add('dispatch-email', data, options);
 };

@@ -27,7 +27,9 @@ describe('installGlobalErrorLogging (REV-212)', () => {
 
   it('logs an uncaught error with its source and line', () => {
     const error = new Error('boom');
-    window.dispatchEvent(new ErrorEvent('error', { message: 'boom', error, filename: 'app.js', lineno: 7 }));
+    window.dispatchEvent(
+      new ErrorEvent('error', { message: 'boom', error, filename: 'app.js', lineno: 7 }),
+    );
     expect(logs()).toHaveLength(1);
     expect(logs()[0].slice(1)).toEqual(['uncaught', 'boom', { source: 'app.js', line: 7 }, error]);
   });

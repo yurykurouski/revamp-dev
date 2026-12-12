@@ -30,7 +30,14 @@ export const ErrorFallback: React.FC<{ variant: ErrorBoundaryVariant }> = ({ var
       data-variant={variant}
       sx={
         variant === 'page'
-          ? { minHeight: '100vh', p: 3, bgcolor: 'background.default', display: 'flex', alignItems: 'center', justifyContent: 'center' }
+          ? {
+              minHeight: '100vh',
+              p: 3,
+              bgcolor: 'background.default',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }
           : { py: 2 }
       }
     >
@@ -64,12 +71,16 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    const component = info.componentStack?.split('\n').find((line) => line.trim())?.trim();
+    const component = info.componentStack
+      ?.split('\n')
+      .find((line) => line.trim())
+      ?.trim();
     logClientError('render', error.message, { route: window.location.pathname, component }, error);
   }
 
   componentDidUpdate(prev: ErrorBoundaryProps): void {
-    if (this.state.hasError && prev.resetKey !== this.props.resetKey) this.setState({ hasError: false });
+    if (this.state.hasError && prev.resetKey !== this.props.resetKey)
+      this.setState({ hasError: false });
   }
 
   render(): React.ReactNode {

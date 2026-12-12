@@ -36,7 +36,10 @@ export interface MvpChangeSummary {
 
 const ISSUE_STATUSES: ReadonlyArray<MvpDataIssue['status']> = ['unsourced', 'missing', 'altered'];
 
-const withOriginal = (mvp: number, original: number | undefined) => ({ mvp, ...(original !== undefined ? { original } : {}) });
+const withOriginal = (mvp: number, original: number | undefined) => ({
+  mvp,
+  ...(original !== undefined ? { original } : {}),
+});
 
 /** The MVP compared with the original site, or null before an MVP exists */
 export function summarizeMvpChanges(
@@ -50,10 +53,16 @@ export function summarizeMvpChanges(
   const seo = seoStandardsView(audit, mvp);
   if (seo?.mvpScore !== undefined) {
     const { originalScore, mvpScore, fixed, regressed } = seo;
-    summary.standards = { ...(originalScore !== undefined ? { originalScore } : {}), mvpScore, fixed, regressed };
+    summary.standards = {
+      ...(originalScore !== undefined ? { originalScore } : {}),
+      mvpScore,
+      fixed,
+      regressed,
+    };
   }
 
-  if (audit?.a11yViolationsCount !== undefined) summary.accessibility = { originalViolations: audit.a11yViolationsCount };
+  if (audit?.a11yViolationsCount !== undefined)
+    summary.accessibility = { originalViolations: audit.a11yViolationsCount };
 
   const measured = mvp.performance;
   if (measured) {
@@ -61,7 +70,9 @@ export function summarizeMvpChanges(
     summary.performance = {
       host: measured.host,
       measuredAt: String(measured.measuredAt),
-      ...(lcp !== undefined ? { lcp: withOriginal(Math.round(lcp / 100) / 10, audit?.lcpSeconds) } : {}),
+      ...(lcp !== undefined
+        ? { lcp: withOriginal(Math.round(lcp / 100) / 10, audit?.lcpSeconds) }
+        : {}),
       ...(cls !== undefined ? { cls: withOriginal(cls, audit?.cls) } : {}),
       ...(measured.error ? { error: measured.error } : {}),
     };
@@ -89,12 +100,19 @@ export function summarizeMvpChanges(
 
   // The current page is the last version; an older version's list describes another page
   const changes = mvp.versions?.at(-1)?.changes;
-  if (changes?.length) summary.design = { changes, controlsApplied: Object.keys(mvp.controls ?? {}).length > 0 };
+  if (changes?.length)
+    summary.design = { changes, controlsApplied: Object.keys(mvp.controls ?? {}).length > 0 };
 
   return summary;
 }
 
 /** True when the summary has nothing to show */
 export function isMvpChangeSummaryEmpty(summary: MvpChangeSummary): boolean {
-  return !summary.standards && !summary.accessibility && !summary.performance && !summary.businessData && !summary.design;
+  return (
+    !summary.standards &&
+    !summary.accessibility &&
+    !summary.performance &&
+    !summary.businessData &&
+    !summary.design
+  );
 }

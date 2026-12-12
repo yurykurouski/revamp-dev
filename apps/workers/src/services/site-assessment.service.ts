@@ -89,15 +89,31 @@ export class AssessmentFailure extends Error {
   }
 }
 
-const PRIVATE_IPV4 = [/^0\./, /^10\./, /^127\./, /^169\.254\./, /^172\.(1[6-9]|2\d|3[01])\./, /^192\.168\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./];
+const PRIVATE_IPV4 = [
+  /^0\./,
+  /^10\./,
+  /^127\./,
+  /^169\.254\./,
+  /^172\.(1[6-9]|2\d|3[01])\./,
+  /^192\.168\./,
+  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
+];
 
 /**
  * Hosts a discovery check must not reach: localhost and internal names, private IPv4 ranges and
  * any IPv6 literal. Maps listings are third-party data, so their URLs are not trusted.
  */
 export function isBlockedHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+  const host = hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '');
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
     return true;
   }
   const ipVersion = isIP(host);
@@ -164,13 +180,17 @@ async function fetchFollowing(
     const res = await fetchFn(current, {
       redirect: 'manual',
       signal,
-      headers: { 'User-Agent': userAgent, Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5' },
+      headers: {
+        'User-Agent': userAgent,
+        Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
+      },
     });
     const location = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && location) {
       await res.body?.cancel().catch(() => undefined);
       const next = new URL(location, current);
-      if (next.protocol !== 'http:' && next.protocol !== 'https:') throw new AssessmentFailure('unreachable');
+      if (next.protocol !== 'http:' && next.protocol !== 'https:')
+        throw new AssessmentFailure('unreachable');
       next.hash = '';
       current = next.toString();
       continue;
@@ -184,7 +204,10 @@ async function fetchFollowing(
  * Fetches a site's home page. An https:// address that fails to connect is retried over http://,
  * since maps listings often carry a guessed scheme; a certificate failure is remembered as a sign.
  */
-export async function fetchHomePage(url: string, options: SiteAssessmentOptions): Promise<FetchedHomePage> {
+export async function fetchHomePage(
+  url: string,
+  options: SiteAssessmentOptions,
+): Promise<FetchedHomePage> {
   const fetchFn = options.fetchFn ?? fetch;
   const signal = AbortSignal.timeout(options.timeoutMs);
   const started = performance.now();
@@ -200,7 +223,12 @@ export async function fetchHomePage(url: string, options: SiteAssessmentOptions)
     }
     certificateFailed = isCertificateError(error);
     try {
-      attempt = await fetchFollowing(url.replace(/^https:/, 'http:'), fetchFn, signal, options.userAgent);
+      attempt = await fetchFollowing(
+        url.replace(/^https:/, 'http:'),
+        fetchFn,
+        signal,
+        options.userAgent,
+      );
     } catch (retryError) {
       if (retryError instanceof AssessmentFailure) throw retryError;
       if (isTimeout(retryError)) throw new AssessmentFailure('timeout');
@@ -247,15 +275,20 @@ export function findCopyrightYear(text: string, now: Date): number | undefined {
   for (const match of text.matchAll(COPYRIGHT_YEAR)) {
     for (const group of [match[1], match[2]]) {
       const year = Number(group);
-      if (group && year >= 1990 && year <= maxYear && (latest === undefined || year > latest)) latest = year;
+      if (group && year >= 1990 && year <= maxYear && (latest === undefined || year > latest))
+        latest = year;
     }
   }
   return latest;
 }
 
 const ECOMMERCE_HREF = /(^|[/?=_-])(cart|checkout|basket|koszyk|korzina|warenkorb)([/?#._-]|$)/;
-const LOGIN_HREF = /(^|[/?=_-])(login|log-in|signin|sign-in|my-account|account|logowanie)([/?#._-]|$)/;
-const OLD_JQUERY = [/jquery[.-]?([12])\.\d+(\.\d+)?(\.min)?\.js/i, /jquery(\.min)?\.js\?ver=([12])\./i];
+const LOGIN_HREF =
+  /(^|[/?=_-])(login|log-in|signin|sign-in|my-account|account|logowanie)([/?#._-]|$)/;
+const OLD_JQUERY = [
+  /jquery[.-]?([12])\.\d+(\.\d+)?(\.min)?\.js/i,
+  /jquery(\.min)?\.js\?ver=([12])\./i,
+];
 
 /** Parses the home page without running its scripts and reports the raw DOM facts */
 export function parseHomePage(html: string, now: Date): HomePageSignals {
@@ -265,7 +298,11 @@ export function parseHomePage(html: string, now: Date): HomePageSignals {
       disableJavaScriptFileLoading: true,
       disableCSSFileLoading: true,
       disableComputedStyleRendering: true,
-      navigation: { disableMainFrameNavigation: true, disableChildFrameNavigation: true, disableChildPageNavigation: true },
+      navigation: {
+        disableMainFrameNavigation: true,
+        disableChildFrameNavigation: true,
+        disableChildPageNavigation: true,
+      },
     },
   });
   try {
@@ -298,14 +335,23 @@ export function parseHomePage(html: string, now: Date): HomePageSignals {
       hasTitle: doc.title.trim().length > 0,
       hasMetaDescription: attr(description ?? { getAttribute: () => null }, 'content').length > 0,
       hasFrames: has('frameset, frame'),
-      hasTableLayout: has('table table, table[background], td[background], table[bgcolor], td[bgcolor]'),
-      hasFlash: flashRefs.some((ref) => ref.endsWith('.swf') || ref.includes('shockwave') || ref.includes('d27cdb6e-ae6d-11cf-96b8-444553540000')),
+      hasTableLayout: has(
+        'table table, table[background], td[background], table[bgcolor], td[bgcolor]',
+      ),
+      hasFlash: flashRefs.some(
+        (ref) =>
+          ref.endsWith('.swf') ||
+          ref.includes('shockwave') ||
+          ref.includes('d27cdb6e-ae6d-11cf-96b8-444553540000'),
+      ),
       hasOldJquery: scriptSources.some((src) => OLD_JQUERY.some((pattern) => pattern.test(src))),
       hasLegacyTags: has('font, center, marquee, blink'),
       copyrightYear: findCopyrightYear(text, now),
       hasEcommerce:
         lowerLinks.some((href) => ECOMMERCE_HREF.test(href)) ||
-        has('.woocommerce, [data-shopify], .shopify-section, .add_to_cart_button, form[action*="/cart"]'),
+        has(
+          '.woocommerce, [data-shopify], .shopify-section, .add_to_cart_button, form[action*="/cart"]',
+        ),
       hasLogin:
         has('input[type="password"]') ||
         lowerLinks.some((href) => !/wp-(login|admin)/.test(href) && LOGIN_HREF.test(href)),
@@ -319,7 +365,11 @@ export function parseHomePage(html: string, now: Date): HomePageSignals {
   }
 }
 
-export function detectBadSigns(page: FetchedHomePage, signals: HomePageSignals, now: Date): SiteBadSign[] {
+export function detectBadSigns(
+  page: FetchedHomePage,
+  signals: HomePageSignals,
+  now: Date,
+): SiteBadSign[] {
   const signs: SiteBadSign[] = [];
   if (page.finalUrl.startsWith('http://')) signs.push('no_https');
   if (page.certificateFailed) signs.push('invalid_certificate');
@@ -331,7 +381,10 @@ export function detectBadSigns(page: FetchedHomePage, signals: HomePageSignals, 
   if (signals.hasLegacyTags) signs.push('legacy_tags');
   if (!signals.hasTitle) signs.push('no_title');
   if (!signals.hasMetaDescription) signs.push('no_meta_description');
-  if (signals.copyrightYear !== undefined && now.getUTCFullYear() - signals.copyrightYear >= STALE_COPYRIGHT_YEARS) {
+  if (
+    signals.copyrightYear !== undefined &&
+    now.getUTCFullYear() - signals.copyrightYear >= STALE_COPYRIGHT_YEARS
+  ) {
     signs.push('stale_copyright');
   }
   if (page.responseMs > SLOW_RESPONSE_MS) signs.push('slow_response');
@@ -339,7 +392,10 @@ export function detectBadSigns(page: FetchedHomePage, signals: HomePageSignals, 
   return signs;
 }
 
-export function detectComplexitySigns(signals: HomePageSignals, internalPages: number): SiteComplexitySign[] {
+export function detectComplexitySigns(
+  signals: HomePageSignals,
+  internalPages: number,
+): SiteComplexitySign[] {
   const signs: SiteComplexitySign[] = [];
   if (internalPages > SMALL_SITE_MAX_PAGES) signs.push('many_pages');
   if (signals.hasEcommerce) signs.push('ecommerce');
@@ -380,11 +436,16 @@ export function explainVerdict(simple: boolean, badSigns: SiteBadSign[]): Verdic
     : { verdict: 'poor', reason: 'complex_few_signs', score, scoreNeeded: COMPLEX_MAYBE_SCORE };
 }
 
-export const assessmentVerdict = (simple: boolean, badSigns: SiteBadSign[]): SiteAssessmentVerdict =>
-  explainVerdict(simple, badSigns).verdict;
+export const assessmentVerdict = (
+  simple: boolean,
+  badSigns: SiteBadSign[],
+): SiteAssessmentVerdict => explainVerdict(simple, badSigns).verdict;
 
 /** Assesses one site; never throws, a failed check is returned as such */
-export async function assessSite(url: string, options: SiteAssessmentOptions): Promise<ISiteAssessment> {
+export async function assessSite(
+  url: string,
+  options: SiteAssessmentOptions,
+): Promise<ISiteAssessment> {
   const now = options.now?.() ?? new Date();
   const assessedAt = now.toISOString();
   let page: FetchedHomePage;
@@ -392,9 +453,16 @@ export async function assessSite(url: string, options: SiteAssessmentOptions): P
     page = await fetchHomePage(url, options);
   } catch (error) {
     if (error instanceof AssessmentFailure) {
-      return { outcome: 'failed', failure: error.failure, httpStatus: error.httpStatus, assessedAt };
+      return {
+        outcome: 'failed',
+        failure: error.failure,
+        httpStatus: error.httpStatus,
+        assessedAt,
+      };
     }
-    console.warn(`[SiteAssessment] ${url}: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(
+      `[SiteAssessment] ${url}: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return { outcome: 'failed', failure: 'unreachable', assessedAt };
   }
 

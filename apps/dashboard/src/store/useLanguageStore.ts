@@ -10,7 +10,8 @@ export const LANGUAGE_STORAGE_KEY = 'revamp_language';
 
 function getInitialLanguage(): AppLanguage {
   try {
-    const browserLanguages = typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : [];
+    const browserLanguages =
+      typeof navigator !== 'undefined' ? (navigator.languages ?? [navigator.language]) : [];
     return detectLanguage(localStorage.getItem(LANGUAGE_STORAGE_KEY), browserLanguages);
   } catch {
     // Local storage access error fallback

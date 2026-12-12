@@ -47,14 +47,27 @@ export const useDiscoveryStore = create<DiscoveryState>((set) => ({
   open: () => set({ isOpen: true }),
   close: () => set({ isOpen: false }),
   setActiveJob: (jobId) =>
-    set({ activeJobId: jobId, resultsSeen: false, notifiedJobId: null, importResult: null, ...REVIEW_VIEW }),
+    set({
+      activeJobId: jobId,
+      resultsSeen: false,
+      notifiedJobId: null,
+      importResult: null,
+      ...REVIEW_VIEW,
+    }),
   markResultsSeen: () => set({ resultsSeen: true }),
   // A stale call for an earlier job changes nothing
   markJobNotified: (jobId) => set((s) => (s.activeJobId === jobId ? { notifiedJobId: jobId } : s)),
-  setImportResult: (jobId, result) => set((s) => (s.activeJobId === jobId ? { importResult: result } : s)),
+  setImportResult: (jobId, result) =>
+    set((s) => (s.activeJobId === jobId ? { importResult: result } : s)),
   backToReview: () => set({ importResult: null }),
   startNewSearch: () =>
-    set({ activeJobId: null, resultsSeen: false, notifiedJobId: null, importResult: null, ...REVIEW_VIEW }),
+    set({
+      activeJobId: null,
+      resultsSeen: false,
+      notifiedJobId: null,
+      importResult: null,
+      ...REVIEW_VIEW,
+    }),
   setAssessmentFilter: (assessmentFilter) => set({ assessmentFilter }),
   setSortByAssessment: (sortByAssessment) => set({ sortByAssessment }),
 }));

@@ -22,7 +22,11 @@ export async function approveOutreachWithCampaign(
       { new: true, session },
     ).exec();
     if (!lead) return;
-    const written = await EmailCampaign.findOneAndUpdate({ leadId: lead._id }, { $set: { ...campaign, ...(lead.tenantId ? { tenantId: lead.tenantId } : {}) } }, { upsert: true, new: true, session }).exec();
+    const written = await EmailCampaign.findOneAndUpdate(
+      { leadId: lead._id },
+      { $set: { ...campaign, ...(lead.tenantId ? { tenantId: lead.tenantId } : {}) } },
+      { upsert: true, new: true, session },
+    ).exec();
     result = { lead, campaign: written! };
   });
   return result;
@@ -37,21 +41,33 @@ const REVERTIBLE_CAMPAIGN_STATUSES: readonly string[] = ['SCHEDULED', 'APPROVED'
  * lead still SCHEDULED changes, and nothing changes when its campaign is already claimed or finished by the email
  * worker (SENDING, DELIVERED, …) or the lead is already SENT. Returns whether the lead was moved.
  */
-export async function revertOutreachApproval(leadId: string, options: { outreachError?: ILeadOutreachError } = {}): Promise<boolean> {
+export async function revertOutreachApproval(
+  leadId: string,
+  options: { outreachError?: ILeadOutreachError } = {},
+): Promise<boolean> {
   const outreachError = options.outreachError;
   let moved = false;
   await mongoose.connection.transaction(async (session) => {
     moved = false;
     // A campaign the email worker already claimed (SENDING) or finished is not an approval to undo: reverting its lead
     // would let a second approval send the email again
-    const campaign = await EmailCampaign.findOne({ leadId }, { status: 1 }, { session }).lean().exec();
+    const campaign = await EmailCampaign.findOne({ leadId }, { status: 1 }, { session })
+      .lean()
+      .exec();
     if (campaign && !REVERTIBLE_CAMPAIGN_STATUSES.includes(campaign.status)) return;
-    const lead = await Lead.findOneAndUpdate({ _id: leadId, status: 'SCHEDULED' }, { $set: { status: 'NEEDS_APPROVAL', ...(outreachError ? { outreachError } : {}) } }, { session, runValidators: true }).exec();
+    const lead = await Lead.findOneAndUpdate(
+      { _id: leadId, status: 'SCHEDULED' },
+      { $set: { status: 'NEEDS_APPROVAL', ...(outreachError ? { outreachError } : {}) } },
+      { session, runValidators: true },
+    ).exec();
     moved = Boolean(lead);
     if (!lead) return;
     await EmailCampaign.updateOne(
       { leadId: lead._id, status: 'SCHEDULED' },
-      { $set: { status: 'NEEDS_APPROVAL' }, $unset: { approvedAt: '', approvedBy: '', scheduledAt: '' } },
+      {
+        $set: { status: 'NEEDS_APPROVAL' },
+        $unset: { approvedAt: '', approvedBy: '', scheduledAt: '' },
+      },
       { session },
     ).exec();
   });

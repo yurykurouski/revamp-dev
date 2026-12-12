@@ -28,7 +28,11 @@ export const flushAll = () => act(async () => new Promise((r) => setTimeout(r, 0
 /** Shows the router's current path and query so a test can read them */
 export const LocationProbe: React.FC = () => {
   const location = useLocation();
-  return React.createElement('output', { 'data-testid': 'location' }, `${location.pathname}${location.search}`);
+  return React.createElement(
+    'output',
+    { 'data-testid': 'location' },
+    `${location.pathname}${location.search}`,
+  );
 };
 
 export interface Mounted {
@@ -40,7 +44,11 @@ export interface Mounted {
 }
 
 /** Renders `element` inside the providers every page needs; `unmount` cleans up the DOM */
-export async function mountApp(element: React.ReactElement, initialEntry = '/', flush = true): Promise<Mounted> {
+export async function mountApp(
+  element: React.ReactElement,
+  initialEntry = '/',
+  flush = true,
+): Promise<Mounted> {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -53,7 +61,12 @@ export async function mountApp(element: React.ReactElement, initialEntry = '/', 
         React.createElement(
           ThemeProvider,
           { theme: getTheme('light') },
-          React.createElement(MemoryRouter, { initialEntries: [initialEntry] }, element, React.createElement(LocationProbe)),
+          React.createElement(
+            MemoryRouter,
+            { initialEntries: [initialEntry] },
+            element,
+            React.createElement(LocationProbe),
+          ),
         ),
       ),
     );
@@ -77,7 +90,11 @@ export async function mountApp(element: React.ReactElement, initialEntry = '/', 
 }
 
 export const buttonByText = (scope: ParentNode, text: string | RegExp) =>
-  [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => (typeof text === 'string' ? b.textContent === text || b.getAttribute('aria-label') === text : text.test(b.textContent ?? '') || text.test(b.getAttribute('aria-label') ?? '')));
+  [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+    typeof text === 'string'
+      ? b.textContent === text || b.getAttribute('aria-label') === text
+      : text.test(b.textContent ?? '') || text.test(b.getAttribute('aria-label') ?? ''),
+  );
 
 export const typeInto = (el: HTMLInputElement, value: string) =>
   act(async () => {

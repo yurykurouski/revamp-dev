@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ISenderView } from '@revamp/shared-types';
 import type { IAuditDetail, IEmailDraft, ILeadItem } from '../api/client.js';
-import { auditSummarySentence, EmailTemplateContext, renderEmailDraft, renderEmailTemplate } from '../utils/emailTemplate.js';
+import {
+  auditSummarySentence,
+  EmailTemplateContext,
+  renderEmailDraft,
+  renderEmailTemplate,
+} from '../utils/emailTemplate.js';
 
 export interface EmailDraftFields {
   subject: string;
@@ -25,7 +30,10 @@ export interface EmailDraft extends EmailDraftFields {
  * Who signs the default draft: the studio's sender name, else the studio's organization name, else nobody (REV-223).
  * The platform never signs.
  */
-export function draftSignerName(sender: ISenderView | undefined, organizationName: string | undefined): string | undefined {
+export function draftSignerName(
+  sender: ISenderView | undefined,
+  organizationName: string | undefined,
+): string | undefined {
   if (sender?.configured && sender.name) return sender.name;
   const org = organizationName?.trim();
   return org || undefined;
@@ -43,7 +51,11 @@ export function draftSignOff(signerName?: string): string {
  * values come from the audit only, and a value not measured is left out. The studio sending it signs it and the
  * platform never does: no platform name appears in it (REV-223).
  */
-export function defaultEmailDraft(lead: ILeadItem, audit?: IAuditDetail | null, signerName?: string): EmailDraftFields {
+export function defaultEmailDraft(
+  lead: ILeadItem,
+  audit?: IAuditDetail | null,
+  signerName?: string,
+): EmailDraftFields {
   return {
     subject: `A prototype of an updated website for ${lead.businessName}`,
     preheader: `We built an interactive prototype of your updated website${lead.city ? ` for ${lead.city}` : ''}`,
@@ -64,7 +76,11 @@ ${draftSignOff(signerName)}`,
  * editor, so moving between the review steps keeps unsaved edits and the action bar approves what the
  * editor shows. The default body follows the signer (REV-223) for as long as the operator has not changed it.
  */
-export function useEmailDraft(lead: ILeadItem, audit?: IAuditDetail | null, signerName?: string): EmailDraft {
+export function useEmailDraft(
+  lead: ILeadItem,
+  audit?: IAuditDetail | null,
+  signerName?: string,
+): EmailDraft {
   const [initial] = useState(() => defaultEmailDraft(lead, audit, signerName));
   const [subject, setSubject] = useState(initial.subject);
   const [preheader, setPreheader] = useState(initial.preheader);

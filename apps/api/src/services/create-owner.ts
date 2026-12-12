@@ -8,7 +8,11 @@ export interface CreateOwnerArgs {
   name?: string;
 }
 
-const FLAGS = { '--email': 'email', '--organization': 'organizationName', '--name': 'name' } as const;
+const FLAGS = {
+  '--email': 'email',
+  '--organization': 'organizationName',
+  '--name': 'name',
+} as const;
 
 /** Reads `--email`, `--organization` and optional `--name` from argv; the password is never an argument (stdin only) */
 export function parseCreateOwnerArgs(argv: readonly string[]): CreateOwnerArgs {
@@ -27,7 +31,11 @@ export function parseCreateOwnerArgs(argv: readonly string[]): CreateOwnerArgs {
   }
   if (!found.email) throw new Error('--email is required');
   if (!found.organizationName) throw new Error('--organization is required');
-  return { email: found.email, organizationName: found.organizationName, ...(found.name ? { name: found.name } : {}) };
+  return {
+    email: found.email,
+    organizationName: found.organizationName,
+    ...(found.name ? { name: found.name } : {}),
+  };
 }
 
 /** The password as typed into stdin: one trailing line break removed, nothing else trimmed (spaces are part of a passphrase) */

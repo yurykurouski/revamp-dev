@@ -101,7 +101,11 @@ describe('BrandExtractorService', () => {
 
   describe('Monogram Generator', () => {
     it('should generate 2-letter monogram for multi-word business name', () => {
-      const svgUri = BrandExtractorService.generateMonogramSvg('Dr. Smile Dental', '#4f46e5', '#f43f5e');
+      const svgUri = BrandExtractorService.generateMonogramSvg(
+        'Dr. Smile Dental',
+        '#4f46e5',
+        '#f43f5e',
+      );
       expect(svgUri).toContain('data:image/svg+xml;utf8');
       expect(decodeURIComponent(svgUri)).toContain('>DS<');
       expect(decodeURIComponent(svgUri)).toContain('#4f46e5');
@@ -217,9 +221,17 @@ describe('BrandExtractorService', () => {
     });
 
     it('leaves no undefined keys, which MongoDB would store as null in the Mixed fields (REV-200)', () => {
-      const rawData: RawBrandExtractionData = { colors: [], fontFamilies: [], socialLinks: [], services: [] };
+      const rawData: RawBrandExtractionData = {
+        colors: [],
+        fontFamilies: [],
+        socialLinks: [],
+        services: [],
+      };
       const result = BrandExtractorService.processBrandData(rawData, 'Apex Dental');
-      const undefinedKeys = (value: object) => Object.entries(value).filter(([, v]) => v === undefined).map(([k]) => k);
+      const undefinedKeys = (value: object) =>
+        Object.entries(value)
+          .filter(([, v]) => v === undefined)
+          .map(([k]) => k);
       expect(undefinedKeys(result.contacts)).toEqual([]);
       expect(undefinedKeys(result.siteContent)).toEqual([]);
     });
@@ -290,13 +302,21 @@ describe('BrandExtractorService', () => {
         content: {
           headings: [],
           paragraphs: ['A long description of the clinic and what it offers to patients.'],
-          serviceItems: [{ title: 'Veneers', description: 'Thin ceramic shells.' }, { title: 'implants' }],
+          serviceItems: [
+            { title: 'Veneers', description: 'Thin ceramic shells.' },
+            { title: 'implants' },
+          ],
           navItems: [],
           testimonials: [],
           images: [],
           addressText: 'ul. Powstańców Śląskich 126, 01-466 Warszawa',
           workingHoursText: 'Pon-Pt: 09:00 – 19:00',
-          structured: { telephone: '+48 22 542 18 04', ratingValue: 4.8, reviewCount: 120, foundingYear: 2005 },
+          structured: {
+            telephone: '+48 22 542 18 04',
+            ratingValue: 4.8,
+            reviewCount: 120,
+            foundingYear: 2005,
+          },
         },
       };
 
@@ -328,17 +348,40 @@ describe('BrandExtractorService', () => {
       const result = BrandExtractorService.processBrandData(rawData, 'Mall');
       expect(result.contacts.address).toBeUndefined();
       expect(result.contacts.workingHours).toBeUndefined();
-      expect(result.siteContent).toMatchObject({ headings: [], paragraphs: [], serviceItems: [], testimonials: [] });
+      expect(result.siteContent).toMatchObject({
+        headings: [],
+        paragraphs: [],
+        serviceItems: [],
+        testimonials: [],
+      });
     });
 
     it('should keep the language and where it was read from (REV-116)', () => {
-      const base: RawBrandExtractionData = { colors: [], fontFamilies: [], socialLinks: [], services: [] };
-      const content = { headings: [], paragraphs: [], serviceItems: [], navItems: [], testimonials: [], images: [] };
+      const base: RawBrandExtractionData = {
+        colors: [],
+        fontFamilies: [],
+        socialLinks: [],
+        services: [],
+      };
+      const content = {
+        headings: [],
+        paragraphs: [],
+        serviceItems: [],
+        navItems: [],
+        testimonials: [],
+        images: [],
+      };
 
       expect(
-        BrandExtractorService.toSiteContent({ ...content, language: 'pl', languageSource: 'text' }, base),
+        BrandExtractorService.toSiteContent(
+          { ...content, language: 'pl', languageSource: 'text' },
+          base,
+        ),
       ).toMatchObject({ language: 'pl', languageSource: 'text' });
-      const unknown = BrandExtractorService.toSiteContent({ ...content, languageSource: 'text' }, base);
+      const unknown = BrandExtractorService.toSiteContent(
+        { ...content, languageSource: 'text' },
+        base,
+      );
       expect(unknown.language).toBeUndefined();
       expect(unknown.languageSource).toBeUndefined();
     });

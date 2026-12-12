@@ -37,8 +37,18 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
       flex: 1.5,
       minWidth: 240,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => (
-        <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', height: '100%' }}>
-          <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary', lineHeight: 1.2 }}>
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            height: '100%',
+          }}
+        >
+          <Typography
+            variant="body2"
+            sx={{ fontWeight: 600, color: 'text.primary', lineHeight: 1.2 }}
+          >
             <LeadLink leadId={params.row.id}>{params.row.businessName}</LeadLink>
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -87,9 +97,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
         const conf = isKnownLeadStatus(status)
           ? { label: t(`statuses.${status}`), color: LEAD_STATUS_CHIP_COLOR[status] }
           : { label: status, color: 'default' as const };
-        const chip = (
-          <Chip label={conf.label} size="small" color={conf.color} />
-        );
+        const chip = <Chip label={conf.label} size="small" color={conf.color} />;
         // REV-44: the reason a failed audit failed is in the tooltip
         return isAuditFailed(params.row) && params.row.auditError ? (
           <Tooltip title={params.row.auditError}>{chip}</Tooltip>
@@ -106,10 +114,14 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
         const score = params.row.totalScore;
         if (score === undefined) {
           return (
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>—
-                          </Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
+              —
+            </Typography>
           );
         }
         return <ScoreChip score={score} />;
@@ -123,9 +135,12 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
         params.row.siteComplexity && params.row.siteComplexity !== 'UNKNOWN' ? (
           <SiteComplexityChip complexity={params.row.siteComplexity} />
         ) : (
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             —
           </Typography>
         ),
@@ -135,9 +150,12 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
       headerName: t('grid.city'),
       width: 140,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => (
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {params.row.city || '—'}
         </Typography>
       ),
@@ -148,17 +166,23 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
       width: 170,
       minWidth: 160,
       // Sorted by the expiry date; a lead without a right sorts last
-      valueGetter: (_value, row) => (row.contactRight ? new Date(row.contactRight.expiresAt).getTime() : null),
-      renderCell: (params: GridRenderCellParams<ILeadItem>) => <ContactRightChip right={params.row.contactRight} variant="compact" />,
+      valueGetter: (_value, row) =>
+        row.contactRight ? new Date(row.contactRight.expiresAt).getTime() : null,
+      renderCell: (params: GridRenderCellParams<ILeadItem>) => (
+        <ContactRightChip right={params.row.contactRight} variant="compact" />
+      ),
     },
     {
       field: 'createdAt',
       headerName: t('grid.dateAdded'),
       width: 140,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => (
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {formatDate(params.row.createdAt, language, {
             day: '2-digit',
             month: '2-digit',
@@ -201,9 +225,12 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
                 {t('grid.mvpDemo')}
               </Button>
             ) : (
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 {t('grid.processing')}
               </Typography>
             )}

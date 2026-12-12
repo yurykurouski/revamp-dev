@@ -36,12 +36,16 @@ function uriHosts(uri: string): string[] | undefined {
 /** Throws unless the seed would write to a local, non-production database; the reason never carries the URI */
 export function assertLocalSeedTarget(uri: string, nodeEnv: string | undefined): void {
   if (nodeEnv === 'production') throw new Error('Refusing to seed: NODE_ENV is production.');
-  if (/^mongodb\+srv:/i.test(uri.trim())) throw new Error('Refusing to seed: mongodb+srv URIs point at a hosted cluster.');
+  if (/^mongodb\+srv:/i.test(uri.trim()))
+    throw new Error('Refusing to seed: mongodb+srv URIs point at a hosted cluster.');
   const hosts = uriHosts(uri);
-  if (!hosts || hosts.length === 0) throw new Error('Refusing to seed: MONGODB_URI is not a mongodb:// URI.');
+  if (!hosts || hosts.length === 0)
+    throw new Error('Refusing to seed: MONGODB_URI is not a mongodb:// URI.');
   const remote = hosts.filter((host) => !LOCAL_HOSTS.has(host));
   if (remote.length > 0) {
-    throw new Error(`Refusing to seed: ${remote.join(', ')} is not a local host (allowed: ${[...LOCAL_HOSTS].join(', ')}).`);
+    throw new Error(
+      `Refusing to seed: ${remote.join(', ')} is not a local host (allowed: ${[...LOCAL_HOSTS].join(', ')}).`,
+    );
   }
 }
 
@@ -52,7 +56,10 @@ export type DemoSeedReport = Record<DemoCollection, { inserted: number; kept: nu
  * demo's changes survive; `reset` deletes the seed documents, and every document of a demo lead, campaign or MVP, then
  * inserts the seed again. Any error rolls back everything.
  */
-export async function seedDemoDataset(ds: DemoDataset, opts: { reset: boolean }): Promise<DemoSeedReport> {
+export async function seedDemoDataset(
+  ds: DemoDataset,
+  opts: { reset: boolean },
+): Promise<DemoSeedReport> {
   const steps: [DemoCollection, SeedModel, { _id: unknown }[]][] = [
     ['leads', Lead as unknown as SeedModel, ds.leads],
     ['audits', Audit as unknown as SeedModel, ds.audits],
@@ -78,7 +85,11 @@ export async function seedDemoDataset(ds: DemoDataset, opts: { reset: boolean })
     const demoDomains = ds.businesses.map((b) => b.domain);
     const remap = new Map<string, unknown>();
     if (!opts.reset) {
-      const existing = await Business.find({ domain: { $in: demoDomains } }, { domain: 1 }, { session }).lean();
+      const existing = await Business.find(
+        { domain: { $in: demoDomains } },
+        { domain: 1 },
+        { session },
+      ).lean();
       const idByDomain = new Map(existing.map((b) => [b.domain, b._id]));
       for (const seed of ds.businesses) {
         const found = idByDomain.get(seed.domain);
@@ -90,7 +101,11 @@ export async function seedDemoDataset(ds: DemoDataset, opts: { reset: boolean })
     // the seed's hold and opt-out
     const claimed = new Set<string>(remap.keys());
     if (!opts.reset) {
-      const existing = await Business.find({ _id: { $in: ids.businesses } }, { contactHold: 1, optedOutAt: 1 }, { session }).lean();
+      const existing = await Business.find(
+        { _id: { $in: ids.businesses } },
+        { contactHold: 1, optedOutAt: 1 },
+        { session },
+      ).lean();
       const seedBusiness = new Map(ds.businesses.map((b) => [String(b._id), b]));
       for (const found of existing) {
         if (found.contactHold || found.optedOutAt) {
@@ -98,44 +113,72 @@ export async function seedDemoDataset(ds: DemoDataset, opts: { reset: boolean })
           continue;
         }
         const seed = seedBusiness.get(String(found._id));
-        const set = { ...(seed?.contactHold ? { contactHold: seed.contactHold } : {}), ...(seed?.optedOutAt ? { optedOutAt: seed.optedOutAt } : {}) };
-        if (Object.keys(set).length > 0) await Business.updateOne({ _id: found._id }, { $set: set }, { session });
+        const set = {
+          ...(seed?.contactHold ? { contactHold: seed.contactHold } : {}),
+          ...(seed?.optedOutAt ? { optedOutAt: seed.optedOutAt } : {}),
+        };
+        if (Object.keys(set).length > 0)
+          await Business.updateOne({ _id: found._id }, { $set: set }, { session });
       }
     }
     const relink = (doc: { _id: unknown; businessId?: unknown }) =>
-      remap.has(String(doc.businessId)) ? { ...doc, businessId: remap.get(String(doc.businessId)) } : doc;
+      remap.has(String(doc.businessId))
+        ? { ...doc, businessId: remap.get(String(doc.businessId)) }
+        : doc;
 
     for (const [name, model, rawDocs] of steps) {
       const docs =
         name === 'leads' || name === 'audits'
           ? rawDocs.map((doc) => relink(doc as { _id: unknown; businessId?: unknown }))
           : name === 'contactRights'
-            ? rawDocs.filter((doc) => !claimed.has(String((doc as { businessId?: unknown }).businessId)))
+            ? rawDocs.filter(
+                (doc) => !claimed.has(String((doc as { businessId?: unknown }).businessId)),
+              )
             : rawDocs;
       let missing = docs;
       if (opts.reset) {
         // A demo lead's children belong to the demo, whatever their id: a retried audit, a generated MVP or campaign,
         // tracking hits; leaving them would make the latest audit or the lead's MVP not the seeded one
         const owned: Record<string, unknown>[] = [{ _id: { $in: ids[name] } }];
-        if (['audits', 'mvpProjects', 'emailCampaigns', 'analyticsEvents', 'contactRights'].includes(name)) owned.push({ leadId: { $in: ids.leads } });
+        if (
+          ['audits', 'mvpProjects', 'emailCampaigns', 'analyticsEvents', 'contactRights'].includes(
+            name,
+          )
+        )
+          owned.push({ leadId: { $in: ids.leads } });
         // The hash is unique: the same address suppressed under another id (the migration) is replaced by the seed's
-        if (name === 'suppressedAddresses') owned.push({ hash: { $in: ds.suppressedAddresses.map((a) => a['hash']) } });
-        if (name === 'analyticsEvents') owned.push({ campaignId: { $in: ids.emailCampaigns } }, { mvpProjectId: { $in: ids.mvpProjects } });
+        if (name === 'suppressedAddresses')
+          owned.push({ hash: { $in: ds.suppressedAddresses.map((a) => a['hash']) } });
+        if (name === 'analyticsEvents')
+          owned.push(
+            { campaignId: { $in: ids.emailCampaigns } },
+            { mvpProjectId: { $in: ids.mvpProjects } },
+          );
         await model.deleteMany({ $or: owned }, { session });
         if (name === 'businesses') {
           // Businesses of the demo domains made by the backfill, unless a lead outside the seed points at them
-          const stale = await Business.find({ domain: { $in: demoDomains }, _id: { $nin: ids.businesses } }, { _id: 1 }, { session }).lean();
+          const stale = await Business.find(
+            { domain: { $in: demoDomains }, _id: { $nin: ids.businesses } },
+            { _id: 1 },
+            { session },
+          ).lean();
           for (const business of stale) {
-            if (!(await Lead.exists({ businessId: business._id }).session(session))) await Business.deleteOne({ _id: business._id }, { session });
+            if (!(await Lead.exists({ businessId: business._id }).session(session)))
+              await Business.deleteOne({ _id: business._id }, { session });
           }
         }
       } else {
         const sameDoc: Record<string, unknown>[] = [{ _id: { $in: ids[name] } }];
-        if (name === 'suppressedAddresses') sameDoc.push({ hash: { $in: ds.suppressedAddresses.map((a) => a['hash']) } });
-        const existing = await model.find({ $or: sameDoc }, { _id: 1, hash: 1 }, { session }).lean();
+        if (name === 'suppressedAddresses')
+          sameDoc.push({ hash: { $in: ds.suppressedAddresses.map((a) => a['hash']) } });
+        const existing = await model
+          .find({ $or: sameDoc }, { _id: 1, hash: 1 }, { session })
+          .lean();
         const kept = new Set(existing.map((doc) => String((doc as { _id: unknown })._id)));
         // A suppressed address is the same document by its hash, whatever its id
-        const keptHashes = new Set(existing.map((doc) => (doc as { hash?: string }).hash).filter(Boolean));
+        const keptHashes = new Set(
+          existing.map((doc) => (doc as { hash?: string }).hash).filter(Boolean),
+        );
         // A seed business whose domain a backfilled business already holds is kept as that one
         missing = docs.filter(
           (doc) =>
@@ -144,7 +187,8 @@ export async function seedDemoDataset(ds: DemoDataset, opts: { reset: boolean })
             !(name === 'suppressedAddresses' && keptHashes.has((doc as { hash?: string }).hash)),
         );
       }
-      if (missing.length > 0) await model.insertMany(missing as Record<string, unknown>[], { session });
+      if (missing.length > 0)
+        await model.insertMany(missing as Record<string, unknown>[], { session });
       report[name] = { inserted: missing.length, kept: rawDocs.length - missing.length };
     }
   });

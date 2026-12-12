@@ -45,9 +45,7 @@ export const LlmModelSelect: React.FC<LlmModelSelectProps> = ({ showOfflineNotic
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       {showOfflineNotice && (isError || (data && !data.workersOnline)) && (
-        <Alert severity="info">
-          {t('llm.workersOffline')}
-        </Alert>
+        <Alert severity="info">{t('llm.workersOffline')}</Alert>
       )}
 
       <FormControl fullWidth size="small">
@@ -61,7 +59,9 @@ export const LlmModelSelect: React.FC<LlmModelSelectProps> = ({ showOfflineNotic
             choice.setProvider(value === SERVER_DEFAULT ? null : (value as LlmProviderId));
           }}
           renderValue={(value) =>
-            value === SERVER_DEFAULT ? defaultLabel : data?.providers.find((p) => p.id === value)?.label ?? value
+            value === SERVER_DEFAULT
+              ? defaultLabel
+              : (data?.providers.find((p) => p.id === value)?.label ?? value)
           }
         >
           <MenuItem value={SERVER_DEFAULT}>
@@ -71,12 +71,25 @@ export const LlmModelSelect: React.FC<LlmModelSelectProps> = ({ showOfflineNotic
             <MenuItem key={provider.id} value={provider.id} disabled={!provider.available}>
               <ListItemText
                 primary={
-                  <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+                  <Box
+                    component="span"
+                    sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}
+                  >
                     {provider.label}
-                    {provider.local && <Chip label={t('llm.local')} size="small" sx={{ height: 18, fontSize: '0.65rem' }} />}
+                    {provider.local && (
+                      <Chip
+                        label={t('llm.local')}
+                        size="small"
+                        sx={{ height: 18, fontSize: '0.65rem' }}
+                      />
+                    )}
                   </Box>
                 }
-                secondary={provider.available ? undefined : t(`llm.reasons.${provider.reason ?? 'workers_offline'}`)}
+                secondary={
+                  provider.available
+                    ? undefined
+                    : t(`llm.reasons.${provider.reason ?? 'workers_offline'}`)
+                }
               />
             </MenuItem>
           ))}
@@ -88,7 +101,7 @@ export const LlmModelSelect: React.FC<LlmModelSelectProps> = ({ showOfflineNotic
         <Select
           labelId="llm-model-label"
           label={t('llm.model')}
-          value={selected ? effective.model ?? selected.defaultModel : ''}
+          value={selected ? (effective.model ?? selected.defaultModel) : ''}
           onChange={(event) => choice.setModel(String(event.target.value))}
         >
           {selected?.models.map((model) => (

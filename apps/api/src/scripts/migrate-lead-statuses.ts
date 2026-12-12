@@ -21,7 +21,8 @@ async function main() {
   for (const [from, to] of Object.entries(REMOVED_LEAD_STATUSES)) {
     const count = dryRun
       ? await Lead.countDocuments({ status: from as LeadStatus }).exec()
-      : (await Lead.updateMany({ status: from as LeadStatus }, { $set: { status: to } }).exec()).modifiedCount;
+      : (await Lead.updateMany({ status: from as LeadStatus }, { $set: { status: to } }).exec())
+          .modifiedCount;
     total += count;
     if (count > 0) console.log(`[Migrate] ${from} → ${to}: ${count} lead(s)`);
   }

@@ -11,7 +11,11 @@ import { env } from '../config/env.js';
 import { Lead } from '../models/Lead.model.js';
 import { discoveryQueue } from '../queues/discovery.queue.js';
 import { redisConnection } from '../queues/connection.js';
-import { BackfillLead, indexDiscoveredIds, planLeadIdentityUpdate } from '../services/lead-identity-backfill.js';
+import {
+  BackfillLead,
+  indexDiscoveredIds,
+  planLeadIdentityUpdate,
+} from '../services/lead-identity-backfill.js';
 
 const BATCH_SIZE = 500;
 
@@ -21,7 +25,9 @@ async function main() {
 
   const jobs = await discoveryQueue.getJobs(['completed']);
   const discovered = indexDiscoveredIds(jobs.map((job) => job?.returnvalue));
-  console.log(`[Backfill] ${jobs.length} finished discovery job(s), ${discovered.size} listing domain(s) indexed`);
+  console.log(
+    `[Backfill] ${jobs.length} finished discovery job(s), ${discovered.size} listing domain(s) indexed`,
+  );
 
   let scanned = 0;
   let updated = 0;
@@ -31,7 +37,10 @@ async function main() {
     ops = [];
   };
 
-  const cursor = Lead.find({}, { originalUrl: 1, domain: 1, contactPhone: 1, phoneE164: 1, source: 1, externalId: 1, tags: 1 })
+  const cursor = Lead.find(
+    {},
+    { originalUrl: 1, domain: 1, contactPhone: 1, phoneE164: 1, source: 1, externalId: 1, tags: 1 },
+  )
     .lean()
     .cursor();
   for await (const lead of cursor) {
@@ -48,7 +57,9 @@ async function main() {
   // Mongoose builds indexes on first use of the model; make sure the new ones exist
   if (!dryRun) await Lead.syncIndexes();
 
-  console.log(`[Backfill] Scanned ${scanned} lead(s), ${dryRun ? 'would update' : 'updated'} ${updated}`);
+  console.log(
+    `[Backfill] Scanned ${scanned} lead(s), ${dryRun ? 'would update' : 'updated'} ${updated}`,
+  );
 }
 
 main()

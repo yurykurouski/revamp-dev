@@ -1,12 +1,41 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import { SCAN_STATUSES, SCAN_TRIGGERS } from '@revamp/shared-types';
-import type { IPlatformScan, IPlatformScanCounts, NicheType, ScanStatus, ScanTrigger } from '@revamp/shared-types';
+import type {
+  IPlatformScan,
+  IPlatformScanCounts,
+  NicheType,
+  ScanStatus,
+  ScanTrigger,
+} from '@revamp/shared-types';
 
 /** The same list as `Business.niche` */
-const NICHES: NicheType[] = ['dental', 'auto', 'legal', 'beauty', 'construction', 'medical', 'restaurant', 'fitness', 'real_estate', 'other'];
+const NICHES: NicheType[] = [
+  'dental',
+  'auto',
+  'legal',
+  'beauty',
+  'construction',
+  'medical',
+  'restaurant',
+  'fitness',
+  'real_estate',
+  'other',
+];
 
 export interface IPlatformScanDocument
-  extends Omit<IPlatformScan, '_id' | 'niche' | 'trigger' | 'status' | 'counts' | 'startedAt' | 'finishedAt' | 'createdAt' | 'updatedAt'>,
+  extends
+    Omit<
+      IPlatformScan,
+      | '_id'
+      | 'niche'
+      | 'trigger'
+      | 'status'
+      | 'counts'
+      | 'startedAt'
+      | 'finishedAt'
+      | 'createdAt'
+      | 'updatedAt'
+    >,
     Document {
   niche: NicheType;
   /** `normalizeCityKey(city)` (`@revamp/validation`), the key the one-active-scan index and the repeat window use */
@@ -55,7 +84,10 @@ const PlatformScanSchema = new Schema<IPlatformScanDocument>(
   { timestamps: true },
 );
 
-PlatformScanSchema.index({ niche: 1, cityKey: 1 }, { unique: true, partialFilterExpression: { status: { $in: ['QUEUED', 'RUNNING'] } } });
+PlatformScanSchema.index(
+  { niche: 1, cityKey: 1 },
+  { unique: true, partialFilterExpression: { status: { $in: ['QUEUED', 'RUNNING'] } } },
+);
 PlatformScanSchema.index({ niche: 1, cityKey: 1, createdAt: -1 });
 PlatformScanSchema.index({ status: 1, createdAt: -1 });
 

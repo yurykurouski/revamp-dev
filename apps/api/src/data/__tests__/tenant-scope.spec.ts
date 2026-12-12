@@ -25,7 +25,9 @@ describe('scopedFilter (REV-209)', () => {
   });
 
   it('accepts the studio as an ObjectId or as its string', () => {
-    expect(scopedFilter(String(studioA), { a: 1 })).toEqual({ $and: [tenantMatch(studioA), { a: 1 }] });
+    expect(scopedFilter(String(studioA), { a: 1 })).toEqual({
+      $and: [tenantMatch(studioA), { a: 1 }],
+    });
   });
 
   it('the legacy bucket (no studio) matches only records that have none', () => {
@@ -79,7 +81,9 @@ describe('scopedUpdate (REV-209)', () => {
   });
 
   it('stamps nothing on an upsert of the legacy bucket', () => {
-    expect(scopedUpdate(undefined, { $set: { a: 1 } }, { upsert: true })).toEqual({ $set: { a: 1 } });
+    expect(scopedUpdate(undefined, { $set: { a: 1 } }, { upsert: true })).toEqual({
+      $set: { a: 1 },
+    });
   });
 
   it('does not modify the update it was given', () => {
@@ -95,7 +99,9 @@ describe('stampTenant (REV-209)', () => {
   });
 
   it('accepts a document that already carries the same studio, refuses another', () => {
-    expect(stampTenant(studioA, { a: 1, tenantId: String(studioA) })).toMatchObject({ tenantId: studioA });
+    expect(stampTenant(studioA, { a: 1, tenantId: String(studioA) })).toMatchObject({
+      tenantId: studioA,
+    });
     expect(() => stampTenant(studioA, { tenantId: studioB })).toThrow(TenantScopeError);
   });
 
@@ -108,22 +114,37 @@ describe('stampTenant (REV-209)', () => {
 describe('scopedPipeline (REV-209)', () => {
   it('puts the studio match first', () => {
     const pipeline = [{ $group: { _id: '$status', count: { $sum: 1 } } }];
-    expect(scopedPipeline(studioA, pipeline)).toEqual([{ $match: tenantMatch(studioA) }, ...pipeline]);
+    expect(scopedPipeline(studioA, pipeline)).toEqual([
+      { $match: tenantMatch(studioA) },
+      ...pipeline,
+    ]);
   });
 
-  it.each(['$lookup', '$unionWith', '$merge', '$out', '$graphLookup'])('refuses %s, which can read or write outside the scope', (stage) => {
-    expect(() => scopedPipeline(studioA, [{ [stage]: {} }])).toThrow(TenantScopeError);
-  });
+  it.each(['$lookup', '$unionWith', '$merge', '$out', '$graphLookup'])(
+    'refuses %s, which can read or write outside the scope',
+    (stage) => {
+      expect(() => scopedPipeline(studioA, [{ [stage]: {} }])).toThrow(TenantScopeError);
+    },
+  );
 
   it('refuses a $match on the studio', () => {
-    expect(() => scopedPipeline(studioA, [{ $match: { tenantId: studioB } }])).toThrow(TenantScopeError);
+    expect(() => scopedPipeline(studioA, [{ $match: { tenantId: studioB } }])).toThrow(
+      TenantScopeError,
+    );
   });
 });
 
 describe('scopeFor reservations and ledger (REV-234)', () => {
   it('gives a writable reservation repository and a read-only ledger', () => {
     const scope = scopeFor(studioA);
-    expect(Object.keys(scope.ledger).sort()).toEqual(['aggregate', 'countDocuments', 'exists', 'find', 'findById', 'findOne']);
+    expect(Object.keys(scope.ledger).sort()).toEqual([
+      'aggregate',
+      'countDocuments',
+      'exists',
+      'find',
+      'findById',
+      'findOne',
+    ]);
     expect(scope.reservations).toHaveProperty('findOneAndUpdate');
     expect(scope.ledger).not.toHaveProperty('create');
     expect(scope.ledger).not.toHaveProperty('updateOne');

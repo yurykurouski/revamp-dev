@@ -11,7 +11,9 @@ import {
 } from '../utils/siteAssessment.js';
 
 /** The verdict chip of a discovered site's pre-assessment (REV-98) */
-export const AssessmentVerdictChip: React.FC<{ assessment: ISiteAssessment }> = ({ assessment }) => {
+export const AssessmentVerdictChip: React.FC<{ assessment: ISiteAssessment }> = ({
+  assessment,
+}) => {
   const { t } = useTranslation();
   const bucket = assessmentBucket(assessment);
   if (bucket === 'none') return null;
@@ -45,15 +47,23 @@ export const AssessmentDetails: React.FC<{ assessment: ISiteAssessment }> = ({ a
     }
   };
   const parts = assessmentDetails(assessment).map(label);
-  if (assessment.outcome === 'assessed' && assessment.simple) parts.unshift(t('discovery.assessment.simple'));
+  if (assessment.outcome === 'assessed' && assessment.simple)
+    parts.unshift(t('discovery.assessment.simple'));
   const text = parts.join(' · ');
   const argument = verdictArgument(assessment);
 
   return (
     <>
-      <Typography variant="caption" component="div" noWrap title={text} data-testid="assessment-details" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography
+        variant="caption"
+        component="div"
+        noWrap
+        title={text}
+        data-testid="assessment-details"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         {text}
       </Typography>
       {argument && (
@@ -62,9 +72,10 @@ export const AssessmentDetails: React.FC<{ assessment: ISiteAssessment }> = ({ a
           component="div"
           data-testid="assessment-reason"
           sx={{
-            color: "text.secondary",
-            fontStyle: 'italic'
-          }}>
+            color: 'text.secondary',
+            fontStyle: 'italic',
+          }}
+        >
           {t(`discovery.assessment.verdictReason.${argument.reason}`, argument.values)}
         </Typography>
       )}

@@ -83,7 +83,12 @@ describe('collectInternalPages (REV-38)', () => {
 
   it('skips phone numbers and emails linked without a tel:/mailto: scheme', () => {
     expect(
-      collectInternalPages(HOME, ['601 327 512', '+48 (22) 123-45-67', 'info@dental-studio.pl', '/umow-wizyte']),
+      collectInternalPages(HOME, [
+        '601 327 512',
+        '+48 (22) 123-45-67',
+        'info@dental-studio.pl',
+        '/umow-wizyte',
+      ]),
     ).toEqual(['/umow-wizyte']);
   });
 
@@ -99,34 +104,49 @@ describe('collectInternalPages (REV-38)', () => {
   });
 
   it('resolves relative links against the page and survives malformed input', () => {
-    expect(collectInternalPages('https://site.lt/apie', ['/kontaktai', 'paslaugos', 'http://[bad'])).toEqual([
-      '/kontaktai',
-      '/paslaugos',
-    ]);
+    expect(
+      collectInternalPages('https://site.lt/apie', ['/kontaktai', 'paslaugos', 'http://[bad']),
+    ).toEqual(['/kontaktai', '/paslaugos']);
     expect(collectInternalPages('not a url', ['/a'])).toEqual([]);
   });
 });
 
 describe('classifySiteComplexity (REV-38)', () => {
   it('returns UNKNOWN when no signals were collected', () => {
-    expect(classifySiteComplexity(undefined)).toEqual({ class: 'UNKNOWN', reasons: ['signals_unavailable'] });
+    expect(classifySiteComplexity(undefined)).toEqual({
+      class: 'UNKNOWN',
+      reasons: ['signals_unavailable'],
+    });
     expect(classifySiteComplexity({ pageUrl: HOME } as RawComplexitySignals).class).toBe('UNKNOWN');
   });
 
   it('classes a single landing page with anchor-only navigation as a one-page brochure', () => {
     const result = classifySiteComplexity(
       signals({
-        links: [`${HOME}#services`, `${HOME}#hours`, `${HOME}#contact`, 'tel:+48221234567', 'https://instagram.com/x'],
+        links: [
+          `${HOME}#services`,
+          `${HOME}#hours`,
+          `${HOME}#contact`,
+          'tel:+48221234567',
+          'https://instagram.com/x',
+        ],
       }),
     );
     expect(result.class).toBe('ONE_PAGE_BROCHURE');
-    expect(result.signals).toMatchObject({ internalPageCount: 0, internalPages: [], sectionCount: 6, pageHeight: 4800 });
+    expect(result.signals).toMatchObject({
+      internalPageCount: 0,
+      internalPages: [],
+      sectionCount: 6,
+      pageHeight: 4800,
+    });
     expect(result.reasons).toEqual(['internal_pages:0', 'sections:6']);
     expect(isOnePageBrochure(result.class)).toBe(true);
   });
 
   it('allows one extra internal page (e.g. a gallery) on a brochure site', () => {
-    const result = classifySiteComplexity(signals({ links: [`${HOME}galeria`, `${HOME}polityka-prywatnosci`] }));
+    const result = classifySiteComplexity(
+      signals({ links: [`${HOME}galeria`, `${HOME}polityka-prywatnosci`] }),
+    );
     expect(result.class).toBe('ONE_PAGE_BROCHURE');
     expect(result.signals?.internalPageCount).toBe(1);
   });
@@ -147,11 +167,15 @@ describe('classifySiteComplexity (REV-38)', () => {
   });
 
   it('treats a very long home page as more than a brochure', () => {
-    expect(classifySiteComplexity(signals({ sectionCount: BROCHURE_MAX_SECTIONS })).class).toBe('ONE_PAGE_BROCHURE');
-    expect(classifySiteComplexity(signals({ sectionCount: BROCHURE_MAX_SECTIONS + 1 })).reasons).toEqual([
-      `sections:${BROCHURE_MAX_SECTIONS + 1}`,
-    ]);
-    expect(classifySiteComplexity(signals({ pageHeight: BROCHURE_MAX_HEIGHT_PX + 1 })).class).toBe('SMALL_MULTI_PAGE');
+    expect(classifySiteComplexity(signals({ sectionCount: BROCHURE_MAX_SECTIONS })).class).toBe(
+      'ONE_PAGE_BROCHURE',
+    );
+    expect(
+      classifySiteComplexity(signals({ sectionCount: BROCHURE_MAX_SECTIONS + 1 })).reasons,
+    ).toEqual([`sections:${BROCHURE_MAX_SECTIONS + 1}`]);
+    expect(classifySiteComplexity(signals({ pageHeight: BROCHURE_MAX_HEIGHT_PX + 1 })).class).toBe(
+      'SMALL_MULTI_PAGE',
+    );
   });
 
   it('classes shops, customer accounts and web apps as complex', () => {
@@ -162,7 +186,9 @@ describe('classifySiteComplexity (REV-38)', () => {
     expect(classifySiteComplexity(signals({ hasLogin: true })).reasons).toEqual(['login']);
     expect(classifySiteComplexity(signals({ hasAppShell: true })).reasons).toEqual(['app_shell']);
     // Complex signals win over booking/search
-    expect(classifySiteComplexity(signals({ hasEcommerce: true, hasBooking: true })).class).toBe('COMPLEX');
+    expect(classifySiteComplexity(signals({ hasEcommerce: true, hasBooking: true })).class).toBe(
+      'COMPLEX',
+    );
   });
 
   it('classes a site with more than the small-site page limit as complex', () => {
@@ -183,7 +209,10 @@ describe('classifySiteComplexity (REV-38)', () => {
 
   it('sanitizes non-numeric section counts and heights', () => {
     const result = classifySiteComplexity(
-      signals({ sectionCount: Number.NaN, pageHeight: -5 } as unknown as Partial<RawComplexitySignals>),
+      signals({
+        sectionCount: Number.NaN,
+        pageHeight: -5,
+      } as unknown as Partial<RawComplexitySignals>),
     );
     expect(result.signals).toMatchObject({ sectionCount: 0, pageHeight: 0 });
     expect(result.class).toBe('ONE_PAGE_BROCHURE');
@@ -253,12 +282,14 @@ describe('collectComplexitySignalsInPage (REV-38)', () => {
   });
 
   it('detects hash-routed web apps', () => {
-    document.body.innerHTML = '<a href="#/home">Home</a><a href="#/orders">Orders</a><a href="#!/settings">Settings</a>';
+    document.body.innerHTML =
+      '<a href="#/home">Home</a><a href="#/orders">Orders</a><a href="#!/settings">Settings</a>';
     expect(collectComplexitySignalsInPage().hasAppShell).toBe(true);
   });
 
   it('falls back to h2 headings when the page has no section elements', () => {
-    document.body.innerHTML = '<div><h2>A</h2></div><div><h2>B</h2></div><div><h2>C</h2></div><div><h2>D</h2></div>';
+    document.body.innerHTML =
+      '<div><h2>A</h2></div><div><h2>B</h2></div><div><h2>C</h2></div><div><h2>D</h2></div>';
     expect(collectComplexitySignalsInPage().sectionCount).toBe(4);
   });
 });
@@ -267,14 +298,21 @@ describe('classifySiteComplexity output (REV-200)', () => {
   it('passes SiteComplexitySchema for every class', async () => {
     const { SiteComplexitySchema } = await import('@revamp/validation');
     const { classifySiteComplexity } = await import('../site-complexity.service.js');
-    const base = { pageUrl: 'https://a.test/', links: [] as string[], sectionCount: 3, pageHeight: 2000 };
+    const base = {
+      pageUrl: 'https://a.test/',
+      links: [] as string[],
+      sectionCount: 3,
+      pageHeight: 2000,
+    };
     for (const raw of [
       undefined,
       base,
       { ...base, hasBooking: true },
       { ...base, hasEcommerce: true },
     ]) {
-      expect(SiteComplexitySchema.safeParse(classifySiteComplexity(raw as never)).error).toBeUndefined();
+      expect(
+        SiteComplexitySchema.safeParse(classifySiteComplexity(raw as never)).error,
+      ).toBeUndefined();
     }
   });
 
@@ -282,7 +320,12 @@ describe('classifySiteComplexity output (REV-200)', () => {
     const { SiteComplexitySchema } = await import('@revamp/validation');
     const { classifySiteComplexity } = await import('../site-complexity.service.js');
     const long = `https://a.test/${'x'.repeat(400)}`;
-    const result = classifySiteComplexity({ pageUrl: 'https://a.test/', links: [long, 'https://a.test/about'], sectionCount: 3, pageHeight: 2000 } as never);
+    const result = classifySiteComplexity({
+      pageUrl: 'https://a.test/',
+      links: [long, 'https://a.test/about'],
+      sectionCount: 3,
+      pageHeight: 2000,
+    } as never);
     expect(SiteComplexitySchema.safeParse(result).error).toBeUndefined();
     expect(result.signals?.internalPages).not.toContain(long);
     expect(result.signals?.internalPageCount).toBe(2);

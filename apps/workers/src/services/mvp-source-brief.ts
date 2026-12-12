@@ -1,4 +1,10 @@
-import { IAudit, ILead, IMvpSourceBrief, MVP_BRIEF_LIMITS, MvpPlaceholder } from '@revamp/shared-types';
+import {
+  IAudit,
+  ILead,
+  IMvpSourceBrief,
+  MVP_BRIEF_LIMITS,
+  MvpPlaceholder,
+} from '@revamp/shared-types';
 import { MvpSourceBriefSchema } from '@revamp/validation';
 import { contactsIn } from './mvp-page-check.js';
 
@@ -13,8 +19,14 @@ export interface VerifiedContacts {
   hours?: string;
 }
 
-type BriefAudit = Pick<IAudit, 'extractedContacts' | 'extractedContent' | 'extractedServices' | 'extractedBrandTokens'>;
-type BriefLead = Pick<ILead, 'businessName' | 'niche' | 'city' | 'originalUrl' | 'contactPhone' | 'contactEmail'>;
+type BriefAudit = Pick<
+  IAudit,
+  'extractedContacts' | 'extractedContent' | 'extractedServices' | 'extractedBrandTokens'
+>;
+type BriefLead = Pick<
+  ILead,
+  'businessName' | 'niche' | 'city' | 'originalUrl' | 'contactPhone' | 'contactEmail'
+>;
 
 const filled = (value?: string) => (value?.trim() ? value.trim() : undefined);
 /** The longest single text the brief takes (`MvpSourceBriefSchema`); a longer one is left out, never cut */
@@ -31,7 +43,10 @@ const short = (value?: string) => {
 const isHttp = (url: string) => /^https?:\/\//i.test(url);
 
 /** The contacts the page may show: extracted from the original site first, then the operator-entered lead data */
-export function verifiedContacts(audit: Pick<IAudit, 'extractedContacts'>, lead: Pick<ILead, 'contactPhone' | 'contactEmail'>): VerifiedContacts {
+export function verifiedContacts(
+  audit: Pick<IAudit, 'extractedContacts'>,
+  lead: Pick<ILead, 'contactPhone' | 'contactEmail'>,
+): VerifiedContacts {
   const site = audit.extractedContacts;
   const contacts: VerifiedContacts = {
     phone: filled(site?.phone) ?? filled(lead.contactPhone),
@@ -39,7 +54,9 @@ export function verifiedContacts(audit: Pick<IAudit, 'extractedContacts'>, lead:
     address: filled(site?.address),
     hours: filled(site?.workingHours),
   };
-  return Object.fromEntries(Object.entries(contacts).filter(([, v]) => v !== undefined)) as VerifiedContacts;
+  return Object.fromEntries(
+    Object.entries(contacts).filter(([, v]) => v !== undefined),
+  ) as VerifiedContacts;
 }
 
 /** Trimmed, non-empty, first occurrence of each (case-insensitive), at most `max` */
@@ -95,13 +112,33 @@ export function buildMvpSourceBrief(audit: BriefAudit, lead: BriefLead): IMvpSou
     return true;
   };
   const text = (s: string) => s.trim();
-  const headings = unique(content?.headings?.filter(clean), text, MVP_BRIEF_LIMITS.headings).map(text).filter((h) => fits(h.length));
-  const paragraphs = unique(content?.paragraphs?.filter(clean), text, MVP_BRIEF_LIMITS.paragraphs).map(text).filter((p) => fits(p.length));
-  const serviceItems = unique(content?.serviceItems?.filter((s) => clean(`${s.title} ${s.description ?? ''}`)), (s) => s.title, MVP_BRIEF_LIMITS.serviceItems)
-    .map((s) => ({ title: s.title.trim(), ...(short(s.description) ? { description: short(s.description) } : {}) }))
+  const headings = unique(content?.headings?.filter(clean), text, MVP_BRIEF_LIMITS.headings)
+    .map(text)
+    .filter((h) => fits(h.length));
+  const paragraphs = unique(content?.paragraphs?.filter(clean), text, MVP_BRIEF_LIMITS.paragraphs)
+    .map(text)
+    .filter((p) => fits(p.length));
+  const serviceItems = unique(
+    content?.serviceItems?.filter((s) => clean(`${s.title} ${s.description ?? ''}`)),
+    (s) => s.title,
+    MVP_BRIEF_LIMITS.serviceItems,
+  )
+    .map((s) => ({
+      title: s.title.trim(),
+      ...(short(s.description) ? { description: short(s.description) } : {}),
+    }))
     .filter((s) => fits(s.title.length + (s.description?.length ?? 0)));
-  const testimonials = unique(content?.testimonials?.filter((t) => clean(t.text)), (t) => t.text, MVP_BRIEF_LIMITS.testimonials)
-    .map((t) => ({ text: t.text.trim(), ...(filled(t.author) && (t.author ?? '').trim().length <= MAX_NAME ? { author: filled(t.author) } : {}) }))
+  const testimonials = unique(
+    content?.testimonials?.filter((t) => clean(t.text)),
+    (t) => t.text,
+    MVP_BRIEF_LIMITS.testimonials,
+  )
+    .map((t) => ({
+      text: t.text.trim(),
+      ...(filled(t.author) && (t.author ?? '').trim().length <= MAX_NAME
+        ? { author: filled(t.author) }
+        : {}),
+    }))
     .filter((t) => fits(t.text.length));
 
   const logoUrl = filled(brand.logoUrl);
@@ -114,10 +151,16 @@ export function buildMvpSourceBrief(audit: BriefAudit, lead: BriefLead): IMvpSou
       originalUrl: lead.originalUrl,
     },
     ...(content?.language ? { language: content.language } : {}),
-    services: unique((audit.extractedServices ?? []).filter((s) => s.trim().length <= MAX_NAME), (s) => s, MVP_BRIEF_LIMITS.services).map(text),
+    services: unique(
+      (audit.extractedServices ?? []).filter((s) => s.trim().length <= MAX_NAME),
+      (s) => s,
+      MVP_BRIEF_LIMITS.services,
+    ).map(text),
     copy: {
       ...(copyText(content?.title) ? { title: copyText(content?.title) } : {}),
-      ...(copyText(content?.metaDescription) ? { metaDescription: copyText(content?.metaDescription) } : {}),
+      ...(copyText(content?.metaDescription)
+        ? { metaDescription: copyText(content?.metaDescription) }
+        : {}),
       ...(copyText(content?.h1) ? { h1: copyText(content?.h1) } : {}),
       headings,
       paragraphs,
@@ -130,10 +173,17 @@ export function buildMvpSourceBrief(audit: BriefAudit, lead: BriefLead): IMvpSou
       primary: color(brand.primaryColor),
       secondary: color(brand.secondaryColor),
       accent: color(brand.accentColor),
-      fonts: brand.fontFamilies.map(text).filter((f) => f && f.length <= MAX_FONT).slice(0, 10),
+      fonts: brand.fontFamilies
+        .map(text)
+        .filter((f) => f && f.length <= MAX_FONT)
+        .slice(0, 10),
       ...(logo ? { logoUrl: logo } : {}),
     },
-    images: unique((content?.images ?? []).filter((src) => isHttp(src) && src !== logoUrl), (s) => s, MVP_BRIEF_LIMITS.images),
+    images: unique(
+      (content?.images ?? []).filter((src) => isHttp(src) && src !== logoUrl),
+      (s) => s,
+      MVP_BRIEF_LIMITS.images,
+    ),
     placeholders,
   };
   return MvpSourceBriefSchema.parse(brief) as IMvpSourceBrief;

@@ -72,7 +72,8 @@ export async function checkRedis(): Promise<VerificationResult> {
   const host = process.env.REDIS_HOST || 'localhost';
   const port = parseInt(process.env.REDIS_PORT || '6379', 10);
   const password = process.env.REDIS_PASSWORD || undefined;
-  const useTls = process.env.REDIS_TLS === 'true' || (redisUrl ? redisUrl.startsWith('rediss://') : false);
+  const useTls =
+    process.env.REDIS_TLS === 'true' || (redisUrl ? redisUrl.startsWith('rediss://') : false);
 
   let client: Redis | null = null;
   try {
@@ -156,7 +157,8 @@ export async function checkS3Storage(): Promise<VerificationResult> {
         checkedBuckets[bucket] = 'reachable';
       } catch (err: unknown) {
         const errObj = err as { name?: string; message?: string };
-        checkedBuckets[bucket] = `unavailable (${errObj.name || errObj.message || 'unknown error'})`;
+        checkedBuckets[bucket] =
+          `unavailable (${errObj.name || errObj.message || 'unknown error'})`;
       }
     }
 
@@ -204,7 +206,8 @@ export function checkApiKeys(): VerificationResult {
     service: 'API Keys & Secrets',
     status: 'WARNING',
     // A warning, never a failure (REV-211): the stack runs without a model key, and what needs one fails with a clear error
-    message: 'No LLM key (Anthropic, OpenAI or Gemini): page generation and the design critique fail with a clear error until one is set.',
+    message:
+      'No LLM key (Anthropic, OpenAI or Gemini): page generation and the design critique fail with a clear error until one is set.',
     details: { anthropic, openai, gemini },
   };
 }
@@ -213,7 +216,11 @@ export function checkApiKeys(): VerificationResult {
 export function checkJwtSecret(): VerificationResult {
   const secret = process.env.JWT_SECRET ?? '';
   if (secret.length >= 32) {
-    return { service: 'JWT secret', status: 'SUCCESS', message: 'JWT_SECRET is set and long enough.' };
+    return {
+      service: 'JWT secret',
+      status: 'SUCCESS',
+      message: 'JWT_SECRET is set and long enough.',
+    };
   }
   return {
     service: 'JWT secret',
@@ -234,24 +241,40 @@ export function checkProductionSettings(env: NodeJS.ProcessEnv = process.env): V
   const dashboard = (env.DASHBOARD_HOST ?? '').trim();
   const files = (env.FILES_HOST ?? '').trim();
   if (!dashboard || !files) problems.push('DASHBOARD_HOST and FILES_HOST must both be set');
-  else if (dashboard === files) problems.push('FILES_HOST must differ from DASHBOARD_HOST (generated pages must not share the dashboard origin)');
+  else if (dashboard === files)
+    problems.push(
+      'FILES_HOST must differ from DASHBOARD_HOST (generated pages must not share the dashboard origin)',
+    );
   const publicUrl = (env.S3_PUBLIC_URL ?? '').trim();
-  if (!publicUrl) problems.push('S3_PUBLIC_URL is not set: stored page and screenshot links would point at the internal storage address');
+  if (!publicUrl)
+    problems.push(
+      'S3_PUBLIC_URL is not set: stored page and screenshot links would point at the internal storage address',
+    );
   else {
     try {
       const url = new URL(publicUrl);
       if (files && url.host !== files) problems.push('S3_PUBLIC_URL must be on FILES_HOST');
-      if (dashboard && url.host === dashboard) problems.push('S3_PUBLIC_URL must not be on the dashboard host name');
+      if (dashboard && url.host === dashboard)
+        problems.push('S3_PUBLIC_URL must not be on the dashboard host name');
     } catch {
       problems.push('S3_PUBLIC_URL is not a URL');
     }
   }
-  if (!(env.REDIS_PASSWORD ?? '').trim()) problems.push('REDIS_PASSWORD is not set: Redis must require a password');
-  if ((env.REGISTRATION_MODE ?? 'open') !== 'invite') warnings.push("REGISTRATION_MODE is not 'invite': anyone can create a studio");
+  if (!(env.REDIS_PASSWORD ?? '').trim())
+    problems.push('REDIS_PASSWORD is not set: Redis must require a password');
+  if ((env.REGISTRATION_MODE ?? 'open') !== 'invite')
+    warnings.push("REGISTRATION_MODE is not 'invite': anyone can create a studio");
 
-  if (problems.length > 0) return { service: 'Production settings', status: 'FAILED', message: problems.join('; ') };
-  if (warnings.length > 0) return { service: 'Production settings', status: 'WARNING', message: warnings.join('; ') };
-  return { service: 'Production settings', status: 'SUCCESS', message: 'Host names, public storage address, Redis password and invitation-only sign-up are set.' };
+  if (problems.length > 0)
+    return { service: 'Production settings', status: 'FAILED', message: problems.join('; ') };
+  if (warnings.length > 0)
+    return { service: 'Production settings', status: 'WARNING', message: warnings.join('; ') };
+  return {
+    service: 'Production settings',
+    status: 'SUCCESS',
+    message:
+      'Host names, public storage address, Redis password and invitation-only sign-up are set.',
+  };
 }
 
 export async function runDiagnostics(): Promise<boolean> {

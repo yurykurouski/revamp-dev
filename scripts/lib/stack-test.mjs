@@ -64,7 +64,14 @@ export function buildTestEnv({ dir, apiPort, dashboardPort, baseHash }, random =
 
 /** The arguments every `docker compose` call of a run starts with: the project, its env file and the two compose files */
 export function composeArgs(project, envFile) {
-  return ['compose', '-p', project, '--env-file', envFile, ...TEST_COMPOSE_FILES.flatMap((file) => ['-f', file])];
+  return [
+    'compose',
+    '-p',
+    project,
+    '--env-file',
+    envFile,
+    ...TEST_COMPOSE_FILES.flatMap((file) => ['-f', file]),
+  ];
 }
 
 /**
@@ -74,7 +81,8 @@ export function composeArgs(project, envFile) {
  * @returns {Promise<number>}
  */
 export async function runStackTest({ root, project, envFile }, run) {
-  const compose = (...args) => run('docker', [...composeArgs(project, envFile), ...args], { cwd: root });
+  const compose = (...args) =>
+    run('docker', [...composeArgs(project, envFile), ...args], { cwd: root });
   let code = 0;
   try {
     const up = await compose('up', '-d', '--build', '--wait');

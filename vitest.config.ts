@@ -4,7 +4,14 @@ import { BROWSER_SPECS } from './vitest.browser-specs';
 
 // REV-179: every metric needs at least 70 %, for the whole repository and for each workspace on its own
 const FLOOR = { lines: 70, branches: 70, functions: 70, statements: 70 };
-const WORKSPACES = ['apps/api', 'apps/dashboard', 'apps/workers', 'packages/db', 'packages/shared-types', 'packages/validation'];
+const WORKSPACES = [
+  'apps/api',
+  'apps/dashboard',
+  'apps/workers',
+  'packages/db',
+  'packages/shared-types',
+  'packages/validation',
+];
 
 export default defineConfig({
   test: {
@@ -17,7 +24,13 @@ export default defineConfig({
       // Every source file counts, also one no test imports (it shows as 0 %); CLI scripts and entry points stay in
       include: ['apps/*/src/**', 'packages/*/src/**'],
       // Only test files, type declarations and test-only helpers (an in-memory MongoDB harness) are left out
-      exclude: ['**/__tests__/**', '**/*.spec.ts', '**/*.test.ts', '**/*.d.ts', 'packages/db/src/testing/**'],
+      exclude: [
+        '**/__tests__/**',
+        '**/*.spec.ts',
+        '**/*.test.ts',
+        '**/*.d.ts',
+        'packages/db/src/testing/**',
+      ],
       thresholds: {
         ...FLOOR,
         ...Object.fromEntries(WORKSPACES.map((w) => [`${w}/src/**`, FLOOR])),
@@ -27,9 +40,16 @@ export default defineConfig({
     setupFiles: ['./vitest.setup.ts'],
     // Keep tests off the operator's local LLM provider (e.g. claude-cli in .env); dotenv won't override it.
     // The design critique picks the CLI whenever the binary is found, so tests point it nowhere (REV-51).
-    env: { JWT_SECRET: 'test-only-jwt-secret-0123456789abcdef', MVP_LLM_PROVIDER: '', VISION_LLM_PROVIDER: '', CLAUDE_CLI_PATH: '/nonexistent/claude-disabled-in-tests',
+    env: {
+      JWT_SECRET: 'test-only-jwt-secret-0123456789abcdef',
+      MVP_LLM_PROVIDER: '',
+      VISION_LLM_PROVIDER: '',
+      CLAUDE_CLI_PATH: '/nonexistent/claude-disabled-in-tests',
       // REV-234: tests never use the operator's Stripe test keys from .env (dotenv won't override these); specs that need a gateway set their own dummy keys
-      STRIPE_SECRET_KEY: '', STRIPE_PUBLISHABLE_KEY: '', STRIPE_WEBHOOK_SECRET: '' },
+      STRIPE_SECRET_KEY: '',
+      STRIPE_PUBLISHABLE_KEY: '',
+      STRIPE_WEBHOOK_SECRET: '',
+    },
     alias: {
       '@revamp/shared-types': path.resolve(__dirname, 'packages/shared-types/src/index.ts'),
       '@revamp/validation': path.resolve(__dirname, 'packages/validation/src/index.ts'),

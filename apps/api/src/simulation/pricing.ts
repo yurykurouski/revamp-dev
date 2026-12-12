@@ -1,6 +1,7 @@
 import { decayedLotPrice, roundToStep, type LotPriceSettings } from '@revamp/validation';
 
-export type PricingRule = { kind: 'audit' } | { kind: 'flat'; priceCents: number } | { kind: 'declining' };
+export type PricingRule =
+  { kind: 'audit' } | { kind: 'flat'; priceCents: number } | { kind: 'declining' };
 
 /** Stated assumption: a declining price falls this much after each release slot a lot stays unsold */
 export const DECLINE_PERCENT_PER_SLOT = 15;
@@ -19,7 +20,11 @@ export function flatPrice(auditPricesCents: readonly number[], settings: LotPric
  * point, so for settings where `roundToStep(0.85 * p) > p` (a step larger than the price range) the result differs from
  * the pre-REV-242 loop; at the defaults they are identical (the seed-42 report test).
  */
-export function decliningPrice(auditPriceCents: number, unsoldSlots: number, settings: LotPriceSettings): number {
+export function decliningPrice(
+  auditPriceCents: number,
+  unsoldSlots: number,
+  settings: LotPriceSettings,
+): number {
   return decayedLotPrice(auditPriceCents, unsoldSlots, {
     decayPercent: DECLINE_PERCENT_PER_SLOT,
     stepCents: settings.stepCents,

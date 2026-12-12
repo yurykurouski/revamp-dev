@@ -38,7 +38,10 @@ export function isAppLanguage(value: unknown): value is AppLanguage {
  * Picks the interface language: the operator's saved choice, else the first supported
  * browser language ("pl-PL" → "pl"), else English.
  */
-export function detectLanguage(saved: string | null | undefined, browserLanguages: readonly string[] = []): AppLanguage {
+export function detectLanguage(
+  saved: string | null | undefined,
+  browserLanguages: readonly string[] = [],
+): AppLanguage {
   if (isAppLanguage(saved)) return saved;
   for (const tag of browserLanguages) {
     const primary = tag.toLowerCase().split(/[-_]/)[0];
@@ -56,7 +59,11 @@ export function formatDate(
 }
 
 /** A date with its time in the UI language; `timeZone` defaults to the browser's (the market lists release times in local time, REV-238) */
-export function formatDateTime(value: string | number | Date, language: AppLanguage, timeZone?: string): string {
+export function formatDateTime(
+  value: string | number | Date,
+  language: AppLanguage,
+  timeZone?: string,
+): string {
   return new Date(value).toLocaleString(DATE_LOCALES[language], {
     day: '2-digit',
     month: '2-digit',
@@ -69,5 +76,7 @@ export function formatDateTime(value: string | number | Date, language: AppLangu
 
 /** An amount in minor units (cents) as money in its currency, in the UI language (REV-238) */
 export function formatMoney(cents: number, currency: string, language: AppLanguage): string {
-  return new Intl.NumberFormat(DATE_LOCALES[language], { style: 'currency', currency }).format(cents / 100);
+  return new Intl.NumberFormat(DATE_LOCALES[language], { style: 'currency', currency }).format(
+    cents / 100,
+  );
 }

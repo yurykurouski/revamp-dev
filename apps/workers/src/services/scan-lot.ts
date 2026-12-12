@@ -13,7 +13,11 @@ export type ScanLotOutcome = 'opened' | 'skipped';
  * `releaseAt` at the first release slot at least `LOT_RELEASE_MIN_LEAD_MINUTES` after `now`, so no studio has a
  * head start on the lots a scan makes. The scan's counters are increased by one write (`lots` or `skipped`).
  */
-export async function createScanLot(auditId: string, scanId: string, now: Date = new Date()): Promise<ScanLotOutcome> {
+export async function createScanLot(
+  auditId: string,
+  scanId: string,
+  now: Date = new Date(),
+): Promise<ScanLotOutcome> {
   const skip = async (reason: string): Promise<ScanLotOutcome> => {
     console.warn(`[ScanLot] No lot from audit ${auditId} (scan ${scanId}): ${reason}`);
     await incrementScanCounts(scanId, { skipped: 1 });
@@ -21,7 +25,8 @@ export async function createScanLot(auditId: string, scanId: string, now: Date =
   };
 
   const audit = await Audit.findById(auditId).lean();
-  if (!audit || audit.status !== 'COMPLETED' || !audit.businessId) return skip('the audit is missing, not completed or has no business');
+  if (!audit || audit.status !== 'COMPLETED' || !audit.businessId)
+    return skip('the audit is missing, not completed or has no business');
 
   const price = priceFromAudit(audit, lotPriceSettings);
   const band = lotBandFromNeed(price.need);
@@ -32,7 +37,13 @@ export async function createScanLot(auditId: string, scanId: string, now: Date =
     const lot = await createLot({
       businessId: audit.businessId,
       auditId: audit._id,
-      price: { amountCents: price.amountCents, currency: price.currency, need: price.need, band, signals: price.signals as ILotPriceSignal[] },
+      price: {
+        amountCents: price.amountCents,
+        currency: price.currency,
+        need: price.need,
+        band,
+        signals: price.signals as ILotPriceSignal[],
+      },
       now,
     });
     lotId = lot._id;
@@ -50,7 +61,9 @@ export async function createScanLot(auditId: string, scanId: string, now: Date =
   const opened = await transitionLot(lotId, 'OPEN', { allowedFrom: ['DRAFT'], set: { releaseAt } });
   if (!opened) return skip('the lot left DRAFT before it could be opened');
 
-  console.log(`[ScanLot] Lot ${String(lotId)} of audit ${auditId} opens at ${releaseAt!.toISOString()} (scan ${scanId})`);
+  console.log(
+    `[ScanLot] Lot ${String(lotId)} of audit ${auditId} opens at ${releaseAt!.toISOString()} (scan ${scanId})`,
+  );
   await incrementScanCounts(scanId, { lots: 1 });
   return 'opened';
 }

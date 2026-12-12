@@ -22,7 +22,8 @@ export interface UploadOptions {
  * base64url) keeps the address unguessable: the files host serves every key of the bucket, and an ObjectId is partly
  * predictable (its time and counter).
  */
-export const ownerPreviewKey = (requestId: string): string => `owner-previews/${requestId}/${randomBytes(16).toString('base64url')}/index.html`;
+export const ownerPreviewKey = (requestId: string): string =>
+  `owner-previews/${requestId}/${randomBytes(16).toString('base64url')}/index.html`;
 
 export type ScreenshotType = 'desktop' | 'mobile' | 'desktop-full' | 'mobile-full';
 
@@ -152,8 +153,19 @@ export class StorageService {
   }
 
   /** Copies an object inside a bucket (the demos bucket by default); a missing source rejects with NoSuchKey */
-  async copyObject(srcKey: string, dstKey: string, bucket: string = env.S3_BUCKET_DEMOS): Promise<void> {
-    await this.client.send(new CopyObjectCommand({ Bucket: bucket, Key: dstKey, CopySource: `${bucket}/${srcKey}`, MetadataDirective: 'COPY' }));
+  async copyObject(
+    srcKey: string,
+    dstKey: string,
+    bucket: string = env.S3_BUCKET_DEMOS,
+  ): Promise<void> {
+    await this.client.send(
+      new CopyObjectCommand({
+        Bucket: bucket,
+        Key: dstKey,
+        CopySource: `${bucket}/${srcKey}`,
+        MetadataDirective: 'COPY',
+      }),
+    );
   }
 
   /**
@@ -176,7 +188,9 @@ export class StorageService {
 
   /** A stored version of a model-designed page (REV-139), as text; a missing object rejects */
   async readPageVersion(key: string): Promise<string> {
-    const res = await this.client.send(new GetObjectCommand({ Bucket: env.S3_BUCKET_DEMOS, Key: key }));
+    const res = await this.client.send(
+      new GetObjectCommand({ Bucket: env.S3_BUCKET_DEMOS, Key: key }),
+    );
     if (!res.Body) throw new Error(`The stored page ${key} has no content`);
     return res.Body.transformToString('utf-8');
   }

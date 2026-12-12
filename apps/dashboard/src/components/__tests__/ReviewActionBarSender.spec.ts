@@ -28,13 +28,21 @@ const lead: ILeadItem = {
   createdAt: new Date().toISOString(),
 };
 
-const EmailStep: React.FC<Omit<React.ComponentProps<typeof ReviewActionBar>, 'step' | 'onBack' | 'onNext' | 'getDraft'>> = (props) => {
+const EmailStep: React.FC<
+  Omit<React.ComponentProps<typeof ReviewActionBar>, 'step' | 'onBack' | 'onNext' | 'getDraft'>
+> = (props) => {
   const draft = useEmailDraft(props.lead);
   return React.createElement(
     React.Fragment,
     null,
     React.createElement(EmailDraftEditor, { lead: props.lead, draft }),
-    React.createElement(ReviewActionBar, { ...props, step: 'email', onBack: () => {}, onNext: () => {}, getDraft: draft.rendered }),
+    React.createElement(ReviewActionBar, {
+      ...props,
+      step: 'email',
+      onBack: () => {},
+      onNext: () => {},
+      getDraft: draft.rendered,
+    }),
   );
 };
 
@@ -54,10 +62,18 @@ describe('lead review without a studio sender (REV-221)', () => {
     document.body.innerHTML = '';
   });
 
-  const mount = (props: Partial<React.ComponentProps<typeof ReviewActionBar>> = {}, role: OrganizationRole = 'owner') => {
+  const mount = (
+    props: Partial<React.ComponentProps<typeof ReviewActionBar>> = {},
+    role: OrganizationRole = 'owner',
+  ) => {
     act(() =>
       useAuthStore.setState({
-        session: { token: 't', user: { id: 'u', email: 'a@studio.test' }, organization: { id: 'o', name: 'S' }, role },
+        session: {
+          token: 't',
+          user: { id: 'u', email: 'a@studio.test' },
+          organization: { id: 'o', name: 'S' },
+          role,
+        },
       }),
     );
     return act(async () => {
@@ -65,13 +81,20 @@ describe('lead review without a studio sender (REV-221)', () => {
         React.createElement(
           MemoryRouter,
           null,
-          React.createElement(EmailStep, { lead, onApprove: async () => {}, onSendTest: async () => {}, onReject: async () => {}, ...props }),
+          React.createElement(EmailStep, {
+            lead,
+            onApprove: async () => {},
+            onSendTest: async () => {},
+            onReject: async () => {},
+            ...props,
+          }),
         ),
       );
     });
   };
   const armApprove = () => act(() => new Promise((r) => setTimeout(r, APPROVE_ARM_DELAY_MS + 20)));
-  const button = (label: string) => [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+  const button = (label: string) =>
+    [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
   const notice = () => document.body.querySelector('[data-testid="sender-missing-notice"]');
 
   it('disables Approve and Send test and warns, with a link to Settings for the owner', async () => {
@@ -93,7 +116,10 @@ describe('lead review without a studio sender (REV-221)', () => {
   });
 
   it('blocks nothing with a configured sender, or while it is not loaded yet', async () => {
-    for (const sender of [{ configured: true, name: 'Studio A', address: 'a@studio-a.test' }, undefined]) {
+    for (const sender of [
+      { configured: true, name: 'Studio A', address: 'a@studio-a.test' },
+      undefined,
+    ]) {
       await mount({ sender });
       await armApprove();
       expect(button(en.email.approve)!.disabled).toBe(false);
@@ -103,7 +129,11 @@ describe('lead review without a studio sender (REV-221)', () => {
   });
 
   it('an approve rejected with SENDER_NOT_CONFIGURED shows the localized text and asks for a fresh sender', async () => {
-    const onApprove = vi.fn().mockRejectedValue(new ApiError('This studio has no sender yet.', 409, 'SENDER_NOT_CONFIGURED'));
+    const onApprove = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError('This studio has no sender yet.', 409, 'SENDER_NOT_CONFIGURED'),
+      );
     const onSenderMissing = vi.fn();
     await mount({ onApprove, onSenderMissing });
     await armApprove();
@@ -118,7 +148,10 @@ describe('lead review without a studio sender (REV-221)', () => {
 
   it('a successful approve says the email is recorded as simulated, not delivered', async () => {
     const onApprove = vi.fn().mockResolvedValue(undefined);
-    await mount({ onApprove, sender: { configured: true, name: 'Studio A', address: 'a@studio-a.test' } });
+    await mount({
+      onApprove,
+      sender: { configured: true, name: 'Studio A', address: 'a@studio-a.test' },
+    });
     await armApprove();
 
     await act(async () => button(en.email.approve)!.click());

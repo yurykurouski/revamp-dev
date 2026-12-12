@@ -13,7 +13,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkDocker, fail, log, writeStackSecretFiles } from './lib/dev-stack.mjs';
 import { baseHash, resolveImageIds } from './lib/docker-images.mjs';
-import { buildTestEnv, composeArgs, freePorts, runStackTest, testProjectName } from './lib/stack-test.mjs';
+import {
+  buildTestEnv,
+  composeArgs,
+  freePorts,
+  runStackTest,
+  testProjectName,
+} from './lib/stack-test.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const started = Date.now();
@@ -59,19 +65,35 @@ try {
   const hash = baseHash(root, resolveImageIds());
   const env = buildTestEnv({ dir, apiPort, dashboardPort, baseHash: hash });
   const envFile = path.join(dir, 'test.env');
-  fs.writeFileSync(envFile, `${Object.entries(env).map(([key, value]) => `${key}=${value}`).join('\n')}\n`, { mode: 0o600 });
+  fs.writeFileSync(
+    envFile,
+    `${Object.entries(env)
+      .map(([key, value]) => `${key}=${value}`)
+      .join('\n')}\n`,
+    { mode: 0o600 },
+  );
   writeStackSecretFiles(root, env, dir);
-  log.ok(`Project ${project}: API on 127.0.0.1:${apiPort}, dashboard on 127.0.0.1:${dashboardPort}, images revamp-*:test`);
+  log.ok(
+    `Project ${project}: API on 127.0.0.1:${apiPort}, dashboard on 127.0.0.1:${dashboardPort}, images revamp-*:test`,
+  );
 
   log.step('Building, starting and smoke-testing the stack (the first build takes a few minutes)');
   code = await runStackTest({ root, project, envFile }, run);
   if (interrupted) code = 130;
   const seconds = Math.round((Date.now() - started) / 1000);
   if (code === 0) log.ok(`Test stack passed in ${seconds} s and was removed`);
-  else console.error(`\nTest stack FAILED (exit ${code}) after ${seconds} s; the stack was removed. See the output above.`);
+  else
+    console.error(
+      `\nTest stack FAILED (exit ${code}) after ${seconds} s; the stack was removed. See the output above.`,
+    );
 } catch (error) {
   // The compose project may exist already: remove it, the temp dir is deleted below
-  if (project && dir) await run('docker', [...composeArgs(project, path.join(dir, 'test.env')), 'down', '-v', '--remove-orphans'], { cwd: root });
+  if (project && dir)
+    await run(
+      'docker',
+      [...composeArgs(project, path.join(dir, 'test.env')), 'down', '-v', '--remove-orphans'],
+      { cwd: root },
+    );
   fail(error);
 } finally {
   if (dir) fs.rmSync(dir, { recursive: true, force: true });

@@ -85,7 +85,9 @@ describe('extractSiteContentInPage (REV-23)', () => {
 
       expect(content.language).toBe('pl');
       expect(content.title).toBe('Warsaw Dental Center: Najlepsza klinika w Warszawie');
-      expect(content.metaDescription).toBe('Nowoczesne centrum stomatologiczne. Pełen zakres usług.');
+      expect(content.metaDescription).toBe(
+        'Nowoczesne centrum stomatologiczne. Pełen zakres usług.',
+      );
       expect(content.ogImage).toBe('https://clinic.example/uploads/clinic.jpg');
       expect(content.h1).toBe('Najlepsza klinika stomatologiczna w Warszawie');
       expect(content.headings).toContain('Twoje zdrowie zaczyna się od uśmiechu');
@@ -112,8 +114,14 @@ describe('extractSiteContentInPage (REV-23)', () => {
       const content = extractSiteContentInPage();
 
       expect(content.serviceItems).toEqual([
-        { title: 'Implanty zębowe', description: 'Trwałe, nowoczesne rozwiązanie dla brakujących zębów.' },
-        { title: 'Licówki', description: 'Cienkie, estetyczne nakładki ceramiczne lub kompozytowe.' },
+        {
+          title: 'Implanty zębowe',
+          description: 'Trwałe, nowoczesne rozwiązanie dla brakujących zębów.',
+        },
+        {
+          title: 'Licówki',
+          description: 'Cienkie, estetyczne nakładki ceramiczne lub kompozytowe.',
+        },
       ]);
     });
 
@@ -159,7 +167,9 @@ describe('extractSiteContentInPage (REV-23)', () => {
     beforeEach(() => loadPage(MALL_PAGE, 'https://mall.example/'));
 
     it('finds a street address across lines and joins the postal code', () => {
-      expect(extractSiteContentInPage().addressText).toBe('ul. Powstańców Śląskich 126, 01-466 Warszawa');
+      expect(extractSiteContentInPage().addressText).toBe(
+        'ul. Powstańców Śląskich 126, 01-466 Warszawa',
+      );
     });
 
     it('extracts de-duplicated opening hours', () => {
@@ -179,14 +189,16 @@ describe('extractSiteContentInPage (REV-23)', () => {
   });
 
   describe('language (REV-116)', () => {
-    const page = (head: string, body: string): string => `<html><head>${head}</head><body>${body}</body></html>`;
+    const page = (head: string, body: string): string =>
+      `<html><head>${head}</head><body>${body}</body></html>`;
     // document.write leaves the attributes of the existing <html> alone, so lang is set by hand
     const setLang = (lang: string | null): void => {
       if (lang === null) document.documentElement.removeAttribute('lang');
       else document.documentElement.setAttribute('lang', lang);
     };
     beforeEach(() => setLang(null));
-    const repeat = (text: string, times = 4): string => Array.from({ length: times }, () => `<p>${text}</p>`).join('');
+    const repeat = (text: string, times = 4): string =>
+      Array.from({ length: times }, () => `<p>${text}</p>`).join('');
 
     const POLISH =
       'Nasza klinika stomatologiczna w Warszawie oferuje leczenie zębów, implanty oraz licówki. Zapraszamy do gabinetu, który jest otwarty od poniedziałku do soboty dla całej rodziny.';
@@ -227,7 +239,12 @@ describe('extractSiteContentInPage (REV-23)', () => {
       ['be', BELARUSIAN],
       ['lt', LITHUANIAN],
     ])('guesses %s from the page text when nothing is declared', (code, text) => {
-      loadPage(page('<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-2">', repeat(text)));
+      loadPage(
+        page(
+          '<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-2">',
+          repeat(text),
+        ),
+      );
       const content = extractSiteContentInPage();
 
       expect(content.language).toBe(code);
@@ -235,7 +252,12 @@ describe('extractSiteContentInPage (REV-23)', () => {
     });
 
     it('ignores a cookie banner in another language when guessing', () => {
-      loadPage(page('', `<div id="cookie-notice">${repeat(ENGLISH, 6)}</div><main>${repeat(POLISH, 2)}</main>`));
+      loadPage(
+        page(
+          '',
+          `<div id="cookie-notice">${repeat(ENGLISH, 6)}</div><main>${repeat(POLISH, 2)}</main>`,
+        ),
+      );
 
       expect(extractSiteContentInPage().language).toBe('pl');
     });

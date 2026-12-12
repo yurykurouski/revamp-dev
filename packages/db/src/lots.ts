@@ -1,5 +1,12 @@
 import mongoose, { Types, type ClientSession } from 'mongoose';
-import type { ILotPriceSignal, LotBandCode, LotOrigin, LotStatus, LotWithdrawReason, NicheType } from '@revamp/shared-types';
+import type {
+  ILotPriceSignal,
+  LotBandCode,
+  LotOrigin,
+  LotStatus,
+  LotWithdrawReason,
+  NicheType,
+} from '@revamp/shared-types';
 import { Audit, type IAuditDocument } from './models/Audit.model.js';
 import { Business, type IBusinessDocument } from './models/Business.model.js';
 import { Lot, type ILotDocument } from './models/Lot.model.js';
@@ -11,7 +18,8 @@ import { retryOnDuplicateKey } from './retry-duplicate-key.js';
 
 /** A platform audit still QUEUED or PROCESSING after this long lost its job (or its worker): it is failed and re-queued */
 export const PLATFORM_AUDIT_STALE_MS = 30 * 60 * 1000;
-export const PLATFORM_AUDIT_STALE_MESSAGE = 'The platform audit did not finish in time; a new one was queued';
+export const PLATFORM_AUDIT_STALE_MESSAGE =
+  'The platform audit did not finish in time; a new one was queued';
 
 export interface CreatePlatformAuditInput {
   /** Canonical domain (`normalizeDomain`) */
@@ -40,32 +48,58 @@ export interface CreatePlatformAuditResult {
  * never shown to an anonymous caller) or a QUEUED/PROCESSING platform audit is returned as it is; otherwise a QUEUED audit
  * without `leadId` is created. One still running after `PLATFORM_AUDIT_STALE_MS` is failed and replaced. A city is written only for a business that has none.
  */
-export async function createPlatformAudit(input: CreatePlatformAuditInput, options: { reuseCompleted?: ReuseCompletedAudits } = {}): Promise<CreatePlatformAuditResult> {
+export async function createPlatformAudit(
+  input: CreatePlatformAuditInput,
+  options: { reuseCompleted?: ReuseCompletedAudits } = {},
+): Promise<CreatePlatformAuditResult> {
   const domain = input.domain.toLowerCase();
   return retryOnDuplicateKey(async () => {
     let result: CreatePlatformAuditResult | undefined;
     await mongoose.connection.transaction(async (session) => {
       const business = await upsertBusinessByDomain(
-        { domain, originalUrl: input.originalUrl, businessName: input.businessName, niche: input.niche, city: input.city },
+        {
+          domain,
+          originalUrl: input.originalUrl,
+          businessName: input.businessName,
+          niche: input.niche,
+          city: input.city,
+        },
         session,
       );
       if (!business.city) {
-        await Business.updateOne({ _id: business._id, city: { $exists: false } }, { $set: { city: input.city } }, { session });
+        await Business.updateOne(
+          { _id: business._id, city: { $exists: false } },
+          { $set: { city: input.city } },
+          { session },
+        );
         business.city = input.city;
       }
 
-      const completedFilter: Record<string, unknown> = { businessId: business._id, status: 'COMPLETED' };
+      const completedFilter: Record<string, unknown> = {
+        businessId: business._id,
+        status: 'COMPLETED',
+      };
       if (options.reuseCompleted === 'owner-checks') {
-        const used = await OwnerRequest.distinct('auditId', { businessId: business._id }, { session });
+        const used = await OwnerRequest.distinct(
+          'auditId',
+          { businessId: business._id },
+          { session },
+        );
         completedFilter['_id'] = { $in: used };
       }
-      const completed = await Audit.findOne(completedFilter, null, { session }).sort({ createdAt: -1 });
+      const completed = await Audit.findOne(completedFilter, null, { session }).sort({
+        createdAt: -1,
+      });
       if (completed) {
         result = { business, audit: completed, queued: false };
         return;
       }
       const running = await Audit.findOne(
-        { businessId: business._id, leadId: { $exists: false }, status: { $in: ['QUEUED', 'PROCESSING'] } },
+        {
+          businessId: business._id,
+          leadId: { $exists: false },
+          status: { $in: ['QUEUED', 'PROCESSING'] },
+        },
         null,
         { session },
       ).sort({ createdAt: -1 });
@@ -82,7 +116,9 @@ export async function createPlatformAudit(input: CreatePlatformAuditInput, optio
           { session },
         );
       }
-      const [audit] = await Audit.create([{ businessId: business._id, status: 'QUEUED' }], { session });
+      const [audit] = await Audit.create([{ businessId: business._id, status: 'QUEUED' }], {
+        session,
+      });
       result = { business, audit: audit!, queued: true };
     });
     return result!;
@@ -138,12 +174,27 @@ export async function createLot(input: CreateLotInput): Promise<ILotDocument> {
   // business) conflicts with it and one of the two retries and sees the other: a lot is never created on a business a
   // studio just claimed. An inbound lot may follow a cooldown (checked below against its release time), never a hold.
   const holdFree = inbound
-    ? { $or: [{ contactHold: { $exists: false } }, { contactHold: null }, { 'contactHold.expiresAt': { $lte: now } }] }
-    : { $or: [{ contactHold: { $exists: false } }, { contactHold: null }, { 'contactHold.cooldownUntil': { $lte: now } }] };
+    ? {
+        $or: [
+          { contactHold: { $exists: false } },
+          { contactHold: null },
+          { 'contactHold.expiresAt': { $lte: now } },
+        ],
+      }
+    : {
+        $or: [
+          { contactHold: { $exists: false } },
+          { contactHold: null },
+          { 'contactHold.cooldownUntil': { $lte: now } },
+        ],
+      };
 
   const run = async (session: ClientSession): Promise<ILotDocument> => {
     if (inbound) {
-      const consented = await OwnerRequest.exists({ _id: inbound.ownerRequestId, status: 'CONSENTED' }).session(session);
+      const consented = await OwnerRequest.exists({
+        _id: inbound.ownerRequestId,
+        status: 'CONSENTED',
+      }).session(session);
       if (!consented) throw new LotError('LOT_NOT_ELIGIBLE', 'The owner has not consented');
     }
     const eligible = await Business.findOneAndUpdate(
@@ -159,14 +210,18 @@ export async function createLot(input: CreateLotInput): Promise<ILotDocument> {
     if (!eligible) {
       const business = await Business.findById(input.businessId, null, { session }).lean();
       if (!business) throw new LotError('LOT_NOT_ELIGIBLE', 'The business does not exist');
-      if (business.optedOutAt) throw new LotError('LOT_NOT_ELIGIBLE', 'The business asked not to be contacted');
+      if (business.optedOutAt)
+        throw new LotError('LOT_NOT_ELIGIBLE', 'The business asked not to be contacted');
       if (!business.city) throw new LotError('LOT_NOT_ELIGIBLE', 'The business has no city');
       throw new LotError('LOT_NOT_ELIGIBLE', 'The business is held by a studio or in cooldown');
     }
     if (inbound) {
       const cooldownUntil = eligible.contactHold?.cooldownUntil;
       if (cooldownUntil && inbound.releaseAt.getTime() < cooldownUntil.getTime()) {
-        throw new LotError('LOT_NOT_ELIGIBLE', 'The inbound lot would open before the cooldown ends');
+        throw new LotError(
+          'LOT_NOT_ELIGIBLE',
+          'The inbound lot would open before the cooldown ends',
+        );
       }
     }
     const [lot] = await Lot.create(
@@ -182,7 +237,13 @@ export async function createLot(input: CreateLotInput): Promise<ILotDocument> {
           need: input.price.need,
           priceSignals: input.price.signals,
           status: inbound ? 'OPEN' : 'DRAFT',
-          ...(inbound ? { origin: 'INBOUND', ownerRequestId: inbound.ownerRequestId, releaseAt: inbound.releaseAt } : {}),
+          ...(inbound
+            ? {
+                origin: 'INBOUND',
+                ownerRequestId: inbound.ownerRequestId,
+                releaseAt: inbound.releaseAt,
+              }
+            : {}),
           live: true,
         },
       ],
@@ -194,7 +255,8 @@ export async function createLot(input: CreateLotInput): Promise<ILotDocument> {
   try {
     return input.session ? await run(input.session) : await mongoose.connection.transaction(run);
   } catch (error) {
-    if ((error as { code?: unknown } | null)?.code === 11000) throw new LotError('LOT_ALREADY_LIVE', 'The business already has a live lot');
+    if ((error as { code?: unknown } | null)?.code === 11000)
+      throw new LotError('LOT_ALREADY_LIVE', 'The business already has a live lot');
     throw error;
   }
 }
@@ -269,19 +331,28 @@ const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\
  * Lots a studio may see: OPEN and released (`releaseAt <= now`), in a (niche, city, band) group of at least `minGroup`
  * such lots; the city is compared case-insensitively, so two spellings of one city form one group (REV-237). Every filter is a group key, so filtering before counting keeps or drops whole groups. Newest release first.
  */
-export async function listMaskedLots(input: ListMaskedLotsInput): Promise<{ items: MaskedLotRow[]; total: number }> {
+export async function listMaskedLots(
+  input: ListMaskedLotsInput,
+): Promise<{ items: MaskedLotRow[]; total: number }> {
   const match: Record<string, unknown> = { status: 'OPEN', releaseAt: { $lte: input.now } };
   if (input.niche) match['niche'] = input.niche;
   if (input.band) match['band'] = input.band;
   if (input.city) match['city'] = { $regex: `^${escapeRegExp(input.city)}$`, $options: 'i' };
 
-  const [result] = await Lot.aggregate<{ items: Record<string, unknown>[]; total: { n: number }[] }>([
+  const [result] = await Lot.aggregate<{
+    items: Record<string, unknown>[];
+    total: { n: number }[];
+  }>([
     { $match: match },
     {
       $setWindowFields: {
         partitionBy: { niche: '$niche', city: { $toLower: '$city' }, band: '$band' },
         // REV-257: only platform lots count toward k (a lot made before REV-257 has no `origin` and is a platform lot)
-        output: { groupSize: { $sum: { $cond: [{ $eq: [{ $ifNull: ['$origin', 'PLATFORM'] }, 'INBOUND'] }, 0, 1] } } },
+        output: {
+          groupSize: {
+            $sum: { $cond: [{ $eq: [{ $ifNull: ['$origin', 'PLATFORM'] }, 'INBOUND'] }, 0, 1] },
+          },
+        },
       },
     },
     // An inbound lot is listed whatever its group size: the owner asked to be contacted and agreed to be listed
@@ -305,7 +376,11 @@ export async function listMaskedLots(input: ListMaskedLotsInput): Promise<{ item
               origin: { $ifNull: ['$origin', 'PLATFORM'] },
               verifiedOwnerRequest: { $eq: ['$origin', 'INBOUND'] },
               signals: {
-                $map: { input: '$priceSignals', as: 's', in: { signal: '$$s.signal', need: '$$s.need' } },
+                $map: {
+                  input: '$priceSignals',
+                  as: 's',
+                  in: { signal: '$$s.signal', need: '$$s.need' },
+                },
               },
             },
           },
@@ -314,5 +389,8 @@ export async function listMaskedLots(input: ListMaskedLotsInput): Promise<{ item
       },
     },
   ]);
-  return { items: (result?.items ?? []) as unknown as MaskedLotRow[], total: result?.total[0]?.n ?? 0 };
+  return {
+    items: (result?.items ?? []) as unknown as MaskedLotRow[],
+    total: result?.total[0]?.n ?? 0,
+  };
 }

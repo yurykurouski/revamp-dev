@@ -1,4 +1,9 @@
-import type { IReservationView, IReserveLotResponse, InvalidBusinessReason, Serialized } from '@revamp/shared-types';
+import type {
+  IReservationView,
+  IReserveLotResponse,
+  InvalidBusinessReason,
+  Serialized,
+} from '@revamp/shared-types';
 
 /**
  * The buy flow of a lot as a small pure state machine (REV-238). `BuyLotDialog` drives it; nothing here touches the
@@ -7,7 +12,8 @@ import type { IReservationView, IReserveLotResponse, InvalidBusinessReason, Seri
  * reserving -> paying -> confirming -> checking -> done | refunded, with expired (the countdown reached zero while
  * paying) and failed (the reservation was refused) as the other ends. A declined card goes confirming -> paying again.
  */
-export type PurchaseStep = 'reserving' | 'paying' | 'confirming' | 'checking' | 'done' | 'refunded' | 'expired' | 'failed';
+export type PurchaseStep =
+  'reserving' | 'paying' | 'confirming' | 'checking' | 'done' | 'refunded' | 'expired' | 'failed';
 
 /** How long the dialog polls the reservation after a payment before it says it is still checking */
 export const CHECK_TIMEOUT_MS = 3 * 60_000;
@@ -50,10 +56,13 @@ export type PurchaseEvent =
 
 export const initialPurchase: PurchaseState = { step: 'reserving' };
 
-export const isFinalStep = (step: PurchaseStep): boolean => step === 'done' || step === 'refunded' || step === 'expired' || step === 'failed';
+export const isFinalStep = (step: PurchaseStep): boolean =>
+  step === 'done' || step === 'refunded' || step === 'expired' || step === 'failed';
 
 /** The reason text for a refund: the re-check's reason first, then a failed verification, else a generic text */
-export function refundTextKey(view: Pick<Serialized<IReservationView>, 'invalidReason' | 'refundReason'>): RefundTextKey {
+export function refundTextKey(
+  view: Pick<Serialized<IReservationView>, 'invalidReason' | 'refundReason'>,
+): RefundTextKey {
   if (view.invalidReason) return view.invalidReason;
   if (view.refundReason === 'verification_failed') return 'verification_failed';
   return 'generic';
@@ -71,7 +80,9 @@ export type ReservationOutcome =
 export function reservationOutcome(view: Serialized<IReservationView>): ReservationOutcome {
   switch (view.status) {
     case 'SUCCEEDED':
-      return view.leadId ? { step: 'done', leadId: view.leadId, mvpQueued: view.mvpQueued } : { step: 'checking', paid: true };
+      return view.leadId
+        ? { step: 'done', leadId: view.leadId, mvpQueued: view.mvpQueued }
+        : { step: 'checking', paid: true };
     case 'PAID':
       return { step: 'checking', paid: true };
     case 'REFUNDING':
@@ -100,21 +111,35 @@ export function purchaseReducer(state: PurchaseState, event: PurchaseEvent): Pur
     case 'reserveFailed':
       return state.step === 'reserving' ? { step: 'failed', error: event.error } : state;
     case 'tick':
-      if (state.step === 'paying' && state.expiresAt && event.now >= Date.parse(state.expiresAt)) return { ...state, step: 'expired' };
-      if (state.step === 'checking' && !state.timedOut && state.checkingSince !== undefined && event.now - state.checkingSince >= CHECK_TIMEOUT_MS) {
+      if (state.step === 'paying' && state.expiresAt && event.now >= Date.parse(state.expiresAt))
+        return { ...state, step: 'expired' };
+      if (
+        state.step === 'checking' &&
+        !state.timedOut &&
+        state.checkingSince !== undefined &&
+        event.now - state.checkingSince >= CHECK_TIMEOUT_MS
+      ) {
         return { ...state, timedOut: true };
       }
       return state;
     case 'payStarted':
-      return state.step === 'paying' ? { ...state, step: 'confirming', payError: undefined } : state;
+      return state.step === 'paying'
+        ? { ...state, step: 'confirming', payError: undefined }
+        : state;
     case 'payFailed':
-      return state.step === 'confirming' ? { ...state, step: 'paying', payError: event.message } : state;
+      return state.step === 'confirming'
+        ? { ...state, step: 'paying', payError: event.message }
+        : state;
     case 'paid':
-      return state.step === 'confirming' || state.step === 'paying' ? { ...state, step: 'checking', payError: undefined, checkingSince: event.now, paid: false } : state;
+      return state.step === 'confirming' || state.step === 'paying'
+        ? { ...state, step: 'checking', payError: undefined, checkingSince: event.now, paid: false }
+        : state;
     case 'reservation': {
       if (state.step !== 'checking') return state;
       const outcome = reservationOutcome(event.view);
-      return outcome.step === 'checking' ? { ...state, paid: outcome.paid } : { ...state, ...outcome };
+      return outcome.step === 'checking'
+        ? { ...state, paid: outcome.paid }
+        : { ...state, ...outcome };
     }
   }
 }
@@ -131,4 +156,5 @@ export function secondsLeft(state: PurchaseState, now: number): number {
 }
 
 /** The reservation is polled only while the dialog waits for the check and has not given up */
-export const shouldPoll = (state: PurchaseState): boolean => state.step === 'checking' && !state.timedOut;
+export const shouldPoll = (state: PurchaseState): boolean =>
+  state.step === 'checking' && !state.timedOut;

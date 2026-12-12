@@ -3,19 +3,39 @@ import { ownerCheckApi, ownerWithdrawalApi } from '../owner.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 
 const TOKEN = 'A'.repeat(43);
-const jsonRes = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
+const jsonRes = (body: unknown, status = 200) =>
+  ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
 
 describe('ownerWithdrawalApi (REV-258)', () => {
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
-    useAuthStore.setState({ session: { token: 'studio-token', user: { id: 'u', email: 'a@b.test' }, organization: { id: 'o', name: 'O' }, role: 'owner' } });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
+    useAuthStore.setState({
+      session: {
+        token: 'studio-token',
+        user: { id: 'u', email: 'a@b.test' },
+        organization: { id: 'o', name: 'O' },
+        role: 'owner',
+      },
+    });
   });
   afterEach(() => vi.unstubAllGlobals());
 
   it('lookup and withdraw POST the token in the body to /public/withdrawals/lookup and /public/withdrawals, with no auth header', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonRes({ success: true, data: { state: 'CONSENTED', domain: 'x.test', consentedAt: '2026-12-05T10:00:00.000Z' } }));
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonRes({
+        success: true,
+        data: { state: 'CONSENTED', domain: 'x.test', consentedAt: '2026-12-05T10:00:00.000Z' },
+      }),
+    );
     vi.stubGlobal('fetch', fetchMock);
-    expect(await ownerWithdrawalApi.lookup(TOKEN)).toMatchObject({ state: 'CONSENTED', domain: 'x.test' });
+    expect(await ownerWithdrawalApi.lookup(TOKEN)).toMatchObject({
+      state: 'CONSENTED',
+      domain: 'x.test',
+    });
     expect(await ownerWithdrawalApi.withdraw(TOKEN)).toMatchObject({ state: 'CONSENTED' });
     const [lookupUrl, lookupInit] = fetchMock.mock.calls[0]!;
     const [withdrawUrl, withdrawInit] = fetchMock.mock.calls[1]!;
@@ -29,8 +49,21 @@ describe('ownerWithdrawalApi (REV-258)', () => {
   });
 
   it('turns an error answer into an ApiError with its code', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonRes({ success: false, error: { code: 'OWNER_WITHDRAWAL_INVALID', message: 'nope' } }, 400)));
-    await expect(ownerWithdrawalApi.lookup(TOKEN)).rejects.toMatchObject({ status: 400, code: 'OWNER_WITHDRAWAL_INVALID' });
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonRes(
+            { success: false, error: { code: 'OWNER_WITHDRAWAL_INVALID', message: 'nope' } },
+            400,
+          ),
+        ),
+    );
+    await expect(ownerWithdrawalApi.lookup(TOKEN)).rejects.toMatchObject({
+      status: 400,
+      code: 'OWNER_WITHDRAWAL_INVALID',
+    });
   });
 });
 
@@ -39,17 +72,35 @@ describe('ownerCheckApi (REV-259)', () => {
   const CONFIRM = 'c'.repeat(43);
   const callOf = (fetchMock: ReturnType<typeof vi.fn>, i = 0) => {
     const [url, init] = fetchMock.mock.calls[i]!;
-    return { url: String(url), init: init as RequestInit & { body?: string; headers?: Record<string, string> } };
+    return {
+      url: String(url),
+      init: init as RequestInit & { body?: string; headers?: Record<string, string> },
+    };
   };
   const stub = (data: unknown, status = 200) => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonRes(status < 300 ? { success: true, data } : { success: false, error: data }, status));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        jsonRes(status < 300 ? { success: true, data } : { success: false, error: data }, status),
+      );
     vi.stubGlobal('fetch', fetchMock);
     return fetchMock;
   };
 
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
-    useAuthStore.setState({ session: { token: 'studio-token', user: { id: 'u', email: 'a@b.test' }, organization: { id: 'o', name: 'O' }, role: 'owner' } });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
+    useAuthStore.setState({
+      session: {
+        token: 'studio-token',
+        user: { id: 'u', email: 'a@b.test' },
+        organization: { id: 'o', name: 'O' },
+        role: 'owner',
+      },
+    });
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -63,12 +114,20 @@ describe('ownerCheckApi (REV-259)', () => {
 
   it('captcha turns a 503 into an ApiError with CAPTCHA_NOT_CONFIGURED', async () => {
     stub({ code: 'CAPTCHA_NOT_CONFIGURED', message: 'no' }, 503);
-    await expect(ownerCheckApi.captcha()).rejects.toMatchObject({ status: 503, code: 'CAPTCHA_NOT_CONFIGURED' });
+    await expect(ownerCheckApi.captcha()).rejects.toMatchObject({
+      status: 503,
+      code: 'CAPTCHA_NOT_CONFIGURED',
+    });
   });
 
   it('create POSTs the body to /public/checks', async () => {
     const fetchMock = stub({ viewToken: VIEW, status: 'AUDITING' });
-    const body = { url: 'https://example.com', niche: 'dental' as const, city: 'Vilnius', captchaToken: 'tok' };
+    const body = {
+      url: 'https://example.com',
+      niche: 'dental' as const,
+      city: 'Vilnius',
+      captchaToken: 'tok',
+    };
     expect(await ownerCheckApi.create(body)).toMatchObject({ viewToken: VIEW });
     const { url, init } = callOf(fetchMock);
     expect(url).toMatch(/\/public\/checks$/);
@@ -77,7 +136,9 @@ describe('ownerCheckApi (REV-259)', () => {
 
   it('create refuses an invalid body before any request', async () => {
     const fetchMock = stub({});
-    await expect(ownerCheckApi.create({ url: '', niche: 'dental', city: '', captchaToken: '' })).rejects.toThrow(/Invalid/);
+    await expect(
+      ownerCheckApi.create({ url: '', niche: 'dental', city: '', captchaToken: '' }),
+    ).rejects.toThrow(/Invalid/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -110,7 +171,9 @@ describe('ownerCheckApi (REV-259)', () => {
 
   it('refuses an invalid address or token before any request', async () => {
     const fetchMock = stub({});
-    await expect(ownerCheckApi.requestConfirmation(VIEW, 'not-an-address')).rejects.toThrow(/Invalid/);
+    await expect(ownerCheckApi.requestConfirmation(VIEW, 'not-an-address')).rejects.toThrow(
+      /Invalid/,
+    );
     await expect(ownerCheckApi.retryPreview('x')).rejects.toThrow(/Invalid/);
     await expect(ownerCheckApi.consent('x', 'v2')).rejects.toThrow(/Invalid/);
     await expect(ownerCheckApi.confirm('x')).rejects.toThrow(/Invalid/);
@@ -125,8 +188,14 @@ describe('ownerCheckApi (REV-259)', () => {
     await ownerCheckApi.retryPreview(VIEW);
     await ownerCheckApi.consent(VIEW, 'v2');
     await ownerCheckApi.confirm(CONFIRM);
-    await ownerCheckApi.create({ url: 'https://example.com', niche: 'dental', city: 'Vilnius', captchaToken: 'tok' });
-    for (let i = 0; i < fetchMock.mock.calls.length; i++) expect(JSON.stringify(callOf(fetchMock, i).init.headers ?? {})).not.toMatch(/authorization/i);
+    await ownerCheckApi.create({
+      url: 'https://example.com',
+      niche: 'dental',
+      city: 'Vilnius',
+      captchaToken: 'tok',
+    });
+    for (let i = 0; i < fetchMock.mock.calls.length; i++)
+      expect(JSON.stringify(callOf(fetchMock, i).init.headers ?? {})).not.toMatch(/authorization/i);
     expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 });

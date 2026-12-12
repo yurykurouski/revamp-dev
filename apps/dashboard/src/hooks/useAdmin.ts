@@ -1,5 +1,12 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ISimulationParams, IPlatformScan, LotStatus, NicheType, ScanStatus, Serialized } from '@revamp/shared-types';
+import type {
+  ISimulationParams,
+  IPlatformScan,
+  LotStatus,
+  NicheType,
+  ScanStatus,
+  Serialized,
+} from '@revamp/shared-types';
 import { adminApi, type IPaged } from '../api/client.js';
 import { LOTS_QUERY_KEY } from './useMarket.js';
 
@@ -21,7 +28,8 @@ export const scansQueryOptions = (query: { status?: ScanStatus; page: number; li
     refetchInterval: (q) => (hasActiveScan(q.state.data) ? SCAN_POLL_MS : false),
   });
 
-export const useScans = (query: { status?: ScanStatus; page: number; limit: number }) => useQuery(scansQueryOptions(query));
+export const useScans = (query: { status?: ScanStatus; page: number; limit: number }) =>
+  useQuery(scansQueryOptions(query));
 
 export const useDemand = (query: { niche?: NicheType; minStudios?: number }) =>
   useQuery({ queryKey: [...ADMIN_DEMAND_QUERY_KEY, query], queryFn: () => adminApi.demand(query) });
@@ -31,7 +39,10 @@ export const useAdminLots = (query: { status?: LotStatus; page: number; limit: n
 
 /** The simulated platform outbox (REV-255) */
 export const usePlatformEmails = (query: { page: number; limit: number }) =>
-  useQuery({ queryKey: [...ADMIN_OUTBOX_QUERY_KEY, query], queryFn: () => adminApi.platformEmails(query) });
+  useQuery({
+    queryKey: [...ADMIN_OUTBOX_QUERY_KEY, query],
+    queryFn: () => adminApi.platformEmails(query),
+  });
 
 export function useStartScan() {
   const queryClient = useQueryClient();
@@ -57,4 +68,5 @@ export const useOpenLot = () => useLotMutation((id: string) => adminApi.openLot(
 export const useWithdrawLot = () => useLotMutation((id: string) => adminApi.withdrawLot(id));
 
 /** Nothing is stored: the report lives in the mutation result, so there is no cache to invalidate (REV-239) */
-export const useSimulate = () => useMutation({ mutationFn: (body: ISimulationParams) => adminApi.simulate(body) });
+export const useSimulate = () =>
+  useMutation({ mutationFn: (body: ISimulationParams) => adminApi.simulate(body) });

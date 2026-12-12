@@ -12,7 +12,12 @@ describe('startHeartbeat (REV-217: the workers container HEALTHCHECK)', () => {
 
   it('writes at once and then every interval while the process is healthy', () => {
     const write = vi.fn().mockResolvedValue(undefined);
-    const stop = startHeartbeat({ isHealthy: () => true, file: '/tmp/beat', intervalMs: 1000, write });
+    const stop = startHeartbeat({
+      isHealthy: () => true,
+      file: '/tmp/beat',
+      intervalMs: 1000,
+      write,
+    });
     expect(write).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledWith('/tmp/beat', expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/));
 

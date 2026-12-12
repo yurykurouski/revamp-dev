@@ -1,4 +1,10 @@
-import { BROWSER_ONLY_DATED_SIGNS, SITE_DATED_SIGN_WEIGHTS, type InvalidBusinessReason, type SiteAssessmentFailure, type SiteDatedSign } from '@revamp/shared-types';
+import {
+  BROWSER_ONLY_DATED_SIGNS,
+  SITE_DATED_SIGN_WEIGHTS,
+  type InvalidBusinessReason,
+  type SiteAssessmentFailure,
+  type SiteDatedSign,
+} from '@revamp/shared-types';
 import { SITE_DATED_THRESHOLD, normalizeDomain } from '@revamp/validation';
 import { env } from '../config/env.js';
 import { AssessmentFailure, fetchHomePage, type FetchFn } from './site-assessment.service.js';
@@ -48,7 +54,9 @@ export interface VerifyBusinessSiteInput {
  *   fresh HTML reading finds no dated sign at all, and only when the final URL is on the business's own domain and the page has
  *   at least `REDESIGN_MIN_TEXT_CHARS` of visible text (a doubtful page is valid: we refund only on strong evidence).
  */
-export async function verifyBusinessSite(input: VerifyBusinessSiteInput): Promise<SiteVerification> {
+export async function verifyBusinessSite(
+  input: VerifyBusinessSiteInput,
+): Promise<SiteVerification> {
   let html: string;
   let finalUrl: string;
   try {
@@ -62,19 +70,29 @@ export async function verifyBusinessSite(input: VerifyBusinessSiteInput): Promis
   } catch (error) {
     if (!(error instanceof AssessmentFailure)) throw error;
     if (error.failure === 'blocked_host') return { valid: false, reason: 'blocked' };
-    if (error.failure === 'http_error' && (error.httpStatus === 404 || error.httpStatus === 410)) return { valid: false, reason: 'closed' };
+    if (error.failure === 'http_error' && (error.httpStatus === 404 || error.httpStatus === 410))
+      return { valid: false, reason: 'closed' };
     return { retry: true, failure: error.failure };
   }
   const fresh = readSiteEra({ html, now: input.now });
   // Only signs the HTML can show are compared: a site the audit judged dated by a browser measurement alone is not "redesigned"
   const browserOnly: readonly SiteDatedSign[] = BROWSER_ONLY_DATED_SIGNS;
-  const auditHtmlScore = input.auditSiteEra?.signs.filter((sign) => !browserOnly.includes(sign)).reduce((sum, sign) => sum + SITE_DATED_SIGN_WEIGHTS[sign], 0);
+  const auditHtmlScore = input.auditSiteEra?.signs
+    .filter((sign) => !browserOnly.includes(sign))
+    .reduce((sum, sign) => sum + SITE_DATED_SIGN_WEIGHTS[sign], 0);
   // The audit read the rendered DOM and this reads raw HTML, so a challenge page or a script-built shell also reads 0. A
   // redesign is judged only with strong evidence that this is the business's real home page: its own domain and real text.
   const finalDomain = normalizeDomain(finalUrl);
-  const ownDomain = finalDomain !== undefined && finalDomain === normalizeDomain(input.businessDomain);
+  const ownDomain =
+    finalDomain !== undefined && finalDomain === normalizeDomain(input.businessDomain);
   const hasText = visibleTextLength(html) >= REDESIGN_MIN_TEXT_CHARS;
-  if (auditHtmlScore !== undefined && auditHtmlScore >= SITE_DATED_THRESHOLD && fresh.score === 0 && ownDomain && hasText) {
+  if (
+    auditHtmlScore !== undefined &&
+    auditHtmlScore >= SITE_DATED_THRESHOLD &&
+    fresh.score === 0 &&
+    ownDomain &&
+    hasText
+  ) {
     return { valid: false, reason: 'redesigned' };
   }
   return { valid: true };

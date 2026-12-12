@@ -18,7 +18,12 @@ const DATE = { day: 'numeric', month: 'long', year: 'numeric' } as const;
 const NewCheckLink: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <Button component={RouterLink} to={ROUTES.ownerCheck} variant="outlined" sx={{ alignSelf: 'flex-start' }}>
+    <Button
+      component={RouterLink}
+      to={ROUTES.ownerCheck}
+      variant="outlined"
+      sx={{ alignSelf: 'flex-start' }}
+    >
       {t('ownerCheck.request.newCheck')}
     </Button>
   );
@@ -44,12 +49,25 @@ export const OwnerRequestPage: React.FC = () => {
   };
 
   const stalledNotice = request.stalled && (
-    <Alert severity="info" action={<Button color="inherit" size="small" onClick={request.checkAgain}>{t('ownerCheck.request.checkAgain')}</Button>}>
+    <Alert
+      severity="info"
+      action={
+        <Button color="inherit" size="small" onClick={request.checkAgain}>
+          {t('ownerCheck.request.checkAgain')}
+        </Button>
+      }
+    >
       {t('ownerCheck.request.stalled')}
     </Alert>
   );
   const previewPanel = view && (
-    <OwnerPreviewPanel preview={view.preview} domain={view.domain} busy={request.previewBusy} error={request.previewError} onRetry={request.retryPreview} />
+    <OwnerPreviewPanel
+      preview={view.preview}
+      domain={view.domain}
+      busy={request.previewBusy}
+      error={request.previewError}
+      onRetry={request.retryPreview}
+    />
   );
   const audit = view && <OwnerAuditSummary audit={view.audit} />;
   const showKeepLink = !!view && screen !== 'expired' && screen !== 'withdrawn';
@@ -61,7 +79,11 @@ export const OwnerRequestPage: React.FC = () => {
       title={view ? t('ownerCheck.request.title', { domain: view.domain }) : t('ownerCheck.title')}
     >
       {showKeepLink && (
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}
+        >
           <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             {t('ownerCheck.request.keepLink')}
           </Typography>
@@ -98,7 +120,11 @@ export const OwnerRequestPage: React.FC = () => {
       )}
       {view && screen === 'auditing' && (
         <>
-          <Box role="status" aria-live="polite" sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Box
+            role="status"
+            aria-live="polite"
+            sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}
+          >
             <CircularProgress size={18} />
             <Typography variant="body2">{t('ownerCheck.request.auditing')}</Typography>
           </Box>
@@ -107,7 +133,9 @@ export const OwnerRequestPage: React.FC = () => {
       )}
       {view && screen === 'auditFailed' && (
         <>
-          <Alert severity="error">{t('ownerCheck.request.auditFailed', { domain: view.domain })}</Alert>
+          <Alert severity="error">
+            {t('ownerCheck.request.auditFailed', { domain: view.domain })}
+          </Alert>
           <NewCheckLink />
         </>
       )}
@@ -150,21 +178,35 @@ export const OwnerRequestPage: React.FC = () => {
           {audit}
           {previewPanel}
           {view.consentOffer && (
-            <OwnerConsentPanel offer={view.consentOffer} onConsent={request.consent} busy={request.consentBusy} error={request.consentError} textChanged={request.textChanged} />
+            <OwnerConsentPanel
+              offer={view.consentOffer}
+              onConsent={request.consent}
+              busy={request.consentBusy}
+              error={request.consentError}
+              textChanged={request.textChanged}
+            />
           )}
           {stalledNotice}
         </>
       )}
       {view && screen === 'consented' && (
         <>
-          {view.consent ? <OwnerConsentRecord consent={view.consent} canWithdraw={!!view.canWithdraw} /> : <Alert severity="success">{t('ownerCheck.consented.neutralNoEmail')}</Alert>}
+          {view.consent ? (
+            <OwnerConsentRecord consent={view.consent} canWithdraw={!!view.canWithdraw} />
+          ) : (
+            <Alert severity="success">{t('ownerCheck.consented.neutralNoEmail')}</Alert>
+          )}
           {view.preview && previewPanel}
           {stalledNotice}
         </>
       )}
       {view && screen === 'withdrawn' && (
         <Alert severity="info">
-          {view.consent?.withdrawnAt ? t('ownerCheck.withdrawn.on', { date: formatDate(view.consent.withdrawnAt, language, DATE) }) : t('ownerCheck.withdrawn.noDate')}
+          {view.consent?.withdrawnAt
+            ? t('ownerCheck.withdrawn.on', {
+                date: formatDate(view.consent.withdrawnAt, language, DATE),
+              })
+            : t('ownerCheck.withdrawn.noDate')}
         </Alert>
       )}
     </PublicPageShell>

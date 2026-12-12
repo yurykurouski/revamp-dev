@@ -42,7 +42,11 @@ export const outreachApi = {
    * rendered it from the studio sender; nothing is delivered. A studio without a sender rejects with
    * SENDER_NOT_CONFIGURED.
    */
-  async sendTestEmail(leadId: string, testEmail: string, draft: IEmailDraft): Promise<ITestEmailResult> {
+  async sendTestEmail(
+    leadId: string,
+    testEmail: string,
+    draft: IEmailDraft,
+  ): Promise<ITestEmailResult> {
     const res = await authFetch(`${API_BASE_URL}/outreach/${encodeURIComponent(leadId)}/test`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -54,7 +58,9 @@ export const outreachApi = {
   /** The simulated email recorded for a lead (REV-221); 404 OUTBOX_NOT_FOUND for one sent before the outbox existed */
   async getOutbox(leadId: string): Promise<IOutboxView> {
     return readDataOrThrow<IOutboxView>(
-      await authFetch(`${API_BASE_URL}/outreach/${encodeURIComponent(leadId)}/outbox`, { headers: { Accept: 'application/json' } }),
+      await authFetch(`${API_BASE_URL}/outreach/${encodeURIComponent(leadId)}/outbox`, {
+        headers: { Accept: 'application/json' },
+      }),
     );
   },
 };

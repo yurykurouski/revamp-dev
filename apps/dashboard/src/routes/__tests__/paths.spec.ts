@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { matchRoutes } from 'react-router-dom';
-import { ROUTES, activeRailPage, leadPath, leadPreviewPath, openedInApp, ownerRequestPath } from '../paths.js';
+import {
+  ROUTES,
+  activeRailPage,
+  leadPath,
+  leadPreviewPath,
+  openedInApp,
+  ownerRequestPath,
+} from '../paths.js';
 import { APP_ROUTES } from '../AppRoutes.js';
 
 describe('dashboard routes (REV-76)', () => {
@@ -61,7 +68,12 @@ describe('dashboard routes (REV-76)', () => {
     expect(market.map((m) => m.route.path)).toEqual([undefined, ROUTES.queue, ROUTES.market]);
     // The pathless route between the shell and the page is the platform-admin guard
     const admin = matchRoutes(APP_ROUTES, '/admin')!;
-    expect(admin.map((m) => m.route.path)).toEqual([undefined, ROUTES.queue, undefined, ROUTES.admin]);
+    expect(admin.map((m) => m.route.path)).toEqual([
+      undefined,
+      ROUTES.queue,
+      undefined,
+      ROUTES.admin,
+    ]);
   });
 
   it('marks the Market and Admin rail entries (REV-238)', () => {
@@ -93,7 +105,12 @@ describe('the owner withdrawal route (REV-258)', () => {
 
 describe('public owner paths (REV-259)', () => {
   it('has the four public pages under /check', () => {
-    expect([ROUTES.ownerCheck, ROUTES.ownerRequest, ROUTES.ownerConfirm, ROUTES.ownerWithdraw]).toEqual(['/check', '/check/r', '/check/confirm', '/check/withdraw']);
+    expect([
+      ROUTES.ownerCheck,
+      ROUTES.ownerRequest,
+      ROUTES.ownerConfirm,
+      ROUTES.ownerWithdraw,
+    ]).toEqual(['/check', '/check/r', '/check/confirm', '/check/withdraw']);
   });
 
   it('puts the view token in the fragment', () => {
@@ -101,6 +118,7 @@ describe('public owner paths (REV-259)', () => {
   });
 
   it('marks no rail entry on a public page', () => {
-    for (const path of ['/check', '/check/r', '/check/confirm', '/check/withdraw']) expect(activeRailPage(path)).toBeNull();
+    for (const path of ['/check', '/check/r', '/check/confirm', '/check/withdraw'])
+      expect(activeRailPage(path)).toBeNull();
   });
 });

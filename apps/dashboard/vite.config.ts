@@ -7,7 +7,9 @@ export default defineConfig({
   plugins: [
     react(),
     // `npm run analyze` writes dist/stats.html, a treemap of the bundle (REV-248)
-    ...(process.env.ANALYZE ? [visualizer({ template: 'treemap', filename: 'dist/stats.html', gzipSize: true })] : []),
+    ...(process.env.ANALYZE
+      ? [visualizer({ template: 'treemap', filename: 'dist/stats.html', gzipSize: true })]
+      : []),
   ],
   resolve: {
     alias: {

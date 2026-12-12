@@ -1,13 +1,27 @@
 import type { CSSProperties } from 'react';
 import { alpha, createTheme, Theme } from '@mui/material/styles';
 import { beBY, enUS, plPL, ruRU } from '@mui/material/locale';
-import { beBY as gridBeBY, enUS as gridEnUS, plPL as gridPlPL, ruRU as gridRuRU } from '@mui/x-data-grid/locales';
+import {
+  beBY as gridBeBY,
+  enUS as gridEnUS,
+  plPL as gridPlPL,
+  ruRU as gridRuRU,
+} from '@mui/x-data-grid/locales';
 import type {} from '@mui/x-data-grid/themeAugmentation';
 import type { AppLanguage } from '../i18n/languages.js';
 import type { ThemeMode } from '../store/useThemeStore.js';
 
 /** Pipeline stages with their own color: the Kanban columns and the lead statuses grouped under them */
-export const STAGES = ['queued', 'needs_approval', 'scheduled', 'sent', 'opened', 'clicked', 'engaged', 'rejected'] as const;
+export const STAGES = [
+  'queued',
+  'needs_approval',
+  'scheduled',
+  'sent',
+  'opened',
+  'clicked',
+  'engaged',
+  'rejected',
+] as const;
 export type Stage = (typeof STAGES)[number];
 
 declare module '@mui/material/styles' {
@@ -160,8 +174,15 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
       palette: {
         mode,
         // Data Grid v9 reads its grid colors from the palette, not from --DataGrid-containerBackground.
-        DataGrid: { bg: tk.background.paper, headerBg: tk.surface.sunken, pinnedBg: tk.background.paper },
-        ...(Object.fromEntries(TONES.map((name) => [name, tone(name)])) as Record<Tone, ReturnType<typeof tone>>),
+        DataGrid: {
+          bg: tk.background.paper,
+          headerBg: tk.surface.sunken,
+          pinnedBg: tk.background.paper,
+        },
+        ...(Object.fromEntries(TONES.map((name) => [name, tone(name)])) as Record<
+          Tone,
+          ReturnType<typeof tone>
+        >),
         background: tk.background,
         surface: tk.surface,
         border: tk.border,
@@ -186,7 +207,12 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
         body1: { fontSize: '0.9rem', lineHeight: 1.5 },
         body2: { fontSize: '0.8125rem', lineHeight: 1.45 },
         caption: { fontSize: '0.75rem', lineHeight: 1.4 },
-        overline: { fontSize: '0.6875rem', fontWeight: 600, letterSpacing: '0.06em', lineHeight: 1.5 },
+        overline: {
+          fontSize: '0.6875rem',
+          fontWeight: 600,
+          letterSpacing: '0.06em',
+          lineHeight: 1.5,
+        },
         button: { textTransform: 'none', fontWeight: 600, fontSize: '0.8125rem' },
         metric: {
           fontSize: '1.75rem',
@@ -230,7 +256,10 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
               backgroundColor: tk.surface.sunken,
               '& .MuiOutlinedInput-notchedOutline': { borderColor: tk.border.strong },
               '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: tk.text.secondary },
-              '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderWidth: 1, borderColor: tk.tones.primary },
+              '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+                borderWidth: 1,
+                borderColor: tk.tones.primary,
+              },
               '&.Mui-error .MuiOutlinedInput-notchedOutline': { borderColor: tk.tones.error },
             },
           },
@@ -261,13 +290,16 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
                     backgroundColor: theme.palette[color].soft,
                     color: theme.palette[color].main,
                     '& .MuiChip-icon': { color: 'inherit' },
-                    '&.MuiChip-clickable:hover': { backgroundColor: alpha(theme.palette[color].main, tk.softAlpha * 1.6) },
+                    '&.MuiChip-clickable:hover': {
+                      backgroundColor: alpha(theme.palette[color].main, tk.softAlpha * 1.6),
+                    },
                   }),
                 ...(ownerState.variant !== 'outlined' &&
                   !isTone && { backgroundColor: alpha(tk.text.primary, isDark ? 0.08 : 0.06) }),
                 ...(ownerState.variant === 'outlined' &&
                   isTone && { borderColor: alpha(theme.palette[color].main, 0.45) }),
-                ...(ownerState.variant === 'outlined' && !isTone && { borderColor: tk.border.strong }),
+                ...(ownerState.variant === 'outlined' &&
+                  !isTone && { borderColor: tk.border.strong }),
               };
             },
             sizeSmall: { height: 22, fontSize: '0.72rem' },
@@ -291,12 +323,20 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
         },
         MuiDialog: {
           styleOverrides: {
-            paper: { borderRadius: RADIUS.xl, border: hairline, boxShadow: `0 24px 64px ${alpha('#000000', isDark ? 0.6 : 0.18)}` },
+            paper: {
+              borderRadius: RADIUS.xl,
+              border: hairline,
+              boxShadow: `0 24px 64px ${alpha('#000000', isDark ? 0.6 : 0.18)}`,
+            },
           },
         },
         MuiBackdrop: {
           styleOverrides: {
-            root: { '&:not(.MuiBackdrop-invisible)': { backgroundColor: alpha('#02080A', isDark ? 0.72 : 0.45) } },
+            root: {
+              '&:not(.MuiBackdrop-invisible)': {
+                backgroundColor: alpha('#02080A', isDark ? 0.72 : 0.45),
+              },
+            },
           },
         },
         MuiDialogTitle: {
@@ -342,7 +382,11 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
         MuiAppBar: {
           defaultProps: { elevation: 0, color: 'inherit' },
           styleOverrides: {
-            root: { backgroundColor: tk.background.paper, borderBottom: hairline, backgroundImage: 'none' },
+            root: {
+              backgroundColor: tk.background.paper,
+              borderBottom: hairline,
+              backgroundImage: 'none',
+            },
           },
         },
         MuiListItemButton: {
@@ -362,7 +406,13 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
         },
         MuiToggleButtonGroup: {
           styleOverrides: {
-            root: { backgroundColor: tk.surface.sunken, border: hairline, borderRadius: RADIUS.md, padding: 2, gap: 2 },
+            root: {
+              backgroundColor: tk.surface.sunken,
+              border: hairline,
+              borderRadius: RADIUS.md,
+              padding: 2,
+              gap: 2,
+            },
             grouped: { border: 0, borderRadius: `${RADIUS.sm}px !important` },
           },
         },
@@ -401,7 +451,10 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
         },
         MuiLinearProgress: {
           styleOverrides: {
-            root: { borderRadius: RADIUS.sm, backgroundColor: alpha(tk.tones.primary, tk.softAlpha) },
+            root: {
+              borderRadius: RADIUS.sm,
+              backgroundColor: alpha(tk.tones.primary, tk.softAlpha),
+            },
           },
         },
         MuiTableCell: {

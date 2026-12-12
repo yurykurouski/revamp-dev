@@ -1,10 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const queue = vi.hoisted(() => ({ add: vi.fn(), getJob: vi.fn(), upsertJobScheduler: vi.fn() }));
-vi.mock('bullmq', () => ({ Queue: vi.fn().mockImplementation(function () { return queue; }) }));
+vi.mock('bullmq', () => ({
+  Queue: vi.fn().mockImplementation(function () {
+    return queue;
+  }),
+}));
 vi.mock('../connection.js', () => ({ redisConnection: {} }));
 
-const { SWEEP_EVERY_MS, SWEEP_JOB_NAME, SWEEP_SCHEDULER_ID, VERIFY_JOB_NAME, addLotReservationExpiryJob, addPurchaseVerificationJob, registerSweepJob } = await import('../lot-reservation.queue.js');
+const {
+  SWEEP_EVERY_MS,
+  SWEEP_JOB_NAME,
+  SWEEP_SCHEDULER_ID,
+  VERIFY_JOB_NAME,
+  addLotReservationExpiryJob,
+  addPurchaseVerificationJob,
+  registerSweepJob,
+} = await import('../lot-reservation.queue.js');
 
 const job = (state: 'failed' | 'completed' | 'delayed') => ({
   isFailed: vi.fn().mockResolvedValue(state === 'failed'),
@@ -16,14 +28,20 @@ const data = { reservationId: 'r1', tenantId: 't1' };
 beforeEach(() => vi.clearAllMocks());
 
 describe('addLotReservationExpiryJob (REV-234)', () => {
-  it.each(['failed', 'completed'] as const)('removes a %s job with the same id first, so the new one is not ignored', async (state) => {
-    const old = job(state);
-    queue.getJob.mockResolvedValueOnce(old);
-    await addLotReservationExpiryJob(data, 5000);
-    expect(queue.getJob).toHaveBeenCalledWith('reservation-expiry-r1');
-    expect(old.remove).toHaveBeenCalledTimes(1);
-    expect(queue.add).toHaveBeenCalledWith('expire-reservation', data, { jobId: 'reservation-expiry-r1', delay: 5000 });
-  });
+  it.each(['failed', 'completed'] as const)(
+    'removes a %s job with the same id first, so the new one is not ignored',
+    async (state) => {
+      const old = job(state);
+      queue.getJob.mockResolvedValueOnce(old);
+      await addLotReservationExpiryJob(data, 5000);
+      expect(queue.getJob).toHaveBeenCalledWith('reservation-expiry-r1');
+      expect(old.remove).toHaveBeenCalledTimes(1);
+      expect(queue.add).toHaveBeenCalledWith('expire-reservation', data, {
+        jobId: 'reservation-expiry-r1',
+        delay: 5000,
+      });
+    },
+  );
 
   it('keeps a delayed (live) job and adds without removing', async () => {
     const live = job('delayed');
@@ -54,17 +72,24 @@ describe('addPurchaseVerificationJob (REV-235)', () => {
     queue.getJob.mockResolvedValueOnce(undefined);
     expect(await addPurchaseVerificationJob(data)).toBe(true);
     expect(queue.getJob).toHaveBeenCalledWith('verify-r1');
-    expect(queue.add).toHaveBeenCalledWith(VERIFY_JOB_NAME, data, { jobId: 'verify-r1', attempts: 4, backoff: { type: 'exponential', delay: 60_000 } });
+    expect(queue.add).toHaveBeenCalledWith(VERIFY_JOB_NAME, data, {
+      jobId: 'verify-r1',
+      attempts: 4,
+      backoff: { type: 'exponential', delay: 60_000 },
+    });
     expect(VERIFY_JOB_NAME).toBe('verify-purchase');
   });
 
-  it.each(['failed', 'completed'] as const)('removes a %s job with the same id first, so the new one is not ignored', async (state) => {
-    const old = job(state);
-    queue.getJob.mockResolvedValueOnce(old);
-    await addPurchaseVerificationJob(data);
-    expect(old.remove).toHaveBeenCalledTimes(1);
-    expect(queue.add).toHaveBeenCalledTimes(1);
-  });
+  it.each(['failed', 'completed'] as const)(
+    'removes a %s job with the same id first, so the new one is not ignored',
+    async (state) => {
+      const old = job(state);
+      queue.getJob.mockResolvedValueOnce(old);
+      await addPurchaseVerificationJob(data);
+      expect(old.remove).toHaveBeenCalledTimes(1);
+      expect(queue.add).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('keeps a live job', async () => {
     const live = job('delayed');

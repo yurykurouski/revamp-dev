@@ -1,5 +1,10 @@
 import { Worker, Job, UnrecoverableError } from 'bullmq';
-import { IDiscoveryJobData, IDiscoveryJobResult, IPlatformScanJobData, PLATFORM_SCAN_JOB_NAME } from '@revamp/shared-types';
+import {
+  IDiscoveryJobData,
+  IDiscoveryJobResult,
+  IPlatformScanJobData,
+  PLATFORM_SCAN_JOB_NAME,
+} from '@revamp/shared-types';
 import { failScan } from '@revamp/db';
 import { countCandidatesByStatus, sanitizeAuditError } from '@revamp/validation';
 import { redisConnection } from '../queues/connection.js';
@@ -8,13 +13,16 @@ import { PERMANENT_DISCOVERY_ERRORS } from '../services/discovery.constants.js';
 import { runDiscovery } from '../services/discovery.service.js';
 import { processPlatformScan } from './platform-scan.js';
 
-
 export const createDiscoveryWorker = (): Worker => {
-  const worker = new Worker<IDiscoveryJobData | IPlatformScanJobData, IDiscoveryJobResult | Record<string, unknown>>(
+  const worker = new Worker<
+    IDiscoveryJobData | IPlatformScanJobData,
+    IDiscoveryJobResult | Record<string, unknown>
+  >(
     QUEUE_NAMES.DISCOVERY,
     async (queued: Job<IDiscoveryJobData | IPlatformScanJobData>) => {
       // A platform scan (REV-237) carries no studio and writes only platform-owned records
-      if (queued.name === PLATFORM_SCAN_JOB_NAME) return processPlatformScan(queued as Job<IPlatformScanJobData>);
+      if (queued.name === PLATFORM_SCAN_JOB_NAME)
+        return processPlatformScan(queued as Job<IPlatformScanJobData>);
       const job = queued as Job<IDiscoveryJobData>;
       const { provider, niche, location, keyword, limit, excludeDomains } = job.data;
       console.log(
@@ -35,7 +43,8 @@ export const createDiscoveryWorker = (): Worker => {
         const assessments = result.candidates.flatMap((c) => (c.assessment ? [c.assessment] : []));
         if (assessments.length > 0) {
           const tally = (key: string) =>
-            assessments.filter((a) => (a.outcome === 'assessed' ? a.verdict : 'failed') === key).length;
+            assessments.filter((a) => (a.outcome === 'assessed' ? a.verdict : 'failed') === key)
+              .length;
           console.log(
             `[DiscoveryWorker] Job ${job.id} assessed ${assessments.length} site(s): good ${tally('good')}, ` +
               `maybe ${tally('maybe')}, poor ${tally('poor')}, could not assess ${tally('failed')}`,
@@ -59,11 +68,15 @@ export const createDiscoveryWorker = (): Worker => {
   );
 
   worker.on('failed', async (job, err) => {
-    console.error(`[DiscoveryWorker] Job ${job?.id} failed permanently or will retry:`, err.message);
+    console.error(
+      `[DiscoveryWorker] Job ${job?.id} failed permanently or will retry:`,
+      err.message,
+    );
     // REV-237: a platform scan that has no attempts left (or failed for good) must not stay RUNNING and block its area,
     // also when the job stalled and the processor never got to fail it
     if (job?.name === PLATFORM_SCAN_JOB_NAME) {
-      const exhausted = job.attemptsMade >= (job.opts?.attempts ?? 1) || err instanceof UnrecoverableError;
+      const exhausted =
+        job.attemptsMade >= (job.opts?.attempts ?? 1) || err instanceof UnrecoverableError;
       const scanId = (job.data as IPlatformScanJobData).scanId;
       if (exhausted && scanId) {
         try {

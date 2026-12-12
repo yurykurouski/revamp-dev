@@ -5,11 +5,21 @@ const parse = (query: string) => parseMarketParams(new URLSearchParams(query));
 
 describe('parseMarketParams (REV-238)', () => {
   it('reads valid filters and the page', () => {
-    expect(parse('niche=dental&band=C&city=%20Warsaw%20&page=3')).toEqual({ niche: 'dental', band: 'C', city: 'Warsaw', page: 3 });
+    expect(parse('niche=dental&band=C&city=%20Warsaw%20&page=3')).toEqual({
+      niche: 'dental',
+      band: 'C',
+      city: 'Warsaw',
+      page: 3,
+    });
   });
 
   it('drops invalid values instead of sending them', () => {
-    expect(parse('niche=pirates&band=E&city=%20%20&page=0')).toEqual({ niche: undefined, band: undefined, city: undefined, page: 1 });
+    expect(parse('niche=pirates&band=E&city=%20%20&page=0')).toEqual({
+      niche: undefined,
+      band: undefined,
+      city: undefined,
+      page: 1,
+    });
     expect(parse('page=1.5').page).toBe(1);
     expect(parse('page=abc').page).toBe(1);
     expect(parse('').page).toBe(1);

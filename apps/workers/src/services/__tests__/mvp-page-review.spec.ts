@@ -4,7 +4,15 @@ import { VALID } from './fixtures/page-gen/page.js';
 
 // The self-review's renderer (REV-143): the page as it will be published, minus the tracker, at desktop and mobile width
 
-const THEME = { primary: '#0a5c8a', accent: '#f2a900', bg: '#ffffff', surface: '#f5f7fa', text: '#111111', fontHeading: 'serif', fontBody: 'sans-serif' };
+const THEME = {
+  primary: '#0a5c8a',
+  accent: '#f2a900',
+  bg: '#ffffff',
+  surface: '#f5f7fa',
+  text: '#111111',
+  fontHeading: 'serif',
+  fontBody: 'sans-serif',
+};
 const FINISH = {
   businessName: 'Falco-Dent',
   language: 'pl',
@@ -33,7 +41,10 @@ describe('pageReviewRenderer (REV-143)', () => {
     const { calls, browser } = fakeBrowser();
     const shots = await pageReviewRenderer(FINISH, browser)(VALID, THEME);
 
-    expect(REVIEW_VIEWPORTS).toEqual({ desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } });
+    expect(REVIEW_VIEWPORTS).toEqual({
+      desktop: { width: 1440, height: 900 },
+      mobile: { width: 390, height: 844 },
+    });
     expect(calls.map((c) => c.options)).toEqual([
       { width: 1440, height: 900, deviceScaleFactor: 1, fullPage: true },
       { width: 390, height: 844, deviceScaleFactor: 1, fullPage: true },

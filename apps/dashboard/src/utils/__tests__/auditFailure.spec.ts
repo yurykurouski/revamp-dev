@@ -9,7 +9,9 @@ describe('audit failure helpers (REV-44)', () => {
   });
 
   it('builds a reject reason from the audit error', () => {
-    expect(auditFailureRejectReason('net::ERR_CERT_DATE_INVALID')).toBe('Audit failed: net::ERR_CERT_DATE_INVALID');
+    expect(auditFailureRejectReason('net::ERR_CERT_DATE_INVALID')).toBe(
+      'Audit failed: net::ERR_CERT_DATE_INVALID',
+    );
   });
 
   it('keeps the reason within the 200-character limit of the reject endpoint', () => {

@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Box, Button, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, TextField } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+} from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { NicheType } from '@revamp/shared-types';
 import { useDemand, useStartScan } from '../../hooks/useAdmin.js';
@@ -24,14 +35,20 @@ export const DemandTab: React.FC = () => {
   }, [minText]);
   const demand = useDemand({ minStudios });
   const scan = useStartScan();
-  const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | null>(
+    null,
+  );
 
   const startScan = (niche: NicheType, city: string) => {
     setNotice(null);
     scan.mutate(
       { niche, city },
       {
-        onSuccess: () => setNotice({ severity: 'success', text: t('admin.demand.scanQueued', { niche: nicheLabel(t, niche), city }) }),
+        onSuccess: () =>
+          setNotice({
+            severity: 'success',
+            text: t('admin.demand.scanQueued', { niche: nicheLabel(t, niche), city }),
+          }),
         onError: (error) => setNotice({ severity: 'error', text: marketErrorMessage(t, error) }),
       },
     );
@@ -73,7 +90,12 @@ export const DemandTab: React.FC = () => {
                 <TableCell>{row.city}</TableCell>
                 <TableCell align="right">{row.studios}</TableCell>
                 <TableCell align="right">
-                  <Button size="small" variant="outlined" disabled={scan.isPending} onClick={() => startScan(row.niche, row.city)}>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    disabled={scan.isPending}
+                    onClick={() => startScan(row.niche, row.city)}
+                  >
                     {t('admin.demand.scan')}
                   </Button>
                 </TableCell>

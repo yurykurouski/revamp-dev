@@ -1,5 +1,22 @@
 import React, { useState } from 'react';
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Pagination, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Pagination,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { IPlatformEmailView, Serialized } from '@revamp/shared-types';
 import { usePlatformEmails } from '../../hooks/useAdmin.js';
@@ -33,7 +50,13 @@ export const PlatformOutboxTab: React.FC = () => {
     // `navigator.clipboard` is missing on an insecure page; either way the notice says so instead of a silent nothing
     Promise.resolve()
       .then(() => navigator.clipboard.writeText(text))
-      .catch((error: unknown) => setCopyError(t('admin.outbox.copyFailed', { error: error instanceof Error ? error.message : String(error) })));
+      .catch((error: unknown) =>
+        setCopyError(
+          t('admin.outbox.copyFailed', {
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        ),
+      );
   };
 
   return (
@@ -59,16 +82,27 @@ export const PlatformOutboxTab: React.FC = () => {
             </TableHead>
             <TableBody>
               {emails.data.items.map((mail) => (
-                <TableRow key={mail.id} hover data-testid="outbox-row" onClick={() => {
+                <TableRow
+                  key={mail.id}
+                  hover
+                  data-testid="outbox-row"
+                  onClick={() => {
                     setCopyError(null);
                     setOpen(mail);
-                  }} sx={{ cursor: 'pointer' }}>
+                  }}
+                  sx={{ cursor: 'pointer' }}
+                >
                   <TableCell>{formatDateTime(mail.createdAt, language)}</TableCell>
                   <TableCell>{mail.to}</TableCell>
                   <TableCell>{mail.subject}</TableCell>
                   <TableCell>{t(`admin.outbox.kinds.${mail.kind}`)}</TableCell>
                   <TableCell>
-                    <Chip size="small" color="warning" variant="outlined" label={t('admin.outbox.simulated')} />
+                    <Chip
+                      size="small"
+                      color="warning"
+                      variant="outlined"
+                      label={t('admin.outbox.simulated')}
+                    />
                   </TableCell>
                 </TableRow>
               ))}
@@ -82,15 +116,35 @@ export const PlatformOutboxTab: React.FC = () => {
           page={page}
           onChange={(_event, next) => setPage(next)}
           aria-label={t('admin.pages')}
-          getItemAriaLabel={(type, n) => (type === 'page' ? t('market.pageNumber', { page: n }) : type === 'previous' ? t('market.previousPage') : type === 'next' ? t('market.nextPage') : '')}
+          getItemAriaLabel={(type, n) =>
+            type === 'page'
+              ? t('market.pageNumber', { page: n })
+              : type === 'previous'
+                ? t('market.previousPage')
+                : type === 'next'
+                  ? t('market.nextPage')
+                  : ''
+          }
         />
       )}
-      <Dialog open={open !== null} onClose={close} fullWidth maxWidth="md" aria-labelledby="outbox-dialog-title">
+      <Dialog
+        open={open !== null}
+        onClose={close}
+        fullWidth
+        maxWidth="md"
+        aria-labelledby="outbox-dialog-title"
+      >
         {open && (
           <>
             <DialogTitle id="outbox-dialog-title">{open.subject}</DialogTitle>
             <DialogContent>
-              <Chip size="small" color="warning" variant="outlined" label={t('admin.outbox.simulated')} sx={{ mb: 1.5 }} />
+              <Chip
+                size="small"
+                color="warning"
+                variant="outlined"
+                label={t('admin.outbox.simulated')}
+                sx={{ mb: 1.5 }}
+              />
               <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                 {t('admin.outbox.from')}: {open.from}
               </Typography>
@@ -102,14 +156,24 @@ export const PlatformOutboxTab: React.FC = () => {
                   {copyError}
                 </Alert>
               )}
-              <Box component="pre" sx={{ m: 0, p: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'monospace', fontSize: '0.8125rem', bgcolor: 'action.hover', borderRadius: 1 }}>
+              <Box
+                component="pre"
+                sx={{
+                  m: 0,
+                  p: 1.5,
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  fontFamily: 'monospace',
+                  fontSize: '0.8125rem',
+                  bgcolor: 'action.hover',
+                  borderRadius: 1,
+                }}
+              >
                 {open.text}
               </Box>
             </DialogContent>
             <DialogActions>
-              {link && (
-                <Button onClick={() => copy(link)}>{t('admin.outbox.copyLink')}</Button>
-              )}
+              {link && <Button onClick={() => copy(link)}>{t('admin.outbox.copyLink')}</Button>}
               <Button onClick={close}>{t('admin.outbox.close')}</Button>
             </DialogActions>
           </>

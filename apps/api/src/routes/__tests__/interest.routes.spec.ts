@@ -16,14 +16,32 @@ import { env } from '../../config/env.js';
 import { signSessionToken } from '../../services/token.js';
 import { closeServer, listenOnLoopback } from './loopback-server.js';
 
-vi.mock('../../queues/audit.queue.js', () => ({ addAuditJob: vi.fn(), addPlatformAuditJob: vi.fn(), auditQueue: {} }));
+vi.mock('../../queues/audit.queue.js', () => ({
+  addAuditJob: vi.fn(),
+  addPlatformAuditJob: vi.fn(),
+  auditQueue: {},
+}));
 vi.mock('../../queues/ai.queue.js', () => ({ addAiGenerationJob: vi.fn(), aiGenerationQueue: {} }));
 vi.mock('../../queues/deploy.queue.js', () => ({ deployQueue: {} }));
-vi.mock('../../queues/email.queue.js', () => ({ addEmailDispatchJob: vi.fn(), calculateDispatchDelay: vi.fn(), emailQueue: {} }));
+vi.mock('../../queues/email.queue.js', () => ({
+  addEmailDispatchJob: vi.fn(),
+  calculateDispatchDelay: vi.fn(),
+  emailQueue: {},
+}));
 vi.mock('../../queues/email-test.queue.js', () => ({ sendTestEmailJob: vi.fn() }));
-vi.mock('../../queues/mvp-page.queue.js', () => ({ runMvpPageJob: vi.fn(), MVP_PAGE_CHANGE_WAIT_MS: 1, MVP_PAGE_PUBLISH_WAIT_MS: 1 }));
-vi.mock('../../queues/discovery.queue.js', () => ({ addDiscoveryJob: vi.fn(), getDiscoveryJob: vi.fn(), discoveryQueue: {} }));
-vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', get: vi.fn(), disconnect: vi.fn() } }));
+vi.mock('../../queues/mvp-page.queue.js', () => ({
+  runMvpPageJob: vi.fn(),
+  MVP_PAGE_CHANGE_WAIT_MS: 1,
+  MVP_PAGE_PUBLISH_WAIT_MS: 1,
+}));
+vi.mock('../../queues/discovery.queue.js', () => ({
+  addDiscoveryJob: vi.fn(),
+  getDiscoveryJob: vi.fn(),
+  discoveryQueue: {},
+}));
+vi.mock('../../queues/connection.js', () => ({
+  redisConnection: { status: 'ready', get: vi.fn(), disconnect: vi.fn() },
+}));
 
 const PREFIX = env.API_PREFIX;
 let mongo: MongoMemoryReplSet;
@@ -40,15 +58,26 @@ let B: Who;
 let admin: Who;
 
 async function account(email: string): Promise<Who> {
-  const { organization, user } = await createOrganizationWithOwner({ email, passwordHash: 'x', organizationName: `Studio ${++n}` });
+  const { organization, user } = await createOrganizationWithOwner({
+    email,
+    passwordHash: 'x',
+    organizationName: `Studio ${++n}`,
+  });
   const userId = String(user._id);
   const organizationId = String(organization._id);
-  return { userId, organizationId, token: signSessionToken({ userId, organizationId, role: 'owner' }) };
+  return {
+    userId,
+    organizationId,
+    token: signSessionToken({ userId, organizationId, role: 'owner' }),
+  };
 }
 const as = (who: Who) => ({
-  get: (url: string) => request(server).get(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
-  post: (url: string) => request(server).post(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
-  delete: (url: string) => request(server).delete(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
+  get: (url: string) =>
+    request(server).get(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
+  post: (url: string) =>
+    request(server).post(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
+  delete: (url: string) =>
+    request(server).delete(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
 });
 
 beforeAll(async () => {
@@ -97,7 +126,7 @@ describe('POST /interests', () => {
     expect(await Interest.countDocuments()).toBe(0);
   });
 
-  it('refuses a duplicate with 409 and the studio\'s own id, whatever the case and spaces of the city', async () => {
+  it("refuses a duplicate with 409 and the studio's own id, whatever the case and spaces of the city", async () => {
     const first = await as(A).post('/interests').send({ niche: 'dental', city: 'Vilnius' });
     const second = await as(A).post('/interests').send({ niche: 'dental', city: ' VILNIUS ' });
     expect(second.status).toBe(409);
@@ -107,10 +136,18 @@ describe('POST /interests', () => {
   });
 
   it('allows the same niche and city for another studio, and another niche or city for the same one', async () => {
-    expect((await as(A).post('/interests').send({ niche: 'dental', city: 'Vilnius' })).status).toBe(201);
-    expect((await as(B).post('/interests').send({ niche: 'dental', city: 'Vilnius' })).status).toBe(201);
-    expect((await as(A).post('/interests').send({ niche: 'auto', city: 'Vilnius' })).status).toBe(201);
-    expect((await as(A).post('/interests').send({ niche: 'dental', city: 'Kaunas' })).status).toBe(201);
+    expect((await as(A).post('/interests').send({ niche: 'dental', city: 'Vilnius' })).status).toBe(
+      201,
+    );
+    expect((await as(B).post('/interests').send({ niche: 'dental', city: 'Vilnius' })).status).toBe(
+      201,
+    );
+    expect((await as(A).post('/interests').send({ niche: 'auto', city: 'Vilnius' })).status).toBe(
+      201,
+    );
+    expect((await as(A).post('/interests').send({ niche: 'dental', city: 'Kaunas' })).status).toBe(
+      201,
+    );
   });
 
   it('two concurrent posts of one interest give one 201 and one 409 naming the first one', async () => {
@@ -140,20 +177,26 @@ describe('POST /interests', () => {
     const res = await as(A).post('/interests').send({ niche: 'auto', city: 'Over' });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('INTEREST_LIMIT_REACHED');
-    expect(await Interest.countDocuments({ tenantId: A.organizationId })).toBe(MAX_INTERESTS_PER_STUDIO);
+    expect(await Interest.countDocuments({ tenantId: A.organizationId })).toBe(
+      MAX_INTERESTS_PER_STUDIO,
+    );
     expect((await as(B).post('/interests').send({ niche: 'auto', city: 'Over' })).status).toBe(201);
   });
 });
 
 describe('GET /interests', () => {
-  it('lists only the studio\'s own interests, newest first, with the API keys', async () => {
+  it("lists only the studio's own interests, newest first, with the API keys", async () => {
     const one = await as(A).post('/interests').send({ niche: 'dental', city: 'Vilnius' });
     const two = await as(A).post('/interests').send({ niche: 'auto', city: 'Kaunas' });
     await as(B).post('/interests').send({ niche: 'beauty', city: 'Riga' });
     const res = await as(A).get('/interests');
     expect(res.status).toBe(200);
-    expect(res.body.data.map((i: { id: string }) => i.id)).toEqual([two.body.data.id, one.body.data.id]);
-    for (const row of res.body.data) expect(Object.keys(row).sort()).toEqual(['city', 'createdAt', 'id', 'niche']);
+    expect(res.body.data.map((i: { id: string }) => i.id)).toEqual([
+      two.body.data.id,
+      one.body.data.id,
+    ]);
+    for (const row of res.body.data)
+      expect(Object.keys(row).sort()).toEqual(['city', 'createdAt', 'id', 'niche']);
     expect((await as(B).get('/interests')).body.data).toHaveLength(1);
   });
 
@@ -173,7 +216,7 @@ describe('DELETE /interests/:id', () => {
     expect(again.body.error.code).toBe('INTEREST_NOT_FOUND');
   });
 
-  it('answers another studio\'s id like a missing one and leaves it in place', async () => {
+  it("answers another studio's id like a missing one and leaves it in place", async () => {
     const made = await as(A).post('/interests').send({ niche: 'dental', city: 'Vilnius' });
     const other = await as(B).delete(`/interests/${made.body.data.id}`);
     const absent = await as(B).delete(`/interests/${new Types.ObjectId()}`);
@@ -190,9 +233,14 @@ describe('DELETE /interests/:id', () => {
 describe('roles', () => {
   it('lets a viewer read and refuses it POST and DELETE with 403', async () => {
     const made = await as(A).post('/interests').send({ niche: 'dental', city: 'Vilnius' });
-    await Membership.updateOne({ userId: A.userId, organizationId: A.organizationId }, { role: 'viewer' });
+    await Membership.updateOne(
+      { userId: A.userId, organizationId: A.organizationId },
+      { role: 'viewer' },
+    );
     expect((await as(A).get('/interests')).status).toBe(200);
-    expect((await as(A).post('/interests').send({ niche: 'auto', city: 'Kaunas' })).status).toBe(403);
+    expect((await as(A).post('/interests').send({ niche: 'auto', city: 'Kaunas' })).status).toBe(
+      403,
+    );
     expect((await as(A).delete(`/interests/${made.body.data.id}`)).status).toBe(403);
     expect(await Interest.countDocuments()).toBe(1);
   });
@@ -218,20 +266,28 @@ describe('GET /admin/demand', () => {
   it('uses the oldest spelling as the city', async () => {
     await as(B).post('/interests').send({ niche: 'beauty', city: 'RIGA' });
     await as(A).post('/interests').send({ niche: 'beauty', city: 'riga' });
-    expect((await as(admin).get('/admin/demand')).body.data).toEqual([{ niche: 'beauty', city: 'RIGA', studios: 2 }]);
+    expect((await as(admin).get('/admin/demand')).body.data).toEqual([
+      { niche: 'beauty', city: 'RIGA', studios: 2 },
+    ]);
   });
 
   it('counts a studio once however many interests it has in a city', async () => {
     // Same studio, same niche and city key can only exist once; the count is by studio, so a second niche stays a second row
     await as(A).post('/interests').send({ niche: 'dental', city: 'Vilnius' });
     await as(A).post('/interests').send({ niche: 'dental', city: 'vilnius' });
-    expect((await as(admin).get('/admin/demand')).body.data).toEqual([{ niche: 'dental', city: 'Vilnius', studios: 1 }]);
+    expect((await as(admin).get('/admin/demand')).body.data).toEqual([
+      { niche: 'dental', city: 'Vilnius', studios: 1 },
+    ]);
   });
 
   it('filters by niche and minStudios', async () => {
     await seed();
-    expect((await as(admin).get('/admin/demand?niche=auto')).body.data).toEqual([{ niche: 'auto', city: 'Kaunas', studios: 1 }]);
-    expect((await as(admin).get('/admin/demand?minStudios=2')).body.data).toEqual([{ niche: 'dental', city: 'Vilnius', studios: 2 }]);
+    expect((await as(admin).get('/admin/demand?niche=auto')).body.data).toEqual([
+      { niche: 'auto', city: 'Kaunas', studios: 1 },
+    ]);
+    expect((await as(admin).get('/admin/demand?minStudios=2')).body.data).toEqual([
+      { niche: 'dental', city: 'Vilnius', studios: 2 },
+    ]);
     expect((await as(admin).get('/admin/demand?minStudios=3')).body.data).toEqual([]);
     expect((await as(admin).get('/admin/demand?minStudios=&niche=')).body.data).toHaveLength(2);
   });
@@ -243,10 +299,21 @@ describe('GET /admin/demand', () => {
 
   it('never names a studio, a user or an interest', async () => {
     await seed();
-    const ids = [...(await Interest.find().lean()).flatMap((i) => [String(i._id), String(i.tenantId), String(i.createdBy)]), A.organizationId, B.organizationId, A.userId, B.userId];
+    const ids = [
+      ...(await Interest.find().lean()).flatMap((i) => [
+        String(i._id),
+        String(i.tenantId),
+        String(i.createdBy),
+      ]),
+      A.organizationId,
+      B.organizationId,
+      A.userId,
+      B.userId,
+    ];
     const text = JSON.stringify((await as(admin).get('/admin/demand')).body);
     for (const id of ids) expect(text).not.toContain(id);
-    for (const row of (await as(admin).get('/admin/demand')).body.data) expect(Object.keys(row).sort()).toEqual(['city', 'niche', 'studios']);
+    for (const row of (await as(admin).get('/admin/demand')).body.data)
+      expect(Object.keys(row).sort()).toEqual(['city', 'niche', 'studios']);
   });
 
   it('answers 403 to a studio that is not a platform admin and 401 without a token', async () => {

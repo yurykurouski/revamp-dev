@@ -40,7 +40,14 @@ const Swatch: React.FC<{ color: string; size?: number }> = ({ color, size = 18 }
  * colors first; the text's contrast on the background and the surface is checked as the operator picks, and Apply
  * publishes the five together only when both reach AA. No model is called.
  */
-export const MvpColorControls: React.FC<MvpColorControlsProps> = ({ seed, saved, brand, disabled, onApply, onReset }) => {
+export const MvpColorControls: React.FC<MvpColorControlsProps> = ({
+  seed,
+  saved,
+  brand,
+  disabled,
+  onApply,
+  onReset,
+}) => {
   const { t } = useTranslation();
   const [role, setRole] = useState<MvpColorRole>('primary');
   const [draft, setDraft] = useState<MvpColors>(seed);
@@ -52,7 +59,8 @@ export const MvpColorControls: React.FC<MvpColorControlsProps> = ({ seed, saved,
     setDraft(seed);
   }
 
-  const set = (value: string) => setDraft((current) => ({ ...current, [role]: value.trim().toLowerCase() }));
+  const set = (value: string) =>
+    setDraft((current) => ({ ...current, [role]: value.trim().toLowerCase() }));
   const contrast = colorContrast(draft);
   const changed = MVP_COLOR_ROLES.some((r) => draft[r] !== seed[r]);
 
@@ -64,7 +72,11 @@ export const MvpColorControls: React.FC<MvpColorControlsProps> = ({ seed, saved,
           {t('mvpPage.colors.title')}
         </Typography>
       </Box>
-      <Box role="group" aria-label={t('mvpPage.colors.title')} sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+      <Box
+        role="group"
+        aria-label={t('mvpPage.colors.title')}
+        sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}
+      >
         {MVP_COLOR_ROLES.map((r) => (
           <Button
             key={r}
@@ -84,9 +96,12 @@ export const MvpColorControls: React.FC<MvpColorControlsProps> = ({ seed, saved,
       </Box>
       {brand.length > 0 && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {t('mvpPage.colors.brand')}
           </Typography>
           {brand.map((color, index) => (
@@ -114,7 +129,14 @@ export const MvpColorControls: React.FC<MvpColorControlsProps> = ({ seed, saved,
           disabled={disabled}
           value={HEX.test(draft[role]) ? draft[role] : '#000000'}
           onChange={(event: React.ChangeEvent<HTMLInputElement>) => set(event.target.value)}
-          sx={{ width: 36, height: 32, p: 0, border: 'none', backgroundColor: 'transparent', cursor: 'pointer' }}
+          sx={{
+            width: 36,
+            height: 32,
+            p: 0,
+            border: 'none',
+            backgroundColor: 'transparent',
+            cursor: 'pointer',
+          }}
         />
         <TextField
           size="small"
@@ -126,20 +148,40 @@ export const MvpColorControls: React.FC<MvpColorControlsProps> = ({ seed, saved,
           data-testid="mvp-color-hex"
           sx={{ width: 120 }}
           slotProps={{
-            htmlInput: { maxLength: 7, spellCheck: false }
+            htmlInput: { maxLength: 7, spellCheck: false },
           }}
         />
       </Box>
-      <Typography variant="caption" color={contrast.ok ? 'text.secondary' : 'warning.main'} role="status">
+      <Typography
+        variant="caption"
+        color={contrast.ok ? 'text.secondary' : 'warning.main'}
+        role="status"
+      >
         {!contrast.valid
           ? t('mvpPage.colors.invalid')
           : contrast.ok
             ? t('mvpPage.colors.contrast', { bg: contrast.onBg, surface: contrast.onSurface })
             : t('mvpPage.colors.contrastLow', { min: MVP_MIN_CONTRAST })}
       </Typography>
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+          alignItems: 'center',
+          gap: 1,
+          flexWrap: 'wrap',
+        }}
+      >
         {saved && (
-          <Button size="small" variant="text" color="inherit" disabled={disabled} onClick={onReset} data-testid="mvp-colors-reset" sx={{ mr: 'auto' }}>
+          <Button
+            size="small"
+            variant="text"
+            color="inherit"
+            disabled={disabled}
+            onClick={onReset}
+            data-testid="mvp-colors-reset"
+            sx={{ mr: 'auto' }}
+          >
             {t('mvpPage.colors.reset')}
           </Button>
         )}

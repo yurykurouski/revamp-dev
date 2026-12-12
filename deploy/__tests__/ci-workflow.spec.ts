@@ -40,8 +40,11 @@ const readWorkflow = (): { raw: string; wf: Workflow } => {
 };
 
 const rootScripts = (): Record<string, string> =>
-  (JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as { scripts: Record<string, string> })
-    .scripts;
+  (
+    JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as {
+      scripts: Record<string, string>;
+    }
+  ).scripts;
 
 const runs = (job: Job): string[] => job.steps.flatMap((s) => (s.run ? [s.run] : []));
 
@@ -69,12 +72,13 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(wf.jobs.gates?.name).toBe('Gates');
   });
 
-  it('runs the audit gate (REV-262) right after install, then the gates in order: build:packages, typecheck, lint, tests with coverage (REV-179, in place of npm test), build', () => {
+  it('runs the audit gate (REV-262) right after install, then the format check (REV-272), then the gates in order: build:packages, typecheck, lint, tests with coverage (REV-179, in place of npm test), build', () => {
     const { wf } = readWorkflow();
     const commands = runs(wf.jobs.gates).filter((r) => r.startsWith('npm '));
     expect(commands).toEqual([
       'npm ci',
       'npm audit --audit-level=high',
+      'npm run format:check',
       'npm run build:packages',
       'npm run typecheck',
       'npm run lint',
@@ -84,10 +88,44 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     ]);
   });
 
+  it('runs Prettier as the format check, with no write flag (REV-272)', () => {
+    const scripts = rootScripts();
+    expect(scripts['format:check']).toBe('prettier --check .');
+    expect(scripts['format']).toBe('prettier --write .');
+    const { wf } = readWorkflow();
+    const steps = wf.jobs.gates.steps;
+    const check = steps.findIndex((s) => s.run === 'npm run format:check');
+    expect(check).toBeGreaterThanOrEqual(0);
+    expect(steps[check]!.name).toBe('Format check');
+    expect(check).toBeLessThan(steps.findIndex((s) => s.run === 'npm run lint'));
+    expect(check).toBeLessThan(steps.findIndex((s) => s.run?.includes('playwright install')));
+  });
+
+  it('ignores what must not be reformatted (REV-272)', () => {
+    const lines = fs
+      .readFileSync(path.join(rootDir, '.prettierignore'), 'utf-8')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'));
+    for (const entry of [
+      '*.md',
+      'package-lock.json',
+      '**/__tests__/fixtures/',
+      '**/__snapshots__/',
+      '**/dist/',
+      '**/coverage/',
+      '.claude/',
+    ]) {
+      expect(lines).toContain(entry);
+    }
+  });
+
   it('installs the Playwright Chromium the browser tests need before running them', () => {
     const { wf } = readWorkflow();
     const all = runs(wf.jobs.gates);
-    const install = all.findIndex((r) => r.includes('playwright install') && r.includes('chromium'));
+    const install = all.findIndex(
+      (r) => r.includes('playwright install') && r.includes('chromium'),
+    );
     expect(install).toBeGreaterThanOrEqual(0);
     expect(install).toBeLessThan(all.indexOf('npm run test:coverage'));
   });
@@ -110,7 +148,9 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     const { wf } = readWorkflow();
     const steps = wf.jobs.gates.steps;
     const cache = steps.findIndex(
-      (s) => s.uses?.startsWith('actions/cache@') && String(s.with?.['path'] ?? '').includes('mongodb-binaries'),
+      (s) =>
+        s.uses?.startsWith('actions/cache@') &&
+        String(s.with?.['path'] ?? '').includes('mongodb-binaries'),
     );
     // mongodb-memory-server's postinstall downloads the binary during npm ci, so the cache is restored
     // before it, and MONGOMS_DOWNLOAD_DIR points both the download and the tests at the cached path
@@ -118,9 +158,11 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(cache).toBeGreaterThanOrEqual(0);
     expect(cache).toBeLessThan(install);
     expect(wf.jobs.gates.env?.['MONGOMS_DOWNLOAD_DIR']).toBe(steps[cache]!.with?.['path']);
-    const pinned = (JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as {
-      config?: { mongodbMemoryServer?: { version?: string } };
-    }).config?.mongodbMemoryServer?.version;
+    const pinned = (
+      JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as {
+        config?: { mongodbMemoryServer?: { version?: string } };
+      }
+    ).config?.mongodbMemoryServer?.version;
     expect(pinned).toMatch(/^7\.0\.\d+$/);
     expect(String(steps[cache]!.with?.['key'])).toContain(`mongodb-${pinned}`);
   });
@@ -167,7 +209,9 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(installIndex).toBeGreaterThan(stackIndex);
     expect(installIndex).toBeLessThan(scanIndex);
     expect(job.steps[installIndex]?.run).toContain('--ignore-scripts');
-    expect(job.steps.find((s) => s.uses?.startsWith('actions/setup-node@'))?.with?.cache).toBe('npm');
+    expect(job.steps.find((s) => s.uses?.startsWith('actions/setup-node@'))?.with?.cache).toBe(
+      'npm',
+    );
     expect(names[scanIndex]).toBe('Scan images for known CVEs');
     expect(job.steps[scanIndex]?.run).toContain('--tag test');
     expect(job.steps[scanIndex]?.run).toContain('--cache-dir ~/.cache/trivy-ci');
@@ -226,7 +270,11 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(wf.jobs.deploy.permissions).toEqual({ contents: 'read', packages: 'read' });
     expect(wf.jobs.gates.permissions).toBeUndefined();
     expect(wf.jobs['image-retention'].permissions).toEqual({ contents: 'read', packages: 'write' });
-    expect(raw.split('\n').filter((line) => !line.trim().startsWith('#') && line.includes('packages: write'))).toHaveLength(2);
+    expect(
+      raw
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('#') && line.includes('packages: write')),
+    ).toHaveLength(2);
     expect(raw).not.toMatch(/permissions:\s*write-all/);
   });
 
@@ -238,9 +286,15 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(login?.env?.['REGISTRY_TOKEN']).toBe('${{ github.token }}');
     const commands = runs(wf.jobs.images).join('\n');
     expect(commands).toContain('IMAGE_TAG="${GITHUB_SHA::12}"');
-    expect(commands).toContain('docker compose -f docker-compose.prod.yml build --pull --provenance=false api workers dashboard');
-    expect(commands).toContain('docker compose -f docker-compose.prod.yml push api workers dashboard');
-    expect(commands.indexOf('docker-compose.prod.yml build')).toBeLessThan(commands.indexOf('docker-compose.prod.yml push'));
+    expect(commands).toContain(
+      'docker compose -f docker-compose.prod.yml build --pull --provenance=false api workers dashboard',
+    );
+    expect(commands).toContain(
+      'docker compose -f docker-compose.prod.yml push api workers dashboard',
+    );
+    expect(commands.indexOf('docker-compose.prod.yml build')).toBeLessThan(
+      commands.indexOf('docker-compose.prod.yml push'),
+    );
     // The token never reaches a command line
     expect(commands).not.toMatch(/docker login[^\n]*(-p |--password )/);
   });
@@ -249,7 +303,9 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     const { wf } = readWorkflow();
     const steps = wf.jobs.images.steps;
     const baseIndex = steps.findIndex((s) => s.run?.includes('scripts/docker-images.mjs base'));
-    const buildIndex = steps.findIndex((s) => s.run?.includes('docker compose -f docker-compose.prod.yml build'));
+    const buildIndex = steps.findIndex((s) =>
+      s.run?.includes('docker compose -f docker-compose.prod.yml build'),
+    );
     const loginIndex = steps.findIndex((s) => s.run?.includes('docker login ghcr.io'));
     expect(baseIndex).toBeGreaterThan(loginIndex);
     expect(baseIndex).toBeLessThan(buildIndex);
@@ -258,7 +314,9 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(base).toContain('--registry ghcr.io/yurykurouski');
     expect(base).toContain('>> "$GITHUB_ENV"');
     // The script needs Node on the runner
-    expect(steps.findIndex((s) => s.uses?.startsWith('actions/setup-node'))).toBeLessThan(baseIndex);
+    expect(steps.findIndex((s) => s.uses?.startsWith('actions/setup-node'))).toBeLessThan(
+      baseIndex,
+    );
   });
 
   it('keeps the last image versions in GHCR in a job that never blocks the deploy (REV-266)', () => {
@@ -271,11 +329,20 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(retention.needs).toBe('images');
     expect(retention['continue-on-error']).toBe(true);
     expect(retention.if).toBe(wf.jobs.images.if);
-    expect(retention.strategy?.matrix?.package).toEqual(['revamp-api', 'revamp-workers', 'revamp-dashboard', 'revamp-node-base']);
-    const step = retention.steps.find((s) => s.uses?.startsWith('actions/delete-package-versions@'));
+    expect(retention.strategy?.matrix?.package).toEqual([
+      'revamp-api',
+      'revamp-workers',
+      'revamp-dashboard',
+      'revamp-node-base',
+    ]);
+    const step = retention.steps.find((s) =>
+      s.uses?.startsWith('actions/delete-package-versions@'),
+    );
     expect(step?.with?.['package-name']).toBe('${{ matrix.package }}');
     expect(step?.with?.['package-type']).toBe('container');
-    expect(step?.with?.['min-versions-to-keep']).toBe("${{ matrix.package == 'revamp-node-base' && 12 || 30 }}");
+    expect(step?.with?.['min-versions-to-keep']).toBe(
+      "${{ matrix.package == 'revamp-node-base' && 12 || 30 }}",
+    );
     // A failed clean-up must never hold back a release
     expect(wf.jobs.deploy.needs).toBe('images');
   });
@@ -300,7 +367,8 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
   it('sends the command the server-side deploy key gate allows (REV-211)', () => {
     const { wf } = readWorkflow();
     const deployStep = wf.jobs.deploy.steps.find((s) => s.run?.includes('deploy.sh'))!;
-    const remote = /"(set -e; cd [^"]*)"/.exec(deployStep.run!)![1]!
+    const remote = /"(set -e; cd [^"]*)"/
+      .exec(deployStep.run!)![1]!
       .replace('$remote_path', '/opt/revamp')
       .replace('$GITHUB_SHA', 'f'.repeat(40));
     const result = spawnSync('bash', [path.join(rootDir, 'deploy/ssh-gate.sh'), '--check'], {
@@ -317,7 +385,9 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(settings.run).toContain('::warning::Deploy skipped');
     expect(settings.run).toContain('configured=false');
     for (const name of ['Set up SSH', 'Deploy with deploy/deploy.sh']) {
-      expect(steps.find((s) => s.name === name)?.if).toBe("steps.settings.outputs.configured == 'true'");
+      expect(steps.find((s) => s.name === name)?.if).toBe(
+        "steps.settings.outputs.configured == 'true'",
+      );
     }
     // The images are pushed either way: the images job does not look at the deploy settings
     expect(JSON.stringify(wf.jobs.images)).not.toContain('DEPLOY_HOST');
@@ -332,7 +402,9 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
   it('reads every secret from GitHub secrets and holds no secret literal', () => {
     const { raw } = readWorkflow();
     const secretRefs = [...raw.matchAll(/\$\{\{\s*secrets\.([A-Z0-9_]+)\s*\}\}/g)].map((m) => m[1]);
-    expect(new Set(secretRefs)).toEqual(new Set(['DEPLOY_HOST', 'DEPLOY_USER', 'DEPLOY_SSH_KEY', 'DEPLOY_KNOWN_HOSTS']));
+    expect(new Set(secretRefs)).toEqual(
+      new Set(['DEPLOY_HOST', 'DEPLOY_USER', 'DEPLOY_SSH_KEY', 'DEPLOY_KNOWN_HOSTS']),
+    );
 
     const literals: RegExp[] = [
       /-----BEGIN [A-Z ]*PRIVATE KEY-----/,

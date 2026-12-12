@@ -44,7 +44,9 @@ export class BrandExtractorService {
     const clean = colorStr.trim().toLowerCase();
 
     // 1. Check rgb / rgba format: rgb(255, 0, 0) or rgba(255, 0, 0, 0.5)
-    const rgbMatch = clean.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/);
+    const rgbMatch = clean.match(
+      /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/,
+    );
     if (rgbMatch && rgbMatch[1] && rgbMatch[2] && rgbMatch[3]) {
       const alpha = rgbMatch[4] !== undefined ? parseFloat(rgbMatch[4]) : 1;
       if (alpha < 0.1) return null; // ignore transparent
@@ -80,7 +82,10 @@ export class BrandExtractorService {
    * Converts RGB components into normalized 6-character hex string (#RRGGBB)
    */
   static rgbToHex(rgb: RgbColor): string {
-    const toHex = (n: number) => Math.min(255, Math.max(0, Math.round(n))).toString(16).padStart(2, '0');
+    const toHex = (n: number) =>
+      Math.min(255, Math.max(0, Math.round(n)))
+        .toString(16)
+        .padStart(2, '0');
     return `#${toHex(rgb.r)}${toHex(rgb.g)}${toHex(rgb.b)}`;
   }
 
@@ -229,8 +234,12 @@ export class BrandExtractorService {
 
     // 5. Select Primary, Secondary, and Accent from centroids
     // Sort centroids by saturation and distinctiveness
-    const sortedBySaturation = [...centroids].sort((a, b) => this.getSaturation(b) - this.getSaturation(a));
-    const sortedByLuminance = [...centroids].sort((a, b) => this.getLuminance(a) - this.getLuminance(b));
+    const sortedBySaturation = [...centroids].sort(
+      (a, b) => this.getSaturation(b) - this.getSaturation(a),
+    );
+    const sortedByLuminance = [...centroids].sort(
+      (a, b) => this.getLuminance(a) - this.getLuminance(b),
+    );
 
     const accentColor = this.rgbToHex(sortedBySaturation[0]!);
     const primaryColor = this.rgbToHex(centroids[0]!);
@@ -250,7 +259,11 @@ export class BrandExtractorService {
   /**
    * Generates a modern vector SVG Monogram data URI when no image logo is present
    */
-  static generateMonogramSvg(businessName: string = 'Revamp', primaryColor: string = '#2563eb', accentColor: string = '#06b6d4'): string {
+  static generateMonogramSvg(
+    businessName: string = 'Revamp',
+    primaryColor: string = '#2563eb',
+    accentColor: string = '#06b6d4',
+  ): string {
     // Extract 1 or 2 letter initials
     const words = businessName.trim().split(/\s+/).filter(Boolean);
     let initials = 'R';
@@ -284,7 +297,12 @@ export class BrandExtractorService {
       // split comma-separated font stacks: "Inter, sans-serif" -> ["Inter", "sans-serif"]
       const parts = f.split(',').map((p) => p.replace(/['"]/g, '').trim());
       for (const p of parts) {
-        if (p && !['inherit', 'initial', 'unset', '-apple-system', 'blinkmacsystemfont'].includes(p.toLowerCase())) {
+        if (
+          p &&
+          !['inherit', 'initial', 'unset', '-apple-system', 'blinkmacsystemfont'].includes(
+            p.toLowerCase(),
+          )
+        ) {
           set.add(p);
         }
       }
@@ -310,7 +328,12 @@ export class BrandExtractorService {
    */
   static sanitizeEmail(email?: string): string | undefined {
     if (!email || typeof email !== 'string') return undefined;
-    const clean = email.trim().replace(/^mailto:/i, '').split('?')[0]?.trim().toLowerCase();
+    const clean = email
+      .trim()
+      .replace(/^mailto:/i, '')
+      .split('?')[0]
+      ?.trim()
+      .toLowerCase();
     if (!clean) return undefined;
     const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
     if (!emailRegex.test(clean)) {
@@ -322,9 +345,16 @@ export class BrandExtractorService {
   /**
    * Aggregates raw in-page extraction data into structured BrandIdentityResult
    */
-  static processBrandData(rawData: RawBrandExtractionData, businessName: string = 'Business'): BrandIdentityResult {
+  static processBrandData(
+    rawData: RawBrandExtractionData,
+    businessName: string = 'Business',
+  ): BrandIdentityResult {
     const palette = this.ensureReadablePalette(this.clusterPalette(rawData.colors));
-    const monogramSvg = this.generateMonogramSvg(businessName, palette.primaryColor, palette.accentColor);
+    const monogramSvg = this.generateMonogramSvg(
+      businessName,
+      palette.primaryColor,
+      palette.accentColor,
+    );
     const fontFamilies = this.sanitizeFontFamilies(rawData.fontFamilies);
 
     const logoUrl = rawData.logoUrl || monogramSvg;
@@ -341,7 +371,9 @@ export class BrandExtractorService {
         150,
       ),
       workingHours: this.sanitizeText(
-        structured?.openingHours || content?.workingHoursText || this.withDigits(rawData.workingHours),
+        structured?.openingHours ||
+          content?.workingHoursText ||
+          this.withDigits(rawData.workingHours),
         100,
       ),
       socialLinks: rawData.socialLinks || [],
@@ -352,7 +384,8 @@ export class BrandExtractorService {
       ...(content?.serviceItems || []).map((s) => s.title),
     ];
     const services = serviceTitles.filter(
-      (title, idx) => serviceTitles.findIndex((t) => t.toLowerCase() === title.toLowerCase()) === idx,
+      (title, idx) =>
+        serviceTitles.findIndex((t) => t.toLowerCase() === title.toLowerCase()) === idx,
     );
 
     return {
@@ -364,9 +397,17 @@ export class BrandExtractorService {
         logoUrl,
         faviconUrl: rawData.faviconUrl,
       },
-      contacts: this.validated(ExtractedContactsSchema, contacts, 'extractedContacts') as IExtractedContacts,
+      contacts: this.validated(
+        ExtractedContactsSchema,
+        contacts,
+        'extractedContacts',
+      ) as IExtractedContacts,
       services,
-      siteContent: this.validated(SiteContentSchema, this.toSiteContent(content, rawData), 'extractedContent') as ISiteContent,
+      siteContent: this.validated(
+        SiteContentSchema,
+        this.toSiteContent(content, rawData),
+        'extractedContent',
+      ) as ISiteContent,
       monogramSvg,
     };
   }
@@ -374,7 +415,10 @@ export class BrandExtractorService {
   /**
    * Normalizes raw in-page content into the persisted ISiteContent shape.
    */
-  static toSiteContent(content: RawSiteContent | undefined, rawData: RawBrandExtractionData): ISiteContent {
+  static toSiteContent(
+    content: RawSiteContent | undefined,
+    rawData: RawBrandExtractionData,
+  ): ISiteContent {
     const serviceItems = [...(content?.serviceItems || [])];
     for (const title of rawData.services || []) {
       if (!serviceItems.some((s) => s.title.toLowerCase() === title.toLowerCase())) {
@@ -413,7 +457,9 @@ export class BrandExtractorService {
     const first = schema.safeParse(value);
     if (first.success) return first.data;
     const dropped = [...new Set(first.error.issues.map((issue) => String(issue.path[0])))];
-    const rest = Object.fromEntries(Object.entries(value).filter(([key]) => !dropped.includes(key)));
+    const rest = Object.fromEntries(
+      Object.entries(value).filter(([key]) => !dropped.includes(key)),
+    );
     console.warn(`[BrandExtractor] ${name}: left out ${dropped.join(', ')}, not valid`);
     return schema.parse(rest);
   }
@@ -447,7 +493,11 @@ export class BrandExtractorService {
    * Pale colors (e.g. a white page background picked as "primary") are replaced with a more
    * readable palette color when one exists, otherwise darkened until they reach MIN_BRAND_CONTRAST.
    */
-  static ensureReadablePalette(palette: { primaryColor: string; secondaryColor: string; accentColor: string }) {
+  static ensureReadablePalette(palette: {
+    primaryColor: string;
+    secondaryColor: string;
+    accentColor: string;
+  }) {
     const white: RgbColor = { r: 255, g: 255, b: 255 };
     const isReadable = (hex: string) => {
       const rgb = this.parseColorToRgb(hex);

@@ -10,7 +10,9 @@ export function useMembersQuery() {
 }
 
 /** Every change reloads the list, so the screen shows what the server has, not what was asked for */
-function useMembersMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
+function useMembersMutation<TVariables, TResult>(
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
@@ -19,11 +21,17 @@ function useMembersMutation<TVariables, TResult>(mutationFn: (variables: TVariab
 }
 
 export const useCreateInvitationMutation = () =>
-  useMembersMutation((body: { email: string; role: OrganizationRole }) => organizationApi.createInvitation(body));
+  useMembersMutation((body: { email: string; role: OrganizationRole }) =>
+    organizationApi.createInvitation(body),
+  );
 
-export const useRevokeInvitationMutation = () => useMembersMutation((id: string) => organizationApi.revokeInvitation(id));
+export const useRevokeInvitationMutation = () =>
+  useMembersMutation((id: string) => organizationApi.revokeInvitation(id));
 
 export const useChangeMemberRoleMutation = () =>
-  useMembersMutation(({ userId, role }: { userId: string; role: OrganizationRole }) => organizationApi.changeMemberRole(userId, role));
+  useMembersMutation(({ userId, role }: { userId: string; role: OrganizationRole }) =>
+    organizationApi.changeMemberRole(userId, role),
+  );
 
-export const useRemoveMemberMutation = () => useMembersMutation((userId: string) => organizationApi.removeMember(userId));
+export const useRemoveMemberMutation = () =>
+  useMembersMutation((userId: string) => organizationApi.removeMember(userId));

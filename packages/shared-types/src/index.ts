@@ -229,7 +229,16 @@ export interface IStandardsChecks {
 }
 
 /** Every standards check, in the order the dashboard lists them */
-export const STANDARDS_CHECKS = ['https', 'viewport', 'title', 'metaDescription', 'singleH1', 'favicon', 'structuredData', 'openGraph'] as const satisfies readonly (keyof IStandardsChecks)[];
+export const STANDARDS_CHECKS = [
+  'https',
+  'viewport',
+  'title',
+  'metaDescription',
+  'singleH1',
+  'favicon',
+  'structuredData',
+  'openGraph',
+] as const satisfies readonly (keyof IStandardsChecks)[];
 export type StandardsCheck = (typeof STANDARDS_CHECKS)[number];
 
 /** Points per standards check (spec 3.1.3.2, REV-118); they add up to 100 */
@@ -645,14 +654,20 @@ export const LLM_PROVIDER_CATALOG: readonly ILlmProviderOption[] = [
   },
 ];
 
-export const LLM_PROVIDER_IDS = ['anthropic', 'openai', 'gemini', 'claude-cli'] as const satisfies readonly LlmProviderId[];
+export const LLM_PROVIDER_IDS = [
+  'anthropic',
+  'openai',
+  'gemini',
+  'claude-cli',
+] as const satisfies readonly LlmProviderId[];
 
 export function findLlmProvider(id: string | undefined): ILlmProviderOption | undefined {
   return LLM_PROVIDER_CATALOG.find((p) => p.id === id);
 }
 
 /** Why a provider can't be picked right now */
-export type LlmUnavailableReason = 'missing_api_key' | 'cli_not_found' | 'dev_only' | 'workers_offline';
+export type LlmUnavailableReason =
+  'missing_api_key' | 'cli_not_found' | 'dev_only' | 'workers_offline';
 
 export interface ILlmProviderStatus extends ILlmProviderOption {
   available: boolean;
@@ -795,7 +810,10 @@ export interface IPlatformAuditJobData {
 }
 
 /** Job names on the owner preview queue (REV-256): one prototype for one request, and the repeating expiry sweep */
-export const OWNER_PREVIEW_JOB_NAMES = { GENERATE: 'owner-preview', SWEEP: 'owner-preview-sweep' } as const;
+export const OWNER_PREVIEW_JOB_NAMES = {
+  GENERATE: 'owner-preview',
+  SWEEP: 'owner-preview-sweep',
+} as const;
 
 /**
  * The prototype for a confirmed owner (REV-256). Like `IPlatformAuditJobData` it carries no `tenantId` (the REV-210
@@ -847,7 +865,8 @@ export interface IDiscoveredBusiness {
  * What discovery decided about a listing. Only `new` ones can be imported; the rest are shown
  * to the operator with the reason they were skipped.
  */
-export type DiscoveryCandidateStatus = 'new' | 'existing_lead' | 'duplicate' | 'no_website' | 'invalid';
+export type DiscoveryCandidateStatus =
+  'new' | 'existing_lead' | 'duplicate' | 'no_website' | 'invalid';
 
 // Pre-assessment of a discovered site before import (REV-98): one plain HTTP fetch of the home
 // page, parsed without running scripts. Every signal is computed by code; no LLM is involved.
@@ -1031,7 +1050,12 @@ export type DiscoveryImportOutcome =
 
 export interface IDiscoveryImportResult {
   imported: number;
-  results: Array<{ externalId: string; outcome: DiscoveryImportOutcome; leadId?: string; until?: string }>;
+  results: Array<{
+    externalId: string;
+    outcome: DiscoveryImportOutcome;
+    leadId?: string;
+    until?: string;
+  }>;
 }
 
 /** A browser position resolved to a searchable place name (REV-28) */
@@ -1135,7 +1159,10 @@ export interface IMvpPageJobData {
 export type MvpPageRefusal = MvpPageFailure | 'unusable_version';
 
 export type IMvpPageJobResult =
-  | { applied: true; /** The version it published; absent for palette and fonts */ version?: number }
+  | {
+      applied: true;
+      /** The version it published; absent for palette and fonts */ version?: number;
+    }
   | { applied: false; reason: 'unchanged' }
   | { applied: false; reason: MvpPageRefusal; message: string; problems?: IMvpPageProblem[] };
 
@@ -1218,7 +1245,6 @@ export interface IMvpRenderFailure {
   message?: string;
   at: string | Date;
 }
-
 
 // 9. API Errors (REV-63)
 /**
@@ -1467,12 +1493,48 @@ export const MVP_MIN_CONTRAST = 4.5;
 
 /** The fonts the operator may pick (REV-139): fixed Google Fonts pairings, names safe in CSS */
 export const MVP_FONT_CHOICES = [
-  { id: 'classic', heading: 'Playfair Display', body: 'Source Sans 3', headingGeneric: 'serif', bodyGeneric: 'sans-serif' },
-  { id: 'modern', heading: 'Poppins', body: 'Inter', headingGeneric: 'sans-serif', bodyGeneric: 'sans-serif' },
-  { id: 'friendly', heading: 'Nunito', body: 'Open Sans', headingGeneric: 'sans-serif', bodyGeneric: 'sans-serif' },
-  { id: 'editorial', heading: 'Lora', body: 'Lato', headingGeneric: 'serif', bodyGeneric: 'sans-serif' },
-  { id: 'bold', heading: 'Montserrat', body: 'Roboto', headingGeneric: 'sans-serif', bodyGeneric: 'sans-serif' },
-  { id: 'elegant', heading: 'DM Serif Display', body: 'DM Sans', headingGeneric: 'serif', bodyGeneric: 'sans-serif' },
+  {
+    id: 'classic',
+    heading: 'Playfair Display',
+    body: 'Source Sans 3',
+    headingGeneric: 'serif',
+    bodyGeneric: 'sans-serif',
+  },
+  {
+    id: 'modern',
+    heading: 'Poppins',
+    body: 'Inter',
+    headingGeneric: 'sans-serif',
+    bodyGeneric: 'sans-serif',
+  },
+  {
+    id: 'friendly',
+    heading: 'Nunito',
+    body: 'Open Sans',
+    headingGeneric: 'sans-serif',
+    bodyGeneric: 'sans-serif',
+  },
+  {
+    id: 'editorial',
+    heading: 'Lora',
+    body: 'Lato',
+    headingGeneric: 'serif',
+    bodyGeneric: 'sans-serif',
+  },
+  {
+    id: 'bold',
+    heading: 'Montserrat',
+    body: 'Roboto',
+    headingGeneric: 'sans-serif',
+    bodyGeneric: 'sans-serif',
+  },
+  {
+    id: 'elegant',
+    heading: 'DM Serif Display',
+    body: 'DM Sans',
+    headingGeneric: 'serif',
+    bodyGeneric: 'sans-serif',
+  },
 ] as const satisfies readonly {
   id: string;
   heading: string;
@@ -1535,10 +1597,12 @@ export const ORGANIZATION_ROLES = ['owner', 'operator', 'viewer'] as const;
 export type OrganizationRole = (typeof ORGANIZATION_ROLES)[number];
 
 /** May change data: add leads, run audits and discovery, generate and edit MVPs, approve, reject and send test email */
-export const canWrite = (role: OrganizationRole | null | undefined): boolean => role === 'owner' || role === 'operator';
+export const canWrite = (role: OrganizationRole | null | undefined): boolean =>
+  role === 'owner' || role === 'operator';
 
 /** May invite, remove and change the role of members */
-export const canManageMembers = (role: OrganizationRole | null | undefined): boolean => role === 'owner';
+export const canManageMembers = (role: OrganizationRole | null | undefined): boolean =>
+  role === 'owner';
 
 export interface IAuthUser {
   id: string;
@@ -1627,7 +1691,10 @@ export const DEFAULT_CONTACT_COOLDOWN_DAYS = 30;
 export const CONTACT_RIGHT_SOURCES = ['ADD_LEAD', 'PURCHASE', 'MIGRATION', 'INBOUND'] as const;
 export type ContactRightSource = (typeof CONTACT_RIGHT_SOURCES)[number];
 /** Rights a studio paid for; they count toward MAX_PURCHASED_RIGHTS_PER_STUDIO (REV-257) */
-export const PURCHASED_RIGHT_SOURCES = ['PURCHASE', 'INBOUND'] as const satisfies readonly ContactRightSource[];
+export const PURCHASED_RIGHT_SOURCES = [
+  'PURCHASE',
+  'INBOUND',
+] as const satisfies readonly ContactRightSource[];
 
 /** Why a grant was refused, in the order the registry checks them */
 export const CONTACT_RIGHT_REFUSALS = ['opted_out', 'held', 'cooldown'] as const;
@@ -1668,7 +1735,14 @@ export interface IOwnerAuditSummary {
 }
 
 /** The states of the owner's prototype; the table lives in `@revamp/validation` (REV-256) */
-export const OWNER_PREVIEW_STATUSES = ['QUEUED', 'WAITING', 'GENERATING', 'READY', 'FAILED', 'DELETED'] as const;
+export const OWNER_PREVIEW_STATUSES = [
+  'QUEUED',
+  'WAITING',
+  'GENERATING',
+  'READY',
+  'FAILED',
+  'DELETED',
+] as const;
 export type OwnerPreviewStatus = (typeof OWNER_PREVIEW_STATUSES)[number];
 
 /** Why a prototype failed; the first three are `MVP_PAGE_FAILURES`. Stored for the operator, never shown to the owner */
@@ -1687,7 +1761,8 @@ export type OwnerPreviewFailureCode = (typeof OWNER_PREVIEW_FAILURE_CODES)[numbe
 /** Generations one request may use; without a limit one owner could use up the platform's daily cap by retrying */
 export const OWNER_PREVIEW_MAX_ATTEMPTS = 3;
 
-export const OWNER_PREVIEW_WAITING_MESSAGE = "Today's prototypes are all in use. Yours is queued and will be made after the time shown.";
+export const OWNER_PREVIEW_WAITING_MESSAGE =
+  "Today's prototypes are all in use. Yours is queued and will be made after the time shown.";
 export const OWNER_PREVIEW_FAILED_MESSAGE = 'The prototype could not be made';
 
 /** What the owner sees of the prototype: never the stored error text, a studio, a lot or the storage key */
@@ -1719,7 +1794,13 @@ export interface IOwnerCheckView {
   consentOffer?: { textVersion: OwnerConsentTextVersion; text: string };
   canConsent?: boolean;
   /** REV-257: CONSENTED and WITHDRAWN. Never a placement, lot, right or studio */
-  consent?: { at: string; textVersion: string; email: string; /** REV-259: the exact stored text */ text: string; withdrawnAt?: string };
+  consent?: {
+    at: string;
+    textVersion: string;
+    email: string;
+    /** REV-259: the exact stored text */ text: string;
+    withdrawnAt?: string;
+  };
   /** REV-258: true only while CONSENTED; the request page points the owner to the emailed withdrawal link (the view token cannot withdraw: its holder may not be the owner) */
   canWithdraw?: boolean;
 }
@@ -1775,7 +1856,9 @@ export const OWNER_CONSENT_TEXT_V2 =
   'Exactly one studio will be able to contact me, only at {email}, about a new website. ' +
   'The studio will give its name in its first email. ' +
   "I can withdraw this consent at any time with the withdrawal link in Revamp's confirmation email to that address; after that no studio will contact me through Revamp.";
-export const OWNER_CONSENT_TEXTS: Readonly<Record<OwnerConsentTextVersion, { text: string; draft: boolean; pendingTicket?: string }>> = {
+export const OWNER_CONSENT_TEXTS: Readonly<
+  Record<OwnerConsentTextVersion, { text: string; draft: boolean; pendingTicket?: string }>
+> = {
   v1: { text: OWNER_CONSENT_TEXT_V1, draft: true, pendingTicket: 'REV-176' },
   v2: { text: OWNER_CONSENT_TEXT_V2, draft: true, pendingTicket: 'REV-176' },
 };
@@ -1783,7 +1866,13 @@ export const renderOwnerConsentText = (version: OwnerConsentTextVersion, email: 
   OWNER_CONSENT_TEXTS[version].text.replace('{email}', () => email);
 export const OWNER_CONSENT_SOURCES = ['public_check'] as const;
 /** What a consent did; stored on the request, never shown to the owner */
-export const OWNER_CONSENT_PLACEMENTS = ['LOT_CREATED', 'LINKED_TO_RIGHT', 'PENDING_RESERVATION', 'JOINED_INBOUND_LOT', 'BLOCKED_OPTED_OUT'] as const;
+export const OWNER_CONSENT_PLACEMENTS = [
+  'LOT_CREATED',
+  'LINKED_TO_RIGHT',
+  'PENDING_RESERVATION',
+  'JOINED_INBOUND_LOT',
+  'BLOCKED_OPTED_OUT',
+] as const;
 export type OwnerConsentPlacement = (typeof OWNER_CONSENT_PLACEMENTS)[number];
 
 // 13. Lots (REV-232)
@@ -1791,7 +1880,13 @@ export const LOT_STATUSES = ['DRAFT', 'OPEN', 'RESERVED', 'SOLD', 'WITHDRAWN'] a
 export type LotStatus = (typeof LOT_STATUSES)[number];
 
 /** Why a lot was withdrawn: by a platform admin, because a studio added the business itself, or because the business opted out */
-export const LOT_WITHDRAW_REASONS = ['admin', 'claimed_by_studio', 'opted_out', 'invalid_business', 'superseded_by_inbound'] as const;
+export const LOT_WITHDRAW_REASONS = [
+  'admin',
+  'claimed_by_studio',
+  'opted_out',
+  'invalid_business',
+  'superseded_by_inbound',
+] as const;
 export type LotWithdrawReason = (typeof LOT_WITHDRAW_REASONS)[number];
 
 /** Audit bands of a lot: A is the strongest case for a redesign, D the weakest (REV-231) */
@@ -1919,7 +2014,15 @@ export interface IMaskedLot {
 }
 
 // 15. Buying a lot (REV-234)
-export const RESERVATION_STATUSES = ['PENDING', 'PAID', 'SUCCEEDED', 'EXPIRED', 'CANCELED', 'REFUNDING', 'REFUNDED'] as const;
+export const RESERVATION_STATUSES = [
+  'PENDING',
+  'PAID',
+  'SUCCEEDED',
+  'EXPIRED',
+  'CANCELED',
+  'REFUNDING',
+  'REFUNDED',
+] as const;
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
 
 /** Why a payment was refunded instead of granting a right */

@@ -13,7 +13,14 @@ import { buildDocsIndex } from './lib/docs-index.js';
 
 const DEFAULT_DIR = '../Revamp-docs';
 /** The large documents agents consult, in the order of the AGENTS.md doc map */
-const DOCUMENTS = ['blueprint.md', 'spec.md', 'research.md', 'milestones.md', 'AGENTS.md', 'database-expertise.md'];
+const DOCUMENTS = [
+  'blueprint.md',
+  'spec.md',
+  'research.md',
+  'milestones.md',
+  'AGENTS.md',
+  'database-expertise.md',
+];
 
 function main(): void {
   const args = process.argv.slice(2);
@@ -21,7 +28,8 @@ function main(): void {
   const dir = path.resolve(args.find((arg) => !arg.startsWith('--')) ?? DEFAULT_DIR);
   const files = DOCUMENTS.map((name) => {
     const file = path.join(dir, name);
-    if (!fs.existsSync(file)) throw new Error(`${file} not found (pass the docs directory as the first argument)`);
+    if (!fs.existsSync(file))
+      throw new Error(`${file} not found (pass the docs directory as the first argument)`);
     return { name, text: fs.readFileSync(file, 'utf8') };
   });
   const index = buildDocsIndex(files);

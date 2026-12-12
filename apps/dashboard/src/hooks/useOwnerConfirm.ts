@@ -30,14 +30,22 @@ export function useOwnerConfirm() {
       (error: unknown) => {
         if (request.current === current) request.current = null;
         setFailure(error);
-        setState(error instanceof ApiError && error.code === 'OWNER_CONFIRMATION_INVALID' ? 'invalid' : 'error');
+        setState(
+          error instanceof ApiError && error.code === 'OWNER_CONFIRMATION_INVALID'
+            ? 'invalid'
+            : 'error',
+        );
       },
     );
   }, [token]);
 
   useEffect(() => {
     try {
-      window.history.replaceState(window.history.state, '', `${location.pathname}${location.search}`);
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${location.pathname}${location.search}`,
+      );
     } catch {
       // The address bar is a convenience; the token is already held
     }
@@ -45,5 +53,9 @@ export function useOwnerConfirm() {
     // Once, on mount: the path and query are those of the first render
   }, []);
 
-  return { state, errorText: failure == null ? null : ownerCheckErrorMessage(t, failure), retry: run };
+  return {
+    state,
+    errorText: failure == null ? null : ownerCheckErrorMessage(t, failure),
+    retry: run,
+  };
 }

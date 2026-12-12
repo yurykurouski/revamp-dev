@@ -2,10 +2,7 @@
   "uid": "revamp-containers",
   "title": "Containers",
   "description": "CPU, memory against the limit, network and restarts per container, from cAdvisor (REV-269)",
-  "tags": [
-    "revamp",
-    "rev-269"
-  ],
+  "tags": ["revamp", "rev-269"],
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
@@ -126,10 +123,7 @@
                 "id": "custom.lineStyle",
                 "value": {
                   "fill": "dash",
-                  "dash": [
-                    10,
-                    10
-                  ]
+                  "dash": [10, 10]
                 }
               },
               {
@@ -288,9 +282,7 @@
         "orientation": "horizontal",
         "displayMode": "basic",
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "values": false
         }
       }

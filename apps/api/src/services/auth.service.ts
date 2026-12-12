@@ -25,11 +25,16 @@ export const toSession = (docs: AccountDocs): IAuthSession => {
   const context = toContext(docs);
   return {
     ...context,
-    token: signSessionToken({ userId: context.user.id, organizationId: context.organization.id, role: context.role }),
+    token: signSessionToken({
+      userId: context.user.id,
+      organizationId: context.organization.id,
+      role: context.role,
+    }),
   };
 };
 
-const unauthenticated = (message: string): AppError => new AppError(401, 'UNAUTHENTICATED', message);
+const unauthenticated = (message: string): AppError =>
+  new AppError(401, 'UNAUTHENTICATED', message);
 
 /**
  * REV-206: a new user and the organization they own; a second registration of an email is 409 EMAIL_TAKEN.
@@ -70,13 +75,19 @@ export async function registerUser(dto: RegisterDto): Promise<IAuthSession> {
  */
 export async function loginUser(dto: LoginDto): Promise<IAuthSession> {
   const user = await User.findOne({ email: dto.email }).exec();
-  const passwordMatches = await verifyPassword(dto.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  const passwordMatches = await verifyPassword(
+    dto.password,
+    user?.passwordHash ?? DUMMY_PASSWORD_HASH,
+  );
   if (!user || !passwordMatches) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
   }
   const membership = await Membership.findOne({ userId: user._id }).sort({ createdAt: 1 }).exec();
-  const organization = membership ? await Organization.findById(membership.organizationId).exec() : null;
-  if (!membership || !organization) throw unauthenticated('This account does not belong to an organization');
+  const organization = membership
+    ? await Organization.findById(membership.organizationId).exec()
+    : null;
+  if (!membership || !organization)
+    throw unauthenticated('This account does not belong to an organization');
   return toSession({ user, organization, membership });
 }
 
@@ -87,6 +98,7 @@ export async function getAuthContext(claims: SessionClaims): Promise<IAuthContex
     Membership.findOne({ userId: claims.userId, organizationId: claims.organizationId }).exec(),
     Organization.findById(claims.organizationId).exec(),
   ]);
-  if (!user || !membership || !organization) throw unauthenticated('The session is no longer valid');
+  if (!user || !membership || !organization)
+    throw unauthenticated('The session is no longer valid');
   return toContext({ user, organization, membership });
 }

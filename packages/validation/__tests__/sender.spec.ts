@@ -3,7 +3,9 @@ import { StudioSenderSchema } from '../src/index.js';
 
 describe('StudioSenderSchema (REV-221)', () => {
   it('accepts a valid sender, trimming the name and lowercasing the address', () => {
-    expect(StudioSenderSchema.parse({ name: '  Pixel Studio ', address: ' Hello@Pixel.Example ' })).toEqual({
+    expect(
+      StudioSenderSchema.parse({ name: '  Pixel Studio ', address: ' Hello@Pixel.Example ' }),
+    ).toEqual({
       name: 'Pixel Studio',
       address: 'hello@pixel.example',
     });
@@ -16,10 +18,14 @@ describe('StudioSenderSchema (REV-221)', () => {
     ['a missing address', { address: undefined }],
     ['an address over 320 characters', { address: `${'a'.repeat(320)}@x.test` }],
   ])('rejects %s', (_label, override) => {
-    expect(StudioSenderSchema.safeParse({ name: 'Studio', address: 'a@b.test', ...override }).success).toBe(false);
+    expect(
+      StudioSenderSchema.safeParse({ name: 'Studio', address: 'a@b.test', ...override }).success,
+    ).toBe(false);
   });
 
   it('accepts a name of exactly 100 characters', () => {
-    expect(StudioSenderSchema.safeParse({ name: 'x'.repeat(100), address: 'a@b.test' }).success).toBe(true);
+    expect(
+      StudioSenderSchema.safeParse({ name: 'x'.repeat(100), address: 'a@b.test' }).success,
+    ).toBe(true);
   });
 });

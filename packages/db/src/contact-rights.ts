@@ -53,13 +53,18 @@ export class ContactRightRefusedError extends Error {
   }
 }
 
-async function grantInSession(input: GrantContactRightInput, session: ClientSession | undefined): Promise<GrantContactRightResult> {
+async function grantInSession(
+  input: GrantContactRightInput,
+  session: ClientSession | undefined,
+): Promise<GrantContactRightResult> {
   const now = input.now ?? new Date();
   const expiresAt = new Date(now.getTime() + input.durations.rightDays * DAY_MS);
   const cooldownUntil = new Date(expiresAt.getTime() + input.durations.cooldownDays * DAY_MS);
 
   if (input.contactEmail) {
-    const suppressed = await SuppressedAddress.exists({ hash: hashAddress(input.contactEmail) }).session(session ?? null);
+    const suppressed = await SuppressedAddress.exists({
+      hash: hashAddress(input.contactEmail),
+    }).session(session ?? null);
     if (suppressed) return { granted: false, reason: 'opted_out' };
   }
 
@@ -69,21 +74,32 @@ async function grantInSession(input: GrantContactRightInput, session: ClientSess
     {
       _id: input.businessId,
       optedOutAt: { $exists: false },
-      $or: [{ contactHold: { $exists: false } }, { contactHold: null }, { 'contactHold.cooldownUntil': { $lte: now } }],
+      $or: [
+        { contactHold: { $exists: false } },
+        { contactHold: null },
+        { 'contactHold.cooldownUntil': { $lte: now } },
+      ],
     },
     { $set: { contactHold: { rightId, tenantId, expiresAt, cooldownUntil } } },
     { new: true, session },
   );
 
   if (!won) {
-    const business = await Business.findById(input.businessId, { optedOutAt: 1, contactHold: 1 }, { session }).lean();
+    const business = await Business.findById(
+      input.businessId,
+      { optedOutAt: 1, contactHold: 1 },
+      { session },
+    ).lean();
     if (!business) throw new Error(`Business ${String(input.businessId)} not found`);
     if (business.optedOutAt) return { granted: false, reason: 'opted_out' };
     const hold = business.contactHold;
-    if (hold && now < hold.expiresAt) return { granted: false, reason: 'held', expiresAt: hold.expiresAt };
+    if (hold && now < hold.expiresAt)
+      return { granted: false, reason: 'held', expiresAt: hold.expiresAt };
     if (hold) return { granted: false, reason: 'cooldown', availableAt: hold.cooldownUntil };
     // The hold vanished between the two reads (only a manual edit does that): fail rather than guess
-    throw new Error(`The contact hold of business ${String(input.businessId)} changed during the grant`);
+    throw new Error(
+      `The contact hold of business ${String(input.businessId)} changed during the grant`,
+    );
   }
 
   const [right] = await ContactRight.create(
@@ -109,7 +125,9 @@ async function grantInSession(input: GrantContactRightInput, session: ClientSess
  * checked in that order). A refusal is a result, not an error, and writes nothing. Without a `session` the hold and the
  * right are written in one transaction of their own.
  */
-export async function grantContactRight(input: GrantContactRightInput): Promise<GrantContactRightResult> {
+export async function grantContactRight(
+  input: GrantContactRightInput,
+): Promise<GrantContactRightResult> {
   if (input.session) return grantInSession(input, input.session);
   let result: GrantContactRightResult | undefined;
   await mongoose.connection.transaction(async (session) => {
@@ -120,7 +138,9 @@ export async function grantContactRight(input: GrantContactRightInput): Promise<
 
 /** The right that is active at `now` (granted, not expired, not ended), for a studio and business or for a lead */
 export async function findActiveContactRight(
-  query: { tenantId: Types.ObjectId | string; businessId: Types.ObjectId | string } | { leadId: Types.ObjectId | string },
+  query:
+    | { tenantId: Types.ObjectId | string; businessId: Types.ObjectId | string }
+    | { leadId: Types.ObjectId | string },
   now: Date = new Date(),
   session?: ClientSession,
 ): Promise<IContactRightDocument | null> {
@@ -140,12 +160,21 @@ export async function endContactRight(
   end: { at: Date; reason: 'opted_out' },
   session?: ClientSession,
 ): Promise<void> {
-  const right = await ContactRight.findByIdAndUpdate(rightId, { $set: { endedAt: end.at, endReason: end.reason } }, { session });
+  const right = await ContactRight.findByIdAndUpdate(
+    rightId,
+    { $set: { endedAt: end.at, endReason: end.reason } },
+    { session },
+  );
   if (!right) throw new Error(`Contact right ${String(rightId)} not found`);
   const cooldownMs = right.cooldownUntil.getTime() - right.expiresAt.getTime();
   await Business.updateOne(
     { _id: right.businessId, 'contactHold.rightId': right._id },
-    { $set: { 'contactHold.expiresAt': end.at, 'contactHold.cooldownUntil': new Date(end.at.getTime() + cooldownMs) } },
+    {
+      $set: {
+        'contactHold.expiresAt': end.at,
+        'contactHold.cooldownUntil': new Date(end.at.getTime() + cooldownMs),
+      },
+    },
     { session },
   );
 }

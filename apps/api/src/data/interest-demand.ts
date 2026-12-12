@@ -10,12 +10,21 @@ export interface InterestDemandFilter {
   minStudios: number;
 }
 
-export async function listInterestDemand({ niche, minStudios }: InterestDemandFilter): Promise<IInterestDemand[]> {
+export async function listInterestDemand({
+  niche,
+  minStudios,
+}: InterestDemandFilter): Promise<IInterestDemand[]> {
   const rows = await Interest.aggregate<{ niche: NicheType; city: string; studios: number }>([
     ...(niche ? [{ $match: { niche } }] : []),
     // Oldest first, so `$first` gives the oldest spelling of the city
     { $sort: { createdAt: 1, _id: 1 } },
-    { $group: { _id: { niche: '$niche', cityKey: '$cityKey' }, studios: { $addToSet: '$tenantId' }, city: { $first: '$city' } } },
+    {
+      $group: {
+        _id: { niche: '$niche', cityKey: '$cityKey' },
+        studios: { $addToSet: '$tenantId' },
+        city: { $first: '$city' },
+      },
+    },
     { $project: { _id: 0, niche: '$_id.niche', city: 1, studios: { $size: '$studios' } } },
     { $match: { studios: { $gte: minStudios } } },
     { $sort: { studios: -1, niche: 1, city: 1 } },

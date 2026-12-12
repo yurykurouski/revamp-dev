@@ -7,10 +7,12 @@ import { isDashboardNiche } from '../i18n/niches.js';
 export const MARKET_PAGE_SIZE = 20;
 
 /** The niche in words; a niche the dashboard has no label for is shown as it is */
-export const nicheLabel = (t: TFunction, niche: string): string => (isDashboardNiche(niche) ? t(`niches.${niche}`) : niche);
+export const nicheLabel = (t: TFunction, niche: string): string =>
+  isDashboardNiche(niche) ? t(`niches.${niche}`) : niche;
 
 /** What a studio's interest and a lot meet on: the niche and the city's normalized key (the API's own rule, REV-236) */
-export const interestKey = (niche: string, city: string): string => `${niche}|${normalizeCityKey(city)}`;
+export const interestKey = (niche: string, city: string): string =>
+  `${niche}|${normalizeCityKey(city)}`;
 
 export interface MarketParams {
   niche?: NicheType;
@@ -34,4 +36,5 @@ export function parseMarketParams(params: URLSearchParams): MarketParams {
 }
 
 /** The release hours as "09:00, 15:00" for the tooltip of the release strip */
-export const hoursLabel = (hoursUtc: readonly number[]): string => hoursUtc.map((h) => `${String(h).padStart(2, '0')}:00`).join(', ');
+export const hoursLabel = (hoursUtc: readonly number[]): string =>
+  hoursUtc.map((h) => `${String(h).padStart(2, '0')}:00`).join(', ');

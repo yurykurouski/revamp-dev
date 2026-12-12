@@ -8,7 +8,10 @@ describe('logClientError', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     logClientError('request', 'GET failed', { method: 'GET', status: 500 });
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith('[revamp]', 'request', 'GET failed', { method: 'GET', status: 500 });
+    expect(spy).toHaveBeenCalledWith('[revamp]', 'request', 'GET failed', {
+      method: 'GET',
+      status: 500,
+    });
   });
 
   it('uses an empty context when none is given', () => {

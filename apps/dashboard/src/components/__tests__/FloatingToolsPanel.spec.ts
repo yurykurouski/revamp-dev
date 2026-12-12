@@ -23,7 +23,11 @@ const Harness: React.FC = () =>
   React.createElement(
     'div',
     { 'data-testid': 'area' },
-    React.createElement(FloatingToolsPanel, null, React.createElement('button', { 'data-testid': 'tool' }, 'tool')),
+    React.createElement(
+      FloatingToolsPanel,
+      null,
+      React.createElement('button', { 'data-testid': 'tool' }, 'tool'),
+    ),
   );
 
 describe('FloatingToolsPanel (REV-88)', () => {
@@ -38,9 +42,13 @@ describe('FloatingToolsPanel (REV-88)', () => {
       return 0;
     };
     // Stubbed on whichever prototype defines each size
-    const stub = (name: 'clientWidth' | 'clientHeight' | 'offsetWidth' | 'offsetHeight', axis: 'width' | 'height') => {
+    const stub = (
+      name: 'clientWidth' | 'clientHeight' | 'offsetWidth' | 'offsetHeight',
+      axis: 'width' | 'height',
+    ) => {
       let owner: object | null = HTMLElement.prototype;
-      while (owner && !Object.getOwnPropertyDescriptor(owner, name)) owner = Object.getPrototypeOf(owner);
+      while (owner && !Object.getOwnPropertyDescriptor(owner, name))
+        owner = Object.getPrototypeOf(owner);
       vi.spyOn(owner as HTMLElement, name, 'get').mockImplementation(function (this: HTMLElement) {
         return size(this, axis);
       });
@@ -64,22 +72,38 @@ describe('FloatingToolsPanel (REV-88)', () => {
 
   const render = () =>
     act(() => {
-      root.render(React.createElement(ThemeProvider, { theme: getTheme('light') }, React.createElement(Harness)));
+      root.render(
+        React.createElement(
+          ThemeProvider,
+          { theme: getTheme('light') },
+          React.createElement(Harness),
+        ),
+      );
     });
 
   const panel = () => container.querySelector<HTMLElement>('[data-testid="mvp-tools-panel"]')!;
   const handle = () => container.querySelector<HTMLElement>('[data-testid="mvp-tools-handle"]')!;
   const at = () => ({ x: parseFloat(panel().style.left), y: parseFloat(panel().style.top) });
-  const buttonLabelled = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  const buttonLabelled = (label: string) =>
+    container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
   const pointer = (type: string, x: number, y: number) =>
     act(() => {
       handle().dispatchEvent(
-        new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 1 }),
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+          button: 0,
+          pointerId: 1,
+        }),
       );
     });
   const key = (name: string, shiftKey = false) =>
     act(() => {
-      handle().dispatchEvent(new KeyboardEvent('keydown', { key: name, shiftKey, bubbles: true, cancelable: true }));
+      handle().dispatchEvent(
+        new KeyboardEvent('keydown', { key: name, shiftKey, bubbles: true, cancelable: true }),
+      );
     });
 
   it('floats in the top-right corner of its area with its tools shown', () => {
@@ -157,7 +181,10 @@ describe('FloatingToolsPanel (REV-88)', () => {
     key('ArrowLeft');
     act(() => buttonLabelled(en.mvpTools.collapse).click());
     const moved = at();
-    expect(JSON.parse(window.sessionStorage.getItem(TOOLS_PANEL_STORAGE_KEY)!)).toEqual({ position: moved, collapsed: true });
+    expect(JSON.parse(window.sessionStorage.getItem(TOOLS_PANEL_STORAGE_KEY)!)).toEqual({
+      position: moved,
+      collapsed: true,
+    });
 
     // Another lead's review mounts a fresh panel
     act(() => root.unmount());
@@ -168,7 +195,10 @@ describe('FloatingToolsPanel (REV-88)', () => {
   });
 
   it('pulls a remembered position back inside a smaller area', () => {
-    window.sessionStorage.setItem(TOOLS_PANEL_STORAGE_KEY, JSON.stringify({ position: { x: 5000, y: -40 }, collapsed: false }));
+    window.sessionStorage.setItem(
+      TOOLS_PANEL_STORAGE_KEY,
+      JSON.stringify({ position: { x: 5000, y: -40 }, collapsed: false }),
+    );
     render();
     expect(at()).toEqual({ x: DEFAULT_X, y: PANEL_MARGIN });
   });

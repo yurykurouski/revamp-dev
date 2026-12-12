@@ -22,7 +22,11 @@ export async function enqueueEmailOrRevert(
   try {
     // ioredis keeps a command sent while disconnected and runs it on reconnect; not calling it leaves no late job
     if (redisStatus() !== 'ready') throw new Error(`Redis is ${redisStatus()}`);
-    const job = await withTimeout(addEmailDispatchJob(data, { delay: delayMs }), timeoutMs, 'Email queue');
+    const job = await withTimeout(
+      addEmailDispatchJob(data, { delay: delayMs }),
+      timeoutMs,
+      'Email queue',
+    );
     return { jobId: job.id };
   } catch (queueError) {
     console.error(`[EmailQueue] Could not queue the email of lead ${data.leadId}:`, queueError);
@@ -31,8 +35,13 @@ export async function enqueueEmailOrRevert(
     } catch (revertError) {
       console.error(`[EmailQueue] Could not return lead ${data.leadId} to review:`, revertError);
     }
-    throw new AppError(503, 'EMAIL_QUEUE_UNAVAILABLE', 'The email could not be queued; the lead is back in review, approve it again', {
-      leadId: data.leadId,
-    });
+    throw new AppError(
+      503,
+      'EMAIL_QUEUE_UNAVAILABLE',
+      'The email could not be queued; the lead is back in review, approve it again',
+      {
+        leadId: data.leadId,
+      },
+    );
   }
 }

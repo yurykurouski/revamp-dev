@@ -17,7 +17,18 @@ import {
 } from '@revamp/shared-types';
 
 /** The same list as `Business.niche` */
-const NICHES: NicheType[] = ['dental', 'auto', 'legal', 'beauty', 'construction', 'medical', 'restaurant', 'fitness', 'real_estate', 'other'];
+const NICHES: NicheType[] = [
+  'dental',
+  'auto',
+  'legal',
+  'beauty',
+  'construction',
+  'medical',
+  'restaurant',
+  'fitness',
+  'real_estate',
+  'other',
+];
 
 /**
  * REV-254: a business owner's request from the public check. Platform-owned: no `tenantId`, and no studio's route reads it.
@@ -120,7 +131,11 @@ const PreviewSchema = new Schema<IOwnerPreview>(
     startedAt: { type: Date },
     readyAt: { type: Date },
     waitingUntil: { type: Date },
-    storagePath: { type: String, maxlength: 300, match: /^owner-previews\/[a-f0-9]{24}\/[A-Za-z0-9_-]{22}\/index\.html$/ },
+    storagePath: {
+      type: String,
+      maxlength: 300,
+      match: /^owner-previews\/[a-f0-9]{24}\/[A-Za-z0-9_-]{22}\/index\.html$/,
+    },
     url: { type: String, maxlength: 2048 },
     reusedFromRequestId: { type: Schema.Types.ObjectId, ref: 'OwnerRequest' },
     error: {

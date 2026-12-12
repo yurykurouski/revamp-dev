@@ -9,7 +9,11 @@ import '../../i18n/index.js';
 import { en } from '../../i18n/locales/en.js';
 import { MvpPreviewFrame } from '../MvpPreviewFrame.js';
 import { REGENERATION_LOAD_TIMEOUT_MS } from '../../hooks/useRegenerationOverlay.js';
-import { GENERATE_MVP_MUTATION_KEY, GenerateMvpVariables, useIsMvpGenerationPending } from '../../hooks/useLeads.js';
+import {
+  GENERATE_MVP_MUTATION_KEY,
+  GenerateMvpVariables,
+  useIsMvpGenerationPending,
+} from '../../hooks/useLeads.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -114,7 +118,8 @@ describe('useIsMvpGenerationPending (REV-53)', () => {
     seen.none = useIsMvpGenerationPending(null);
     const mutation = useMutation({
       mutationKey: GENERATE_MVP_MUTATION_KEY,
-      mutationFn: (_vars: GenerateMvpVariables) => new Promise<void>((resolve) => (resolveRequest = resolve)),
+      mutationFn: (_vars: GenerateMvpVariables) =>
+        new Promise<void>((resolve) => (resolveRequest = resolve)),
     });
     mutate = mutation.mutate;
     return null;

@@ -12,19 +12,26 @@ import { scopeFor } from '../../data/tenant-scope.js';
 import { ContactRightRefusedError } from '@revamp/db';
 import { env, purchaseSettings } from '../../config/env.js';
 
-vi.mock('../../data/tenant-scope.js', async () => (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock());
+vi.mock('../../data/tenant-scope.js', async () =>
+  (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock(),
+);
 vi.mock('../../models/Lead.model.js');
 vi.mock('../../models/Audit.model.js');
 vi.mock('../../models/MvpProject.model.js');
 vi.mock('../../queues/audit.queue.js');
 vi.mock('../../queues/ai.queue.js', () => ({ addAiGenerationJob: vi.fn(), aiGenerationQueue: {} }));
-vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready' }, redisStatus: () => 'ready' }));
+vi.mock('../../queues/connection.js', () => ({
+  redisConnection: { status: 'ready' },
+  redisStatus: () => 'ready',
+}));
 
 /** An MvpProject.find query resolving to the given projects */
 const mvpQuery = (result: Promise<unknown[]>) => ({ lean: () => ({ exec: () => result }) }) as any;
 
-const create = (dto: Parameters<typeof LeadService.createLead>[0], options: Partial<Parameters<typeof LeadService.createLead>[1]> = {}) =>
-  LeadService.createLead(dto, { tenantId: 'studio-1', ...options });
+const create = (
+  dto: Parameters<typeof LeadService.createLead>[0],
+  options: Partial<Parameters<typeof LeadService.createLead>[1]> = {},
+) => LeadService.createLead(dto, { tenantId: 'studio-1', ...options });
 const scope = scopeFor('5eed00000000000000000001');
 
 describe('LeadService', () => {
@@ -63,7 +70,11 @@ describe('LeadService', () => {
 
       expect(addLeadToBusiness).toHaveBeenCalledWith(
         expect.objectContaining({
-          lead: expect.objectContaining({ businessName: 'Dr. Smile', domain: 'drsmile.example.com', status: 'QUEUED' }),
+          lead: expect.objectContaining({
+            businessName: 'Dr. Smile',
+            domain: 'drsmile.example.com',
+            status: 'QUEUED',
+          }),
         }),
       );
       expect(auditQueueModule.addAuditJob).toHaveBeenCalledWith({
@@ -85,10 +96,17 @@ describe('LeadService', () => {
           contactEmail: 'bad@example.com',
           niche: 'other',
         }),
-      ).rejects.toSatisfy((e) => e instanceof AppError && e.statusCode === 400 && e.code === 'INVALID_URL');
+      ).rejects.toSatisfy(
+        (e) => e instanceof AppError && e.statusCode === 400 && e.code === 'INVALID_URL',
+      );
     });
 
-    const dto = { businessName: 'A Clinic', originalUrl: 'https://a.lt', contactEmail: 'info@a.lt', niche: 'dental' as const };
+    const dto = {
+      businessName: 'A Clinic',
+      originalUrl: 'https://a.lt',
+      contactEmail: 'info@a.lt',
+      niche: 'dental' as const,
+    };
 
     it('queues nothing when the lead and audit insert fails (REV-202)', async () => {
       vi.mocked(addLeadToBusiness).mockRejectedValue(new Error('audit insert failed'));
@@ -106,7 +124,8 @@ describe('LeadService', () => {
       vi.mocked(Audit.updateOne).mockReturnValue({ exec: () => Promise.resolve({}) } as any);
 
       await expect(create(dto)).rejects.toSatisfy(
-        (e) => e instanceof AppError && e.statusCode === 503 && e.code === 'AUDIT_QUEUE_UNAVAILABLE',
+        (e) =>
+          e instanceof AppError && e.statusCode === 503 && e.code === 'AUDIT_QUEUE_UNAVAILABLE',
       );
       expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
         expect.objectContaining({ _id: 'lead-1' }),
@@ -124,13 +143,22 @@ describe('LeadService', () => {
       vi.spyOn(auditQueueModule, 'addAuditJob').mockResolvedValue({ id: 'job-1' } as any);
     });
 
-    const dto = { businessName: 'A Clinic', originalUrl: 'https://a.lt', contactEmail: 'info@a.lt', niche: 'dental' as const };
+    const dto = {
+      businessName: 'A Clinic',
+      originalUrl: 'https://a.lt',
+      contactEmail: 'info@a.lt',
+      niche: 'dental' as const,
+    };
 
     it("should store the operator's locale, and none when the request had none (REV-162)", async () => {
       await create({ ...dto, operatorLocale: 'pl' });
-      expect(addLeadToBusiness).toHaveBeenCalledWith(expect.objectContaining({ lead: expect.objectContaining({ operatorLocale: 'pl' }) }));
+      expect(addLeadToBusiness).toHaveBeenCalledWith(
+        expect.objectContaining({ lead: expect.objectContaining({ operatorLocale: 'pl' }) }),
+      );
       await create(dto);
-      expect(vi.mocked(addLeadToBusiness).mock.calls[1]?.[0]?.lead).not.toHaveProperty('operatorLocale');
+      expect(vi.mocked(addLeadToBusiness).mock.calls[1]?.[0]?.lead).not.toHaveProperty(
+        'operatorLocale',
+      );
     });
 
     it("withdraws a draft or open lot of the business in the add's transaction and tells the caller nothing (REV-232)", async () => {
@@ -141,13 +169,19 @@ describe('LeadService', () => {
         withdrawnLots: 1,
       } as any);
       const result = await create(dto);
-      expect(addLeadToBusiness).toHaveBeenCalledWith(expect.objectContaining({ withdrawLots: { statuses: ['DRAFT', 'OPEN'] } }));
+      expect(addLeadToBusiness).toHaveBeenCalledWith(
+        expect.objectContaining({ withdrawLots: { statuses: ['DRAFT', 'OPEN'] } }),
+      );
       expect(JSON.stringify(result)).not.toMatch(/withdrawn|lot/i);
     });
 
     it('should store the given tags', async () => {
       await create(dto, { tags: ['discovered', 'source:osm'] });
-      expect(addLeadToBusiness).toHaveBeenCalledWith(expect.objectContaining({ lead: expect.objectContaining({ tags: ['discovered', 'source:osm'] }) }));
+      expect(addLeadToBusiness).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lead: expect.objectContaining({ tags: ['discovered', 'source:osm'] }),
+        }),
+      );
     });
 
     it('should leave tags to the model default when none are given', async () => {
@@ -165,57 +199,96 @@ describe('LeadService', () => {
       vi.spyOn(auditQueueModule, 'addAuditJob').mockResolvedValue({ id: 'job-1' } as any);
     });
 
-    const dto = { businessName: 'A Clinic', originalUrl: 'https://a.lt', contactEmail: 'info@a.lt', niche: 'dental' as const };
+    const dto = {
+      businessName: 'A Clinic',
+      originalUrl: 'https://a.lt',
+      contactEmail: 'info@a.lt',
+      niche: 'dental' as const,
+    };
 
     it('should store the domain in the same normalised form discovery matches on', async () => {
       await create({ ...dto, originalUrl: 'https://WWW.A-Clinic.LT.:8443/contact' });
-      expect(addLeadToBusiness).toHaveBeenCalledWith(expect.objectContaining({ lead: expect.objectContaining({ domain: 'a-clinic.lt' }) }));
+      expect(addLeadToBusiness).toHaveBeenCalledWith(
+        expect.objectContaining({ lead: expect.objectContaining({ domain: 'a-clinic.lt' }) }),
+      );
     });
 
     it('should default manual leads to source "manual" with no provider id', async () => {
       await create(dto);
-      const created = vi.mocked(addLeadToBusiness).mock.calls[0]?.[0]?.lead as Record<string, unknown>;
+      const created = vi.mocked(addLeadToBusiness).mock.calls[0]?.[0]?.lead as Record<
+        string,
+        unknown
+      >;
       expect(created['source']).toBe('manual');
       expect(created).not.toHaveProperty('externalId');
     });
 
     it('should store the discovery source and provider id when given', async () => {
       await create(dto, { source: 'google', externalId: 'google:ChIJ123' });
-      expect(addLeadToBusiness).toHaveBeenCalledWith(expect.objectContaining({ lead: expect.objectContaining({ source: 'google', externalId: 'google:ChIJ123' }) }));
+      expect(addLeadToBusiness).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lead: expect.objectContaining({ source: 'google', externalId: 'google:ChIJ123' }),
+        }),
+      );
     });
 
     it('should store the E.164 phone next to the phone as entered', async () => {
       await create({ ...dto, contactPhone: '+370 (600) 12-345' });
       expect(addLeadToBusiness).toHaveBeenCalledWith(
-        expect.objectContaining({ lead: expect.objectContaining({ contactPhone: '+370 (600) 12-345', phoneE164: '+37060012345' }) }),
+        expect.objectContaining({
+          lead: expect.objectContaining({
+            contactPhone: '+370 (600) 12-345',
+            phoneE164: '+37060012345',
+          }),
+        }),
       );
 
       await create({ ...dto, contactPhone: '8 600 12345' });
-      expect(vi.mocked(addLeadToBusiness).mock.calls[1]?.[0]?.lead).toMatchObject({ phoneE164: undefined });
+      expect(vi.mocked(addLeadToBusiness).mock.calls[1]?.[0]?.lead).toMatchObject({
+        phoneE164: undefined,
+      });
     });
   });
 
   describe('createLead and the shared business (REV-208)', () => {
-    const dto = { businessName: 'A Clinic', originalUrl: 'https://www.a.lt/contact', contactEmail: 'info@a.lt', niche: 'dental' as const };
+    const dto = {
+      businessName: 'A Clinic',
+      originalUrl: 'https://www.a.lt/contact',
+      contactEmail: 'info@a.lt',
+      niche: 'dental' as const,
+    };
 
     beforeEach(() => {
       vi.spyOn(auditQueueModule, 'addAuditJob').mockResolvedValue({ id: 'job-1' } as any);
     });
 
     it("adds the lead for the caller's studio, on the canonical domain, and passes the audit-derived fields function", async () => {
-      vi.mocked(addLeadToBusiness).mockResolvedValue({ lead: { _id: 'l1', originalUrl: dto.originalUrl, niche: 'dental' }, audit: { _id: 'a1' }, reused: false } as any);
+      vi.mocked(addLeadToBusiness).mockResolvedValue({
+        lead: { _id: 'l1', originalUrl: dto.originalUrl, niche: 'dental' },
+        audit: { _id: 'a1' },
+        reused: false,
+      } as any);
       await create(dto, { tenantId: 'studio-1' });
       const input = vi.mocked(addLeadToBusiness).mock.calls[0]![0];
       expect(input.tenantId).toBe('studio-1');
       expect(input.lead).toMatchObject({ domain: 'a.lt', status: 'QUEUED' });
-      expect(input.deriveFromAudit({ scores: { total: 42 }, siteComplexity: { class: 'ONE_PAGE_BROCHURE' } } as never, {}).set).toMatchObject({
+      expect(
+        input.deriveFromAudit(
+          { scores: { total: 42 }, siteComplexity: { class: 'ONE_PAGE_BROCHURE' } } as never,
+          {},
+        ).set,
+      ).toMatchObject({
         totalScore: 42,
         onePageBrochure: true,
       });
     });
 
     it('queues the audit job for a lead with its own audit', async () => {
-      vi.mocked(addLeadToBusiness).mockResolvedValue({ lead: { _id: 'l1', originalUrl: dto.originalUrl, niche: 'dental' }, audit: { _id: 'a1' }, reused: false } as any);
+      vi.mocked(addLeadToBusiness).mockResolvedValue({
+        lead: { _id: 'l1', originalUrl: dto.originalUrl, niche: 'dental' },
+        audit: { _id: 'a1' },
+        reused: false,
+      } as any);
       const result = await create(dto, { tenantId: 'studio-1' });
       expect(auditQueueModule.addAuditJob).toHaveBeenCalledTimes(1);
       expect(result).toMatchObject({ auditId: 'a1', jobId: 'job-1' });
@@ -230,12 +303,20 @@ describe('LeadService', () => {
       vi.mocked(addAiGenerationJob).mockResolvedValue({ id: 'ai-1' } as any);
       const result = await create(dto, { tenantId: 'studio-2' });
       expect(auditQueueModule.addAuditJob).not.toHaveBeenCalled();
-      expect(addAiGenerationJob).toHaveBeenCalledWith({ leadId: 'l2', tenantId: 'studio-2', auditId: 'shared-audit' });
+      expect(addAiGenerationJob).toHaveBeenCalledWith({
+        leadId: 'l2',
+        tenantId: 'studio-2',
+        auditId: 'shared-audit',
+      });
       expect(result).toMatchObject({ auditId: 'shared-audit', jobId: 'ai-1', reused: true });
     });
 
     it('keeps a reused lead as it is when the generation job cannot be queued: it is AUDITED and can be generated by hand', async () => {
-      vi.mocked(addLeadToBusiness).mockResolvedValue({ lead: { _id: 'l2', originalUrl: dto.originalUrl, niche: 'dental' }, sourceAudit: { _id: 'shared-audit' }, reused: true } as any);
+      vi.mocked(addLeadToBusiness).mockResolvedValue({
+        lead: { _id: 'l2', originalUrl: dto.originalUrl, niche: 'dental' },
+        sourceAudit: { _id: 'shared-audit' },
+        reused: true,
+      } as any);
       vi.mocked(addAiGenerationJob).mockRejectedValue(new Error('redis down'));
       const result = await create(dto, { tenantId: 'studio-2' });
       expect(result).toMatchObject({ auditId: 'shared-audit' });
@@ -246,7 +327,11 @@ describe('LeadService', () => {
     it('does not hang when the queue never answers: the reused lead is returned after the enqueue limit, still AUDITED (REV-208 review)', async () => {
       vi.useFakeTimers();
       try {
-        vi.mocked(addLeadToBusiness).mockResolvedValue({ lead: { _id: 'l2', originalUrl: dto.originalUrl, niche: 'dental' }, sourceAudit: { _id: 'shared-audit' }, reused: true } as any);
+        vi.mocked(addLeadToBusiness).mockResolvedValue({
+          lead: { _id: 'l2', originalUrl: dto.originalUrl, niche: 'dental' },
+          sourceAudit: { _id: 'shared-audit' },
+          reused: true,
+        } as any);
         // Redis down: the connection retries forever, so the call neither resolves nor rejects
         vi.mocked(addAiGenerationJob).mockReturnValue(new Promise(() => undefined) as never);
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -262,14 +347,20 @@ describe('LeadService', () => {
     });
 
     it('answers 409 LEAD_ALREADY_EXISTS with the id of the existing lead when the studio already has one for the site', async () => {
-      vi.mocked(addLeadToBusiness).mockRejectedValue(Object.assign(new Error('exists'), { code: 'LEAD_ALREADY_EXISTS', leadId: 'old-lead' }));
+      vi.mocked(addLeadToBusiness).mockRejectedValue(
+        Object.assign(new Error('exists'), { code: 'LEAD_ALREADY_EXISTS', leadId: 'old-lead' }),
+      );
       const error = await create(dto, { tenantId: 'studio-1' }).catch((e) => e);
       expect(error).toBeInstanceOf(AppError);
-      expect(error).toMatchObject({ statusCode: 409, code: 'LEAD_ALREADY_EXISTS', details: { leadId: 'old-lead' } });
+      expect(error).toMatchObject({
+        statusCode: 409,
+        code: 'LEAD_ALREADY_EXISTS',
+        details: { leadId: 'old-lead' },
+      });
       expect(auditQueueModule.addAuditJob).not.toHaveBeenCalled();
     });
 
-    it('claims the studio\'s contact right with the env durations and returns its expiry (REV-225)', async () => {
+    it("claims the studio's contact right with the env durations and returns its expiry (REV-225)", async () => {
       const expiresAt = new Date('2026-12-11T00:00:00.000Z');
       vi.mocked(addLeadToBusiness).mockResolvedValue({
         lead: { _id: 'l', originalUrl: 'https://x.example', niche: 'dental' },
@@ -296,23 +387,38 @@ describe('LeadService', () => {
         contactRight: { expiresAt },
       } as any);
       vi.mocked(addAiGenerationJob).mockResolvedValue({ id: 'ai' } as any);
-      expect((await create(dto, { tenantId: 'studio-1' })).contactRightExpiresAt).toEqual(expiresAt);
+      expect((await create(dto, { tenantId: 'studio-1' })).contactRightExpiresAt).toEqual(
+        expiresAt,
+      );
     });
 
     it.each([
-      ['held', 'CONTACT_RIGHT_HELD', new Date('2026-12-11T00:00:00.000Z'), { expiresAt: '2026-12-11T00:00:00.000Z' }],
-      ['cooldown', 'BUSINESS_IN_COOLDOWN', new Date('2027-01-10T00:00:00.000Z'), { availableAt: '2027-01-10T00:00:00.000Z' }],
+      [
+        'held',
+        'CONTACT_RIGHT_HELD',
+        new Date('2026-12-11T00:00:00.000Z'),
+        { expiresAt: '2026-12-11T00:00:00.000Z' },
+      ],
+      [
+        'cooldown',
+        'BUSINESS_IN_COOLDOWN',
+        new Date('2027-01-10T00:00:00.000Z'),
+        { availableAt: '2027-01-10T00:00:00.000Z' },
+      ],
       ['opted_out', 'BUSINESS_OPTED_OUT', undefined, undefined],
       // REV-257: a live inbound lot holds the business with no end date
       ['held', 'CONTACT_RIGHT_HELD', undefined, undefined],
-    ] as const)('maps a %s refusal to 409 %s and queues nothing (REV-225)', async (reason, code, until, details) => {
-      vi.mocked(addLeadToBusiness).mockRejectedValue(new ContactRightRefusedError(reason, until));
-      const error = await create(dto, { tenantId: 'studio-1' }).catch((e) => e);
-      expect(error).toBeInstanceOf(AppError);
-      expect(error).toMatchObject({ statusCode: 409, code, details });
-      expect(auditQueueModule.addAuditJob).not.toHaveBeenCalled();
-      expect(addAiGenerationJob).not.toHaveBeenCalled();
-    });
+    ] as const)(
+      'maps a %s refusal to 409 %s and queues nothing (REV-225)',
+      async (reason, code, until, details) => {
+        vi.mocked(addLeadToBusiness).mockRejectedValue(new ContactRightRefusedError(reason, until));
+        const error = await create(dto, { tenantId: 'studio-1' }).catch((e) => e);
+        expect(error).toBeInstanceOf(AppError);
+        expect(error).toMatchObject({ statusCode: 409, code, details });
+        expect(auditQueueModule.addAuditJob).not.toHaveBeenCalled();
+        expect(addAiGenerationJob).not.toHaveBeenCalled();
+      },
+    );
 
     it('passes any other failure through', async () => {
       const boom = new Error('mongo down');
@@ -337,7 +443,12 @@ describe('LeadService', () => {
       vi.spyOn(Lead, 'find').mockReturnValue(mockFind as any);
       vi.spyOn(Lead, 'countDocuments').mockReturnValue(mockCount as any);
 
-      const result = await LeadService.getLeads(scope, { page: 2, limit: 10, status: 'QUEUED', niche: 'dental' });
+      const result = await LeadService.getLeads(scope, {
+        page: 2,
+        limit: 10,
+        status: 'QUEUED',
+        niche: 'dental',
+      });
 
       expect(Lead.find).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -363,12 +474,16 @@ describe('LeadService', () => {
         limit: vi.fn().mockReturnThis(),
         exec: vi.fn().mockResolvedValue(leads),
       } as any);
-      vi.spyOn(Lead, 'countDocuments').mockReturnValue({ exec: vi.fn().mockResolvedValue(leads.length) } as any);
+      vi.spyOn(Lead, 'countDocuments').mockReturnValue({
+        exec: vi.fn().mockResolvedValue(leads.length),
+      } as any);
     };
 
     it('should surface an MVP lookup failure instead of hiding it (REV-45)', async () => {
       mockLeadPage([{ _id: 'lead-1', businessName: 'Clinic 1' }]);
-      vi.mocked(MvpProject.find).mockReturnValue(mvpQuery(Promise.reject(new Error('mvpprojects unavailable'))));
+      vi.mocked(MvpProject.find).mockReturnValue(
+        mvpQuery(Promise.reject(new Error('mvpprojects unavailable'))),
+      );
 
       await expect(LeadService.getLeads(scope, {})).rejects.toThrow('mvpprojects unavailable');
     });
@@ -415,11 +530,17 @@ describe('LeadService', () => {
         limit: vi.fn().mockReturnThis(),
         exec: vi.fn().mockResolvedValue([]),
       } as any);
-      vi.spyOn(Lead, 'countDocuments').mockReturnValue({ exec: vi.fn().mockResolvedValue(0) } as any);
+      vi.spyOn(Lead, 'countDocuments').mockReturnValue({
+        exec: vi.fn().mockResolvedValue(0),
+      } as any);
 
-      await expect(LeadService.getLeads(scope, { search: 'Dr. Smile (Main+)' })).resolves.toBeDefined();
+      await expect(
+        LeadService.getLeads(scope, { search: 'Dr. Smile (Main+)' }),
+      ).resolves.toBeDefined();
 
-      const filter = vi.mocked(Lead.find).mock.calls[0]?.[0] as { $or: Array<{ businessName?: RegExp }> };
+      const filter = vi.mocked(Lead.find).mock.calls[0]?.[0] as {
+        $or: Array<{ businessName?: RegExp }>;
+      };
       const regex = filter.$or.find((clause) => clause.businessName)!.businessName!;
       expect(regex.test('dr. smile (main+) clinic')).toBe(true);
       expect(regex.test('Dr5 Smile Main')).toBe(false);
@@ -439,13 +560,18 @@ describe('LeadService', () => {
 
       const stats = await LeadService.getLeadStats(scope);
 
-      expect(Lead.aggregate).toHaveBeenCalledWith([{ $group: { _id: '$status', count: { $sum: 1 } } }]);
+      expect(Lead.aggregate).toHaveBeenCalledWith([
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]);
       expect(stats).toEqual({ total: 41, byStatus: { QUEUED: 30, NEEDS_APPROVAL: 8, SENT: 3 } });
     });
 
     it('should count leads without a status in the total only', async () => {
       vi.spyOn(Lead, 'aggregate').mockReturnValue({
-        exec: vi.fn().mockResolvedValue([{ _id: null, count: 2 }, { _id: 'QUEUED', count: 1 }]),
+        exec: vi.fn().mockResolvedValue([
+          { _id: null, count: 2 },
+          { _id: 'QUEUED', count: 1 },
+        ]),
       } as any);
 
       expect(await LeadService.getLeadStats(scope)).toEqual({ total: 3, byStatus: { QUEUED: 1 } });
@@ -467,7 +593,9 @@ describe('LeadService', () => {
         exec: vi.fn().mockResolvedValue([]),
       };
       vi.spyOn(Lead, 'find').mockReturnValue(mockFind as any);
-      vi.spyOn(Lead, 'countDocuments').mockReturnValue({ exec: vi.fn().mockResolvedValue(0) } as any);
+      vi.spyOn(Lead, 'countDocuments').mockReturnValue({
+        exec: vi.fn().mockResolvedValue(0),
+      } as any);
       return mockFind;
     };
 
@@ -505,7 +633,9 @@ describe('LeadService', () => {
         limit: vi.fn().mockReturnThis(),
         exec: vi.fn().mockResolvedValue(leads),
       } as any);
-      vi.spyOn(Lead, 'countDocuments').mockReturnValue({ exec: vi.fn().mockResolvedValue(leads.length) } as any);
+      vi.spyOn(Lead, 'countDocuments').mockReturnValue({
+        exec: vi.fn().mockResolvedValue(leads.length),
+      } as any);
     };
     const mockMvps = (mvps: unknown[]) =>
       vi.spyOn(MvpProject, 'find').mockReturnValue({
@@ -538,7 +668,12 @@ describe('LeadService', () => {
         {
           leadId: 'lead-2',
           fullPreviewUrl: 'http://minio/v/2/index.html',
-          completenessReport: { status: 'unverified', hasCriticalIssues: false, checks: [], checkedAt: '2026-09-26T10:00:00.000Z' },
+          completenessReport: {
+            status: 'unverified',
+            hasCriticalIssues: false,
+            checks: [],
+            checkedAt: '2026-09-26T10:00:00.000Z',
+          },
         },
       ]);
 
@@ -571,7 +706,7 @@ describe('LeadService', () => {
     });
   });
 
-  describe('the studio\'s contact right on a lead (REV-228)', () => {
+  describe("the studio's contact right on a lead (REV-228)", () => {
     const NOW = new Date('2026-11-27T12:00:00.000Z');
     const day = 86_400_000;
     const mockLeadQuery = (leads: unknown[]) => {
@@ -581,7 +716,9 @@ describe('LeadService', () => {
         limit: vi.fn().mockReturnThis(),
         exec: vi.fn().mockResolvedValue(leads),
       } as any);
-      vi.spyOn(Lead, 'countDocuments').mockReturnValue({ exec: vi.fn().mockResolvedValue(leads.length) } as any);
+      vi.spyOn(Lead, 'countDocuments').mockReturnValue({
+        exec: vi.fn().mockResolvedValue(leads.length),
+      } as any);
     };
     const mockRights = (rights: unknown[]) =>
       vi.spyOn(ContactRight, 'find').mockReturnValue({
@@ -607,9 +744,23 @@ describe('LeadService', () => {
       const rights = mockRights([
         { businessId: 'b1', grantedAt: new Date(NOW.getTime() - day), expiresAt },
         // newest first: the second b2 right is older and ignored
-        { businessId: 'b2', grantedAt: new Date(NOW.getTime() - 5 * day), expiresAt: new Date(NOW.getTime() + 20 * day), endedAt, endReason: 'opted_out' },
-        { businessId: 'b2', grantedAt: new Date(NOW.getTime() - 50 * day), expiresAt: new Date(NOW.getTime() - 20 * day) },
-        { businessId: 'b3', grantedAt: new Date(NOW.getTime() - 40 * day), expiresAt: new Date(NOW.getTime() - 10 * day) },
+        {
+          businessId: 'b2',
+          grantedAt: new Date(NOW.getTime() - 5 * day),
+          expiresAt: new Date(NOW.getTime() + 20 * day),
+          endedAt,
+          endReason: 'opted_out',
+        },
+        {
+          businessId: 'b2',
+          grantedAt: new Date(NOW.getTime() - 50 * day),
+          expiresAt: new Date(NOW.getTime() - 20 * day),
+        },
+        {
+          businessId: 'b3',
+          grantedAt: new Date(NOW.getTime() - 40 * day),
+          expiresAt: new Date(NOW.getTime() - 10 * day),
+        },
       ]);
 
       const { leads } = await LeadService.getLeads(scope, {});
@@ -622,7 +773,10 @@ describe('LeadService', () => {
         endedAt: endedAt.toISOString(),
         endReason: 'opted_out',
       });
-      expect(leads[2].contactRight).toEqual({ expiresAt: new Date(NOW.getTime() - 10 * day).toISOString(), active: false });
+      expect(leads[2].contactRight).toEqual({
+        expiresAt: new Date(NOW.getTime() - 10 * day).toISOString(),
+        active: false,
+      });
       expect(leads[3].contactRight).toBeNull();
     });
 
@@ -641,22 +795,39 @@ describe('LeadService', () => {
 
     it('the lead detail carries the same view', async () => {
       const expiresAt = new Date(NOW.getTime() + 2 * day);
-      vi.spyOn(Lead, 'findById').mockReturnValue({ exec: vi.fn().mockResolvedValue({ _id: 'l1', businessId: 'b1', businessName: 'Clinic' }) } as any);
+      vi.spyOn(Lead, 'findById').mockReturnValue({
+        exec: vi.fn().mockResolvedValue({ _id: 'l1', businessId: 'b1', businessName: 'Clinic' }),
+      } as any);
       vi.spyOn(ContactRight, 'findOne').mockReturnValue({
         sort: vi.fn().mockReturnThis(),
-        lean: () => ({ exec: vi.fn().mockResolvedValue({ businessId: 'b1', grantedAt: new Date(NOW.getTime() - day), expiresAt }) }),
-        exec: vi.fn().mockResolvedValue({ businessId: 'b1', grantedAt: new Date(NOW.getTime() - day), expiresAt }),
+        lean: () => ({
+          exec: vi.fn().mockResolvedValue({
+            businessId: 'b1',
+            grantedAt: new Date(NOW.getTime() - day),
+            expiresAt,
+          }),
+        }),
+        exec: vi.fn().mockResolvedValue({
+          businessId: 'b1',
+          grantedAt: new Date(NOW.getTime() - day),
+          expiresAt,
+        }),
       } as any);
       vi.mocked(findAuditForLead).mockResolvedValue(null as never);
 
       const result = await LeadService.getLeadById(scope, 'l1');
 
-      expect((result.lead as any).contactRight).toEqual({ expiresAt: expiresAt.toISOString(), active: true });
+      expect((result.lead as any).contactRight).toEqual({
+        expiresAt: expiresAt.toISOString(),
+        active: true,
+      });
       expect((result.lead as any).businessName).toBe('Clinic');
     });
 
     it('the lead detail has a null view without a right', async () => {
-      vi.spyOn(Lead, 'findById').mockReturnValue({ exec: vi.fn().mockResolvedValue({ _id: 'l1', businessName: 'Clinic' }) } as any);
+      vi.spyOn(Lead, 'findById').mockReturnValue({
+        exec: vi.fn().mockResolvedValue({ _id: 'l1', businessName: 'Clinic' }),
+      } as any);
       vi.mocked(findAuditForLead).mockResolvedValue(null as never);
       const result = await LeadService.getLeadById(scope, 'l1');
       expect((result.lead as any).contactRight).toBeNull();

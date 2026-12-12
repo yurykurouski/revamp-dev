@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeAll, afterAll } from 'vitest';
 import { QueryClient, QueryObserver, environmentManager } from '@tanstack/react-query';
-import { DISCOVERY_MAX_EXCLUDED_DOMAINS, IDiscoveryCandidate, IDiscoveryJobStatus } from '@revamp/shared-types';
+import {
+  DISCOVERY_MAX_EXCLUDED_DOMAINS,
+  IDiscoveryCandidate,
+  IDiscoveryJobStatus,
+} from '@revamp/shared-types';
 import { apiClient } from '../../api/client.js';
 import {
   DISCOVERY_POLL_INTERVAL_MS,
@@ -58,7 +62,9 @@ describe('discovery hook helpers (REV-27)', () => {
 
   describe('validateDiscoveryForm', () => {
     it('should return parsed data with defaults on success', () => {
-      expect(validateDiscoveryForm({ provider: 'google', niche: 'auto', location: ' Riga ', limit: 5 })).toEqual({
+      expect(
+        validateDiscoveryForm({ provider: 'google', niche: 'auto', location: ' Riga ', limit: 5 }),
+      ).toEqual({
         success: true,
         data: { provider: 'google', niche: 'auto', location: 'Riga', limit: 5 },
       });
@@ -71,7 +77,10 @@ describe('discovery hook helpers (REV-27)', () => {
       [{ niche: 'other' as const, location: 'Riga' }, 'discovery.errors.keyword'],
       [{ niche: 'dental' as const, location: 'Riga', limit: 0 }, 'discovery.errors.limit'],
       [{ niche: 'dental' as const, location: 'Riga', limit: Number.NaN }, 'discovery.errors.limit'],
-      [{ niche: 'dental' as const, location: 'Riga', provider: 'bing' as never }, 'discovery.errors.invalid'],
+      [
+        { niche: 'dental' as const, location: 'Riga', provider: 'bing' as never },
+        'discovery.errors.invalid',
+      ],
     ])('should map %j to %s', (input, errorKey) => {
       expect(validateDiscoveryForm(input)).toEqual({ success: false, errorKey });
     });
@@ -80,8 +89,9 @@ describe('discovery hook helpers (REV-27)', () => {
   describe('detectLocation (REV-28)', () => {
     const position = { coords: { latitude: 54.6872, longitude: 25.2797 } } as GeolocationPosition;
     const geoResolving = {
-      getCurrentPosition: vi.fn((ok: PositionCallback, _fail?: PositionErrorCallback | null, _options?: PositionOptions) =>
-        ok(position),
+      getCurrentPosition: vi.fn(
+        (ok: PositionCallback, _fail?: PositionErrorCallback | null, _options?: PositionOptions) =>
+          ok(position),
       ),
     };
     const geoFailing = (code: number) => ({
@@ -112,7 +122,9 @@ describe('discovery hook helpers (REV-27)', () => {
     });
 
     it('should report a browser without geolocation', async () => {
-      expect(await errorKeyOf(detectLocation('en', undefined))).toBe('discovery.errors.geoUnsupported');
+      expect(await errorKeyOf(detectLocation('en', undefined))).toBe(
+        'discovery.errors.geoUnsupported',
+      );
     });
 
     it.each([
@@ -127,18 +139,45 @@ describe('discovery hook helpers (REV-27)', () => {
     });
 
     it('should report a failed place lookup', async () => {
-      vi.spyOn(apiClient, 'reverseGeocode').mockRejectedValue(new Error('No place found at these coordinates'));
-      expect(await errorKeyOf(detectLocation('en', geoResolving))).toBe('discovery.errors.geoLookupFailed');
+      vi.spyOn(apiClient, 'reverseGeocode').mockRejectedValue(
+        new Error('No place found at these coordinates'),
+      );
+      expect(await errorKeyOf(detectLocation('en', geoResolving))).toBe(
+        'discovery.errors.geoLookupFailed',
+      );
     });
   });
 
   describe('candidate review helpers (REV-29)', () => {
-    const c = (id: string, status: any) => ({ provider: 'osm' as const, externalId: id, name: id, status });
-    const candidates = [c('a', 'new'), c('b', 'new'), c('c', 'existing_lead'), c('d', 'no_website'), c('e', 'duplicate')];
+    const c = (id: string, status: any) => ({
+      provider: 'osm' as const,
+      externalId: id,
+      name: id,
+      status,
+    });
+    const candidates = [
+      c('a', 'new'),
+      c('b', 'new'),
+      c('c', 'existing_lead'),
+      c('d', 'no_website'),
+      c('e', 'duplicate'),
+    ];
 
     it('countCandidates should count every status', () => {
-      expect(countCandidates(candidates)).toEqual({ new: 2, existing_lead: 1, duplicate: 1, no_website: 1, invalid: 0 });
-      expect(countCandidates([])).toEqual({ new: 0, existing_lead: 0, duplicate: 0, no_website: 0, invalid: 0 });
+      expect(countCandidates(candidates)).toEqual({
+        new: 2,
+        existing_lead: 1,
+        duplicate: 1,
+        no_website: 1,
+        invalid: 0,
+      });
+      expect(countCandidates([])).toEqual({
+        new: 0,
+        existing_lead: 0,
+        duplicate: 0,
+        no_website: 0,
+        invalid: 0,
+      });
     });
 
     it('importableIds should return only new candidates', () => {
@@ -181,18 +220,31 @@ describe('discovery hook helpers (REV-27)', () => {
     });
 
     it('candidates another studio holds are not importable and drop out of a selection (REV-228)', () => {
-      const held = { ...c('h', 'new'), unavailable: { reason: 'held' as const, until: '2026-12-31T00:00:00.000Z' } };
+      const held = {
+        ...c('h', 'new'),
+        unavailable: { reason: 'held' as const, until: '2026-12-31T00:00:00.000Z' },
+      };
       const optedOut = { ...c('o', 'new'), unavailable: { reason: 'opted_out' as const } };
       const mixed = [c('a', 'new'), held, optedOut];
       expect(importableIds(mixed)).toEqual(['a']);
       expect([...pruneSelection(new Set(['a', 'h', 'o']), mixed)]).toEqual(['a']);
       // A selection made before a poll marked a candidate unavailable is pruned
-      expect([...pruneSelection(new Set(['a', 'b']), [c('a', 'new'), { ...c('b', 'new'), unavailable: { reason: 'cooldown' as const } }])]).toEqual(['a']);
+      expect([
+        ...pruneSelection(new Set(['a', 'b']), [
+          c('a', 'new'),
+          { ...c('b', 'new'), unavailable: { reason: 'cooldown' as const } },
+        ]),
+      ]).toEqual(['a']);
     });
   });
 
   describe('existing leads and search outcome (REV-35)', () => {
-    const c = (id: string, status: any) => ({ provider: 'osm' as const, externalId: id, name: id, status });
+    const c = (id: string, status: any) => ({
+      provider: 'osm' as const,
+      externalId: id,
+      name: id,
+      status,
+    });
     const candidates = [
       c('a', 'new'),
       c('b', 'existing_lead'),
@@ -204,23 +256,37 @@ describe('discovery hook helpers (REV-27)', () => {
     const ids = (list: Array<{ externalId: string }>) => list.map((x) => x.externalId);
 
     it('visibleCandidates should hide existing leads and other skipped listings by default', () => {
-      expect(ids(visibleCandidates(candidates, { showExisting: false, showSkipped: false }))).toEqual(['a']);
+      expect(
+        ids(visibleCandidates(candidates, { showExisting: false, showSkipped: false })),
+      ).toEqual(['a']);
     });
 
     it('visibleCandidates should show existing leads with their toggle, in provider order', () => {
-      expect(ids(visibleCandidates(candidates, { showExisting: true, showSkipped: false }))).toEqual(['a', 'b', 'd']);
+      expect(
+        ids(visibleCandidates(candidates, { showExisting: true, showSkipped: false })),
+      ).toEqual(['a', 'b', 'd']);
     });
 
     it('visibleCandidates should show other skipped listings independently of existing leads', () => {
-      expect(ids(visibleCandidates(candidates, { showExisting: false, showSkipped: true }))).toEqual(['a', 'c', 'e', 'f']);
-      expect(ids(visibleCandidates(candidates, { showExisting: true, showSkipped: true }))).toEqual(ids(candidates));
+      expect(
+        ids(visibleCandidates(candidates, { showExisting: false, showSkipped: true })),
+      ).toEqual(['a', 'c', 'e', 'f']);
+      expect(ids(visibleCandidates(candidates, { showExisting: true, showSkipped: true }))).toEqual(
+        ids(candidates),
+      );
     });
 
     it('countCandidates should count existing leads for the summary line', () => {
       expect(countCandidates(candidates)).toMatchObject({ new: 1, existing_lead: 2 });
     });
 
-    const counts = (n: number) => ({ new: n, existing_lead: 4, duplicate: 0, no_website: 0, invalid: 0 });
+    const counts = (n: number) => ({
+      new: n,
+      existing_lead: 4,
+      duplicate: 0,
+      no_website: 0,
+      invalid: 0,
+    });
 
     it('discoverySearchOutcome should be filled when the search found `limit` new businesses', () => {
       expect(discoverySearchOutcome({ counts: counts(10), exhausted: true }, 10)).toBe('filled');
@@ -244,7 +310,9 @@ describe('background discovery indicator (REV-40)', () => {
 
   it('is idle without a job', () => {
     expect(discoveryIndicator({ ...base, activeJobId: null })).toBe('idle');
-    expect(discoveryIndicator({ ...base, activeJobId: null, status: { state: 'completed' } })).toBe('idle');
+    expect(discoveryIndicator({ ...base, activeJobId: null, status: { state: 'completed' } })).toBe(
+      'idle',
+    );
   });
 
   it('shows progress while the job is queued or running, including before the first status arrives', () => {
@@ -255,7 +323,9 @@ describe('background discovery indicator (REV-40)', () => {
   });
 
   it('keeps showing progress even if the operator already saw an earlier state', () => {
-    expect(discoveryIndicator({ ...base, resultsSeen: true, status: { state: 'active' } })).toBe('running');
+    expect(discoveryIndicator({ ...base, resultsSeen: true, status: { state: 'active' } })).toBe(
+      'running',
+    );
   });
 
   it('shows results ready on completion and an error on failure', () => {
@@ -275,13 +345,17 @@ describe('background discovery indicator (REV-40)', () => {
     const candidate = (externalId: string, status: IDiscoveryCandidate['status']) =>
       ({ externalId, status }) as IDiscoveryCandidate;
     expect(
-      newCandidateCount({ candidates: [candidate('a', 'new'), candidate('b', 'new'), candidate('c', 'existing_lead')] }),
+      newCandidateCount({
+        candidates: [candidate('a', 'new'), candidate('b', 'new'), candidate('c', 'existing_lead')],
+      }),
     ).toBe(2);
     expect(newCandidateCount({ candidates: [] })).toBe(0);
     expect(newCandidateCount(null)).toBe(0);
     expect(newCandidateCount(undefined)).toBe(0);
     // Pre-REV-29 jobs kept no candidate list
-    expect(newCandidateCount({ candidates: undefined as unknown as IDiscoveryCandidate[] })).toBe(0);
+    expect(newCandidateCount({ candidates: undefined as unknown as IDiscoveryCandidate[] })).toBe(
+      0,
+    );
   });
 
   describe('status polling', () => {
@@ -295,7 +369,8 @@ describe('background discovery indicator (REV-40)', () => {
       vi.restoreAllMocks();
     });
 
-    const status = (state: IDiscoveryJobStatus['state']) => ({ jobId: 'disc-1', state }) as IDiscoveryJobStatus;
+    const status = (state: IDiscoveryJobStatus['state']) =>
+      ({ jobId: 'disc-1', state }) as IDiscoveryJobStatus;
 
     /** Subscribes like a mounted component and returns how often the API was called after `ms` */
     async function pollFor(states: IDiscoveryJobStatus['state'][], ms: number): Promise<number> {
@@ -329,7 +404,9 @@ describe('background discovery indicator (REV-40)', () => {
       vi.useFakeTimers();
       const spy = vi.spyOn(apiClient, 'getDiscoveryStatus');
       const client = new QueryClient();
-      const unsubscribe = new QueryObserver(client, discoveryStatusQueryOptions(null)).subscribe(() => {});
+      const unsubscribe = new QueryObserver(client, discoveryStatusQueryOptions(null)).subscribe(
+        () => {},
+      );
       await vi.advanceTimersByTimeAsync(DISCOVERY_POLL_INTERVAL_MS * 3);
       unsubscribe();
       expect(spy).not.toHaveBeenCalled();
@@ -338,20 +415,33 @@ describe('background discovery indicator (REV-40)', () => {
 });
 
 describe('background discovery finish (REV-41)', () => {
-  const candidate = (externalId: string, status: IDiscoveryCandidate['status']) => ({ externalId, status }) as IDiscoveryCandidate;
+  const candidate = (externalId: string, status: IDiscoveryCandidate['status']) =>
+    ({ externalId, status }) as IDiscoveryCandidate;
   const completed = (...statuses: IDiscoveryCandidate['status'][]) =>
-    ({ state: 'completed', result: { candidates: statuses.map((st, i) => candidate(`c${i}`, st)) } }) as IDiscoveryJobStatus;
+    ({
+      state: 'completed',
+      result: { candidates: statuses.map((st, i) => candidate(`c${i}`, st)) },
+    }) as IDiscoveryJobStatus;
   const base = { activeJobId: 'disc-1', resultsSeen: false, isOpen: false, notifiedJobId: null };
 
   it('announces new businesses when the job completes with some', () => {
-    expect(discoveryFinishAction({ ...base, status: completed('new', 'existing_lead') })).toBe('notifyReady');
+    expect(discoveryFinishAction({ ...base, status: completed('new', 'existing_lead') })).toBe(
+      'notifyReady',
+    );
   });
 
   it('shows a notice instead when nothing new was found', () => {
     expect(discoveryFinishAction({ ...base, status: completed() })).toBe('notifyEmpty');
-    expect(discoveryFinishAction({ ...base, status: completed('existing_lead', 'no_website') })).toBe('notifyEmpty');
+    expect(
+      discoveryFinishAction({ ...base, status: completed('existing_lead', 'no_website') }),
+    ).toBe('notifyEmpty');
     // Pre-REV-29 jobs kept no candidate list
-    expect(discoveryFinishAction({ ...base, status: { state: 'completed', result: {} } as IDiscoveryJobStatus })).toBe('notifyEmpty');
+    expect(
+      discoveryFinishAction({
+        ...base,
+        status: { state: 'completed', result: {} } as IDiscoveryJobStatus,
+      }),
+    ).toBe('notifyEmpty');
   });
 
   it('shows a failure notice when the job or its status request fails', () => {
@@ -366,27 +456,40 @@ describe('background discovery finish (REV-41)', () => {
   });
 
   it('does nothing without a job', () => {
-    expect(discoveryFinishAction({ ...base, activeJobId: null, status: completed('new') })).toBe('none');
+    expect(discoveryFinishAction({ ...base, activeJobId: null, status: completed('new') })).toBe(
+      'none',
+    );
   });
 
   it('does nothing when the modal is already open', () => {
     expect(discoveryFinishAction({ ...base, isOpen: true, status: completed('new') })).toBe('none');
-    expect(discoveryFinishAction({ ...base, isOpen: true, status: { state: 'failed' } })).toBe('none');
+    expect(discoveryFinishAction({ ...base, isOpen: true, status: { state: 'failed' } })).toBe(
+      'none',
+    );
   });
 
   it('announces once per job: not again after it was announced or seen', () => {
-    expect(discoveryFinishAction({ ...base, notifiedJobId: 'disc-1', status: completed('new') })).toBe('none');
-    expect(discoveryFinishAction({ ...base, resultsSeen: true, status: completed('new') })).toBe('none');
+    expect(
+      discoveryFinishAction({ ...base, notifiedJobId: 'disc-1', status: completed('new') }),
+    ).toBe('none');
+    expect(discoveryFinishAction({ ...base, resultsSeen: true, status: completed('new') })).toBe(
+      'none',
+    );
     expect(discoveryFinishAction({ ...base, resultsSeen: true, isError: true })).toBe('none');
   });
 
   it('announces a new job even if an earlier one was announced', () => {
-    expect(discoveryFinishAction({ ...base, notifiedJobId: 'disc-0', status: completed('new') })).toBe('notifyReady');
+    expect(
+      discoveryFinishAction({ ...base, notifiedJobId: 'disc-0', status: completed('new') }),
+    ).toBe('notifyReady');
   });
 });
 
 describe('discovery drawer steps (REV-78)', () => {
-  const imported = { imported: 1, results: [{ externalId: 'a', outcome: 'imported' as const, leadId: 'lead-1' }] };
+  const imported = {
+    imported: 1,
+    results: [{ externalId: 'a', outcome: 'imported' as const, leadId: 'lead-1' }],
+  };
 
   it('discoveryStep should show Where until a search starts', () => {
     expect(discoveryStep({ activeJobId: null, importResult: null })).toBe('where');
@@ -400,26 +503,55 @@ describe('discovery drawer steps (REV-78)', () => {
   });
 
   it('discoveryFormFromParams should refill the form from a search', () => {
-    expect(discoveryFormFromParams({ provider: 'google', niche: 'auto', location: 'Kaunas', keyword: 'tyres', limit: 35 })).toEqual({
+    expect(
+      discoveryFormFromParams({
+        provider: 'google',
+        niche: 'auto',
+        location: 'Kaunas',
+        keyword: 'tyres',
+        limit: 35,
+      }),
+    ).toEqual({
       provider: 'google',
       niche: 'auto',
       location: 'Kaunas',
       keyword: 'tyres',
       limit: '35',
     });
-    expect(discoveryFormFromParams({ provider: 'osm', niche: 'dental', location: 'Vilnius', limit: 20 }).keyword).toBe('');
+    expect(
+      discoveryFormFromParams({ provider: 'osm', niche: 'dental', location: 'Vilnius', limit: 20 })
+        .keyword,
+    ).toBe('');
   });
 
   describe('search again, skipping checked businesses (REV-107)', () => {
-    const params = { provider: 'google' as const, niche: 'auto' as const, location: 'Kaunas', keyword: 'tyres', limit: 5 };
+    const params = {
+      provider: 'google' as const,
+      niche: 'auto' as const,
+      location: 'Kaunas',
+      keyword: 'tyres',
+      limit: 5,
+    };
     const zeroCounts = { new: 0, existing_lead: 0, duplicate: 0, no_website: 0, invalid: 0 };
-    const c = (domain: string, status: IDiscoveryCandidate['status'], assessed = false): IDiscoveryCandidate => ({
+    const c = (
+      domain: string,
+      status: IDiscoveryCandidate['status'],
+      assessed = false,
+    ): IDiscoveryCandidate => ({
       provider: 'google',
       externalId: `id-${domain}`,
       name: domain,
       status,
       domain,
-      ...(assessed ? { assessment: { outcome: 'failed', failure: 'timeout', assessedAt: '2026-09-29T10:00:00.000Z' } } : {}),
+      ...(assessed
+        ? {
+            assessment: {
+              outcome: 'failed',
+              failure: 'timeout',
+              assessedAt: '2026-09-29T10:00:00.000Z',
+            },
+          }
+        : {}),
     });
 
     it('checkedDomains should take offered businesses, imported ones included, but not skipped listings', () => {
@@ -437,7 +569,11 @@ describe('discovery drawer steps (REV-78)', () => {
     it('searchAgainInput should repeat the search and carry the earlier exclusions forward', () => {
       const input = searchAgainInput({
         params: { ...params, excludeDomains: ['old.lt', 'new.lt'] },
-        result: { found: 2, candidates: [c('new.lt', 'new'), c('next.lt', 'new')], exhausted: false },
+        result: {
+          found: 2,
+          candidates: [c('new.lt', 'new'), c('next.lt', 'new')],
+          exhausted: false,
+        },
       });
       expect(input).toEqual({ ...params, excludeDomains: ['old.lt', 'new.lt', 'next.lt'] });
       expect(validateDiscoveryForm(input!).success).toBe(true);
@@ -447,14 +583,26 @@ describe('discovery drawer steps (REV-78)', () => {
       const candidates = [c('new.lt', 'new')];
       expect(searchAgainInput({ params, result: null })).toBeNull();
       // The provider ran out before the limit was filled, so nothing was left over
-      expect(searchAgainInput({ params, result: { found: 1, candidates, exhausted: true } })).toBeNull();
       expect(
-        searchAgainInput({ params, result: { found: 1, candidates, exhausted: true, counts: { ...zeroCounts, new: 1 } } }),
+        searchAgainInput({ params, result: { found: 1, candidates, exhausted: true } }),
       ).toBeNull();
-      expect(searchAgainInput({ params, result: { found: 1, candidates: [c('lead.lt', 'existing_lead')] } })).toBeNull();
+      expect(
+        searchAgainInput({
+          params,
+          result: { found: 1, candidates, exhausted: true, counts: { ...zeroCounts, new: 1 } },
+        }),
+      ).toBeNull();
+      expect(
+        searchAgainInput({
+          params,
+          result: { found: 1, candidates: [c('lead.lt', 'existing_lead')] },
+        }),
+      ).toBeNull();
       expect(searchAgainInput({ params, result: { created: 3 } as never })).toBeNull();
       // Jobs from before REV-35 carry no exhausted flag
-      expect(searchAgainInput({ params, result: { found: 1, candidates } })?.excludeDomains).toEqual(['new.lt']);
+      expect(
+        searchAgainInput({ params, result: { found: 1, candidates } })?.excludeDomains,
+      ).toEqual(['new.lt']);
     });
 
     it('searchAgainInput should be offered when the provider ran out but the limit was filled', () => {
@@ -468,7 +616,10 @@ describe('discovery drawer steps (REV-78)', () => {
     });
 
     it('searchAgainInput should keep the newest domains when the chain passes the cap', () => {
-      const earlier = Array.from({ length: DISCOVERY_MAX_EXCLUDED_DOMAINS }, (_, i) => `site-${i}.lt`);
+      const earlier = Array.from(
+        { length: DISCOVERY_MAX_EXCLUDED_DOMAINS },
+        (_, i) => `site-${i}.lt`,
+      );
       const input = searchAgainInput({
         params: { ...params, excludeDomains: earlier },
         result: { found: 1, candidates: [c('latest.lt', 'new')], exhausted: false },
@@ -481,6 +632,8 @@ describe('discovery drawer steps (REV-78)', () => {
 
   it('the default form should pass validation once a location is typed', () => {
     const { provider, niche, limit } = DEFAULT_DISCOVERY_FORM;
-    expect(validateDiscoveryForm({ provider, niche, location: 'Vilnius', limit: Number(limit) }).success).toBe(true);
+    expect(
+      validateDiscoveryForm({ provider, niche, location: 'Vilnius', limit: Number(limit) }).success,
+    ).toBe(true);
   });
 });

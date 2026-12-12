@@ -45,17 +45,28 @@ describe('finishMvpPage (REV-136)', () => {
   });
 
   it('links an address placeholder to a map search and an email to mailto', () => {
-    const page = VALID.replace('<p>{{address}}</p>', '<p><a href="{{address}}">{{address}}</a> <a href="{{email}}">{{email}}</a></p>');
-    const html = finishMvpPage(page, ctx({ contacts: { address: 'ul. Długa 5, Kraków', email: 'kontakt@falco-dent.pl' } }));
+    const page = VALID.replace(
+      '<p>{{address}}</p>',
+      '<p><a href="{{address}}">{{address}}</a> <a href="{{email}}">{{email}}</a></p>',
+    );
+    const html = finishMvpPage(
+      page,
+      ctx({ contacts: { address: 'ul. Długa 5, Kraków', email: 'kontakt@falco-dent.pl' } }),
+    );
     read(html, (doc) => {
       const [map, mail] = Array.from(doc.querySelectorAll('footer p:last-child a'));
-      expect(map?.getAttribute('href')).toBe('https://www.google.com/maps/search/?api=1&query=ul.%20D%C5%82uga%205%2C%20Krak%C3%B3w');
+      expect(map?.getAttribute('href')).toBe(
+        'https://www.google.com/maps/search/?api=1&query=ul.%20D%C5%82uga%205%2C%20Krak%C3%B3w',
+      );
       expect(mail?.getAttribute('href')).toBe('mailto:kontakt@falco-dent.pl');
     });
   });
 
   it('escapes contact values', () => {
-    const html = finishMvpPage(VALID, ctx({ contacts: { phone: '+48 600 100 200', address: '<b>Długa</b> 5' } }));
+    const html = finishMvpPage(
+      VALID,
+      ctx({ contacts: { phone: '+48 600 100 200', address: '<b>Długa</b> 5' } }),
+    );
     expect(html).not.toContain('<b>Długa</b>');
     expect(html).toContain('&lt;b&gt;Długa&lt;/b&gt; 5');
   });
@@ -66,26 +77,43 @@ describe('finishMvpPage (REV-136)', () => {
     expect(html).not.toContain('content="model"');
     read(html, (doc) => {
       expect(doc.querySelectorAll('meta[name="description"]')).toHaveLength(1);
-      expect(doc.querySelector('meta[name="description"]')?.getAttribute('content')).toBe('Gabinet stomatologiczny w Krakowie');
-      expect(doc.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe('https://falco-dent.pl/a.jpg');
+      expect(doc.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
+        'Gabinet stomatologiczny w Krakowie',
+      );
+      expect(doc.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(
+        'https://falco-dent.pl/a.jpg',
+      );
       expect(doc.querySelectorAll('link[rel="icon"]')).toHaveLength(1);
-      expect(doc.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe('https://falco-dent.pl/logo.png');
+      expect(doc.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe(
+        'https://falco-dent.pl/logo.png',
+      );
     });
   });
 
   it('uses a monogram icon when there is no logo', () => {
     const html = finishMvpPage(VALID, ctx({ logoUrl: undefined }));
-    read(html, (doc) => expect(doc.querySelector('link[rel="icon"]')?.getAttribute('href')).toMatch(/^data:image\/svg\+xml/));
+    read(html, (doc) =>
+      expect(doc.querySelector('link[rel="icon"]')?.getAttribute('href')).toMatch(
+        /^data:image\/svg\+xml/,
+      ),
+    );
   });
 
   it("applies the operator's controls over the model's theme and links a chosen font", () => {
-    const html = finishMvpPage(VALID, ctx({ controls: { primary: '#0a0a0a', fontHeading: 'DM Serif Display' } }));
+    const html = finishMvpPage(
+      VALID,
+      ctx({ controls: { primary: '#0a0a0a', fontHeading: 'DM Serif Display' } }),
+    );
     read(html, (doc) => {
       const controls = doc.querySelector('style#rv-controls')?.textContent ?? '';
       expect(controls).toContain('--rv-color-primary:#0a0a0a');
       expect(controls).toContain('--rv-font-heading:"DM Serif Display"');
-      const fonts = Array.from(doc.querySelectorAll('link[rel="stylesheet"]')).map((l) => l.getAttribute('href') ?? '');
-      expect(fonts.filter((href) => href.includes('family=DM+Serif+Display:wght@400;600;700'))).toHaveLength(1);
+      const fonts = Array.from(doc.querySelectorAll('link[rel="stylesheet"]')).map(
+        (l) => l.getAttribute('href') ?? '',
+      );
+      expect(
+        fonts.filter((href) => href.includes('family=DM+Serif+Display:wght@400;600;700')),
+      ).toHaveLength(1);
       // After the model's own styles, so it wins
       const styles = Array.from(doc.querySelectorAll('head style')).map((s) => s.id);
       expect(styles.indexOf('rv-controls')).toBe(styles.length - 1);
@@ -93,14 +121,20 @@ describe('finishMvpPage (REV-136)', () => {
   });
 
   it('drops a control that is not a hex color or a plain font name, so nothing reaches the CSS (REV-139)', () => {
-    const html = finishMvpPage(VALID, ctx({ controls: { primary: 'red;}body{display:none', fontBody: 'Comic"Sans' } }));
+    const html = finishMvpPage(
+      VALID,
+      ctx({ controls: { primary: 'red;}body{display:none', fontBody: 'Comic"Sans' } }),
+    );
     expect(html).not.toContain('rv-controls');
     expect(html).not.toContain('display:none');
     expect(html).not.toContain('Comic');
   });
 
   it("falls back to the pairing's generic family for a font control (REV-139)", () => {
-    const html = finishMvpPage(VALID, ctx({ controls: { fontHeading: 'Lora', fontBody: 'Inter' } }));
+    const html = finishMvpPage(
+      VALID,
+      ctx({ controls: { fontHeading: 'Lora', fontBody: 'Inter' } }),
+    );
     const controls = read(html, (doc) => doc.querySelector('style#rv-controls')?.textContent ?? '');
     expect(controls).toContain('--rv-font-heading:"Lora",serif');
     expect(controls).toContain('--rv-font-body:"Inter",sans-serif');
@@ -130,23 +164,33 @@ describe('finishMvpPage (REV-136)', () => {
 
   it('adds the tracker only when the API is configured', () => {
     expect(finishMvpPage(VALID, ctx())).not.toContain('revamp-tracker.js');
-    const html = finishMvpPage(VALID, ctx({ publicApiUrl: 'https://api.revamp.test/api/v1', trackingToken: 'tok' }));
+    const html = finishMvpPage(
+      VALID,
+      ctx({ publicApiUrl: 'https://api.revamp.test/api/v1', trackingToken: 'tok' }),
+    );
     expect(html).toContain('https://api.revamp.test/api/v1/track/revamp-tracker.js');
     expect(html).toContain('data-token="tok"');
   });
 
   it('gives the booking button readable text on the primary color', () => {
     expect(finishMvpPage(VALID, ctx())).toContain('--rv-on-primary:#ffffff');
-    expect(finishMvpPage(VALID, ctx({ controls: { primary: '#f2e600' } }))).toContain('--rv-on-primary:#111111');
+    expect(finishMvpPage(VALID, ctx({ controls: { primary: '#f2e600' } }))).toContain(
+      '--rv-on-primary:#111111',
+    );
   });
 
   it('adds the charset and viewport tags when the page has none, once (review, REV-137)', () => {
-    const bare = VALID.replace('<meta charset="UTF-8">', '').replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '');
+    const bare = VALID.replace('<meta charset="UTF-8">', '').replace(
+      '<meta name="viewport" content="width=device-width, initial-scale=1">',
+      '',
+    );
     read(finishMvpPage(bare, ctx()), (doc) => {
       expect(doc.querySelectorAll('meta[charset]')).toHaveLength(1);
       expect(doc.querySelectorAll('meta[name="viewport"]')).toHaveLength(1);
     });
-    read(finishMvpPage(VALID, ctx()), (doc) => expect(doc.querySelectorAll('meta[name="viewport"]')).toHaveLength(1));
+    read(finishMvpPage(VALID, ctx()), (doc) =>
+      expect(doc.querySelectorAll('meta[name="viewport"]')).toHaveLength(1),
+    );
   });
 
   it('is deterministic and yields a page that passes the standards checks', () => {
@@ -162,7 +206,10 @@ describe('finishMvpPage (REV-136)', () => {
 });
 
 describe('showing a flagged fact on request (REV-140)', () => {
-  const page = VALID.replace('</main>', '<section><p>Ponad  15 lat\ndoświadczenia</p></section></main>');
+  const page = VALID.replace(
+    '</main>',
+    '<section><p>Ponad  15 lat\ndoświadczenia</p></section></main>',
+  );
 
   /** The finished page with its scripts running and a stubbed scroll; `maxTimeout` clamps the page's timers */
   async function load(maxTimeout?: number) {
@@ -179,8 +226,14 @@ describe('showing a flagged fact on request (REV-140)', () => {
     window.document.write(finishMvpPage(page, ctx()));
     await window.happyDOM.waitUntilComplete();
     // Delivered at once, so the outline is read before its timer clears it
-    const post = (data: unknown) => window.dispatchEvent(new window.MessageEvent('message', { data }));
-    return { window, scroll, post, shown: () => Array.from(window.document.querySelectorAll('[data-revamp-shown]')) };
+    const post = (data: unknown) =>
+      window.dispatchEvent(new window.MessageEvent('message', { data }));
+    return {
+      window,
+      scroll,
+      post,
+      shown: () => Array.from(window.document.querySelectorAll('[data-revamp-shown]')),
+    };
   }
 
   it('outlines the smallest element holding the flagged text', async () => {

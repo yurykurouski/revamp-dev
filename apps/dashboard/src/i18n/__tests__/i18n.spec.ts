@@ -23,14 +23,20 @@ describe('i18next wiring (REV-24)', () => {
   });
 
   it('interpolates without HTML-escaping (React escapes rendered text)', () => {
-    expect(i18n.t('email.testSimulated', { email: 'a&b@example.com' })).toBe('Test email to a&b@example.com simulated – not delivered.');
+    expect(i18n.t('email.testSimulated', { email: 'a&b@example.com' })).toBe(
+      'Test email to a&b@example.com simulated – not delivered.',
+    );
   });
 });
 
 describe('MUI locale texts (REV-24)', () => {
   const gridText = (language: Parameters<typeof getTheme>[1]) =>
-    (getTheme('light', language).components as Record<string, { defaultProps?: { localeText?: Record<string, unknown> } }>)
-      .MuiDataGrid?.defaultProps?.localeText?.noRowsLabel;
+    (
+      getTheme('light', language).components as Record<
+        string,
+        { defaultProps?: { localeText?: Record<string, unknown> } }
+      >
+    ).MuiDataGrid?.defaultProps?.localeText?.noRowsLabel;
 
   it('localises DataGrid texts where MUI ships them', () => {
     expect(gridText('en')).toBe('No rows');
@@ -46,6 +52,8 @@ describe('MUI locale texts (REV-24)', () => {
 
   it('keeps the theme palette regardless of language', () => {
     expect(getTheme('dark', 'ru').palette.mode).toBe('dark');
-    expect(getTheme('light', 'pl').palette.primary.main).toBe(getTheme('light').palette.primary.main);
+    expect(getTheme('light', 'pl').palette.primary.main).toBe(
+      getTheme('light').palette.primary.main,
+    );
   });
 });

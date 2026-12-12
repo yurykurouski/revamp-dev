@@ -8,27 +8,63 @@ import { en } from '../../i18n/locales/en.js';
 import { ApiError, marketApi, type IMaskedLotPage } from '../../api/client.js';
 import { formatDateTime, formatMoney } from '../../i18n/languages.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
-import { buttonByText, choose, flushAll, maskedLot, mountApp, typeInto, type Mounted } from '../../components/__tests__/marketFixtures.js';
+import {
+  buttonByText,
+  choose,
+  flushAll,
+  maskedLot,
+  mountApp,
+  typeInto,
+  type Mounted,
+} from '../../components/__tests__/marketFixtures.js';
 import { MarketPage } from '../MarketPage.js';
 
 // The dialog has its own spec; here only which lot it is opened for matters
 vi.mock('../../components/market/BuyLotDialog.js', () => ({
   BuyLotDialog: ({ lot, onClose }: { lot: { id: string }; onClose: () => void }) =>
-    React.createElement('button', { 'data-testid': 'buy-dialog', 'data-lot': lot.id, onClick: onClose }, 'dialog'),
+    React.createElement(
+      'button',
+      { 'data-testid': 'buy-dialog', 'data-lot': lot.id, onClick: onClose },
+      'dialog',
+    ),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = (n: number) => String(n).repeat(24);
 const LOT_A = maskedLot({ id: id(1), niche: 'dental', city: 'Warsaw', band: 'A' });
-const LOT_B = maskedLot({ id: id(2), niche: 'auto', city: 'Gdansk', band: 'C', priceCents: 1900, currency: 'EUR' });
-const page = (items = [LOT_A, LOT_B], total = items.length): IMaskedLotPage => ({ items, total, page: 1, limit: 20 });
-const RELEASES = { hoursUtc: [9, 15], next: ['2026-12-01T09:00:00.000Z', '2026-12-01T15:00:00.000Z', '2026-12-02T09:00:00.000Z', '2026-12-02T15:00:00.000Z'] };
+const LOT_B = maskedLot({
+  id: id(2),
+  niche: 'auto',
+  city: 'Gdansk',
+  band: 'C',
+  priceCents: 1900,
+  currency: 'EUR',
+});
+const page = (items = [LOT_A, LOT_B], total = items.length): IMaskedLotPage => ({
+  items,
+  total,
+  page: 1,
+  limit: 20,
+});
+const RELEASES = {
+  hoursUtc: [9, 15],
+  next: [
+    '2026-12-01T09:00:00.000Z',
+    '2026-12-01T15:00:00.000Z',
+    '2026-12-02T09:00:00.000Z',
+    '2026-12-02T15:00:00.000Z',
+  ],
+};
 
 describe('MarketPage (REV-238)', () => {
   let app: Mounted | undefined;
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     vi.spyOn(marketApi, 'listLots').mockResolvedValue(page());
     vi.spyOn(marketApi, 'releases').mockResolvedValue(RELEASES);
     vi.spyOn(marketApi, 'interests').mockResolvedValue([]);
@@ -41,10 +77,18 @@ describe('MarketPage (REV-238)', () => {
     vi.unstubAllGlobals();
   });
 
-  const mount = async (entry = '/market') => (app = await mountApp(React.createElement(MarketPage), entry));
+  const mount = async (entry = '/market') =>
+    (app = await mountApp(React.createElement(MarketPage), entry));
   const cards = () => [...app!.container.querySelectorAll<HTMLElement>('[data-testid="lot-card"]')];
   const asRole = (role: 'owner' | 'operator' | 'viewer') =>
-    useAuthStore.setState({ session: { token: 't', user: { id: 'u', email: 'a@b.test' }, organization: { id: 'o', name: 'S' }, role } });
+    useAuthStore.setState({
+      session: {
+        token: 't',
+        user: { id: 'u', email: 'a@b.test' },
+        organization: { id: 'o', name: 'S' },
+        role,
+      },
+    });
   const lastQuery = () => vi.mocked(marketApi.listLots).mock.calls.at(-1)![0];
 
   it('lists the lots with the masked fields: niche, city, band, price, release time and the signal levels', async () => {
@@ -56,13 +100,23 @@ describe('MarketPage (REV-238)', () => {
     expect(first).toContain(en.market.lot.band.replace('{{band}}', 'A'));
     expect(first).toContain(formatMoney(4900, 'USD', 'en'));
     expect(first).toContain(formatDateTime('2026-12-01T09:00:00.000Z', 'en'));
-    expect(first).toContain(en.market.lot.signal.replace('{{name}}', en.market.lot.signals.siteEra).replace('{{level}}', en.market.lot.signalLevels.siteEra.high));
-    expect(first).toContain(en.market.lot.signal.replace('{{name}}', en.market.lot.signals.lcp).replace('{{level}}', en.market.lot.signalLevels.lcp.low));
+    expect(first).toContain(
+      en.market.lot.signal
+        .replace('{{name}}', en.market.lot.signals.siteEra)
+        .replace('{{level}}', en.market.lot.signalLevels.siteEra.high),
+    );
+    expect(first).toContain(
+      en.market.lot.signal
+        .replace('{{name}}', en.market.lot.signals.lcp)
+        .replace('{{level}}', en.market.lot.signalLevels.lcp.low),
+    );
     expect(cards()[1]!.textContent).toContain(formatMoney(1900, 'EUR', 'en'));
   });
 
   it('an inbound lot card shows Verified owner request with its hint; a platform lot card shows no marker (REV-259)', async () => {
-    vi.mocked(marketApi.listLots).mockResolvedValue(page([maskedLot({ id: id(3), verifiedOwnerRequest: true }), LOT_B]));
+    vi.mocked(marketApi.listLots).mockResolvedValue(
+      page([maskedLot({ id: id(3), verifiedOwnerRequest: true }), LOT_B]),
+    );
     await mount();
     expect(cards()[0]!.textContent).toContain(en.market.lot.verifiedOwner);
     expect(cards()[0]!.innerHTML).toContain(en.market.lot.verifiedOwnerHint);
@@ -70,11 +124,26 @@ describe('MarketPage (REV-238)', () => {
   });
 
   it('renders no identity even when a field of the business sneaks into the response', async () => {
-    const leaky = { ...LOT_A, businessName: 'Secret Dental Ltd', domain: 'secret-dental.example', businessId: 'c'.repeat(24), auditId: 'd'.repeat(24), contactEmail: 'boss@secret-dental.example', phone: '+48 600 100 200' };
+    const leaky = {
+      ...LOT_A,
+      businessName: 'Secret Dental Ltd',
+      domain: 'secret-dental.example',
+      businessId: 'c'.repeat(24),
+      auditId: 'd'.repeat(24),
+      contactEmail: 'boss@secret-dental.example',
+      phone: '+48 600 100 200',
+    };
     vi.mocked(marketApi.listLots).mockResolvedValue(page([leaky]));
     await mount();
     const html = app!.container.innerHTML;
-    for (const secret of ['Secret Dental', 'secret-dental.example', 'c'.repeat(24), 'd'.repeat(24), 'boss@', '+48 600']) {
+    for (const secret of [
+      'Secret Dental',
+      'secret-dental.example',
+      'c'.repeat(24),
+      'd'.repeat(24),
+      'boss@',
+      '+48 600',
+    ]) {
       expect(html).not.toContain(secret);
     }
   });
@@ -83,21 +152,28 @@ describe('MarketPage (REV-238)', () => {
     const { container } = await mount();
     const strip = container.querySelector<HTMLElement>('[data-testid="release-strip"]')!;
     expect(strip.textContent).toContain(en.market.releases.label);
-    for (const at of RELEASES.next.slice(0, 3)) expect(strip.textContent).toContain(formatDateTime(at, 'en'));
+    for (const at of RELEASES.next.slice(0, 3))
+      expect(strip.textContent).toContain(formatDateTime(at, 'en'));
     expect(strip.textContent).not.toContain(formatDateTime(RELEASES.next[3]!, 'en'));
-    expect(strip.querySelector('[aria-label]')?.getAttribute('aria-label')).toContain('09:00, 15:00');
+    expect(strip.querySelector('[aria-label]')?.getAttribute('aria-label')).toContain(
+      '09:00, 15:00',
+    );
   });
 
   it('lets a keyboard user focus the release times to open the UTC tooltip', async () => {
     const { container } = await mount();
-    const trigger = container.querySelector<HTMLElement>('[data-testid="release-strip"] [aria-label]')!;
+    const trigger = container.querySelector<HTMLElement>(
+      '[data-testid="release-strip"] [aria-label]',
+    )!;
     expect(trigger.getAttribute('tabindex')).toBe('0');
   });
 
   it('says so when no release times are published, and keeps the lots', async () => {
     vi.mocked(marketApi.releases).mockResolvedValue({ hoursUtc: [], next: [] });
     const { container } = await mount();
-    expect(container.querySelector('[data-testid="release-strip"]')!.textContent).toContain(en.market.releases.none);
+    expect(container.querySelector('[data-testid="release-strip"]')!.textContent).toContain(
+      en.market.releases.none,
+    );
     expect(cards()).toHaveLength(2);
   });
 
@@ -106,12 +182,21 @@ describe('MarketPage (REV-238)', () => {
     expect(lastQuery()).toEqual({ niche: 'dental', city: 'Warsaw', band: 'B', page: 2, limit: 20 });
     app!.unmount();
     await mount('/market?niche=pirates&band=Z&page=-4');
-    expect(lastQuery()).toEqual({ niche: undefined, city: undefined, band: undefined, page: 1, limit: 20 });
+    expect(lastQuery()).toEqual({
+      niche: undefined,
+      city: undefined,
+      band: undefined,
+      page: 1,
+      limit: 20,
+    });
   });
 
   it('a niche, a band and a city write the URL and the query, the city after a 400 ms pause', async () => {
     await mount();
-    await choose(app!.container.querySelector<HTMLSelectElement>('select[name="niche"]')!, 'dental');
+    await choose(
+      app!.container.querySelector<HTMLSelectElement>('select[name="niche"]')!,
+      'dental',
+    );
     expect(lastQuery()).toMatchObject({ niche: 'dental', page: 1 });
     expect(app!.location()).toContain('niche=dental');
 
@@ -125,7 +210,10 @@ describe('MarketPage (REV-238)', () => {
     await typeInto(app!.container.querySelector<HTMLInputElement>('input[name="city"]')!, '  Gda');
     await act(async () => void (await vi.advanceTimersByTimeAsync(399)));
     expect(vi.mocked(marketApi.listLots).mock.calls.length).toBe(calls);
-    await typeInto(app!.container.querySelector<HTMLInputElement>('input[name="city"]')!, '  Gdansk ');
+    await typeInto(
+      app!.container.querySelector<HTMLInputElement>('input[name="city"]')!,
+      '  Gdansk ',
+    );
     await act(async () => void (await vi.advanceTimersByTimeAsync(399)));
     expect(vi.mocked(marketApi.listLots).mock.calls.length).toBe(calls);
     await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
@@ -155,14 +243,18 @@ describe('MarketPage (REV-238)', () => {
   });
 
   it('marks the lots that match an interest, comparing the city by its normalized key', async () => {
-    vi.mocked(marketApi.interests).mockResolvedValue([{ id: id(7), niche: 'dental', city: '  WARSAW ', createdAt: '2026-11-29T10:00:00.000Z' }]);
+    vi.mocked(marketApi.interests).mockResolvedValue([
+      { id: id(7), niche: 'dental', city: '  WARSAW ', createdAt: '2026-11-29T10:00:00.000Z' },
+    ]);
     await mount();
     expect(cards()[0]!.textContent).toContain(en.market.lot.matchesInterest);
     expect(cards()[1]!.textContent).not.toContain(en.market.lot.matchesInterest);
   });
 
   it('"only my interests" keeps the matching lots of the page', async () => {
-    vi.mocked(marketApi.interests).mockResolvedValue([{ id: id(7), niche: 'auto', city: 'gdansk', createdAt: '2026-11-29T10:00:00.000Z' }]);
+    vi.mocked(marketApi.interests).mockResolvedValue([
+      { id: id(7), niche: 'auto', city: 'gdansk', createdAt: '2026-11-29T10:00:00.000Z' },
+    ]);
     const { container } = await mount();
     const toggle = container.querySelector<HTMLInputElement>('input[name="onlyInterests"]')!;
     await act(async () => toggle.click());
@@ -179,19 +271,29 @@ describe('MarketPage (REV-238)', () => {
     app!.unmount();
     vi.mocked(marketApi.listLots).mockResolvedValue(page());
     await mount();
-    await act(async () => app!.container.querySelector<HTMLInputElement>('input[name="onlyInterests"]')!.click());
+    await act(async () =>
+      app!.container.querySelector<HTMLInputElement>('input[name="onlyInterests"]')!.click(),
+    );
     expect(app!.container.textContent).toContain(en.market.emptyInterests);
   });
 
   it('shows a rate limit with its seconds, and an unavailable listing with a Retry button', async () => {
-    vi.mocked(marketApi.listLots).mockRejectedValue(new ApiError('x', 429, 'RATE_LIMITED', { retryAfterSeconds: 17 }));
+    vi.mocked(marketApi.listLots).mockRejectedValue(
+      new ApiError('x', 429, 'RATE_LIMITED', { retryAfterSeconds: 17 }),
+    );
     await mount();
-    expect(app!.container.querySelector('[role="alert"]')!.textContent).toContain(en.marketErrors.RATE_LIMITED.replace('{{seconds}}', '17'));
+    expect(app!.container.querySelector('[role="alert"]')!.textContent).toContain(
+      en.marketErrors.RATE_LIMITED.replace('{{seconds}}', '17'),
+    );
     app!.unmount();
 
-    vi.mocked(marketApi.listLots).mockRejectedValueOnce(new ApiError('x', 503, 'LISTINGS_UNAVAILABLE')).mockResolvedValue(page());
+    vi.mocked(marketApi.listLots)
+      .mockRejectedValueOnce(new ApiError('x', 503, 'LISTINGS_UNAVAILABLE'))
+      .mockResolvedValue(page());
     await mount();
-    expect(app!.container.querySelector('[role="alert"]')!.textContent).toContain(en.marketErrors.LISTINGS_UNAVAILABLE);
+    expect(app!.container.querySelector('[role="alert"]')!.textContent).toContain(
+      en.marketErrors.LISTINGS_UNAVAILABLE,
+    );
     await act(async () => buttonByText(app!.container, en.market.retry)!.click());
     await flushAll();
     expect(cards()).toHaveLength(2);
@@ -203,10 +305,20 @@ describe('MarketPage (REV-238)', () => {
       asRole(role);
       await mount();
       const buy = buttonByText(cards()[1]!, en.market.lot.buy)!;
-      expect(buy.getAttribute('aria-label')).toBe(en.market.lot.buyLabel.replace('{{niche}}', en.niches.auto).replace('{{city}}', 'Gdansk'));
+      expect(buy.getAttribute('aria-label')).toBe(
+        en.market.lot.buyLabel.replace('{{niche}}', en.niches.auto).replace('{{city}}', 'Gdansk'),
+      );
       await act(async () => buy.click());
-      expect(app!.container.ownerDocument.querySelector('[data-testid="buy-dialog"]')!.getAttribute('data-lot')).toBe(id(2));
-      await act(async () => app!.container.ownerDocument.querySelector<HTMLElement>('[data-testid="buy-dialog"]')!.click());
+      expect(
+        app!.container.ownerDocument
+          .querySelector('[data-testid="buy-dialog"]')!
+          .getAttribute('data-lot'),
+      ).toBe(id(2));
+      await act(async () =>
+        app!.container.ownerDocument
+          .querySelector<HTMLElement>('[data-testid="buy-dialog"]')!
+          .click(),
+      );
       expect(app!.container.ownerDocument.querySelector('[data-testid="buy-dialog"]')).toBeNull();
       app!.unmount();
     }

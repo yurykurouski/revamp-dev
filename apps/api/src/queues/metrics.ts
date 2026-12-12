@@ -13,11 +13,29 @@ import { ownerPreviewQueue } from './owner-preview.queue.js';
 const STATES = ['waiting', 'active', 'delayed', 'failed'] as const;
 
 /** `revamp_queue_jobs{queue,state}`: how many jobs wait, run, are delayed or failed in each BullMQ queue, read at scrape time (REV-220) */
-export function registerQueueMetrics(registry: MetricsRegistry, queues: readonly Queue[] = [auditQueue, aiGenerationQueue, deployQueue, emailQueue, discoveryQueue, emailTestQueue, mvpPageQueue, lotReservationQueue, ownerPreviewQueue]): void {
-  registry.gauge('revamp_queue_jobs', 'Jobs per BullMQ queue and state', ['queue', 'state'], async (gauge) => {
-    for (const queue of queues) {
-      const counts = await queue.getJobCounts(...STATES);
-      for (const state of STATES) gauge.set({ queue: queue.name, state }, counts[state] ?? 0);
-    }
-  });
+export function registerQueueMetrics(
+  registry: MetricsRegistry,
+  queues: readonly Queue[] = [
+    auditQueue,
+    aiGenerationQueue,
+    deployQueue,
+    emailQueue,
+    discoveryQueue,
+    emailTestQueue,
+    mvpPageQueue,
+    lotReservationQueue,
+    ownerPreviewQueue,
+  ],
+): void {
+  registry.gauge(
+    'revamp_queue_jobs',
+    'Jobs per BullMQ queue and state',
+    ['queue', 'state'],
+    async (gauge) => {
+      for (const queue of queues) {
+        const counts = await queue.getJobCounts(...STATES);
+        for (const state of STATES) gauge.set({ queue: queue.name, state }, counts[state] ?? 0);
+      }
+    },
+  );
 }

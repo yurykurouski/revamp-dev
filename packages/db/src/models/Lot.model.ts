@@ -1,12 +1,46 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import { LOT_BANDS, LOT_ORIGINS, LOT_STATUSES, LOT_WITHDRAW_REASONS } from '@revamp/shared-types';
-import type { ILot, ILotPriceSignal, LotBandCode, LotOrigin, LotStatus, LotWithdrawReason, NicheType } from '@revamp/shared-types';
+import type {
+  ILot,
+  ILotPriceSignal,
+  LotBandCode,
+  LotOrigin,
+  LotStatus,
+  LotWithdrawReason,
+  NicheType,
+} from '@revamp/shared-types';
 
 /** The same list as `Business.niche` */
-const NICHES: NicheType[] = ['dental', 'auto', 'legal', 'beauty', 'construction', 'medical', 'restaurant', 'fitness', 'real_estate', 'other'];
+const NICHES: NicheType[] = [
+  'dental',
+  'auto',
+  'legal',
+  'beauty',
+  'construction',
+  'medical',
+  'restaurant',
+  'fitness',
+  'real_estate',
+  'other',
+];
 
 export interface ILotDocument
-  extends Omit<ILot, '_id' | 'businessId' | 'auditId' | 'releaseAt' | 'withdrawnAt' | 'createdAt' | 'updatedAt' | 'status' | 'withdrawReason' | 'band' | 'origin' | 'ownerRequestId'>,
+  extends
+    Omit<
+      ILot,
+      | '_id'
+      | 'businessId'
+      | 'auditId'
+      | 'releaseAt'
+      | 'withdrawnAt'
+      | 'createdAt'
+      | 'updatedAt'
+      | 'status'
+      | 'withdrawReason'
+      | 'band'
+      | 'origin'
+      | 'ownerRequestId'
+    >,
     Document {
   businessId: Types.ObjectId;
   auditId: Types.ObjectId;

@@ -12,7 +12,12 @@ export interface ClientErrorContext {
   [key: string]: string | number | boolean | undefined;
 }
 
-export function logClientError(kind: ClientErrorKind, message: string, context?: ClientErrorContext, error?: unknown): void {
+export function logClientError(
+  kind: ClientErrorKind,
+  message: string,
+  context?: ClientErrorContext,
+  error?: unknown,
+): void {
   if (error === undefined) console.error('[revamp]', kind, message, context ?? {});
   else console.error('[revamp]', kind, message, context ?? {}, error);
 }

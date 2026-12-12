@@ -46,16 +46,27 @@ export function releaseSlotOf(lotIndex: number, lotCount: number, releases: numb
   return Math.min(releases - 1, Math.floor((lotIndex * releases) / lotCount));
 }
 
-export function listingCutOffCount(lotCount: number, releases: number, maxListedReleases: number): number {
+export function listingCutOffCount(
+  lotCount: number,
+  releases: number,
+  maxListedReleases: number,
+): number {
   let n = 0;
-  for (let i = 0; i < lotCount; i++) if (releaseSlotOf(i, lotCount, releases) + maxListedReleases > releases) n++;
+  for (let i = 0; i < lotCount; i++)
+    if (releaseSlotOf(i, lotCount, releases) + maxListedReleases > releases) n++;
   return n;
 }
 
-export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: LotPriceSettings): MarketResult {
+export function runMarket(
+  inputs: MarketInputs,
+  rule: PricingRule,
+  settings: LotPriceSettings,
+): MarketResult {
   const lotCount = inputs.auditPricesCents.length;
   const studioCount = inputs.budgetsCents.length;
-  const slotOf = Array.from({ length: lotCount }, (_, i) => releaseSlotOf(i, lotCount, inputs.releases));
+  const slotOf = Array.from({ length: lotCount }, (_, i) =>
+    releaseSlotOf(i, lotCount, inputs.releases),
+  );
   const boughtAt: number[][] = Array.from({ length: studioCount }, () => []);
   let wantTurns = 0;
   let capCutTurns = 0;
@@ -66,7 +77,8 @@ export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: Lot
     // listed: released at or before this slot and still inside the listing window
     const pool: number[] = [];
     for (let lot = 0; lot < lotCount; lot++) {
-      if (!sold[lot] && slotOf[lot]! <= slot && slot - slotOf[lot]! < inputs.maxListedReleases) pool.push(lot);
+      if (!sold[lot] && slotOf[lot]! <= slot && slot - slotOf[lot]! < inputs.maxListedReleases)
+        pool.push(lot);
     }
     const priceOf = (lot: number): number =>
       priceFor(rule, inputs.auditPricesCents[lot]!, slot - slotOf[lot]!, settings);
@@ -74,7 +86,8 @@ export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: Lot
     for (const studio of inputs.orders[slot] ?? []) {
       let remaining = inputs.budgetsCents[studio]!;
       // a right bought at slot p is held in slots p .. p + rightHoldReleases - 1
-      const heldNow = (): number => boughtAt[studio]!.filter((p) => slot - p < inputs.rightHoldReleases).length;
+      const heldNow = (): number =>
+        boughtAt[studio]!.filter((p) => slot - p < inputs.rightHoldReleases).length;
       let wanted = false;
       for (;;) {
         let best = -1;
@@ -102,11 +115,26 @@ export function runMarket(inputs: MarketInputs, rule: PricingRule, settings: Lot
         remaining -= priceCents;
         boughtAt[studio]!.push(slot);
         sold[best] = true;
-        purchases.push({ studio, lot: best, slot, priceCents, realizedCents: inputs.realized[studio]![best]! });
+        purchases.push({
+          studio,
+          lot: best,
+          slot,
+          priceCents,
+          realizedCents: inputs.realized[studio]![best]!,
+        });
       }
     }
   }
   const cutOff = listingCutOffCount(lotCount, inputs.releases, inputs.maxListedReleases);
-  const unsoldLots = sold.filter((isSold, lot) => !isSold && slotOf[lot]! + inputs.maxListedReleases <= inputs.releases).length;
-  return { purchases, unsoldLots, observedLots: lotCount - cutOff, listingCutOff: cutOff, wantTurns, capCutTurns };
+  const unsoldLots = sold.filter(
+    (isSold, lot) => !isSold && slotOf[lot]! + inputs.maxListedReleases <= inputs.releases,
+  ).length;
+  return {
+    purchases,
+    unsoldLots,
+    observedLots: lotCount - cutOff,
+    listingCutOff: cutOff,
+    wantTurns,
+    capCutTurns,
+  };
 }

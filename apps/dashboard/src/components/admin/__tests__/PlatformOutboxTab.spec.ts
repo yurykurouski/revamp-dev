@@ -23,11 +23,20 @@ const mail = (extra: Partial<IPlatformEmailView> = {}): IPlatformEmailView => ({
   createdAt: '2026-11-30T10:00:00.000Z',
   ...extra,
 });
-const page = (items: IPlatformEmailView[], totalPages = 1) => ({ items: items as Serialized<IPlatformEmailView>[], pagination: { page: 1, limit: 20, total: items.length, totalPages } });
+const page = (items: IPlatformEmailView[], totalPages = 1) => ({
+  items: items as Serialized<IPlatformEmailView>[],
+  pagination: { page: 1, limit: 20, total: items.length, totalPages },
+});
 
 describe('PlatformOutboxTab (REV-255)', () => {
   let app: Mounted | undefined;
-  beforeEach(() => vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }));
+  beforeEach(() =>
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    }),
+  );
   afterEach(() => {
     app?.unmount();
     app = undefined;
@@ -39,7 +48,9 @@ describe('PlatformOutboxTab (REV-255)', () => {
   const rows = () => [...document.body.querySelectorAll<HTMLElement>('[data-testid="outbox-row"]')];
 
   it('asks for the first page of 20 and shows a row per message with the simulated label', async () => {
-    const spy = vi.spyOn(adminApi, 'platformEmails').mockResolvedValue(page([mail(), mail({ id: 'b'.repeat(24), to: 'other@example.com' })]));
+    const spy = vi
+      .spyOn(adminApi, 'platformEmails')
+      .mockResolvedValue(page([mail(), mail({ id: 'b'.repeat(24), to: 'other@example.com' })]));
     await mount();
     expect(spy).toHaveBeenCalledWith({ page: 1, limit: 20 });
     expect(rows()).toHaveLength(2);
@@ -60,11 +71,15 @@ describe('PlatformOutboxTab (REV-255)', () => {
   it('shows the error state with the message', async () => {
     vi.spyOn(adminApi, 'platformEmails').mockRejectedValue(new Error('boom'));
     await mount();
-    expect([...document.body.querySelectorAll('[role="alert"]')].map((a) => a.textContent).join('|')).toContain('boom');
+    expect(
+      [...document.body.querySelectorAll('[role="alert"]')].map((a) => a.textContent).join('|'),
+    ).toContain('boom');
   });
 
   it('opens the text body in a pre on a click and renders markup in it as text', async () => {
-    vi.spyOn(adminApi, 'platformEmails').mockResolvedValue(page([mail({ text: 'a <b id="injected">HTML BODY</b> https://app.test/x#t' })]));
+    vi.spyOn(adminApi, 'platformEmails').mockResolvedValue(
+      page([mail({ text: 'a <b id="injected">HTML BODY</b> https://app.test/x#t' })]),
+    );
     await mount();
     await act(async () => rows()[0]!.click());
     await flushAll();
@@ -98,12 +113,17 @@ describe('PlatformOutboxTab (REV-255)', () => {
     await flushAll();
     process.off('unhandledRejection', unhandled);
     expect(unhandled).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[role="dialog"]')!.textContent).toContain('Could not copy the link: denied');
+    expect(document.body.querySelector('[role="dialog"]')!.textContent).toContain(
+      'Could not copy the link: denied',
+    );
   });
 
   it('shows no clipboard error when the copy works', async () => {
     vi.spyOn(adminApi, 'platformEmails').mockResolvedValue(page([mail()]));
-    vi.stubGlobal('navigator', { ...globalThis.navigator, clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    vi.stubGlobal('navigator', {
+      ...globalThis.navigator,
+      clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
     await mount();
     await act(async () => rows()[0]!.click());
     await flushAll();
@@ -123,7 +143,9 @@ describe('PlatformOutboxTab (REV-255)', () => {
   it('shows pagination only for more than one page and asks for the next page', async () => {
     const spy = vi.spyOn(adminApi, 'platformEmails').mockResolvedValue(page([mail()], 2));
     await mount();
-    const next = document.body.querySelector<HTMLButtonElement>('button[aria-label="' + en.market.nextPage + '"]')!;
+    const next = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="' + en.market.nextPage + '"]',
+    )!;
     await act(async () => next.click());
     await flushAll();
     expect(spy).toHaveBeenLastCalledWith({ page: 2, limit: 20 });

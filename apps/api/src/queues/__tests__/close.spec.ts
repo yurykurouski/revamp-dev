@@ -1,15 +1,23 @@
 import { describe, it, expect, vi } from 'vitest';
 
 const queue = (name: string) => ({ name, close: vi.fn().mockResolvedValue(undefined) });
-const queues = vi.hoisted(() => ({}) as Record<string, { name: string; close: ReturnType<typeof vi.fn> }>);
+const queues = vi.hoisted(
+  () => ({}) as Record<string, { name: string; close: ReturnType<typeof vi.fn> }>,
+);
 
 vi.mock('../audit.queue.js', () => ({ auditQueue: (queues.audit = queue('audit')) }));
 vi.mock('../ai.queue.js', () => ({ aiGenerationQueue: (queues.ai = queue('ai')) }));
 vi.mock('../deploy.queue.js', () => ({ deployQueue: (queues.deploy = queue('deploy')) }));
 vi.mock('../email.queue.js', () => ({ emailQueue: (queues.email = queue('email')) }));
-vi.mock('../discovery.queue.js', () => ({ discoveryQueue: (queues.discovery = queue('discovery')) }));
-vi.mock('../lot-reservation.queue.js', () => ({ lotReservationQueue: (queues.lotReservation = queue('lot-reservation')) }));
-vi.mock('../owner-preview.queue.js', () => ({ ownerPreviewQueue: (queues.ownerPreview = queue('owner-preview')) }));
+vi.mock('../discovery.queue.js', () => ({
+  discoveryQueue: (queues.discovery = queue('discovery')),
+}));
+vi.mock('../lot-reservation.queue.js', () => ({
+  lotReservationQueue: (queues.lotReservation = queue('lot-reservation')),
+}));
+vi.mock('../owner-preview.queue.js', () => ({
+  ownerPreviewQueue: (queues.ownerPreview = queue('owner-preview')),
+}));
 const closeEmailTestEvents = vi.hoisted(() => vi.fn());
 vi.mock('../email-test.queue.js', () => ({
   emailTestQueue: (queues.emailTest = queue('email-test')),

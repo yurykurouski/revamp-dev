@@ -13,7 +13,8 @@ import { withTimeout } from './with-timeout.js';
 export const AUDIT_ENQUEUE_TIMEOUT_MS = 5000;
 
 /** Shown on the lead (`auditError`) and the audit when the job could not be queued; Retry audit recovers it */
-export const AUDIT_QUEUE_ERROR = 'The audit queue was unavailable when the audit was requested. Retry the audit.';
+export const AUDIT_QUEUE_ERROR =
+  'The audit queue was unavailable when the audit was requested. Retry the audit.';
 
 /**
  * Queues the audit of a lead that was just saved QUEUED. When the queue fails or does not answer, the
@@ -31,15 +32,21 @@ export async function enqueueAuditOrFail(
     // ioredis keeps a command sent while disconnected and runs it on reconnect, so a timed-out add could still
     // land later next to the operator's retry. Not calling it while Redis is down leaves no such job.
     if (redisStatus() !== 'ready') throw new Error(`Redis is ${redisStatus()}`);
-    const job = await withTimeout(addAuditJob({ leadId, tenantId: tenantIdOf(scope), url, niche }), timeoutMs, 'Audit queue');
+    const job = await withTimeout(
+      addAuditJob({ leadId, tenantId: tenantIdOf(scope), url, niche }),
+      timeoutMs,
+      'Audit queue',
+    );
     return { jobId: job.id };
   } catch (queueError) {
     console.error(`[AuditQueue] Could not queue the audit of lead ${leadId}:`, queueError);
     try {
-      await scope.leads.findOneAndUpdate(
-        { _id: leadId, status: 'QUEUED' },
-        { $set: { status: 'AUDIT_FAILED', auditError: AUDIT_QUEUE_ERROR } },
-      ).exec();
+      await scope.leads
+        .findOneAndUpdate(
+          { _id: leadId, status: 'QUEUED' },
+          { $set: { status: 'AUDIT_FAILED', auditError: AUDIT_QUEUE_ERROR } },
+        )
+        .exec();
       await Audit.updateOne(
         { _id: auditId, status: 'QUEUED' },
         { $set: { status: 'FAILED', errorMessage: AUDIT_QUEUE_ERROR } },
@@ -47,8 +54,13 @@ export async function enqueueAuditOrFail(
     } catch (updateError) {
       console.error(`[AuditQueue] Could not mark lead ${leadId} as failed:`, updateError);
     }
-    throw new AppError(503, 'AUDIT_QUEUE_UNAVAILABLE', 'The audit could not be queued; retry the audit from the lead', {
-      leadId,
-    });
+    throw new AppError(
+      503,
+      'AUDIT_QUEUE_UNAVAILABLE',
+      'The audit could not be queued; retry the audit from the lead',
+      {
+        leadId,
+      },
+    );
   }
 }

@@ -7,14 +7,22 @@ import { ApiError } from '../api/client.js';
 import { ownerCheckApi } from '../api/owner.js';
 import { useOwnerCheckStore } from '../store/useOwnerCheckStore.js';
 import { retryAfterSeconds } from '../utils/marketErrors.js';
-import { OWNER_POLL_LIMIT_MS, ownerCheckPollMs, ownerCheckScreen, ownerStateKey, readFragmentToken, type OwnerCheckScreen } from '../utils/ownerCheck.js';
+import {
+  OWNER_POLL_LIMIT_MS,
+  ownerCheckPollMs,
+  ownerCheckScreen,
+  ownerStateKey,
+  readFragmentToken,
+  type OwnerCheckScreen,
+} from '../utils/ownerCheck.js';
 import { ownerCheckErrorMessage } from '../utils/ownerCheckErrors.js';
 
 export type OwnerRequestScreen = OwnerCheckScreen | 'loading' | 'invalid' | 'error';
 
 export const ownerCheckQueryKey = (token: string | null) => ['owner-check', 'view', token] as const;
 
-const isNotFound = (error: unknown): boolean => error instanceof ApiError && error.code === 'OWNER_REQUEST_NOT_FOUND';
+const isNotFound = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === 'OWNER_REQUEST_NOT_FOUND';
 
 /**
  * The flow of the owner's request page (REV-259). The view token is in the URL fragment and stays there: it is the
@@ -91,7 +99,10 @@ export function useOwnerRequest() {
   }, [refetch]);
   const retry = useCallback(() => void refetch(), [refetch]);
 
-  const reread = useCallback(() => queryClient.invalidateQueries({ queryKey: key }), [queryClient, token]);
+  const reread = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: key }),
+    [queryClient, token],
+  );
 
   const confirmation = useMutation({
     mutationFn: (email: string) => ownerCheckApi.requestConfirmation(token!, email),
@@ -107,10 +118,12 @@ export function useOwnerRequest() {
   });
   const [textChanged, setTextChanged] = useState(false);
   const consentMutation = useMutation({
-    mutationFn: (current: IOwnerCheckView) => ownerCheckApi.consent(token!, current.consentOffer!.textVersion),
+    mutationFn: (current: IOwnerCheckView) =>
+      ownerCheckApi.consent(token!, current.consentOffer!.textVersion),
     onSuccess: (next) => queryClient.setQueryData(key, next),
     onError: (error) => {
-      if (error instanceof ApiError && error.code === 'OWNER_CONSENT_TEXT_OUTDATED') setTextChanged(true);
+      if (error instanceof ApiError && error.code === 'OWNER_CONSENT_TEXT_OUTDATED')
+        setTextChanged(true);
       void reread();
     },
   });
@@ -143,7 +156,11 @@ export function useOwnerRequest() {
     },
     consentBusy: consentMutation.isPending,
     consentError:
-      consentMutation.error && !(consentMutation.error instanceof ApiError && consentMutation.error.code === 'OWNER_CONSENT_TEXT_OUTDATED')
+      consentMutation.error &&
+      !(
+        consentMutation.error instanceof ApiError &&
+        consentMutation.error.code === 'OWNER_CONSENT_TEXT_OUTDATED'
+      )
         ? ownerCheckErrorMessage(t, consentMutation.error)
         : null,
     textChanged,

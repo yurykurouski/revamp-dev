@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { loadFileSecrets } from '../src/observability/secrets.js';
 
 describe('loadFileSecrets (REV-220)', () => {
-  const files: Record<string, string> = { '/run/secrets/jwt': 'long-secret-value\n', '/run/secrets/uri': 'mongodb://u:p@mongo/revamp\r\n' };
+  const files: Record<string, string> = {
+    '/run/secrets/jwt': 'long-secret-value\n',
+    '/run/secrets/uri': 'mongodb://u:p@mongo/revamp\r\n',
+  };
   const read = (path: string) => {
     const content = files[path];
     if (content === undefined) throw new Error('ENOENT: no such file');
@@ -10,7 +13,10 @@ describe('loadFileSecrets (REV-220)', () => {
   };
 
   it('fills NAME from NAME_FILE and strips the trailing newline', () => {
-    const env: NodeJS.ProcessEnv = { JWT_SECRET_FILE: '/run/secrets/jwt', MONGODB_URI_FILE: '/run/secrets/uri' };
+    const env: NodeJS.ProcessEnv = {
+      JWT_SECRET_FILE: '/run/secrets/jwt',
+      MONGODB_URI_FILE: '/run/secrets/uri',
+    };
     expect(loadFileSecrets(env, read).sort()).toEqual(['JWT_SECRET', 'MONGODB_URI']);
     expect(env.JWT_SECRET).toBe('long-secret-value');
     expect(env.MONGODB_URI).toBe('mongodb://u:p@mongo/revamp');
@@ -29,7 +35,9 @@ describe('loadFileSecrets (REV-220)', () => {
   });
 
   it('fails clearly when the file cannot be read', () => {
-    expect(() => loadFileSecrets({ JWT_SECRET_FILE: '/run/secrets/missing' }, read)).toThrow('JWT_SECRET_FILE points to /run/secrets/missing, which cannot be read');
+    expect(() => loadFileSecrets({ JWT_SECRET_FILE: '/run/secrets/missing' }, read)).toThrow(
+      'JWT_SECRET_FILE points to /run/secrets/missing, which cannot be read',
+    );
   });
 
   it('ignores an empty path and variables that only look similar', () => {

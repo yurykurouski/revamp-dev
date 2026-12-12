@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MVP_CHANGES_MARKER, changesInstruction, readDesignChanges, splitChangesBlock } from '../mvp-page-changes.js';
+import {
+  MVP_CHANGES_MARKER,
+  changesInstruction,
+  readDesignChanges,
+  splitChangesBlock,
+} from '../mvp-page-changes.js';
 import { VALID } from './fixtures/page-gen/page.js';
 
 const page = VALID.trim();
@@ -16,7 +21,8 @@ describe('splitChangesBlock (REV-162)', () => {
   });
 
   it('strips a fence around the page and one around the block', () => {
-    const answer = '```html\n' + page + '\n```\n' + MVP_CHANGES_MARKER + '\n```json\n' + block + '\n```';
+    const answer =
+      '```html\n' + page + '\n```\n' + MVP_CHANGES_MARKER + '\n```json\n' + block + '\n```';
     expect(splitChangesBlock(answer)).toEqual({ page, block });
   });
 
@@ -69,12 +75,24 @@ describe('readDesignChanges (REV-162)', () => {
   });
 
   it('keeps valid entries and drops the rest, with only change and reason', () => {
-    const list = [entry, { change: '3 columns', reason: 'x' }, null, 'text', { change: 'a', reason: 'b', why: 'c' }];
-    expect(readDesignChanges(JSON.stringify(list))).toEqual({ changes: [entry, { change: 'a', reason: 'b' }], dropped: 3 });
+    const list = [
+      entry,
+      { change: '3 columns', reason: 'x' },
+      null,
+      'text',
+      { change: 'a', reason: 'b', why: 'c' },
+    ];
+    expect(readDesignChanges(JSON.stringify(list))).toEqual({
+      changes: [entry, { change: 'a', reason: 'b' }],
+      dropped: 3,
+    });
   });
 
   it('keeps the first 8', () => {
-    const list = Array.from({ length: 9 }, (_, i) => ({ change: `Change ${'abcdefghi'[i]}`, reason: 'Clearer.' }));
+    const list = Array.from({ length: 9 }, (_, i) => ({
+      change: `Change ${'abcdefghi'[i]}`,
+      reason: 'Clearer.',
+    }));
     const { changes, dropped } = readDesignChanges(JSON.stringify(list));
     expect(changes).toEqual(list.slice(0, 8));
     expect(dropped).toBe(1);
@@ -92,7 +110,8 @@ describe('readDesignChanges (REV-162)', () => {
 describe('changesInstruction (REV-162)', () => {
   it('names the language, the marker and the limit', () => {
     const text = changesInstruction('pl');
-    for (const phrase of ['Polish', MVP_CHANGES_MARKER, '</html>', '8']) expect(text).toContain(phrase);
+    for (const phrase of ['Polish', MVP_CHANGES_MARKER, '</html>', '8'])
+      expect(text).toContain(phrase);
     expect(text).not.toContain('Russian');
     // A count in words gets around the digit rule as easily as one in digits (live probe, REV-162)
     expect(text).toContain('in digits or in words');

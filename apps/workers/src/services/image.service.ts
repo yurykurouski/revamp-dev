@@ -32,17 +32,24 @@ const SCREEN_WIDTH = 360;
 const SCREEN_HEIGHT = 460;
 
 /** The measured values each side of the banner shows, at most two lines a side; a side with nothing measured is empty */
-export function comparisonBannerMetrics(input: ComparisonBannerInput): { before: string[]; after: string[] } {
-  const measured = (value: number | undefined): value is number => typeof value === 'number' && Number.isFinite(value);
+export function comparisonBannerMetrics(input: ComparisonBannerInput): {
+  before: string[];
+  after: string[];
+} {
+  const measured = (value: number | undefined): value is number =>
+    typeof value === 'number' && Number.isFinite(value);
   const performance = [
     measured(input.oldLcpSeconds) ? `LCP ${input.oldLcpSeconds.toFixed(1)}s` : undefined,
     measured(input.oldA11yViolationsCount)
       ? `${input.oldA11yViolationsCount} a11y ${input.oldA11yViolationsCount === 1 ? 'issue' : 'issues'}`
       : undefined,
   ].filter((text): text is string => Boolean(text));
-  const standards = (score: number | undefined) => (measured(score) ? `SEO & standards ${score}/100` : undefined);
+  const standards = (score: number | undefined) =>
+    measured(score) ? `SEO & standards ${score}/100` : undefined;
   return {
-    before: [performance.join(' • '), standards(input.oldStandardsScore)].filter((line): line is string => Boolean(line)),
+    before: [performance.join(' • '), standards(input.oldStandardsScore)].filter(
+      (line): line is string => Boolean(line),
+    ),
     after: [standards(input.newStandardsScore)].filter((line): line is string => Boolean(line)),
   };
 }
@@ -198,9 +205,13 @@ export class ImageService {
    */
   static async createComparisonBanner(input: ComparisonBannerInput): Promise<Buffer> {
     const screen = (buffer: Buffer) =>
-      sharp(buffer).resize({ width: SCREEN_WIDTH, height: SCREEN_HEIGHT, fit: 'cover', position: 'top' }).toBuffer();
+      sharp(buffer)
+        .resize({ width: SCREEN_WIDTH, height: SCREEN_HEIGHT, fit: 'cover', position: 'top' })
+        .toBuffer();
     // The original's screen is left empty when it has no screenshot: the MVP never stands in for it
-    const leftScreen = input.originalMobileBuffer ? await screen(input.originalMobileBuffer) : undefined;
+    const leftScreen = input.originalMobileBuffer
+      ? await screen(input.originalMobileBuffer)
+      : undefined;
     const rightScreen = await screen(input.newMvpMobileBuffer);
 
     return sharp({

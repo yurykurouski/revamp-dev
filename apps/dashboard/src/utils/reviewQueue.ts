@@ -17,7 +17,10 @@ export const isLeadBucket = (value: unknown): value is LeadBucket =>
 export const queueSortsOldestFirst = (bucket: LeadBucket): boolean => bucket === 'needs_you';
 
 /** The bucket's leads in list order; leads without a valid date go last */
-export function sortQueue<T extends { createdAt: string }>(leads: readonly T[], bucket: LeadBucket): T[] {
+export function sortQueue<T extends { createdAt: string }>(
+  leads: readonly T[],
+  bucket: LeadBucket,
+): T[] {
   const time = (lead: T) => {
     const stamp = Date.parse(lead.createdAt);
     return Number.isNaN(stamp) ? null : stamp;
@@ -80,7 +83,11 @@ export function keepSelectedLead<T extends { id: string; createdAt: string }>(
 }
 
 /** The lead `delta` places from the selected one, clamped to the list; the first lead when none is selected */
-export function stepSelection(ids: readonly string[], selected: string | null, delta: number): string | null {
+export function stepSelection(
+  ids: readonly string[],
+  selected: string | null,
+  delta: number,
+): string | null {
   if (ids.length === 0) return null;
   const at = selected ? ids.indexOf(selected) : -1;
   if (at < 0) return ids[0];
@@ -91,7 +98,8 @@ export function stepSelection(ids: readonly string[], selected: string | null, d
 export const SCORE_BANDS = ['low', 'medium', 'high'] as const;
 export type ScoreBand = (typeof SCORE_BANDS)[number];
 
-export const scoreBand = (score: number): ScoreBand => (score >= 70 ? 'high' : score >= 40 ? 'medium' : 'low');
+export const scoreBand = (score: number): ScoreBand =>
+  score >= 70 ? 'high' : score >= 40 ? 'medium' : 'low';
 
 /**
  * Quick filters over the current bucket's list (REV-80). An empty list means "all": with no status picked
@@ -106,16 +114,22 @@ export interface QueueFilters {
 export const NO_QUEUE_FILTERS: QueueFilters = { statuses: [], scoreBands: [] };
 
 /** How many filter values are picked; 0 when the list is unfiltered */
-export const activeFilterCount = (filters: QueueFilters): number => filters.statuses.length + filters.scoreBands.length;
+export const activeFilterCount = (filters: QueueFilters): number =>
+  filters.statuses.length + filters.scoreBands.length;
 
 type FilterableLead = { status: string; totalScore?: number };
 
 /** The lead's score band; undefined for a lead without a numeric score */
 export const leadScoreBand = (lead: FilterableLead): ScoreBand | undefined =>
-  typeof lead.totalScore === 'number' && Number.isFinite(lead.totalScore) ? scoreBand(lead.totalScore) : undefined;
+  typeof lead.totalScore === 'number' && Number.isFinite(lead.totalScore)
+    ? scoreBand(lead.totalScore)
+    : undefined;
 
 /** The leads that pass the filters, in their original order */
-export function filterQueue<T extends FilterableLead>(leads: readonly T[], filters: QueueFilters): T[] {
+export function filterQueue<T extends FilterableLead>(
+  leads: readonly T[],
+  filters: QueueFilters,
+): T[] {
   return leads.filter((lead) => {
     if (filters.statuses.length > 0 && !filters.statuses.includes(lead.status)) return false;
     if (filters.scoreBands.length > 0) {
@@ -135,7 +149,10 @@ export interface FilterOption<T extends string> {
  * The status choices for a bucket's leads: each status present, with its count, in lifecycle order (an
  * unknown status last). A picked status stays on offer at 0, so the operator can always unpick it.
  */
-export function queueStatusOptions(leads: readonly FilterableLead[], picked: readonly string[] = []): FilterOption<string>[] {
+export function queueStatusOptions(
+  leads: readonly FilterableLead[],
+  picked: readonly string[] = [],
+): FilterOption<string>[] {
   const counts = new Map<string, number>(picked.map((status) => [status, 0]));
   for (const { status } of leads) counts.set(status, (counts.get(status) ?? 0) + 1);
   const rank = (status: string) => {
@@ -149,7 +166,10 @@ export function queueStatusOptions(leads: readonly FilterableLead[], picked: rea
 
 /** Leads per score band, for every band, from a bucket's leads */
 export function scoreBandOptions(leads: readonly FilterableLead[]): FilterOption<ScoreBand>[] {
-  return SCORE_BANDS.map((value) => ({ value, count: leads.filter((lead) => leadScoreBand(lead) === value).length }));
+  return SCORE_BANDS.map((value) => ({
+    value,
+    count: leads.filter((lead) => leadScoreBand(lead) === value).length,
+  }));
 }
 
 /** The list with `value` added, or removed when it was there */
@@ -169,5 +189,9 @@ export function formatAge(createdAt: string, now: number, language: AppLanguage)
   const elapsed = Math.max(0, now - stamp);
   const { unit, ms } = AGE_UNITS.find(({ ms, below }) => elapsed / ms < below)!;
   const value = Math.max(unit === 'minute' ? 1 : 0, Math.floor(elapsed / ms));
-  return new Intl.NumberFormat(DATE_LOCALES[language], { style: 'unit', unit, unitDisplay: 'narrow' }).format(value);
+  return new Intl.NumberFormat(DATE_LOCALES[language], {
+    style: 'unit',
+    unit,
+    unitDisplay: 'narrow',
+  }).format(value);
 }

@@ -51,9 +51,10 @@ const Metric: React.FC<MetricProps> = ({ icon, label, value, color, hint }) => (
       <Typography
         variant="caption"
         sx={{
-          color: "text.secondary",
-          display: 'block'
-        }}>
+          color: 'text.secondary',
+          display: 'block',
+        }}
+      >
         {label}
       </Typography>
       <Typography variant="body2" sx={{ fontWeight: 600, color }}>
@@ -63,11 +64,12 @@ const Metric: React.FC<MetricProps> = ({ icon, label, value, color, hint }) => (
         variant="caption"
         data-testid="metric-hint"
         sx={{
-          color: "text.secondary",
+          color: 'text.secondary',
           display: 'block',
           mt: 0.5,
-          lineHeight: 1.35
-        }}>
+          lineHeight: 1.35,
+        }}
+      >
         {hint}
       </Typography>
     </Box>
@@ -83,7 +85,10 @@ const Metric: React.FC<MetricProps> = ({ icon, label, value, color, hint }) => (
 export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, error }) => {
   const { t } = useTranslation();
   // Only the measurements the audit still takes; one from before REV-141 may list the section reading, which is gone
-  const scoredErrors = audit?.measurementErrors.filter((f) => (AUDIT_MEASUREMENTS as readonly string[]).includes(f.measurement)) ?? [];
+  const scoredErrors =
+    audit?.measurementErrors.filter((f) =>
+      (AUDIT_MEASUREMENTS as readonly string[]).includes(f.measurement),
+    ) ?? [];
   const [device, setDevice] = useState<ScreenshotDevice>('desktop');
   // Screenshot URL that failed to load; the viewer then says so instead of showing another image
   const [brokenScreenshotUrl, setBrokenScreenshotUrl] = useState<string | null>(null);
@@ -94,13 +99,18 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
       ? audit?.desktopFullScreenshotUrl || audit?.desktopScreenshotUrl
       : audit?.mobileFullScreenshotUrl || audit?.mobileScreenshotUrl;
   const screenshotAvailable = Boolean(screenshotUrl) && brokenScreenshotUrl !== screenshotUrl;
-  const isFullPage = Boolean(device === 'desktop' ? audit?.desktopFullScreenshotUrl : audit?.mobileFullScreenshotUrl);
+  const isFullPage = Boolean(
+    device === 'desktop' ? audit?.desktopFullScreenshotUrl : audit?.mobileFullScreenshotUrl,
+  );
 
   return (
     <Box
       sx={{
         display: 'grid',
-        gridTemplateColumns: { xs: '1fr', [AUDIT_ROW_BREAKPOINT]: `minmax(0, 1fr) ${AUDIT_FINDINGS_WIDTH}px` },
+        gridTemplateColumns: {
+          xs: '1fr',
+          [AUDIT_ROW_BREAKPOINT]: `minmax(0, 1fr) ${AUDIT_FINDINGS_WIDTH}px`,
+        },
         gap: 3,
         height: { [AUDIT_ROW_BREAKPOINT]: '100%' },
         minHeight: 0,
@@ -125,9 +135,12 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               {t('review.originalSite')}
             </Typography>
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {isFullPage ? t('inspector.fullPage') : t('inspector.firstScreen')}
             </Typography>
           </Box>
@@ -137,7 +150,13 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
               onChange={(_e, value: ScreenshotDevice) => setDevice(value)}
               sx={{
                 minHeight: 32,
-                '& .MuiTab-root': { minHeight: 32, py: 0.5, px: 1.5, fontSize: '0.8rem', fontWeight: 600 },
+                '& .MuiTab-root': {
+                  minHeight: 32,
+                  py: 0.5,
+                  px: 1.5,
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                },
               }}
             >
               <Tab label={t('inspector.desktop')} value="desktop" />
@@ -178,11 +197,12 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
             <Typography
               variant="body2"
               sx={{
-                color: "text.secondary",
+                color: 'text.secondary',
                 alignSelf: 'center',
                 p: 3,
-                textAlign: 'center'
-              }}>
+                textAlign: 'center',
+              }}
+            >
               {t('inspector.noScreenshot')}
             </Typography>
           ) : (
@@ -191,7 +211,12 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
               src={screenshotUrl}
               alt={t('inspector.screenshotAlt', { device: t(`inspector.${device}`) })}
               loading="lazy"
-              sx={{ width: '100%', maxWidth: device === 'mobile' ? 375 : '100%', height: 'auto', display: 'block' }}
+              sx={{
+                width: '100%',
+                maxWidth: device === 'mobile' ? 375 : '100%',
+                height: 'auto',
+                display: 'block',
+              }}
               onError={() => setBrokenScreenshotUrl(screenshotUrl ?? null)}
             />
           )}
@@ -199,19 +224,38 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
       </Card>
 
       {/* Audit findings */}
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, overflowY: { [AUDIT_ROW_BREAKPOINT]: 'auto' }, minHeight: 0, pr: { [AUDIT_ROW_BREAKPOINT]: 0.5 } }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2.5,
+          overflowY: { [AUDIT_ROW_BREAKPOINT]: 'auto' },
+          minHeight: 0,
+          pr: { [AUDIT_ROW_BREAKPOINT]: 0.5 },
+        }}
+      >
         {Boolean(error) && (
           <Alert severity="error">
             {t('inspector.auditLoadError', { error: error instanceof Error ? error.message : '' })}
           </Alert>
         )}
 
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 1.5 }}>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+            gap: 1.5,
+          }}
+        >
           <Metric
             icon={<SpeedIcon sx={{ color: 'error.main', fontSize: 20 }} />}
             label={t('inspector.lcp')}
             hint={t('inspector.metricHint.lcp')}
-            value={audit?.lcpSeconds != null ? t('inspector.seconds', { value: audit.lcpSeconds.toFixed(1) }) : NOT_MEASURED}
+            value={
+              audit?.lcpSeconds != null
+                ? t('inspector.seconds', { value: audit.lcpSeconds.toFixed(1) })
+                : NOT_MEASURED
+            }
             color="error.main"
           />
           <Metric
@@ -229,7 +273,11 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
             icon={<SmartphoneIcon sx={{ color: 'info.main', fontSize: 20 }} />}
             label={t('inspector.mobileFriendliness')}
             hint={t('inspector.metricHint.mobile')}
-            value={audit?.mobileFriendlinessRating != null ? `${audit.mobileFriendlinessRating}/100` : NOT_MEASURED}
+            value={
+              audit?.mobileFriendlinessRating != null
+                ? `${audit.mobileFriendlinessRating}/100`
+                : NOT_MEASURED
+            }
             color="info.main"
           />
         </Box>
@@ -242,8 +290,14 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
             </Typography>
             <Box component="ul" sx={{ m: 0, pl: 2 }}>
               {scoredErrors.map((failure) => (
-                <Typography component="li" variant="caption" key={failure.measurement} sx={{ display: 'list-item' }}>
-                  <strong>{t(`inspector.measurement.${failure.measurement}`)}</strong>: {failure.message}
+                <Typography
+                  component="li"
+                  variant="caption"
+                  key={failure.measurement}
+                  sx={{ display: 'list-item' }}
+                >
+                  <strong>{t(`inspector.measurement.${failure.measurement}`)}</strong>:{' '}
+                  {failure.message}
                 </Typography>
               ))}
             </Box>
@@ -257,7 +311,10 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
 
         {/* Critical flaws from the Vision LLM design critique */}
         <Box>
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography
+            variant="subtitle2"
+            sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}
+          >
             <ErrorOutlineIcon sx={{ color: 'error.main', fontSize: 18 }} />
             {t('inspector.criticalFlaws')}
           </Typography>
@@ -277,16 +334,20 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
                   backgroundColor: 'background.default',
                 }}
               >
-                <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary', mb: 0.5 }}>
+                <Typography
+                  variant="body2"
+                  sx={{ fontWeight: 700, color: 'text.primary', mb: 0.5 }}
+                >
                   {idx + 1}. {flaw.title}
                 </Typography>
                 <Typography
                   variant="caption"
                   sx={{
-                    color: "text.secondary",
+                    color: 'text.secondary',
                     display: 'block',
-                    mb: 0.5
-                  }}>
+                    mb: 0.5,
+                  }}
+                >
                   <strong>{t('inspector.impact')}</strong> {flaw.impact}
                 </Typography>
                 <Typography variant="caption" sx={{ color: 'primary.main', display: 'block' }}>
@@ -299,20 +360,26 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
 
         {/* Quick wins */}
         <Box>
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography
+            variant="subtitle2"
+            sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}
+          >
             <CheckCircleOutlineIcon sx={{ color: 'success.main', fontSize: 18 }} />
             {t('inspector.quickWins')}
           </Typography>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.8 }}>
             {audit?.quickWins.map((win, idx) => (
               <Box key={idx} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <CheckCircleOutlineIcon sx={{ color: 'success.main', fontSize: 16, flexShrink: 0 }} />
+                <CheckCircleOutlineIcon
+                  sx={{ color: 'success.main', fontSize: 16, flexShrink: 0 }}
+                />
                 <Typography
                   variant="caption"
                   sx={{
-                    color: "text.primary",
-                    fontWeight: 500
-                  }}>
+                    color: 'text.primary',
+                    fontWeight: 500,
+                  }}
+                >
                   {win}
                 </Typography>
               </Box>

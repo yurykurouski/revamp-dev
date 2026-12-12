@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { API_ERROR_CODES, LEDGER_ENTRY_TYPES, RIGHT_REFUND_CAUSES, RIGHT_REFUND_STATUSES } from '../src/index';
+import {
+  API_ERROR_CODES,
+  LEDGER_ENTRY_TYPES,
+  RIGHT_REFUND_CAUSES,
+  RIGHT_REFUND_STATUSES,
+} from '../src/index';
 
 describe('right refund constants (REV-258)', () => {
   it('RIGHT_REFUND_STATUSES are PENDING, CREATED, SUCCEEDED, FAILED', () => {
@@ -7,7 +12,11 @@ describe('right refund constants (REV-258)', () => {
   });
 
   it('the three partial refund ledger types are ledger entry types', () => {
-    for (const t of ['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED', 'PARTIAL_REFUND_FAILED']) {
+    for (const t of [
+      'PARTIAL_REFUND_CREATED',
+      'PARTIAL_REFUND_SUCCEEDED',
+      'PARTIAL_REFUND_FAILED',
+    ]) {
       expect(LEDGER_ENTRY_TYPES).toContain(t);
     }
   });

@@ -45,7 +45,10 @@ async function preflight() {
   const stale = stalePackages(root);
   if (stale.length) {
     log.step(`Building shared packages (${stale.join(', ')} changed)`);
-    runOrFail(npm, ['run', 'build:packages'], { cwd: root, hint: 'Fix the TypeScript errors above and try again.' });
+    runOrFail(npm, ['run', 'build:packages'], {
+      cwd: root,
+      hint: 'Fix the TypeScript errors above and try again.',
+    });
   }
 }
 
@@ -78,7 +81,8 @@ function runApps() {
         exitCode = code || 1;
         stopAll();
       }
-      if (children.every((c) => c.exitCode !== null || c.signalCode !== null)) process.exit(exitCode);
+      if (children.every((c) => c.exitCode !== null || c.signalCode !== null))
+        process.exit(exitCode);
     });
     return child;
   });
@@ -96,7 +100,9 @@ function runApps() {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(signal, () => {
       if (stopping) return;
-      console.log(`\n${paint(1, 'Stopping…')} (the Docker containers keep running; \`npm run docker:down\` stops them)`);
+      console.log(
+        `\n${paint(1, 'Stopping…')} (the Docker containers keep running; \`npm run docker:down\` stops them)`,
+      );
       stopAll();
     });
   }

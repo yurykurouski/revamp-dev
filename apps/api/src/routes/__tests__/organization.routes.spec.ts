@@ -11,12 +11,24 @@ import organizationRoutes from '../organization.routes.js';
 import { closeServer, listenOnLoopback } from './loopback-server.js';
 import { setMemberRole } from './authed-request.js';
 
-vi.mock('../../services/membership.service.js', async () => (await import('./authed-request.js')).membershipServiceMock());
+vi.mock('../../services/membership.service.js', async () =>
+  (await import('./authed-request.js')).membershipServiceMock(),
+);
 vi.mock('../../services/organization.service.js');
 
-const claims = { userId: '5eed00000000000000000001', organizationId: '5eed00000000000000000002', role: 'owner' as const };
+const claims = {
+  userId: '5eed00000000000000000001',
+  organizationId: '5eed00000000000000000002',
+  role: 'owner' as const,
+};
 const bearer = { Authorization: `Bearer ${signSessionToken(claims)}` };
-const invitation = { id: 'i1', email: 'ann@studio.test', role: 'viewer' as const, expiresAt: '2026-12-01T00:00:00.000Z', createdAt: '2026-11-24T00:00:00.000Z' };
+const invitation = {
+  id: 'i1',
+  email: 'ann@studio.test',
+  role: 'viewer' as const,
+  expiresAt: '2026-12-01T00:00:00.000Z',
+  createdAt: '2026-11-24T00:00:00.000Z',
+};
 const session = {
   token: 'tok',
   user: { id: claims.userId, email: 'ann@studio.test' },
@@ -45,7 +57,10 @@ describe('organization and invitation routes (REV-207)', () => {
 
   describe('GET /organization/members', () => {
     it('200 with the members and invitations of the caller organization', async () => {
-      const data = { members: [{ userId: 'u1', email: 'a@b.co', role: 'owner' as const, joinedAt: 'x' }], invitations: [invitation] };
+      const data = {
+        members: [{ userId: 'u1', email: 'a@b.co', role: 'owner' as const, joinedAt: 'x' }],
+        invitations: [invitation],
+      };
       vi.mocked(organization.listMembers).mockResolvedValue(data);
       const res = await request(server).get('/organization/members').set(bearer);
       expect(res.status).toBe(200);
@@ -69,10 +84,16 @@ describe('organization and invitation routes (REV-207)', () => {
     it('201 with the invitation and its one-time token; the service gets the validated body', async () => {
       const created = { invitation, token: 't'.repeat(43) };
       vi.mocked(organization.inviteMember).mockResolvedValue(created);
-      const res = await request(server).post('/organization/invitations').set(bearer).send({ email: ' Ann@Studio.Test ', role: 'viewer' });
+      const res = await request(server)
+        .post('/organization/invitations')
+        .set(bearer)
+        .send({ email: ' Ann@Studio.Test ', role: 'viewer' });
       expect(res.status).toBe(201);
       expect(res.body).toEqual({ success: true, data: created });
-      expect(organization.inviteMember).toHaveBeenCalledWith({ ...claims }, { email: 'ann@studio.test', role: 'viewer' });
+      expect(organization.inviteMember).toHaveBeenCalledWith(
+        { ...claims },
+        { email: 'ann@studio.test', role: 'viewer' },
+      );
     });
 
     it.each([
@@ -87,16 +108,31 @@ describe('organization and invitation routes (REV-207)', () => {
     });
 
     it('409 ALREADY_MEMBER in the standard error format', async () => {
-      vi.mocked(organization.inviteMember).mockRejectedValue(new AppError(409, 'ALREADY_MEMBER', 'This address already belongs to a member'));
-      const res = await request(server).post('/organization/invitations').set(bearer).send({ email: 'a@b.co', role: 'viewer' });
+      vi.mocked(organization.inviteMember).mockRejectedValue(
+        new AppError(409, 'ALREADY_MEMBER', 'This address already belongs to a member'),
+      );
+      const res = await request(server)
+        .post('/organization/invitations')
+        .set(bearer)
+        .send({ email: 'a@b.co', role: 'viewer' });
       expect(res.status).toBe(409);
-      expect(res.body).toEqual({ success: false, error: { code: 'ALREADY_MEMBER', message: 'This address already belongs to a member' } });
+      expect(res.body).toEqual({
+        success: false,
+        error: { code: 'ALREADY_MEMBER', message: 'This address already belongs to a member' },
+      });
     });
 
     it('403 for an operator and a viewer, without calling the service', async () => {
       for (const role of ['operator', 'viewer'] as const) {
         setMemberRole(role);
-        expect((await request(server).post('/organization/invitations').set(bearer).send({ email: 'a@b.co', role: 'viewer' })).status).toBe(403);
+        expect(
+          (
+            await request(server)
+              .post('/organization/invitations')
+              .set(bearer)
+              .send({ email: 'a@b.co', role: 'viewer' })
+          ).status,
+        ).toBe(403);
       }
       expect(organization.inviteMember).not.toHaveBeenCalled();
     });
@@ -109,28 +145,56 @@ describe('organization and invitation routes (REV-207)', () => {
       expect(ok.status).toBe(200);
       expect(ok.body).toEqual({ success: true });
       expect(organization.revokePendingInvitation).toHaveBeenCalledWith(claims, 'i1');
-      vi.mocked(organization.revokePendingInvitation).mockRejectedValueOnce(new AppError(404, 'INVITATION_NOT_FOUND', 'none'));
-      expect((await request(server).delete('/organization/invitations/i2').set(bearer)).status).toBe(404);
+      vi.mocked(organization.revokePendingInvitation).mockRejectedValueOnce(
+        new AppError(404, 'INVITATION_NOT_FOUND', 'none'),
+      );
+      expect(
+        (await request(server).delete('/organization/invitations/i2').set(bearer)).status,
+      ).toBe(404);
     });
   });
 
   describe('PATCH /organization/members/:userId', () => {
     it('200 after changing the role', async () => {
       vi.mocked(organization.changeRole).mockResolvedValue(undefined);
-      const res = await request(server).patch('/organization/members/u2').set(bearer).send({ role: 'operator' });
+      const res = await request(server)
+        .patch('/organization/members/u2')
+        .set(bearer)
+        .send({ role: 'operator' });
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ success: true });
       expect(organization.changeRole).toHaveBeenCalledWith(claims, 'u2', { role: 'operator' });
     });
 
     it('400 for an unknown role, 409 LAST_OWNER and 404 MEMBER_NOT_FOUND from the service', async () => {
-      expect((await request(server).patch('/organization/members/u2').set(bearer).send({ role: 'admin' })).status).toBe(400);
-      vi.mocked(organization.changeRole).mockRejectedValueOnce(new AppError(409, 'LAST_OWNER', 'An organization needs at least one owner'));
-      const last = await request(server).patch('/organization/members/u1').set(bearer).send({ role: 'viewer' });
+      expect(
+        (
+          await request(server)
+            .patch('/organization/members/u2')
+            .set(bearer)
+            .send({ role: 'admin' })
+        ).status,
+      ).toBe(400);
+      vi.mocked(organization.changeRole).mockRejectedValueOnce(
+        new AppError(409, 'LAST_OWNER', 'An organization needs at least one owner'),
+      );
+      const last = await request(server)
+        .patch('/organization/members/u1')
+        .set(bearer)
+        .send({ role: 'viewer' });
       expect(last.status).toBe(409);
       expect(last.body.error.code).toBe('LAST_OWNER');
-      vi.mocked(organization.changeRole).mockRejectedValueOnce(new AppError(404, 'MEMBER_NOT_FOUND', 'none'));
-      expect((await request(server).patch('/organization/members/u9').set(bearer).send({ role: 'viewer' })).status).toBe(404);
+      vi.mocked(organization.changeRole).mockRejectedValueOnce(
+        new AppError(404, 'MEMBER_NOT_FOUND', 'none'),
+      );
+      expect(
+        (
+          await request(server)
+            .patch('/organization/members/u9')
+            .set(bearer)
+            .send({ role: 'viewer' })
+        ).status,
+      ).toBe(404);
     });
   });
 
@@ -140,14 +204,23 @@ describe('organization and invitation routes (REV-207)', () => {
       const ok = await request(server).delete('/organization/members/u2').set(bearer);
       expect(ok.status).toBe(200);
       expect(organization.removeFromOrganization).toHaveBeenCalledWith(claims, 'u2');
-      vi.mocked(organization.removeFromOrganization).mockRejectedValueOnce(new AppError(409, 'LAST_OWNER', 'An organization needs at least one owner'));
-      expect((await request(server).delete('/organization/members/u1').set(bearer)).status).toBe(409);
+      vi.mocked(organization.removeFromOrganization).mockRejectedValueOnce(
+        new AppError(409, 'LAST_OWNER', 'An organization needs at least one owner'),
+      );
+      expect((await request(server).delete('/organization/members/u1').set(bearer)).status).toBe(
+        409,
+      );
     });
   });
 
   describe('GET /invitations/:token (public)', () => {
     it('200 with the preview, without a token', async () => {
-      const preview = { organizationName: 'Pixel Studio', email: 'ann@studio.test', role: 'viewer' as const, expiresAt: invitation.expiresAt };
+      const preview = {
+        organizationName: 'Pixel Studio',
+        email: 'ann@studio.test',
+        role: 'viewer' as const,
+        expiresAt: invitation.expiresAt,
+      };
       vi.mocked(organization.previewInvitation).mockResolvedValue(preview);
       const res = await request(server).get('/invitations/abc_DEF-1');
       expect(res.status).toBe(200);
@@ -156,9 +229,13 @@ describe('organization and invitation routes (REV-207)', () => {
     });
 
     it('404 and 410 in the standard error format', async () => {
-      vi.mocked(organization.previewInvitation).mockRejectedValueOnce(new AppError(404, 'INVITATION_NOT_FOUND', 'nope'));
+      vi.mocked(organization.previewInvitation).mockRejectedValueOnce(
+        new AppError(404, 'INVITATION_NOT_FOUND', 'nope'),
+      );
       expect((await request(server).get('/invitations/x')).status).toBe(404);
-      vi.mocked(organization.previewInvitation).mockRejectedValueOnce(new AppError(410, 'INVITATION_EXPIRED', 'used'));
+      vi.mocked(organization.previewInvitation).mockRejectedValueOnce(
+        new AppError(410, 'INVITATION_EXPIRED', 'used'),
+      );
       const res = await request(server).get('/invitations/y');
       expect(res.status).toBe(410);
       expect(res.body.error.code).toBe('INVITATION_EXPIRED');
@@ -183,33 +260,50 @@ describe('organization and invitation routes (REV-207)', () => {
     });
 
     it('403 INVITATION_EMAIL_MISMATCH and 410 from the service', async () => {
-      vi.mocked(organization.acceptInvitation).mockRejectedValueOnce(new AppError(403, 'INVITATION_EMAIL_MISMATCH', 'other'));
+      vi.mocked(organization.acceptInvitation).mockRejectedValueOnce(
+        new AppError(403, 'INVITATION_EMAIL_MISMATCH', 'other'),
+      );
       expect((await request(server).post('/invitations/abc/accept').set(bearer)).status).toBe(403);
-      vi.mocked(organization.acceptInvitation).mockRejectedValueOnce(new AppError(410, 'INVITATION_EXPIRED', 'used'));
+      vi.mocked(organization.acceptInvitation).mockRejectedValueOnce(
+        new AppError(410, 'INVITATION_EXPIRED', 'used'),
+      );
       expect((await request(server).post('/invitations/abc/accept').set(bearer)).status).toBe(410);
     });
   });
   describe('POST /invitations/:token/join (public)', () => {
     it('200 with a session for the invited studio, without a token, and the service gets the password', async () => {
       vi.mocked(organization.joinWithPassword).mockResolvedValue(session);
-      const res = await request(server).post('/invitations/abc/join').send({ password: 'my old password' });
+      const res = await request(server)
+        .post('/invitations/abc/join')
+        .send({ password: 'my old password' });
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ success: true, data: session });
       expect(organization.joinWithPassword).toHaveBeenCalledWith('abc', 'my old password');
     });
 
-    it.each([{}, { password: '' }, { password: 5 }])('400 VALIDATION_ERROR for %j, without calling the service', async (body) => {
-      const res = await request(server).post('/invitations/abc/join').send(body);
-      expect(res.status).toBe(400);
-      expect(res.body.error.code).toBe('VALIDATION_ERROR');
-      expect(organization.joinWithPassword).not.toHaveBeenCalled();
-    });
+    it.each([{}, { password: '' }, { password: 5 }])(
+      '400 VALIDATION_ERROR for %j, without calling the service',
+      async (body) => {
+        const res = await request(server).post('/invitations/abc/join').send(body);
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+        expect(organization.joinWithPassword).not.toHaveBeenCalled();
+      },
+    );
 
     it('401 INVALID_CREDENTIALS and 410 from the service', async () => {
-      vi.mocked(organization.joinWithPassword).mockRejectedValueOnce(new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect'));
-      expect((await request(server).post('/invitations/abc/join').send({ password: 'x' })).status).toBe(401);
-      vi.mocked(organization.joinWithPassword).mockRejectedValueOnce(new AppError(410, 'INVITATION_EXPIRED', 'used'));
-      expect((await request(server).post('/invitations/abc/join').send({ password: 'x' })).status).toBe(410);
+      vi.mocked(organization.joinWithPassword).mockRejectedValueOnce(
+        new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect'),
+      );
+      expect(
+        (await request(server).post('/invitations/abc/join').send({ password: 'x' })).status,
+      ).toBe(401);
+      vi.mocked(organization.joinWithPassword).mockRejectedValueOnce(
+        new AppError(410, 'INVITATION_EXPIRED', 'used'),
+      );
+      expect(
+        (await request(server).post('/invitations/abc/join').send({ password: 'x' })).status,
+      ).toBe(410);
     });
   });
 });

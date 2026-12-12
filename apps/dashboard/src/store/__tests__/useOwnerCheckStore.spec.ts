@@ -46,7 +46,10 @@ describe('useOwnerCheckStore (REV-259)', () => {
     const first = await loadStore(storage);
     first.useOwnerCheckStore.getState().remember(TOKEN, 'example.test');
     const second = await loadStore(storage);
-    expect(second.useOwnerCheckStore.getState().lastCheck).toMatchObject({ viewToken: TOKEN, domain: 'example.test' });
+    expect(second.useOwnerCheckStore.getState().lastCheck).toMatchObject({
+      viewToken: TOKEN,
+      domain: 'example.test',
+    });
   });
 
   it('forget clears state and storage', async () => {
@@ -70,7 +73,11 @@ describe('useOwnerCheckStore (REV-259)', () => {
   it('freshCheck(now) is null after OWNER_CHECK_KEEP_DAYS', async () => {
     const { freshCheck } = await loadStore(memoryStorage());
     const saved = Date.parse('2026-12-01T00:00:00Z');
-    const check = { viewToken: TOKEN, domain: 'example.test', savedAt: new Date(saved).toISOString() };
+    const check = {
+      viewToken: TOKEN,
+      domain: 'example.test',
+      savedAt: new Date(saved).toISOString(),
+    };
     expect(freshCheck(check, saved + (OWNER_CHECK_KEEP_DAYS - 1) * DAY)).toEqual(check);
     expect(freshCheck(check, saved + OWNER_CHECK_KEEP_DAYS * DAY + 1)).toBeNull();
     expect(freshCheck(null, saved)).toBeNull();
@@ -78,7 +85,10 @@ describe('useOwnerCheckStore (REV-259)', () => {
 
   it.each([
     ['not json', '{oops'],
-    ['a short token', JSON.stringify({ viewToken: 'short', domain: 'x.test', savedAt: '2026-12-01T00:00:00Z' })],
+    [
+      'a short token',
+      JSON.stringify({ viewToken: 'short', domain: 'x.test', savedAt: '2026-12-01T00:00:00Z' }),
+    ],
     ['no domain', JSON.stringify({ viewToken: TOKEN, savedAt: '2026-12-01T00:00:00Z' })],
     ['a bad date', JSON.stringify({ viewToken: TOKEN, domain: 'x.test', savedAt: 'yesterday' })],
     ['an array', '[]'],

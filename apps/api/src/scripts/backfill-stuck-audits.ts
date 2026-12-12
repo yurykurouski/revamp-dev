@@ -16,7 +16,9 @@ async function main() {
   const dryRun = process.argv.includes('--dry-run');
   await mongoose.connect(env.MONGODB_URI);
 
-  const leads = await Lead.find({ status: 'AUDITING' }, { status: 1, originalUrl: 1 }).lean().exec();
+  const leads = await Lead.find({ status: 'AUDITING' }, { status: 1, originalUrl: 1 })
+    .lean()
+    .exec();
   let updated = 0;
   for (const lead of leads) {
     const audit = await Audit.findOne({ leadId: lead._id }, { status: 1, errorMessage: 1 })
@@ -32,7 +34,9 @@ async function main() {
     await Audit.updateOne({ _id: audit!._id }, { $set: { errorMessage: set.auditError } }).exec();
   }
 
-  console.log(`[Backfill] ${leads.length} lead(s) in AUDITING, ${dryRun ? 'would update' : 'updated'} ${updated}`);
+  console.log(
+    `[Backfill] ${leads.length} lead(s) in AUDITING, ${dryRun ? 'would update' : 'updated'} ${updated}`,
+  );
 }
 
 main()

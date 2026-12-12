@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { LEAD_CHILD_COLLECTIONS, planLeadChildDedupe, type DedupeDoc } from '../lead-children-migration.js';
+import {
+  LEAD_CHILD_COLLECTIONS,
+  planLeadChildDedupe,
+  type DedupeDoc,
+} from '../lead-children-migration.js';
 import { EmailCampaign } from '../models/EmailCampaign.model.js';
 import { MvpProject } from '../models/MvpProject.model.js';
 

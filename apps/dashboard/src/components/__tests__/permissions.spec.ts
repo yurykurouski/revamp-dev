@@ -47,7 +47,11 @@ describe('write actions by role (REV-207)', () => {
   let root: Root;
 
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -77,18 +81,25 @@ describe('write actions by role (REV-207)', () => {
       );
     });
   };
-  const as = (role: OrganizationRole) => act(() => useAuthStore.setState({ session: sessionAs(role) }));
-  const buttonByText = (text: string) => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes(text));
+  const as = (role: OrganizationRole) =>
+    act(() => useAuthStore.setState({ session: sessionAs(role) }));
+  const buttonByText = (text: string) =>
+    [...container.querySelectorAll('button')].find((b) => b.textContent?.includes(text));
 
   describe('top bar', () => {
     const bar = () => React.createElement(TopBar, { discovery: 'idle', discoveryNewCount: 0 });
 
-    it.each<OrganizationRole>(['owner', 'operator'])('shows Add lead and Find businesses to an %s', async (role) => {
-      as(role);
-      await mount(bar());
-      expect(buttonByText(en.topBar.addLead)).toBeDefined();
-      expect(container.querySelector(`[aria-label="${en.header.findBusinesses}"]`)).not.toBeNull();
-    });
+    it.each<OrganizationRole>(['owner', 'operator'])(
+      'shows Add lead and Find businesses to an %s',
+      async (role) => {
+        as(role);
+        await mount(bar());
+        expect(buttonByText(en.topBar.addLead)).toBeDefined();
+        expect(
+          container.querySelector(`[aria-label="${en.header.findBusinesses}"]`),
+        ).not.toBeNull();
+      },
+    );
 
     it('hides Add lead and Find businesses from a viewer, who can still search', async () => {
       as('viewer');
@@ -102,8 +113,22 @@ describe('write actions by role (REV-207)', () => {
   describe('MVP and audit buttons', () => {
     it.each<[string, () => React.ReactElement, string]>([
       ['Generate MVP', () => React.createElement(GenerateMvpButton, { lead }), 'button'],
-      ['Regenerate MVP', () => React.createElement(RegenerateMvpButton, { lead: { ...lead, status: 'NEEDS_APPROVAL' } as never }), 'button'],
-      ['Retry audit', () => React.createElement(AuditFailedActions, { lead: { ...lead, status: 'AUDIT_FAILED' } as never }), 'button'],
+      [
+        'Regenerate MVP',
+        () =>
+          React.createElement(RegenerateMvpButton, {
+            lead: { ...lead, status: 'NEEDS_APPROVAL' } as never,
+          }),
+        'button',
+      ],
+      [
+        'Retry audit',
+        () =>
+          React.createElement(AuditFailedActions, {
+            lead: { ...lead, status: 'AUDIT_FAILED' } as never,
+          }),
+        'button',
+      ],
     ])('%s is offered to an operator and not to a viewer', async (_name, element, selector) => {
       as('operator');
       await mount(element());
@@ -115,7 +140,16 @@ describe('write actions by role (REV-207)', () => {
   });
 
   describe('MVP generation failure (REV-207 review)', () => {
-    const failed = { ...lead, status: 'AUDITED' as const, generationFailure: { code: 'MVP_PAGE_UNAVAILABLE', reason: 'invalid_page', message: 'rejected twice', at: '2026-10-10T12:00:00.000Z' } };
+    const failed = {
+      ...lead,
+      status: 'AUDITED' as const,
+      generationFailure: {
+        code: 'MVP_PAGE_UNAVAILABLE',
+        reason: 'invalid_page',
+        message: 'rejected twice',
+        at: '2026-10-10T12:00:00.000Z',
+      },
+    };
 
     it('offers Try again to an operator', async () => {
       as('operator');
@@ -144,7 +178,8 @@ describe('write actions by role (REV-207)', () => {
         onReject: vi.fn(async () => {}),
         ...overrides,
       });
-    const armed = () => act(async () => new Promise((r) => setTimeout(r, APPROVE_ARM_DELAY_MS + 60)));
+    const armed = () =>
+      act(async () => new Promise((r) => setTimeout(r, APPROVE_ARM_DELAY_MS + 60)));
     const notice = () => container.querySelector('[data-testid="read-only-notice"]');
 
     it('lets an owner and an operator approve, reject and send a test, with no read-only notice', async () => {
@@ -176,7 +211,9 @@ describe('write actions by role (REV-207)', () => {
       await mount(bar({ onApprove }));
       await armed();
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+        );
       });
       expect(onApprove).toHaveBeenCalledTimes(1);
     });
@@ -187,7 +224,9 @@ describe('write actions by role (REV-207)', () => {
       await mount(bar({ onApprove }));
       await armed();
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+        );
       });
       expect(onApprove).not.toHaveBeenCalled();
     });

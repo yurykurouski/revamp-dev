@@ -21,15 +21,27 @@ import { OwnerWithdrawPage } from '../OwnerWithdrawPage.js';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const TOKEN = 'k'.repeat(43);
-const CONSENTED: IOwnerWithdrawalView = { state: 'CONSENTED', domain: 'example-clinic.test', consentedAt: '2026-12-05T10:00:00.000Z' };
-const WITHDRAWN: IOwnerWithdrawalView = { ...CONSENTED, state: 'WITHDRAWN', withdrawnAt: '2026-12-07T10:00:00.000Z' };
+const CONSENTED: IOwnerWithdrawalView = {
+  state: 'CONSENTED',
+  domain: 'example-clinic.test',
+  consentedAt: '2026-12-05T10:00:00.000Z',
+};
+const WITHDRAWN: IOwnerWithdrawalView = {
+  ...CONSENTED,
+  state: 'WITHDRAWN',
+  withdrawnAt: '2026-12-07T10:00:00.000Z',
+};
 
 describe('OwnerWithdrawPage (REV-258)', () => {
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     vi.spyOn(ownerWithdrawalApi, 'lookup').mockResolvedValue(CONSENTED);
     vi.spyOn(ownerWithdrawalApi, 'withdraw').mockResolvedValue(WITHDRAWN);
     container = document.createElement('div');
@@ -54,7 +66,14 @@ describe('OwnerWithdrawPage (REV-258)', () => {
           React.createElement(
             MemoryRouter,
             { initialEntries: [path] },
-            React.createElement(Routes, null, React.createElement(Route, { path: '/check/withdraw', element: React.createElement(OwnerWithdrawPage) })),
+            React.createElement(
+              Routes,
+              null,
+              React.createElement(Route, {
+                path: '/check/withdraw',
+                element: React.createElement(OwnerWithdrawPage),
+              }),
+            ),
           ),
         ),
       );
@@ -63,10 +82,16 @@ describe('OwnerWithdrawPage (REV-258)', () => {
     await flush();
   };
   const body = () => container.textContent ?? '';
-  const button = () => [...container.querySelectorAll('button')].find((b) => b.textContent === en.ownerWithdraw.button) as HTMLButtonElement | undefined;
+  const button = () =>
+    [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === en.ownerWithdraw.button,
+    ) as HTMLButtonElement | undefined;
   const alert = () => container.querySelector('[role="alert"]')?.textContent ?? '';
   const dialog = () => document.querySelector('[role="dialog"]');
-  const dialogButton = (label: string) => [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === label) as HTMLButtonElement | undefined;
+  const dialogButton = (label: string) =>
+    [...document.querySelectorAll('[role="dialog"] button')].find(
+      (b) => b.textContent === label,
+    ) as HTMLButtonElement | undefined;
   /** Opens the confirmation and answers Yes */
   const withdrawNow = async () => {
     await act(async () => button()!.click());
@@ -160,14 +185,19 @@ describe('OwnerWithdrawPage (REV-258)', () => {
   });
 
   it('NOT_CONSENTED shows that there is nothing to withdraw, with no button', async () => {
-    vi.mocked(ownerWithdrawalApi.lookup).mockResolvedValue({ state: 'NOT_CONSENTED', domain: 'example-clinic.test' });
+    vi.mocked(ownerWithdrawalApi.lookup).mockResolvedValue({
+      state: 'NOT_CONSENTED',
+      domain: 'example-clinic.test',
+    });
     await mount();
     expect(body()).toContain(en.ownerWithdraw.notConsented);
     expect(button()).toBeUndefined();
   });
 
   it('an invalid link (400 OWNER_WITHDRAWAL_INVALID) or no token shows the invalid-link message', async () => {
-    vi.mocked(ownerWithdrawalApi.lookup).mockRejectedValue(new ApiError('x', 400, 'OWNER_WITHDRAWAL_INVALID'));
+    vi.mocked(ownerWithdrawalApi.lookup).mockRejectedValue(
+      new ApiError('x', 400, 'OWNER_WITHDRAWAL_INVALID'),
+    );
     await mount();
     expect(alert()).toBe(en.ownerWithdraw.invalid);
     expect(button()).toBeUndefined();
@@ -208,7 +238,9 @@ describe('OwnerWithdrawPage (REV-258)', () => {
     await mount();
     expect(alert()).toBe(en.ownerWithdraw.error);
     expect(button()).toBeUndefined();
-    const retry = [...container.querySelectorAll('button')].find((b) => b.textContent === en.ownerWithdraw.retry)!;
+    const retry = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === en.ownerWithdraw.retry,
+    )!;
     await act(async () => retry.click());
     await flush();
     expect(body()).toContain('example-clinic.test');
@@ -226,7 +258,24 @@ describe('OwnerWithdrawPage (REV-258)', () => {
 
   it('every ownerWithdraw key exists in all five locales', () => {
     const keys = Object.keys(en.ownerWithdraw).sort();
-    expect(keys).toEqual(['button', 'confirmCancel', 'confirmTitle', 'confirmYes', 'consentedOn', 'done', 'error', 'explain', 'invalid', 'loading', 'notConsented', 'retry', 'title', 'withdrawing', 'withdrawnOn']);
-    for (const locale of [ru, be, pl, lt]) expect(Object.keys(locale.ownerWithdraw).sort()).toEqual(keys);
+    expect(keys).toEqual([
+      'button',
+      'confirmCancel',
+      'confirmTitle',
+      'confirmYes',
+      'consentedOn',
+      'done',
+      'error',
+      'explain',
+      'invalid',
+      'loading',
+      'notConsented',
+      'retry',
+      'title',
+      'withdrawing',
+      'withdrawnOn',
+    ]);
+    for (const locale of [ru, be, pl, lt])
+      expect(Object.keys(locale.ownerWithdraw).sort()).toEqual(keys);
   });
 });

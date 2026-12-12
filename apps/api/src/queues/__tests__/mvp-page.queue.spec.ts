@@ -19,13 +19,23 @@ vi.mock('bullmq', () => ({
   }),
 }));
 
-const { runMvpPageJob, mvpPageQueue, closeMvpPageEvents, MVP_PAGE_CHANGE_WAIT_MS, MVP_PAGE_PUBLISH_WAIT_MS } = await import('../mvp-page.queue.js');
+const {
+  runMvpPageJob,
+  mvpPageQueue,
+  closeMvpPageEvents,
+  MVP_PAGE_CHANGE_WAIT_MS,
+  MVP_PAGE_PUBLISH_WAIT_MS,
+} = await import('../mvp-page.queue.js');
 const { Queue, QueueEvents } = await import('bullmq');
 // Recorded at import; mock calls are cleared between tests
 const queueConstructorArgs = [...vi.mocked(Queue).mock.calls];
 
 describe('runMvpPageJob (REV-85, REV-139)', () => {
-  const data = { mvpProjectId: 'mvp-1', action: 'change' as const, instruction: 'Make the headline punchier' };
+  const data = {
+    mvpProjectId: 'mvp-1',
+    action: 'change' as const,
+    instruction: 'Make the headline punchier',
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -66,7 +76,10 @@ describe('runMvpPageJob (REV-85, REV-139)', () => {
     job.waitUntilFinished.mockRejectedValue(new Error('No LLM provider is configured'));
     job.getState.mockResolvedValue('failed');
 
-    await expect(runMvpPageJob(data, 1000)).resolves.toEqual({ status: 'failed', reason: 'No LLM provider is configured' });
+    await expect(runMvpPageJob(data, 1000)).resolves.toEqual({
+      status: 'failed',
+      reason: 'No LLM provider is configured',
+    });
     expect(job.remove).not.toHaveBeenCalled();
   });
 

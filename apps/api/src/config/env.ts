@@ -2,7 +2,14 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
 import { loadFileSecrets } from '@revamp/db';
-import { inboundLotPriceFromEnv, inboundPlacementSettings, lotPriceDecayPercentFromEnv, lotPriceSettingsFromEnv, purchaseSettingsFromEnv, scanSettingsFromEnv } from '@revamp/validation';
+import {
+  inboundLotPriceFromEnv,
+  inboundPlacementSettings,
+  lotPriceDecayPercentFromEnv,
+  lotPriceSettingsFromEnv,
+  purchaseSettingsFromEnv,
+  scanSettingsFromEnv,
+} from '@revamp/validation';
 import { DEFAULT_CONTACT_COOLDOWN_DAYS, DEFAULT_CONTACT_RIGHT_DAYS } from '@revamp/shared-types';
 
 // Load .env from root or local directory
@@ -63,7 +70,12 @@ const EnvSchema = z.object({
   PUBLIC_CHECK_RATE_WINDOW_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
   PUBLIC_VIEW_RATE_LIMIT: z.coerce.number().int().min(1).max(10000).default(120),
   PUBLIC_CHECK_DOMAIN_RATE_LIMIT: z.coerce.number().int().min(1).max(100).default(3),
-  PUBLIC_CHECK_DOMAIN_RATE_WINDOW_SECONDS: z.coerce.number().int().min(60).max(604800).default(86400),
+  PUBLIC_CHECK_DOMAIN_RATE_WINDOW_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(60)
+    .max(604800)
+    .default(86400),
   OWNER_REQUEST_REPEAT_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   // REV-255: the owner's address confirmation. The dashboard origin the emailed link points to, the platform's sender
   // (the message is only recorded in the simulated outbox), confirmations per request and per address per window, and
@@ -83,7 +95,10 @@ const EnvSchema = z.object({
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   S3_ENDPOINT: z.string().default('http://localhost:9000'),
   // REV-211: the address browsers reach the buckets at (production: the files host name); unset = S3_ENDPOINT
-  S3_PUBLIC_URL: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().url().optional()),
+  S3_PUBLIC_URL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().url().optional(),
+  ),
   S3_ACCESS_KEY: z.string().default('minioadmin'),
   S3_SECRET_KEY: z.string().default('minioadmin'),
   S3_BUCKET_ASSETS: z.string().default('revamp-assets'),
@@ -102,7 +117,9 @@ export const lotPriceSettings = lotPriceSettingsFromEnv(process.env);
 // REV-242: percent an unsold OPEN lot loses at each release slot (0 turns it off); a bad value stops startup
 export const lotPriceDecayPercent = lotPriceDecayPercentFromEnv(process.env);
 // REV-232: the platform admins; a studio owner who is not listed gets 403 on `/admin/*`
-export const platformAdminEmails: ReadonlySet<string> = parsePlatformAdminEmails(env.PLATFORM_ADMIN_EMAILS);
+export const platformAdminEmails: ReadonlySet<string> = parsePlatformAdminEmails(
+  env.PLATFORM_ADMIN_EMAILS,
+);
 // REV-234: how long an unpaid reservation holds a lot (minutes) and how many purchased rights a studio may hold at once
 export const purchaseSettings = purchaseSettingsFromEnv(process.env);
 // REV-237: the demand threshold that queues a scan, the repeat window, the cap per scan and the fixed UTC release hours
@@ -112,4 +129,7 @@ export const scanSettings = scanSettingsFromEnv(process.env);
 export const inboundLotPriceCents = inboundLotPriceFromEnv(process.env, lotPriceSettings.stepCents);
 // REV-257: what `@revamp/db` needs to place an owner's consent: the next release slot, the lead statuses the inbound grant
 // reopens, the platform-lot statuses a consent replaces
-export const inboundPlacement = inboundPlacementSettings({ hoursUtc: scanSettings.releaseHoursUtc, minLeadMinutes: scanSettings.releaseMinLeadMinutes });
+export const inboundPlacement = inboundPlacementSettings({
+  hoursUtc: scanSettings.releaseHoursUtc,
+  minLeadMinutes: scanSettings.releaseMinLeadMinutes,
+});

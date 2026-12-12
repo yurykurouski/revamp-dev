@@ -18,9 +18,20 @@ export const RevampLogo: React.FC<RevampLogoProps> = ({ size = 32 }) => (
     role="img"
     aria-label="Revamp"
     data-testid="revamp-logo"
-    sx={(theme) => ({ width: size, height: size, display: 'block', flexShrink: 0, color: theme.palette.primary.main })}
+    sx={(theme) => ({
+      width: size,
+      height: size,
+      display: 'block',
+      flexShrink: 0,
+      color: theme.palette.primary.main,
+    })}
   >
     <rect width="24" height="24" rx="6" fill="currentColor" />
-    <Box component="path" d={REVAMP_LOGO_R_PATH} fillRule="evenodd" sx={(theme) => ({ fill: theme.palette.primary.contrastText })} />
+    <Box
+      component="path"
+      d={REVAMP_LOGO_R_PATH}
+      fillRule="evenodd"
+      sx={(theme) => ({ fill: theme.palette.primary.contrastText })}
+    />
   </Box>
 );

@@ -26,7 +26,13 @@ describe('Add lead refusals (REV-228)', () => {
     act(() => useLeadFilterStore.setState({ isAddModalOpen: true }));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await act(async () => {
-      root.render(React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(AddLeadModal)));
+      root.render(
+        React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(AddLeadModal),
+        ),
+      );
     });
   });
   afterEach(() => {
@@ -38,21 +44,33 @@ describe('Add lead refusals (REV-228)', () => {
 
   const submit = async (error: unknown) => {
     vi.spyOn(apiClient, 'createLead').mockRejectedValue(error);
-    const input = document.body.querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!;
+    const input = document.body.querySelector<HTMLInputElement>(
+      'input[type="text"], input:not([type])',
+    )!;
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
     await act(async () => {
       setValue.call(input, 'https://held-site.example');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => {
-      document.body.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      document.body
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
   };
   const alert = () => document.body.querySelector('[role="alert"]')?.textContent;
 
   it.each([
-    ['CONTACT_RIGHT_HELD', { expiresAt: '2026-12-31T00:00:00.000Z' }, (d: string) => `Another studio holds this business until ${d}.`],
-    ['BUSINESS_IN_COOLDOWN', { availableAt: '2026-12-31T00:00:00.000Z' }, (d: string) => `This business can be added again from ${d}.`],
+    [
+      'CONTACT_RIGHT_HELD',
+      { expiresAt: '2026-12-31T00:00:00.000Z' },
+      (d: string) => `Another studio holds this business until ${d}.`,
+    ],
+    [
+      'BUSINESS_IN_COOLDOWN',
+      { availableAt: '2026-12-31T00:00:00.000Z' },
+      (d: string) => `This business can be added again from ${d}.`,
+    ],
   ] as const)('%s shows its message with the date', async (code, details, text) => {
     await submit(new ApiError('raw server text', 409, code, details));
     expect(alert()).toBe(text(formatDate('2026-12-31T00:00:00.000Z', 'en', DATE_FORMAT)));

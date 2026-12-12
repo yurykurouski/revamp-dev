@@ -9,7 +9,13 @@ export interface ScheduledLeadRepair {
 }
 
 /** Campaign statuses the email worker has taken or finished: such a lead is not stranded by a failed approval */
-const TAKEN: ReadonlySet<EmailCampaignStatus> = new Set(['SENDING', 'DELIVERED', 'BOUNCED', 'REJECTED', 'UNSUBSCRIBED']);
+const TAKEN: ReadonlySet<EmailCampaignStatus> = new Set([
+  'SENDING',
+  'DELIVERED',
+  'BOUNCED',
+  'REJECTED',
+  'UNSUBSCRIBED',
+]);
 
 /**
  * REV-203 repair: picks the SCHEDULED leads nothing will ever send, those with no campaign or with an approved campaign

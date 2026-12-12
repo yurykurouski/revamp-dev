@@ -30,6 +30,9 @@ const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 export const authedRequest = (target: Target) => {
   const agent = supertest(target);
   return Object.fromEntries(
-    METHODS.map((method) => [method, (url: string) => agent[method](url).set('Authorization', `Bearer ${token}`)]),
+    METHODS.map((method) => [
+      method,
+      (url: string) => agent[method](url).set('Authorization', `Bearer ${token}`),
+    ]),
   ) as Record<(typeof METHODS)[number], (url: string) => supertest.Test>;
 };

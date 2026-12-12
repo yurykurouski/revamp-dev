@@ -6,7 +6,12 @@ import {
   type IOwnerCheckView,
   type OwnerConsentTextVersion,
 } from '@revamp/shared-types';
-import { OWNER_CONSENTABLE, lotBandFromNeed, priceFromAudit, type OwnerConsent } from '@revamp/validation';
+import {
+  OWNER_CONSENTABLE,
+  lotBandFromNeed,
+  priceFromAudit,
+  type OwnerConsent,
+} from '@revamp/validation';
 import { inboundLotPriceCents, inboundPlacement, lotPriceSettings } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { Audit } from '../models/Audit.model.js';
@@ -38,18 +43,29 @@ export async function consentToOwnerCheck(
   const request = await loadOwnerRequest(viewToken);
   if (request.status === 'CONSENTED') return getOwnerCheck(viewToken);
   if (!OWNER_CONSENTABLE.includes(request.status) || !request.confirmation?.confirmedAt) {
-    throw new AppError(409, 'OWNER_CONSENT_NOT_ALLOWED', 'This request cannot take a consent now', { status: request.status });
+    throw new AppError(409, 'OWNER_CONSENT_NOT_ALLOWED', 'This request cannot take a consent now', {
+      status: request.status,
+    });
   }
   const currentVersion = deps.currentTextVersion ?? OWNER_CONSENT_TEXT_VERSION;
   if (body.textVersion !== currentVersion) {
-    throw new AppError(409, 'OWNER_CONSENT_TEXT_OUTDATED', 'The consent text changed; read the current one', { textVersion: currentVersion });
+    throw new AppError(
+      409,
+      'OWNER_CONSENT_TEXT_OUTDATED',
+      'The consent text changed; read the current one',
+      { textVersion: currentVersion },
+    );
   }
 
   const audit = await Audit.findById(request.auditId).lean().exec();
   const priced = audit ? priceFromAudit(audit, lotPriceSettings) : undefined;
   const band = priced ? lotBandFromNeed(priced.need) : undefined;
   if (!priced || !band || priced.need === null) {
-    throw new AppError(409, 'OWNER_CONSENT_UNAVAILABLE', 'This check cannot be offered to a studio');
+    throw new AppError(
+      409,
+      'OWNER_CONSENT_UNAVAILABLE',
+      'This check cannot be offered to a studio',
+    );
   }
 
   let recorded;
@@ -65,13 +81,23 @@ export async function consentToOwnerCheck(
         currency: lotPriceSettings.currency,
         need: priced.need,
         band,
-        signals: priced.signals.map(({ signal, value, need, weight }) => ({ signal, value, need, weight })),
+        signals: priced.signals.map(({ signal, value, need, weight }) => ({
+          signal,
+          value,
+          need,
+          weight,
+        })),
       },
       settings: inboundPlacement,
     });
   } catch (error) {
     // The business cannot be offered (for instance it has no city): nothing was written
-    if (error instanceof LotError) throw new AppError(409, 'OWNER_CONSENT_UNAVAILABLE', 'This check cannot be offered to a studio');
+    if (error instanceof LotError)
+      throw new AppError(
+        409,
+        'OWNER_CONSENT_UNAVAILABLE',
+        'This check cannot be offered to a studio',
+      );
     throw error;
   }
 
@@ -82,5 +108,7 @@ export async function consentToOwnerCheck(
   // Not recorded: a racing call consented first (the same answer), or the request moved or expired since it was read
   const current = await loadOwnerRequest(viewToken);
   if (current.status === 'CONSENTED') return getOwnerCheck(viewToken);
-  throw new AppError(409, 'OWNER_CONSENT_NOT_ALLOWED', 'This request cannot take a consent now', { status: current.status });
+  throw new AppError(409, 'OWNER_CONSENT_NOT_ALLOWED', 'This request cannot take a consent now', {
+    status: current.status,
+  });
 }

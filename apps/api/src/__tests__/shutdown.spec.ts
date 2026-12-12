@@ -4,7 +4,11 @@ import { createShutdown, SHUTDOWN_TIMEOUT_MS, SERVER_DRAIN_TIMEOUT_MS } from '..
 describe('createShutdown (REV-66)', () => {
   let calls: string[];
   let closeCallback: (() => void) | undefined;
-  let server: { close: ReturnType<typeof vi.fn>; closeIdleConnections: ReturnType<typeof vi.fn>; closeAllConnections: ReturnType<typeof vi.fn> };
+  let server: {
+    close: ReturnType<typeof vi.fn>;
+    closeIdleConnections: ReturnType<typeof vi.fn>;
+    closeAllConnections: ReturnType<typeof vi.fn>;
+  };
   let deps: Parameters<typeof createShutdown>[0];
   const logger = { log: vi.fn(), error: vi.fn() };
 

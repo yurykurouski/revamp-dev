@@ -15,7 +15,13 @@ interface OwnerPreviewPanelProps {
 }
 
 /** The prototype block of the request page: each preview state has its own text, written here, never the server's message */
-export const OwnerPreviewPanel: React.FC<OwnerPreviewPanelProps> = ({ preview, domain, busy, error, onRetry }) => {
+export const OwnerPreviewPanel: React.FC<OwnerPreviewPanelProps> = ({
+  preview,
+  domain,
+  busy,
+  error,
+  onRetry,
+}) => {
   const { t, i18n } = useTranslation();
   const language = isAppLanguage(i18n.language) ? i18n.language : 'en';
   const screen = ownerPreviewScreen(preview);
@@ -28,21 +34,34 @@ export const OwnerPreviewPanel: React.FC<OwnerPreviewPanelProps> = ({ preview, d
       </Typography>
       {error && <Alert severity="error">{error}</Alert>}
       {screen === 'making' && (
-        <Box role="status" aria-live="polite" sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+        <Box
+          role="status"
+          aria-live="polite"
+          sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}
+        >
           <CircularProgress size={18} />
           <Typography variant="body2">{t('ownerCheck.preview.making')}</Typography>
         </Box>
       )}
       {screen === 'capped' && (
         <Alert severity="info">
-          {preview?.waitingUntil ? t('ownerCheck.preview.capped', { dateTime: formatDateTime(preview.waitingUntil, language) }) : t('ownerCheck.preview.making')}
+          {preview?.waitingUntil
+            ? t('ownerCheck.preview.capped', {
+                dateTime: formatDateTime(preview.waitingUntil, language),
+              })
+            : t('ownerCheck.preview.making')}
         </Alert>
       )}
       {screen === 'failed' && (
         <>
           <Alert severity="warning">{t('ownerCheck.preview.failed')}</Alert>
           {preview?.canRetry ? (
-            <Button variant="outlined" sx={{ alignSelf: 'flex-start' }} disabled={busy} onClick={onRetry}>
+            <Button
+              variant="outlined"
+              sx={{ alignSelf: 'flex-start' }}
+              disabled={busy}
+              onClick={onRetry}
+            >
               {t('ownerCheck.preview.retry')}
             </Button>
           ) : (
@@ -55,12 +74,20 @@ export const OwnerPreviewPanel: React.FC<OwnerPreviewPanelProps> = ({ preview, d
       {screen === 'ready' && url && (
         <>
           <OwnerPreviewFrame url={url} domain={domain} />
-          <Link href={url} target="_blank" rel="noopener noreferrer" variant="body2" sx={{ alignSelf: 'flex-start' }}>
+          <Link
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="body2"
+            sx={{ alignSelf: 'flex-start' }}
+          >
             {t('ownerCheck.preview.openNewTab')}
           </Link>
         </>
       )}
-      {screen === 'missing' && <Typography variant="body2">{t('ownerCheck.preview.missing')}</Typography>}
+      {screen === 'missing' && (
+        <Typography variant="body2">{t('ownerCheck.preview.missing')}</Typography>
+      )}
     </Stack>
   );
 };

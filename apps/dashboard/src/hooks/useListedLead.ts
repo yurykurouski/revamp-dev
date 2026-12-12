@@ -3,8 +3,11 @@ import { useLeadsQuery } from './useLeads.js';
 import { useLeadFilterStore } from '../store/useLeadFilterStore.js';
 
 /** Whether the list is narrowed by a filter that could hide the requested lead */
-const hasListFilters = (s: { searchQuery: string; selectedNiche: string; selectedComplexity: string }) =>
-  Boolean(s.searchQuery) || s.selectedNiche !== 'ALL' || s.selectedComplexity !== 'ALL';
+const hasListFilters = (s: {
+  searchQuery: string;
+  selectedNiche: string;
+  selectedComplexity: string;
+}) => Boolean(s.searchQuery) || s.selectedNiche !== 'ALL' || s.selectedComplexity !== 'ALL';
 
 /**
  * The lead with the given id from the polled leads list, for the pages that open one lead by URL

@@ -51,7 +51,11 @@ describe('OutboxDialog (REV-221)', () => {
         React.createElement(
           QueryClientProvider,
           { client: queryClient },
-          React.createElement(ThemeProvider, { theme: getTheme('dark', 'en') }, React.createElement(OutboxDialog, { leadId: 'lead-1', open, onClose: () => {} })),
+          React.createElement(
+            ThemeProvider,
+            { theme: getTheme('dark', 'en') },
+            React.createElement(OutboxDialog, { leadId: 'lead-1', open, onClose: () => {} }),
+          ),
         ),
       );
     });
@@ -86,10 +90,14 @@ describe('OutboxDialog (REV-221)', () => {
   });
 
   it('answers OUTBOX_NOT_FOUND with the missing text and no frame', async () => {
-    vi.spyOn(apiClient, 'getOutbox').mockRejectedValue(new ApiError('none', 404, 'OUTBOX_NOT_FOUND'));
+    vi.spyOn(apiClient, 'getOutbox').mockRejectedValue(
+      new ApiError('none', 404, 'OUTBOX_NOT_FOUND'),
+    );
     await mount();
 
-    expect(document.body.querySelector('[data-testid="outbox-missing"]')!.textContent).toContain(en.email.outbox.missing);
+    expect(document.body.querySelector('[data-testid="outbox-missing"]')!.textContent).toContain(
+      en.email.outbox.missing,
+    );
     expect(document.body.querySelector('iframe')).toBeNull();
     // Still labelled
     expect(document.body.textContent).toContain(en.email.outbox.simulated);

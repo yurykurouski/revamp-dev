@@ -22,7 +22,14 @@ export interface MetricsInput {
 }
 
 export function computeMetrics(input: MetricsInput): RuleMetrics {
-  const { studioCount, purchases, unsoldLots, observedLots, wantTurns = 0, capCutTurns = 0 } = input;
+  const {
+    studioCount,
+    purchases,
+    unsoldLots,
+    observedLots,
+    wantTurns = 0,
+    capCutTurns = 0,
+  } = input;
   const sold = purchases.length;
   const counts = new Array<number>(studioCount).fill(0);
   let revenue = 0;

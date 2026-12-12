@@ -1,5 +1,6 @@
 /** Cloudflare Turnstile, loaded only where the public check form needs it (REV-259); explicit rendering, no auto-scan */
-export const TURNSTILE_SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+export const TURNSTILE_SCRIPT_URL =
+  'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
 export interface TurnstileApi {
   render(element: HTMLElement, options: Record<string, unknown>): string;

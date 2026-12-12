@@ -55,7 +55,10 @@ export interface RunDiscoveryOptions {
 const defaultRunOptions = (): RunDiscoveryOptions => ({
   maxRequests: env.DISCOVERY_MAX_REQUESTS,
   assess: (url) =>
-    assessSite(url, { timeoutMs: env.DISCOVERY_ASSESS_TIMEOUT_MS, userAgent: env.DISCOVERY_USER_AGENT }),
+    assessSite(url, {
+      timeoutMs: env.DISCOVERY_ASSESS_TIMEOUT_MS,
+      userAgent: env.DISCOVERY_USER_AGENT,
+    }),
   assessConcurrency: env.DISCOVERY_ASSESS_CONCURRENCY,
 });
 
@@ -115,7 +118,9 @@ export function normalizeWebsite(raw?: string): { url: string; domain: string } 
 
   const domain = normalizeDomain(parsed.hostname);
   if (!domain) return null;
-  const isProfile = NON_AUDITABLE_HOSTS.some((host) => domain === host || domain.endsWith(`.${host}`));
+  const isProfile = NON_AUDITABLE_HOSTS.some(
+    (host) => domain === host || domain.endsWith(`.${host}`),
+  );
   if (isProfile) return null;
 
   parsed.hash = '';
@@ -137,7 +142,10 @@ function sanitize(business: IDiscoveredBusiness, website: string): IDiscoveredBu
 }
 
 /** Normalises, validates and classifies listings, deduping by domain against every listing seen so far */
-function classify(businesses: IDiscoveredBusiness[], seenDomains: Set<string>): IDiscoveryCandidate[] {
+function classify(
+  businesses: IDiscoveredBusiness[],
+  seenDomains: Set<string>,
+): IDiscoveryCandidate[] {
   const candidates: IDiscoveryCandidate[] = [];
   for (const business of businesses) {
     const base = {
@@ -148,7 +156,12 @@ function classify(businesses: IDiscoveredBusiness[], seenDomains: Set<string>): 
     };
     const site = normalizeWebsite(business.website);
     if (!site) {
-      candidates.push({ ...base, status: 'no_website', phone: business.phone, address: business.address });
+      candidates.push({
+        ...base,
+        status: 'no_website',
+        phone: business.phone,
+        address: business.address,
+      });
       continue;
     }
     const parsed = DiscoveredBusinessSchema.safeParse(sanitize(business, site.url));
@@ -159,14 +172,29 @@ function classify(businesses: IDiscoveredBusiness[], seenDomains: Set<string>): 
     const { name, phone, email, address, city } = parsed.data;
     const status = seenDomains.has(site.domain) ? 'duplicate' : 'new';
     seenDomains.add(site.domain);
-    candidates.push({ ...base, name, phone, email, address, city, website: site.url, domain: site.domain, status });
+    candidates.push({
+      ...base,
+      name,
+      phone,
+      email,
+      address,
+      city,
+      website: site.url,
+      domain: site.domain,
+      status,
+    });
   }
   return candidates;
 }
 
 /** Marks `new` candidates that are already leads of the studio, matching on provider id, then domain, then phone */
-async function markExistingLeads(candidates: IDiscoveryCandidate[], tenantId?: string): Promise<void> {
-  const fresh = candidates.filter((c) => c.status === 'new').map((c) => ({ candidate: c, keys: leadMatchKeys(c) }));
+async function markExistingLeads(
+  candidates: IDiscoveryCandidate[],
+  tenantId?: string,
+): Promise<void> {
+  const fresh = candidates
+    .filter((c) => c.status === 'new')
+    .map((c) => ({ candidate: c, keys: leadMatchKeys(c) }));
   const match0 = leadMatchFilter(fresh.map((f) => f.keys));
   if (!match0) return;
   // Only the studio's own leads count (REV-209): a site another studio has is still new here, and its lead id is never

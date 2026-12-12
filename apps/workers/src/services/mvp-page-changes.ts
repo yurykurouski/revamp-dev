@@ -56,9 +56,11 @@ export function splitChangesBlock(answer: string): { page: string; block?: strin
   return rest ? { page, block: rest } : { page };
 }
 
-
 /** The entries that pass `MvpDesignChangeSchema`, at most `maxEntries`; none when the block is missing, broken or all invalid */
-export function readDesignChanges(block: string | undefined): { changes?: IMvpDesignChange[]; dropped: number } {
+export function readDesignChanges(block: string | undefined): {
+  changes?: IMvpDesignChange[];
+  dropped: number;
+} {
   if (block === undefined) return { dropped: 0 };
   let list: unknown;
   try {
@@ -71,7 +73,8 @@ export function readDesignChanges(block: string | undefined): { changes?: IMvpDe
   let dropped = 0;
   for (const item of list) {
     const parsed = MvpDesignChangeSchema.safeParse(item);
-    if (parsed.success && changes.length < MVP_DESIGN_CHANGE_LIMITS.maxEntries) changes.push(parsed.data);
+    if (parsed.success && changes.length < MVP_DESIGN_CHANGE_LIMITS.maxEntries)
+      changes.push(parsed.data);
     else dropped++;
   }
   return changes.length ? { changes, dropped } : { dropped };

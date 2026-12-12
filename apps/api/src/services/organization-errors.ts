@@ -12,6 +12,7 @@ const STATUS: Record<OrganizationErrorCode, number> = {
 
 /** An organization rule that was not met (REV-207) becomes the API's error; anything else is rethrown unchanged */
 export function mapOrganizationError(error: unknown): never {
-  if (error instanceof OrganizationError) throw new AppError(STATUS[error.code], error.code, error.message);
+  if (error instanceof OrganizationError)
+    throw new AppError(STATUS[error.code], error.code, error.message);
   throw error;
 }

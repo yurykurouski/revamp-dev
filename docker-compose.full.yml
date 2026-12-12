@@ -13,14 +13,14 @@ name: revamp-stack
 # same from docker/compose/data-services.yml; an exception (`cap_add`, a missing `read_only`, root) is commented where
 # it is made and listed in the README container table.
 x-hardening: &hardening
-  security_opt: ["no-new-privileges:true"]
+  security_opt: ['no-new-privileges:true']
   cap_drop: [ALL]
 
 x-logging: &logging
   driver: json-file
   options:
-    max-size: "20m"
-    max-file: "5"
+    max-size: '20m'
+    max-file: '5'
 
 # Settings the apps need inside this stack. They override the localhost values the root .env holds for
 # `npm run dev`; every other setting (LLM keys, email provider, discovery) still comes from .env.
@@ -30,21 +30,21 @@ x-app-environment: &app-environment
   # REV-220: the JWT secret, the MongoDB URI (it holds the password) and the S3 secret reach the apps as Docker
   # secret files. The empty values hide whatever the root .env holds; `*_FILE` fills them from /run/secrets.
   # `npm run stack:up` writes the files to .stack-secrets/ from .env.
-  JWT_SECRET: ""
+  JWT_SECRET: ''
   JWT_SECRET_FILE: /run/secrets/jwt_secret
-  MONGODB_URI: ""
+  MONGODB_URI: ''
   MONGODB_URI_FILE: /run/secrets/mongodb_uri
-  S3_SECRET_KEY: ""
+  S3_SECRET_KEY: ''
   S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
   # The root .env also holds the passwords of the data services; the apps never need them, so they are blanked
-  MONGO_ROOT_PASSWORD: ""
-  MONGO_APP_PASSWORD: ""
-  MONGO_READ_PASSWORD: ""
-  MONGO_ADMIN_PASSWORD: ""
-  STACK_S3_SECRET_KEY: ""
+  MONGO_ROOT_PASSWORD: ''
+  MONGO_APP_PASSWORD: ''
+  MONGO_READ_PASSWORD: ''
+  MONGO_ADMIN_PASSWORD: ''
+  STACK_S3_SECRET_KEY: ''
   REDIS_HOST: redis
-  REDIS_PORT: "6379"
-  REDIS_URL: ""
+  REDIS_PORT: '6379'
+  REDIS_URL: ''
   S3_ENDPOINT: http://minio:9000
   S3_ACCESS_KEY: ${STACK_S3_ACCESS_KEY:?Run `npm run stack:up`, or set STACK_S3_ACCESS_KEY in .env}
   CORS_ORIGIN: http://localhost:${STACK_DASHBOARD_PORT:-8080}
@@ -60,21 +60,21 @@ services:
     networks: [backend]
     healthcheck:
       # mongosh needs a few seconds to start; on a busy machine 5 s is not enough, so the timeout is generous
-      test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "db.adminCommand('ping')"]
+      test: ['CMD', 'mongosh', '--quiet', '--norc', '--eval', "db.adminCommand('ping')"]
       interval: 10s
       timeout: 20s
       retries: 10
       start_period: 20s
     deploy:
       resources:
-        limits: { cpus: "1.0", memory: 1g }
+        limits: { cpus: '1.0', memory: 1g }
     logging: *logging
 
   # One-shot: runs scripts/mongo/ensure-ready.js in the network namespace of `mongo`, so the "localhost
   # exception" of a fresh MongoDB applies. Idempotent; exits 0 when the users and rs0 are ready.
   mongo-init:
     extends: { file: docker/compose/data-services.yml, service: mongo-init }
-    network_mode: "service:mongo"
+    network_mode: 'service:mongo'
     depends_on:
       mongo:
         condition: service_healthy
@@ -85,7 +85,7 @@ services:
       MONGO_ADMIN_PASSWORD: ${MONGO_ADMIN_PASSWORD:?Run `npm run stack:up`, or set MONGO_ADMIN_PASSWORD in .env}
     volumes:
       - ./scripts/mongo:/revamp-scripts:ro
-    entrypoint: ["mongosh", "--quiet", "--norc", "/revamp-scripts/ensure-ready.js"]
+    entrypoint: ['mongosh', '--quiet', '--norc', '/revamp-scripts/ensure-ready.js']
 
   redis:
     extends: { file: docker/compose/data-services.yml, service: redis }
@@ -103,7 +103,7 @@ services:
       start_period: 2s
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 256m }
+        limits: { cpus: '0.5', memory: 256m }
     logging: *logging
 
   minio-volume:
@@ -113,7 +113,7 @@ services:
     extends: { file: docker/compose/data-services.yml, service: minio-volume }
     deploy:
       resources:
-        limits: { cpus: "0.25", memory: 64m }
+        limits: { cpus: '0.25', memory: 64m }
     logging: *logging
 
   minio:
@@ -135,12 +135,12 @@ services:
       start_period: 5s
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 512m }
+        limits: { cpus: '0.5', memory: 512m }
     logging: *logging
 
   minio-init:
     extends: { file: docker/compose/data-services.yml, service: minio-init }
-    restart: "no"
+    restart: 'no'
     depends_on:
       minio:
         condition: service_healthy
@@ -200,9 +200,9 @@ services:
     secrets: [jwt_secret, mongodb_uri, s3_secret_key]
     environment:
       <<: *app-environment
-      PORT: "4000"
+      PORT: '4000'
     ports:
-      - "127.0.0.1:${STACK_API_PORT:-4000}:4000"
+      - '127.0.0.1:${STACK_API_PORT:-4000}:4000'
     networks: [frontend, backend]
     depends_on:
       mongo-init:
@@ -217,7 +217,7 @@ services:
       start_period: 20s
     deploy:
       resources:
-        limits: { cpus: "1.0", memory: 512m }
+        limits: { cpus: '1.0', memory: 512m }
     logging: *logging
 
   workers:
@@ -241,7 +241,7 @@ services:
     secrets: [jwt_secret, mongodb_uri, s3_secret_key]
     environment:
       <<: *app-environment
-      METRICS_PORT: "9101"
+      METRICS_PORT: '9101'
     networks: [backend]
     depends_on:
       api:
@@ -249,7 +249,7 @@ services:
     # The HEALTHCHECK comes from apps/workers/Dockerfile (heartbeat file)
     deploy:
       resources:
-        limits: { cpus: "2.0", memory: 2g }
+        limits: { cpus: '2.0', memory: 2g }
     logging: *logging
 
   dashboard:
@@ -267,14 +267,14 @@ services:
     tmpfs: [/tmp]
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${STACK_DASHBOARD_PORT:-8080}:8080"
+      - '127.0.0.1:${STACK_DASHBOARD_PORT:-8080}:8080'
     networks: [frontend]
     depends_on:
       api:
         condition: service_healthy
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 128m }
+        limits: { cpus: '0.5', memory: 128m }
     logging: *logging
 
   # REV-220: optional metrics server, `docker compose -f docker-compose.full.yml --profile monitoring up -d`
@@ -305,7 +305,7 @@ services:
       COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
     tmpfs: [/tmp]
     ports:
-      - "127.0.0.1:${STACK_PROMETHEUS_PORT:-9090}:9090"
+      - '127.0.0.1:${STACK_PROMETHEUS_PORT:-9090}:9090'
     networks: [backend]
     depends_on:
       api:
@@ -314,14 +314,14 @@ services:
         condition: service_healthy
     # REV-270
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9090/-/healthy"]
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9090/-/healthy']
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 15s
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 256m }
+        limits: { cpus: '0.5', memory: 256m }
     logging: *logging
 
   # REV-269: logs (Loki, Alloy), per-container metrics (cAdvisor) and dashboards (Grafana) join Prometheus in the
@@ -343,23 +343,23 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     environment:
-      CONTAINERS: "1"
-      INFO: "1"
-      VERSION: "1"
-      EVENTS: "1"
+      CONTAINERS: '1'
+      INFO: '1'
+      VERSION: '1'
+      EVENTS: '1'
       # Alloy's discovery reads the networks of a container to label its address (GET /networks)
-      NETWORKS: "1"
-      POST: "0"
+      NETWORKS: '1'
+      POST: '0'
     networks: [monitoring-docker]
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2375/version"]
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:2375/version']
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 5s
     deploy:
       resources:
-        limits: { cpus: "0.1", memory: 64m }
+        limits: { cpus: '0.1', memory: 64m }
     logging: *logging
 
   # Per-container CPU, memory against the limit, network and start time. It reads the cgroup files of the host (mounted
@@ -386,14 +386,14 @@ services:
       docker-socket-proxy:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8080/healthz']
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 15s
     deploy:
       resources:
-        limits: { cpus: "0.25", memory: 192m }
+        limits: { cpus: '0.25', memory: 192m }
     logging: *logging
 
   # One process, filesystem storage in loki_data, 72 hours of retention (deploy/loki/loki.yml). It is the same image as
@@ -408,20 +408,20 @@ services:
     read_only: true
     tmpfs: [/tmp]
     restart: unless-stopped
-    command: ["-config.file=/etc/loki/loki.yml"]
+    command: ['-config.file=/etc/loki/loki.yml']
     volumes:
       - ./deploy/loki/loki.yml:/etc/loki/loki.yml:ro
       - loki_data:/loki
     networks: [backend]
     healthcheck:
-      test: ["CMD", "/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/ready"]
+      test: ['CMD', '/busybox', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3100/ready']
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 30s
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 256m }
+        limits: { cpus: '0.5', memory: 256m }
     logging: *logging
 
   # The log shipper (Promtail reached end of life; Alloy is its successor): reads the logs of this project's containers
@@ -432,7 +432,7 @@ services:
     <<: *hardening
     # The image's own user (alloy, 473): /var/lib/alloy is alloy-only (770), so root without DAC_OVERRIDE could not even
     # open it. Its storage path is a tmpfs: the read positions are lost on a restart, and Loki drops the lines it already has
-    user: "473:473"
+    user: '473:473'
     read_only: true
     tmpfs:
       - /tmp
@@ -456,14 +456,20 @@ services:
         condition: service_healthy
     healthcheck:
       # The image has bash but no curl or wget; /-/ready answers 200 once the components have started
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/12345 && printf 'GET /-/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      test:
+        [
+          'CMD',
+          'bash',
+          '-c',
+          "exec 3<>/dev/tcp/127.0.0.1/12345 && printf 'GET /-/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '",
+        ]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 20s
     deploy:
       resources:
-        limits: { cpus: "0.25", memory: 192m }
+        limits: { cpus: '0.25', memory: 192m }
     logging: *logging
 
   # Both data sources and the two dashboards are provisioned from files (deploy/grafana); the admin password is a Docker
@@ -480,20 +486,20 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
-      GF_AUTH_ANONYMOUS_ENABLED: "false"
-      GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_ANALYTICS_REPORTING_ENABLED: "false"
-      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
-      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
       # Grafana 12 and later download "preinstalled" plugins at start; the two data sources here are built in
-      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
       GF_LOG_MODE: console
     volumes:
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     ports:
-      - "127.0.0.1:${STACK_GRAFANA_PORT:-3000}:3000"
+      - '127.0.0.1:${STACK_GRAFANA_PORT:-3000}:3000'
     networks: [backend]
     depends_on:
       prometheus:
@@ -501,14 +507,14 @@ services:
       loki:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health"]
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3000/api/health']
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 30s
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 512m }
+        limits: { cpus: '0.5', memory: 512m }
     logging: *logging
 
 # Docker secrets: files that `npm run stack:up` writes (mode 600, git-ignored) and Docker mounts read-only

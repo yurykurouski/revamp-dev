@@ -45,7 +45,9 @@ describe('docSections', () => {
   it('keeps a fence open across an inner fence with an info string or a shorter marker', () => {
     const text = ['````', '```json', '## inside', '```', '````', '## After'].join('\n');
     expect(docSections(text).map((s) => s.title)).toEqual(['After']);
-    expect(docSections(['```', '```json', '## inside?', '```', '## Out'].join('\n')).map((s) => s.title)).toEqual(['Out']);
+    expect(
+      docSections(['```', '```json', '## inside?', '```', '## Out'].join('\n')).map((s) => s.title),
+    ).toEqual(['Out']);
   });
 
   it('keeps a trailing # that is part of the title', () => {

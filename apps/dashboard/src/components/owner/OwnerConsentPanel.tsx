@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Box, Button, Checkbox, CircularProgress, FormControlLabel, Stack, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  CircularProgress,
+  FormControlLabel,
+  Stack,
+  Typography,
+} from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { IOwnerCheckView } from '@revamp/shared-types';
 
@@ -17,13 +26,28 @@ export const ConsentText: React.FC<{ text: string }> = ({ text }) => (
   <Box
     lang="en"
     component="blockquote"
-    sx={{ m: 0, p: 1.5, borderLeft: 3, borderColor: 'border.subtle', backgroundColor: 'action.hover', borderRadius: 1, whiteSpace: 'pre-wrap', typography: 'body2' }}
+    sx={{
+      m: 0,
+      p: 1.5,
+      borderLeft: 3,
+      borderColor: 'border.subtle',
+      backgroundColor: 'action.hover',
+      borderRadius: 1,
+      whiteSpace: 'pre-wrap',
+      typography: 'body2',
+    }}
   >
     {text}
   </Box>
 );
 
-export const OwnerConsentPanel: React.FC<OwnerConsentPanelProps> = ({ offer, onConsent, busy, error, textChanged }) => {
+export const OwnerConsentPanel: React.FC<OwnerConsentPanelProps> = ({
+  offer,
+  onConsent,
+  busy,
+  error,
+  textChanged,
+}) => {
   const { t } = useTranslation();
   const [ticked, setTicked] = useState(false);
 
@@ -41,7 +65,10 @@ export const OwnerConsentPanel: React.FC<OwnerConsentPanelProps> = ({ offer, onC
         {t('ownerCheck.consent.textLabel', { version: offer.textVersion })}
       </Typography>
       <ConsentText text={offer.text} />
-      <FormControlLabel control={<Checkbox checked={ticked} onChange={(e) => setTicked(e.target.checked)} />} label={t('ownerCheck.consent.tick')} />
+      <FormControlLabel
+        control={<Checkbox checked={ticked} onChange={(e) => setTicked(e.target.checked)} />}
+        label={t('ownerCheck.consent.tick')}
+      />
       <Button
         variant="contained"
         sx={{ alignSelf: 'flex-start' }}

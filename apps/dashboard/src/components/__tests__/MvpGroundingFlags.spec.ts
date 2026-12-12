@@ -30,7 +30,11 @@ describe('MvpGroundingFlags (REV-140)', () => {
   const render = (flags: React.ComponentProps<typeof MvpGroundingFlags>['flags']) =>
     act(() =>
       root.render(
-        React.createElement(ThemeProvider, { theme: getTheme('light') }, React.createElement(MvpGroundingFlags, { flags, onShow })),
+        React.createElement(
+          ThemeProvider,
+          { theme: getTheme('light') },
+          React.createElement(MvpGroundingFlags, { flags, onShow }),
+        ),
       ),
     );
 

@@ -18,7 +18,8 @@ export function renderHook<P, R>(hook: (props: P) => R, props: P, wrap: Wrap = (
   };
   const container = document.createElement('div');
   const root = createRoot(container);
-  const render = (next: P) => act(() => root.render(wrap(React.createElement(Harness, { hookProps: next }))));
+  const render = (next: P) =>
+    act(() => root.render(wrap(React.createElement(Harness, { hookProps: next }))));
   render(props);
   return {
     result,

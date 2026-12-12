@@ -2,7 +2,18 @@ import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import type { NicheType } from '@revamp/shared-types';
 
 /** The same list as `Lead.niche` */
-const NICHES: NicheType[] = ['dental', 'auto', 'legal', 'beauty', 'construction', 'medical', 'restaurant', 'fitness', 'real_estate', 'other'];
+const NICHES: NicheType[] = [
+  'dental',
+  'auto',
+  'legal',
+  'beauty',
+  'construction',
+  'medical',
+  'restaurant',
+  'fitness',
+  'real_estate',
+  'other',
+];
 
 /**
  * REV-224: the one document that decides who may contact the business. `grantContactRight` writes it with a
@@ -52,7 +63,12 @@ const BusinessSchema = new Schema<IBusinessDocument>(
       unique: true,
     },
     originalUrl: { type: String, required: [true, 'Original URL is required'], trim: true },
-    businessName: { type: String, required: [true, 'Business name is required'], trim: true, maxlength: 100 },
+    businessName: {
+      type: String,
+      required: [true, 'Business name is required'],
+      trim: true,
+      maxlength: 100,
+    },
     niche: { type: String, enum: NICHES, default: 'other' },
     city: { type: String, trim: true, maxlength: 100 },
     contactHold: { type: ContactHoldSchema },

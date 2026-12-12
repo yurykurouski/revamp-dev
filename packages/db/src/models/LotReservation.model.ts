@@ -1,5 +1,12 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
-import { INVALID_BUSINESS_REASONS, RESERVATION_STATUSES, REFUND_REASONS, type InvalidBusinessReason, type RefundReason, type ReservationStatus } from '@revamp/shared-types';
+import {
+  INVALID_BUSINESS_REASONS,
+  RESERVATION_STATUSES,
+  REFUND_REASONS,
+  type InvalidBusinessReason,
+  type RefundReason,
+  type ReservationStatus,
+} from '@revamp/shared-types';
 
 /**
  * REV-234: one studio's short reservation of an OPEN lot while it pays. Tenant-owned. Created by `reserveLot` and moved
@@ -54,7 +61,10 @@ const LotReservationSchema = new Schema<ILotReservationDocument>(
   { timestamps: true },
 );
 
-LotReservationSchema.index({ lotId: 1 }, { unique: true, partialFilterExpression: { status: 'PENDING' } });
+LotReservationSchema.index(
+  { lotId: 1 },
+  { unique: true, partialFilterExpression: { status: 'PENDING' } },
+);
 LotReservationSchema.index({ paymentIntentId: 1 }, { unique: true, sparse: true });
 LotReservationSchema.index({ tenantId: 1, status: 1 });
 // The startup sweep of overdue PENDING reservations

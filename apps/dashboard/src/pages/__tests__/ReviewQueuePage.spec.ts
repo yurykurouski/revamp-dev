@@ -35,9 +35,18 @@ vi.mock('../../components/leadReview/LeadReview.js', () => ({
       'div',
       { 'data-testid': 'review', 'data-lead': lead.id },
       headerActions,
-      React.createElement('button', { 'data-testid': 'decide-approve', onClick: () => onDecision?.('approved') }, 'approve'),
-      React.createElement('button', { 'data-testid': 'decide-reject', onClick: () => onDecision?.('rejected') }, 'reject'),
-      onClose && React.createElement('button', { 'data-testid': 'review-close', onClick: onClose }, 'close'),
+      React.createElement(
+        'button',
+        { 'data-testid': 'decide-approve', onClick: () => onDecision?.('approved') },
+        'approve',
+      ),
+      React.createElement(
+        'button',
+        { 'data-testid': 'decide-reject', onClick: () => onDecision?.('rejected') },
+        'reject',
+      ),
+      onClose &&
+        React.createElement('button', { 'data-testid': 'review-close', onClick: onClose }, 'close'),
     ),
 }));
 
@@ -48,7 +57,12 @@ beforeAll(async () => {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const lead = (id: string, status: ILeadItem['status'], createdAt: string, businessName = `Lead ${id}`): ILeadItem => ({
+const lead = (
+  id: string,
+  status: ILeadItem['status'],
+  createdAt: string,
+  businessName = `Lead ${id}`,
+): ILeadItem => ({
   id,
   businessName,
   domain: `${id}.example`,
@@ -85,15 +99,27 @@ describe('review queue home (REV-79)', () => {
   beforeEach(() => {
     // The app is behind sign-in (REV-206)
     useAuthStore.setState({
-      session: { token: 'tok', user: { id: 'u1', email: 'owner@studio.test' }, organization: { id: 'o1', name: 'Pixel Studio' }, role: 'owner' },
+      session: {
+        token: 'tok',
+        user: { id: 'u1', email: 'owner@studio.test' },
+        organization: { id: 'o1', name: 'Pixel Studio' },
+        role: 'owner',
+      },
     });
     vi.spyOn(apiClient, 'getLeads').mockResolvedValue({ leads: LEADS, total: LEADS.length });
     vi.spyOn(apiClient, 'getLeadStats').mockResolvedValue({
       total: 6,
       byStatus: { NEEDS_APPROVAL: 2, AUDIT_FAILED: 1, AUDITING: 1, SENT: 1, OPENED: 1 },
     });
-    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({ workersOnline: false, providers: [] });
-    vi.spyOn(senderApi, 'get').mockResolvedValue({ configured: true, name: 'Studio A', address: 'a@studio-a.test' });
+    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({
+      workersOnline: false,
+      providers: [],
+    });
+    vi.spyOn(senderApi, 'get').mockResolvedValue({
+      configured: true,
+      name: 'Studio A',
+      address: 'a@studio-a.test',
+    });
     useLeadFilterStore.getState().resetFilters();
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -136,12 +162,20 @@ describe('review queue home (REV-79)', () => {
   const location = () => document.querySelector('[data-testid="location"]')!.textContent!;
   const query = () => new URLSearchParams(location().split('?')[1] ?? '');
   const tab = (bucket: string) => document.querySelector<HTMLElement>(`[data-bucket="${bucket}"]`)!;
-  const listed = () => [...document.querySelectorAll<HTMLElement>('[data-queue-item]')].map((el) => el.dataset.queueItem);
-  const selected = () => document.querySelector<HTMLElement>('[data-queue-item].Mui-selected')?.dataset.queueItem ?? null;
-  const reviewed = () => document.querySelector('[data-testid="review"]')?.getAttribute('data-lead') ?? null;
+  const listed = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-queue-item]')].map(
+      (el) => el.dataset.queueItem,
+    );
+  const selected = () =>
+    document.querySelector<HTMLElement>('[data-queue-item].Mui-selected')?.dataset.queueItem ??
+    null;
+  const reviewed = () =>
+    document.querySelector('[data-testid="review"]')?.getAttribute('data-lead') ?? null;
   const key = (k: string, target: EventTarget = document.body) =>
     act(async () => {
-      target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }),
+      );
     });
   /** The API's next answer, as a worker or an approval would leave it, and the refetch after a mutation */
   const refetchWith = async (leads: ILeadItem[]) => {
@@ -203,16 +237,22 @@ describe('review queue home (REV-79)', () => {
     await mount('/?bucket=closed');
     expect(tab('closed').getAttribute('aria-selected')).toBe('true');
     expect(listed()).toEqual([]);
-    expect(document.querySelector('[data-testid="queue-empty"]')!.textContent).toBe(en.queue.empty.closed);
+    expect(document.querySelector('[data-testid="queue-empty"]')!.textContent).toBe(
+      en.queue.empty.closed,
+    );
     expect(reviewed()).toBeNull();
     expect(query().has('lead')).toBe(false);
   });
 
   it('empties Needs you with its own message once every lead is handled', async () => {
     await mount();
-    await refetchWith(LEADS.filter((l) => l.status !== 'NEEDS_APPROVAL' && l.status !== 'AUDIT_FAILED'));
+    await refetchWith(
+      LEADS.filter((l) => l.status !== 'NEEDS_APPROVAL' && l.status !== 'AUDIT_FAILED'),
+    );
     expect(tab('needs_you').textContent).toBe(`${en.buckets.needs_you}0`);
-    expect(document.querySelector('[data-testid="queue-empty"]')!.textContent).toBe(en.queue.empty.needs_you);
+    expect(document.querySelector('[data-testid="queue-empty"]')!.textContent).toBe(
+      en.queue.empty.needs_you,
+    );
   });
 
   it('opens the bucket of a linked lead', async () => {
@@ -226,9 +266,13 @@ describe('review queue home (REV-79)', () => {
     await mount();
     expect(reviewed()).toBe('n1');
 
-    await act(async () => document.querySelector<HTMLElement>('[data-testid="decide-approve"]')!.click());
+    await act(async () =>
+      document.querySelector<HTMLElement>('[data-testid="decide-approve"]')!.click(),
+    );
     // The approved lead moves on to Outreach
-    await refetchWith(LEADS.map((l) => (l.id === 'n1' ? { ...l, status: 'SCHEDULED' as const } : l)));
+    await refetchWith(
+      LEADS.map((l) => (l.id === 'n1' ? { ...l, status: 'SCHEDULED' as const } : l)),
+    );
 
     expect(tab('needs_you').getAttribute('aria-selected')).toBe('true');
     expect(listed()).toEqual(['n2', 'n3']);
@@ -236,13 +280,19 @@ describe('review queue home (REV-79)', () => {
     expect(reviewed()).toBe('n2');
     expect(query().get('lead')).toBe('n2');
     expect(tab('outreach').textContent).toBe(`${en.buckets.outreach}3`);
-    expect(document.body.textContent).toContain(en.queue.approved.replace('{{name}}', 'Harbor Dental'));
+    expect(document.body.textContent).toContain(
+      en.queue.approved.replace('{{name}}', 'Harbor Dental'),
+    );
   });
 
   it('selects the lead before when the last one is rejected', async () => {
     await mount('/?bucket=needs_you&lead=n3');
-    await act(async () => document.querySelector<HTMLElement>('[data-testid="decide-reject"]')!.click());
-    await refetchWith(LEADS.map((l) => (l.id === 'n3' ? { ...l, status: 'REJECTED' as const } : l)));
+    await act(async () =>
+      document.querySelector<HTMLElement>('[data-testid="decide-reject"]')!.click(),
+    );
+    await refetchWith(
+      LEADS.map((l) => (l.id === 'n3' ? { ...l, status: 'REJECTED' as const } : l)),
+    );
     expect(selected()).toBe('n2');
   });
 
@@ -251,7 +301,9 @@ describe('review queue home (REV-79)', () => {
     expect(reviewed()).toBe('n1');
 
     // Regenerate MVP: the lead is GENERATING, an In progress status, on the next poll
-    await refetchWith(LEADS.map((l) => (l.id === 'n1' ? { ...l, status: 'GENERATING' as const } : l)));
+    await refetchWith(
+      LEADS.map((l) => (l.id === 'n1' ? { ...l, status: 'GENERATING' as const } : l)),
+    );
     expect(tab('needs_you').getAttribute('aria-selected')).toBe('true');
     expect(listed()).toEqual(['n1', 'n2', 'n3']);
     expect(selected()).toBe('n1');
@@ -270,7 +322,9 @@ describe('review queue home (REV-79)', () => {
 
   it('walks the list as shown with J and lets a lead a worker moved on leave once the operator moves away', async () => {
     await mount();
-    await refetchWith(LEADS.map((l) => (l.id === 'n1' ? { ...l, status: 'GENERATING' as const } : l)));
+    await refetchWith(
+      LEADS.map((l) => (l.id === 'n1' ? { ...l, status: 'GENERATING' as const } : l)),
+    );
     expect(listed()).toEqual(['n1', 'n2', 'n3']);
 
     await key('j');
@@ -304,7 +358,8 @@ describe('review queue home (REV-79)', () => {
   });
 
   describe('open full screen (REV-89)', () => {
-    const fullScreenButton = () => document.querySelector<HTMLButtonElement>('[data-testid="queue-open-full-screen"]');
+    const fullScreenButton = () =>
+      document.querySelector<HTMLButtonElement>('[data-testid="queue-open-full-screen"]');
 
     it('opens the selected lead as its own page and closing it returns to the queue where it was', async () => {
       await mount('/?bucket=outreach');
@@ -318,7 +373,9 @@ describe('review queue home (REV-79)', () => {
       expect(reviewed()).toBe('o1');
       expect(fullScreenButton()).toBeNull();
 
-      await act(async () => document.querySelector<HTMLElement>('[data-testid="review-close"]')!.click());
+      await act(async () =>
+        document.querySelector<HTMLElement>('[data-testid="review-close"]')!.click(),
+      );
       await flush();
       expect(location().split('?')[0]).toBe('/');
       expect(query().get('bucket')).toBe('outreach');
@@ -335,7 +392,9 @@ describe('review queue home (REV-79)', () => {
 
   it('ignores J / K / Enter while the search field has focus', async () => {
     await mount();
-    const search = document.querySelector<HTMLInputElement>(`input[aria-label="${en.topBar.searchLabel}"]`)!;
+    const search = document.querySelector<HTMLInputElement>(
+      `input[aria-label="${en.topBar.searchLabel}"]`,
+    )!;
     search.focus();
     await key('j', search);
     await key('Enter', search);
@@ -357,18 +416,28 @@ describe('review queue home (REV-79)', () => {
   describe('quick filters (REV-80)', () => {
     // Needs you, oldest first: n1 (42), n2 (audit failed, no score), n3 (85)
     const FILTER_LEADS = LEADS.map((l) =>
-      l.id === 'n2' ? { ...l, totalScore: undefined } : l.id === 'n3' ? { ...l, totalScore: 85 } : l,
+      l.id === 'n2'
+        ? { ...l, totalScore: undefined }
+        : l.id === 'n3'
+          ? { ...l, totalScore: 85 }
+          : l,
     );
-    const toggle = () => document.querySelector<HTMLElement>('[data-testid="queue-filter-toggle"]')!;
+    const toggle = () =>
+      document.querySelector<HTMLElement>('[data-testid="queue-filter-toggle"]')!;
     const chip = (group: string, value: string) =>
-      document.querySelector<HTMLElement>(`[data-filter-group="${group}"] [data-filter="${value}"]`)!;
+      document.querySelector<HTMLElement>(
+        `[data-filter-group="${group}"] [data-filter="${value}"]`,
+      )!;
     const caption = () => document.querySelector('[data-testid="queue-caption"]')!.textContent;
     const click = async (el: HTMLElement) => {
       await act(async () => el.click());
       await flush();
     };
     const mountFiltered = async (entry?: string) => {
-      vi.mocked(apiClient.getLeads).mockResolvedValue({ leads: FILTER_LEADS, total: FILTER_LEADS.length });
+      vi.mocked(apiClient.getLeads).mockResolvedValue({
+        leads: FILTER_LEADS,
+        total: FILTER_LEADS.length,
+      });
       await mount(entry);
       await click(toggle());
     };
@@ -476,7 +545,9 @@ describe('review queue home (REV-79)', () => {
   it('offers Retry for a lead whose audit failed', async () => {
     await mount('/?lead=n2');
     expect(document.body.textContent).toContain(en.queue.auditFailedHint);
-    const retry = [...document.querySelectorAll('button')].find((b) => b.textContent === en.auditFailure.retry);
+    const retry = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent === en.auditFailure.retry,
+    );
     expect(retry).toBeDefined();
   });
 });

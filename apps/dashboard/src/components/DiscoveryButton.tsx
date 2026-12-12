@@ -14,7 +14,11 @@ interface DiscoveryButtonProps {
 }
 
 /** Header entry point for local business discovery (REV-27) that also reports a background search (REV-40) */
-export const DiscoveryButton: React.FC<DiscoveryButtonProps> = ({ indicator, newCount, onClick }) => {
+export const DiscoveryButton: React.FC<DiscoveryButtonProps> = ({
+  indicator,
+  newCount,
+  onClick,
+}) => {
   const { t } = useTranslation();
 
   const label = {

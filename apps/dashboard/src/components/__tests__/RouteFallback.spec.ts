@@ -22,7 +22,13 @@ describe('RouteFallback (REV-248)', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     act(() => {
-      root.render(React.createElement(ThemeProvider, { theme: getTheme('dark', 'en') }, React.createElement(RouteFallback)));
+      root.render(
+        React.createElement(
+          ThemeProvider,
+          { theme: getTheme('dark', 'en') },
+          React.createElement(RouteFallback),
+        ),
+      );
     });
   });
   afterEach(() => {

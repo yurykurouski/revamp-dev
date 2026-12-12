@@ -59,7 +59,9 @@ describe('MxValidator (@revamp/workers)', () => {
     });
 
     it('should handle ENOTFOUND DNS error gracefully without throwing', async () => {
-      const error: NodeJS.ErrnoException = new Error('getaddrinfo ENOTFOUND non-existent-domain-xyz.com');
+      const error: NodeJS.ErrnoException = new Error(
+        'getaddrinfo ENOTFOUND non-existent-domain-xyz.com',
+      );
       error.code = 'ENOTFOUND';
 
       const mockResolver = vi.fn().mockRejectedValue(error);
@@ -100,9 +102,9 @@ describe('MxValidator (@revamp/workers)', () => {
     });
 
     it('should handle DNS query timeout', async () => {
-      const mockResolver = vi.fn().mockImplementation(
-        () => new Promise((resolve) => setTimeout(resolve, 500)),
-      );
+      const mockResolver = vi
+        .fn()
+        .mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 500)));
       const validator = new MxValidator(mockResolver, 50); // 50ms timeout
 
       const result = await validator.validateRecipientDomain('user@hanging-dns.com');

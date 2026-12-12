@@ -11,7 +11,10 @@ import {
 
 describe('audit vitals migration (REV-105)', () => {
   it('removes only the vitals that were never measured', () => {
-    expect([...REMOVED_VITALS_FIELDS]).toEqual(['lighthouseMetrics.speedIndex', 'lighthouseMetrics.fidOrInp']);
+    expect([...REMOVED_VITALS_FIELDS]).toEqual([
+      'lighthouseMetrics.speedIndex',
+      'lighthouseMetrics.fidOrInp',
+    ]);
   });
 
   it('matches audits holding any removed vital', () => {

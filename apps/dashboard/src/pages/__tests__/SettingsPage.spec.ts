@@ -82,14 +82,19 @@ describe('SettingsPage (REV-76)', () => {
         React.createElement(
           QueryClientProvider,
           { client: queryClient },
-          React.createElement(ThemeProvider, { theme: getTheme('dark', 'en') }, React.createElement(SettingsPage)),
+          React.createElement(
+            ThemeProvider,
+            { theme: getTheme('dark', 'en') },
+            React.createElement(SettingsPage),
+          ),
         ),
       );
     });
     await flush();
   };
 
-  const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text)!;
+  const button = (text: string) =>
+    [...document.querySelectorAll('button')].find((b) => b.textContent === text)!;
 
   /** Opens an MUI Select and picks the option with this value */
   const pick = async (combobox: Element, value: string) => {
@@ -102,13 +107,20 @@ describe('SettingsPage (REV-76)', () => {
     await flush();
   };
 
-  const comboboxFor = (labelId: string) => document.querySelector(`[role="combobox"][aria-labelledby~="${labelId}"]`)!;
+  const comboboxFor = (labelId: string) =>
+    document.querySelector(`[role="combobox"][aria-labelledby~="${labelId}"]`)!;
 
   it('renders the Appearance and AI generation sections in one column', async () => {
     await mount();
     expect(document.querySelector('h1')!.textContent).toBe(en.settings.title);
-    const sections = [...document.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'));
-    expect(sections).toEqual([en.settings.appearance, en.settings.sender.title, en.settings.aiGeneration]);
+    const sections = [...document.querySelectorAll('section')].map((s) =>
+      s.getAttribute('aria-label'),
+    );
+    expect(sections).toEqual([
+      en.settings.appearance,
+      en.settings.sender.title,
+      en.settings.aiGeneration,
+    ]);
   });
 
   it('switches the theme through the theme store', async () => {
@@ -143,7 +155,10 @@ describe('SettingsPage (REV-76)', () => {
     });
 
     await pick(comboboxFor('llm-model-label'), 'claude-sonnet-5');
-    expect(useLlmChoiceStore.getState()).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-5' });
+    expect(useLlmChoiceStore.getState()).toMatchObject({
+      provider: 'anthropic',
+      model: 'claude-sonnet-5',
+    });
 
     await pick(comboboxFor('llm-provider-label'), '__default__');
     expect(useLlmChoiceStore.getState()).toMatchObject({ provider: null, model: null });
@@ -154,7 +169,9 @@ describe('SettingsPage (REV-76)', () => {
     const chips = [...document.querySelectorAll('.MuiChip-label')].map((c) => c.textContent);
     expect(chips).toContain(en.settings.providerReady.replace('{{name}}', 'Anthropic API'));
     expect(chips).toContain(
-      en.settings.providerUnavailable.replace('{{name}}', 'OpenAI').replace('{{reason}}', en.llm.reasons.missing_api_key),
+      en.settings.providerUnavailable
+        .replace('{{name}}', 'OpenAI')
+        .replace('{{reason}}', en.llm.reasons.missing_api_key),
     );
   });
 

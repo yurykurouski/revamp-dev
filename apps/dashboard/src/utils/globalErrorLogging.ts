@@ -14,7 +14,12 @@ const messageOf = (reason: unknown): string => {
  */
 export function installGlobalErrorLogging(target: Window = window): () => void {
   const onError = (event: ErrorEvent) => {
-    logClientError('uncaught', event.message, { source: event.filename, line: event.lineno }, event.error);
+    logClientError(
+      'uncaught',
+      event.message,
+      { source: event.filename, line: event.lineno },
+      event.error,
+    );
   };
   const onRejection = (event: PromiseRejectionEvent) => {
     const reason: unknown = event.reason;

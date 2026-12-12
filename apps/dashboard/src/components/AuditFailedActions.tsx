@@ -78,10 +78,17 @@ export const AuditFailedActions: React.FC<AuditFailedActionsProps> = ({ lead }) 
         </span>
       </Tooltip>
 
-      <Dialog open={confirmRejectOpen} onClose={() => setConfirmRejectOpen(false)} maxWidth="xs" fullWidth>
+      <Dialog
+        open={confirmRejectOpen}
+        onClose={() => setConfirmRejectOpen(false)}
+        maxWidth="xs"
+        fullWidth
+      >
         <DialogTitle>{t('auditFailure.rejectTitle')}</DialogTitle>
         <DialogContent>
-          <DialogContentText>{t('auditFailure.rejectBody', { name: lead.businessName })}</DialogContentText>
+          <DialogContentText>
+            {t('auditFailure.rejectBody', { name: lead.businessName })}
+          </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirmRejectOpen(false)}>{t('auditFailure.cancel')}</Button>

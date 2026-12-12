@@ -7,13 +7,28 @@ import path from 'node:path';
 
 export const BASE_REPOSITORY = 'revamp-node-base';
 /** One base flavor per C library: sharp and msgpackr-extract ship native builds per libc. */
-export const BASE_VARIANTS = { alpine: 'node:22.24.0-alpine', bookworm: 'node:22.24.0-bookworm-slim' };
+export const BASE_VARIANTS = {
+  alpine: 'node:22.24.0-alpine',
+  bookworm: 'node:22.24.0-bookworm-slim',
+};
 export const BASE_ENV = { alpine: 'REVAMP_BASE_ALPINE', bookworm: 'REVAMP_BASE_BOOKWORM' };
 export const DEFAULT_REGISTRY = 'ghcr.io/yurykurouski';
-export const PROJECT_REPOSITORIES = ['revamp-node-base', 'revamp-api', 'revamp-workers', 'revamp-dashboard'];
+export const PROJECT_REPOSITORIES = [
+  'revamp-node-base',
+  'revamp-api',
+  'revamp-workers',
+  'revamp-dashboard',
+];
 export const BASE_DOCKERFILE = 'docker/base/Dockerfile';
 
-const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', 'build', '.vite', 'coverage', '__tests__']);
+const SKIPPED_DIRECTORIES = new Set([
+  'node_modules',
+  'dist',
+  'build',
+  '.vite',
+  'coverage',
+  '__tests__',
+]);
 const SKIPPED_FILE = /(\.tsbuildinfo|\.spec\.ts|\.test\.ts|\.md|\.log)$|^\.DS_Store$/;
 
 function walk(root, rel, out) {
@@ -56,7 +71,8 @@ export function baseHash(root, imageIds) {
     hash.update(fs.readFileSync(path.join(root, file)));
     hash.update('\0');
   }
-  for (const variant of Object.keys(imageIds).sort()) hash.update(`${variant}=${imageIds[variant]}\n`);
+  for (const variant of Object.keys(imageIds).sort())
+    hash.update(`${variant}=${imageIds[variant]}\n`);
   return hash.digest('hex').slice(0, 12);
 }
 
@@ -87,7 +103,11 @@ function isInUse(row, inUse) {
   return inUse.some((entry) => {
     if (entry === `${row.repository}:${row.tag}`) return true;
     const wanted = hex(entry);
-    return wanted.length >= 12 && /^[0-9a-f]+$/.test(wanted) && (id.startsWith(wanted) || wanted.startsWith(id.slice(0, 12)));
+    return (
+      wanted.length >= 12 &&
+      /^[0-9a-f]+$/.test(wanted) &&
+      (id.startsWith(wanted) || wanted.startsWith(id.slice(0, 12)))
+    );
   });
 }
 
@@ -111,7 +131,12 @@ export function selectImagesToRemove(rows, inUse, repositories = PROJECT_REPOSIT
       const seen = newestByImage.get(row.id);
       if (!seen || row.createdAt > seen) newestByImage.set(row.id, row.createdAt);
     }
-    const keep = new Set([...newestByImage.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => id));
+    const keep = new Set(
+      [...newestByImage.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 2)
+        .map(([id]) => id),
+    );
     for (const row of group) if (isInUse(row, inUse)) keep.add(row.id);
     for (const row of group) if (!keep.has(row.id)) remove.push(`${row.repository}:${row.tag}`);
   }
@@ -125,13 +150,25 @@ export function selectImagesToRemove(rows, inUse, repositories = PROJECT_REPOSIT
 
 /** Default runner: runs the command and captures its output. */
 export function runCaptured(cmd, args, options = {}) {
-  const result = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...options });
-  return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '', error: result.error };
+  const result = spawnSync(cmd, args, {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    ...options,
+  });
+  return {
+    status: result.status ?? 1,
+    stdout: result.stdout ?? '',
+    stderr: result.stderr ?? '',
+    error: result.error,
+  };
 }
 
 /** Runner for long builds: the output goes to stderr, so stdout stays clean for `KEY=VALUE` lines. */
 export function runStreamed(cmd, args, options = {}) {
-  const result = spawnSync(cmd, args, { stdio: ['ignore', process.stderr, process.stderr], ...options });
+  const result = spawnSync(cmd, args, {
+    stdio: ['ignore', process.stderr, process.stderr],
+    ...options,
+  });
   return { status: result.status ?? 1, stdout: '', stderr: '', error: result.error };
 }
 
@@ -145,13 +182,22 @@ const REPOSITORY_URL = 'https://github.com/yurykurouski/Revamp-dev';
 export function resolveImageIds(run = runCaptured) {
   const ids = {};
   for (const [variant, image] of Object.entries(BASE_VARIANTS)) {
-    const result = run('docker', ['buildx', 'imagetools', 'inspect', image, '--format', '{{json .Manifest.Digest}}']);
+    const result = run('docker', [
+      'buildx',
+      'imagetools',
+      'inspect',
+      image,
+      '--format',
+      '{{json .Manifest.Digest}}',
+    ]);
     const digest = result.status === 0 ? String(result.stdout).trim().replace(/^"|"$/g, '') : '';
     if (digest) {
       ids[variant] = digest;
     } else {
       ids[variant] = image;
-      note(`! could not read the digest of ${image}; the base hash uses the image name, so a patched Node image is not noticed`);
+      note(
+        `! could not read the digest of ${image}; the base hash uses the image name, so a patched Node image is not noticed`,
+      );
     }
   }
   return ids;
@@ -184,9 +230,21 @@ export function ensureBase(root, { registry, push = false } = {}, run = runStrea
     }
     note(`${ref}: building`);
     // --pull in both modes: the hash names the registry digest of the Node image, so the build must use that image
-    const args = ['build', '--pull', '-f', BASE_DOCKERFILE, '--build-arg', `NODE_IMAGE=${nodeImage}`];
+    const args = [
+      'build',
+      '--pull',
+      '-f',
+      BASE_DOCKERFILE,
+      '--build-arg',
+      `NODE_IMAGE=${nodeImage}`,
+    ];
     // --provenance=false (push only): one manifest per tag, so one GHCR package version and retention cannot split a tag
-    if (push) args.push('--provenance=false', '--label', `org.opencontainers.image.source=${REPOSITORY_URL}`);
+    if (push)
+      args.push(
+        '--provenance=false',
+        '--label',
+        `org.opencontainers.image.source=${REPOSITORY_URL}`,
+      );
     args.push('-t', ref);
     if (!push) args.push('-t', local);
     args.push('.');
@@ -198,14 +256,19 @@ export function ensureBase(root, { registry, push = false } = {}, run = runStrea
 
 function runStreamedOrCaptured(cmd, args, options) {
   // Build and push stream their progress; every other call needs its output.
-  return cmd === 'docker' && ['build', 'push'].includes(args[0]) ? runStreamed(cmd, args, options) : runCaptured(cmd, args, options);
+  return cmd === 'docker' && ['build', 'push'].includes(args[0])
+    ? runStreamed(cmd, args, options)
+    : runCaptured(cmd, args, options);
 }
 
 /**
  * Removes superseded project images (never with -f), then dangling images and old build cache (unless `caches` is false).
  * Returns the refs it removed.
  */
-export function pruneImages({ repositories = PROJECT_REPOSITORIES, caches = true } = {}, run = runCaptured) {
+export function pruneImages(
+  { repositories = PROJECT_REPOSITORIES, caches = true } = {},
+  run = runCaptured,
+) {
   const rows = parseImageRows(run('docker', ['image', 'ls', '--format', '{{json .}}']).stdout);
   const inUse = String(run('docker', ['ps', '-a', '--format', '{{.Image}}']).stdout)
     .split('\n')

@@ -8,7 +8,9 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 export const TEST_DB_NAME = 'revamp-test';
 
 export async function startMongoReplSet(): Promise<{ uri: string; stop(): Promise<void> }> {
-  const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
+  const replSet = await MongoMemoryReplSet.create({
+    replSet: { count: 1, storageEngine: 'wiredTiger' },
+  });
   await replSet.waitUntilRunning();
   return {
     uri: replSet.getUri(TEST_DB_NAME),

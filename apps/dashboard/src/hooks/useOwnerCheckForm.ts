@@ -27,7 +27,13 @@ export function useOwnerCheckForm() {
   const remember = useOwnerCheckStore((s) => s.remember);
   const forgetRemembered = useOwnerCheckStore((s) => s.forget);
 
-  const config = useQuery({ queryKey: OWNER_CAPTCHA_QUERY_KEY, queryFn: () => ownerCheckApi.captcha(), retry: false, staleTime: 5 * 60_000, refetchOnWindowFocus: false });
+  const config = useQuery({
+    queryKey: OWNER_CAPTCHA_QUERY_KEY,
+    queryFn: () => ownerCheckApi.captcha(),
+    retry: false,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
   const [closed, setClosed] = useState(false);
   const [values, setValues] = useState<OwnerCheckFormValues>({ url: '', niche: 'other', city: '' });
   const [fieldErrors, setFieldErrors] = useState<{ url?: boolean }>({});
@@ -36,16 +42,31 @@ export function useOwnerCheckForm() {
   const [resetKey, setResetKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
-  const configClosed = config.error instanceof ApiError && config.error.code === 'CAPTCHA_NOT_CONFIGURED';
+  const configClosed =
+    config.error instanceof ApiError && config.error.code === 'CAPTCHA_NOT_CONFIGURED';
   const state: 'loading' | 'unavailable' | 'error' | 'ready' =
-    closed || configClosed ? 'unavailable' : config.isError ? 'error' : config.data ? 'ready' : 'loading';
+    closed || configClosed
+      ? 'unavailable'
+      : config.isError
+        ? 'error'
+        : config.data
+          ? 'ready'
+          : 'loading';
 
-  const setValue = useCallback(<K extends keyof OwnerCheckFormValues>(field: K, value: OwnerCheckFormValues[K]) => {
-    setValues((current) => ({ ...current, [field]: value }));
-    if (field === 'url') setFieldErrors({});
-  }, []);
+  const setValue = useCallback(
+    <K extends keyof OwnerCheckFormValues>(field: K, value: OwnerCheckFormValues[K]) => {
+      setValues((current) => ({ ...current, [field]: value }));
+      if (field === 'url') setFieldErrors({});
+    },
+    [],
+  );
 
-  const canSubmit = state === 'ready' && !submitting && !!captchaToken && !!values.url.trim() && !!values.city.trim();
+  const canSubmit =
+    state === 'ready' &&
+    !submitting &&
+    !!captchaToken &&
+    !!values.url.trim() &&
+    !!values.city.trim();
 
   const submit = useCallback(async () => {
     if (!canSubmit || !captchaToken) return;
@@ -53,7 +74,12 @@ export function useOwnerCheckForm() {
     setFormError(null);
     setFieldErrors({});
     try {
-      const created = await ownerCheckApi.create({ url: normalizeSiteInput(values.url), niche: values.niche, city: values.city.trim(), captchaToken });
+      const created = await ownerCheckApi.create({
+        url: normalizeSiteInput(values.url),
+        niche: values.niche,
+        city: values.city.trim(),
+        captchaToken,
+      });
       remember(created.viewToken, created.domain);
       navigate(ownerRequestPath(created.viewToken));
     } catch (error) {
@@ -66,7 +92,8 @@ export function useOwnerCheckForm() {
         setResetKey((n) => n + 1);
       }
       if (error instanceof ApiError && error.code === 'CAPTCHA_NOT_CONFIGURED') setClosed(true);
-      else if (!sent || (error instanceof ApiError && error.code === 'VALIDATION_ERROR')) setFieldErrors({ url: true });
+      else if (!sent || (error instanceof ApiError && error.code === 'VALIDATION_ERROR'))
+        setFieldErrors({ url: true });
       else setFormError(error);
     }
   }, [canSubmit, captchaToken, values, remember, navigate]);

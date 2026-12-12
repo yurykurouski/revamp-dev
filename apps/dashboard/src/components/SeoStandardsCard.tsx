@@ -1,5 +1,15 @@
 import React from 'react';
-import { Box, Card, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
+import {
+  Box,
+  Card,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CancelIcon from '@mui/icons-material/Cancel';
@@ -13,12 +23,27 @@ interface SeoStandardsCardProps {
   mvp?: Pick<IMvpProjectDetail, 'standards'> | null;
 }
 
-const STATE_ICON: Record<CheckState, { icon: React.ReactElement; label: 'seo.passed' | 'seo.failed' | 'seo.unknown' | 'seo.hostingDependent' }> = {
-  passed: { icon: <CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />, label: 'seo.passed' },
+const STATE_ICON: Record<
+  CheckState,
+  {
+    icon: React.ReactElement;
+    label: 'seo.passed' | 'seo.failed' | 'seo.unknown' | 'seo.hostingDependent';
+  }
+> = {
+  passed: {
+    icon: <CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />,
+    label: 'seo.passed',
+  },
   // Ready, but served over HTTPS only where the MVP is deployed
-  hosting: { icon: <CheckCircleIcon sx={{ fontSize: 18, color: 'warning.main' }} />, label: 'seo.hostingDependent' },
+  hosting: {
+    icon: <CheckCircleIcon sx={{ fontSize: 18, color: 'warning.main' }} />,
+    label: 'seo.hostingDependent',
+  },
   failed: { icon: <CancelIcon sx={{ fontSize: 18, color: 'error.main' }} />, label: 'seo.failed' },
-  unknown: { icon: <RemoveIcon sx={{ fontSize: 18, color: 'text.disabled' }} />, label: 'seo.unknown' },
+  unknown: {
+    icon: <RemoveIcon sx={{ fontSize: 18, color: 'text.disabled' }} />,
+    label: 'seo.unknown',
+  },
 };
 
 const StateCell: React.FC<{ state?: CheckState; testId: string }> = ({ state, testId }) => {
@@ -27,7 +52,12 @@ const StateCell: React.FC<{ state?: CheckState; testId: string }> = ({ state, te
   return (
     <TableCell align="center" sx={{ py: 0.5 }} data-testid={testId} data-state={state ?? 'unknown'}>
       <Tooltip title={t(shown.label)}>
-        <Box component="span" role="img" aria-label={t(shown.label)} sx={{ display: 'inline-flex' }}>
+        <Box
+          component="span"
+          role="img"
+          aria-label={t(shown.label)}
+          sx={{ display: 'inline-flex' }}
+        >
           {shown.icon}
         </Box>
       </Tooltip>
@@ -46,8 +76,19 @@ export const SeoStandardsCard: React.FC<SeoStandardsCardProps> = ({ audit, mvp }
   const checkLabel = (check: string) => t(`seo.checks.${check}` as 'seo.checks.https');
 
   return (
-    <Card data-testid="seo-standards" sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.25, flexShrink: 0 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
+    <Card
+      data-testid="seo-standards"
+      sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.25, flexShrink: 0 }}
+    >
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'baseline',
+          gap: 1,
+          flexWrap: 'wrap',
+        }}
+      >
         <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
           {t('seo.title')}
         </Typography>
@@ -57,10 +98,13 @@ export const SeoStandardsCard: React.FC<SeoStandardsCardProps> = ({ audit, mvp }
               variant="caption"
               data-testid="seo-original-score"
               sx={{
-                color: "text.secondary",
-                fontWeight: 700
-              }}>
-              {view.originalScore !== undefined ? t('seo.score', { score: view.originalScore }) : '—'}
+                color: 'text.secondary',
+                fontWeight: 700,
+              }}
+            >
+              {view.originalScore !== undefined
+                ? t('seo.score', { score: view.originalScore })
+                : '—'}
             </Typography>
             {view.mvpScore !== undefined && (
               <>
@@ -69,9 +113,10 @@ export const SeoStandardsCard: React.FC<SeoStandardsCardProps> = ({ audit, mvp }
                   variant="caption"
                   data-testid="seo-mvp-score"
                   sx={{
-                    color: "primary.main",
-                    fontWeight: 800
-                  }}>
+                    color: 'primary.main',
+                    fontWeight: 800,
+                  }}
+                >
                   {t('seo.score', { score: view.mvpScore })}
                 </Typography>
               </>
@@ -81,9 +126,12 @@ export const SeoStandardsCard: React.FC<SeoStandardsCardProps> = ({ audit, mvp }
       </Box>
 
       {!view ? (
-        <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {t('seo.notMeasured')}
         </Typography>
       ) : (
@@ -106,7 +154,10 @@ export const SeoStandardsCard: React.FC<SeoStandardsCardProps> = ({ audit, mvp }
               {view.rows.map((row) => (
                 <TableRow key={row.check} data-testid={`seo-row-${row.check}`}>
                   <TableCell sx={{ py: 0.5 }}>
-                    <Tooltip title={t(`seo.hints.${row.check}` as 'seo.hints.https')} placement="left">
+                    <Tooltip
+                      title={t(`seo.hints.${row.check}` as 'seo.hints.https')}
+                      placement="left"
+                    >
                       <Box sx={{ display: 'flex', flexDirection: 'column' }}>
                         <Typography variant="caption" sx={{ fontWeight: 600 }}>
                           {checkLabel(row.check)}
@@ -114,44 +165,60 @@ export const SeoStandardsCard: React.FC<SeoStandardsCardProps> = ({ audit, mvp }
                         <Typography
                           variant="caption"
                           sx={{
-                            color: "text.secondary",
-                            fontSize: '0.68rem'
-                          }}>
+                            color: 'text.secondary',
+                            fontSize: '0.68rem',
+                          }}
+                        >
                           {t('seo.points', { points: row.points })}
                         </Typography>
                       </Box>
                     </Tooltip>
                   </TableCell>
                   <StateCell state={row.original} testId={`seo-original-${row.check}`} />
-                  {view.mvpScore !== undefined && <StateCell state={row.mvp} testId={`seo-mvp-${row.check}`} />}
+                  {view.mvpScore !== undefined && (
+                    <StateCell state={row.mvp} testId={`seo-mvp-${row.check}`} />
+                  )}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
           {!view.originalMeasured && (
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {t('seo.notMeasured')}
             </Typography>
           )}
           {view.originalMeasured && view.originalScore === undefined && (
-            <Typography variant="caption" data-testid="seo-older-audit" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="caption"
+              data-testid="seo-older-audit"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {t('seo.olderAudit')}
             </Typography>
           )}
           {view.mvpScore === undefined ? (
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {t('seo.noMvp')}
             </Typography>
           ) : (
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {t('seo.httpsNote')}
             </Typography>
           )}

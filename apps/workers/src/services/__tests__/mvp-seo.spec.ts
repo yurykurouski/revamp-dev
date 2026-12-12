@@ -1,20 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import type { IStandardsChecks } from '@revamp/shared-types';
 import { MvpSeoSchema } from '@revamp/validation';
-import { buildMvpSeo, clipDescription, MvpSeoInput, ogLocale, SEO_DESCRIPTION_MAX } from '../mvp-seo.js';
+import {
+  buildMvpSeo,
+  clipDescription,
+  MvpSeoInput,
+  ogLocale,
+  SEO_DESCRIPTION_MAX,
+} from '../mvp-seo.js';
 
 const base = (over: Partial<MvpSeoInput> = {}): MvpSeoInput => ({
   businessName: 'Falco-Dent',
   language: 'pl',
-  site: { metaDescription: 'Stomatologia estetyczna w Warszawie.', paragraphs: [], ogImage: 'https://falcodent.pl/og.jpg' },
-  contacts: { phone: '+48 510 510 706', email: 'recepcja@falcodent.pl', address: 'ul. Kasprowicza 1, Warszawa' },
+  site: {
+    metaDescription: 'Stomatologia estetyczna w Warszawie.',
+    paragraphs: [],
+    ogImage: 'https://falcodent.pl/og.jpg',
+  },
+  contacts: {
+    phone: '+48 510 510 706',
+    email: 'recepcja@falcodent.pl',
+    address: 'ul. Kasprowicza 1, Warszawa',
+  },
   socialLinks: [{ url: 'https://facebook.com/falcodent' }],
   originalUrl: 'https://falcodent.pl/',
   ...over,
 });
 
 const ALL_FAILED: IStandardsChecks = {
-  https: false, viewport: false, title: false, metaDescription: false, singleH1: false, favicon: false, structuredData: false, openGraph: false,
+  https: false,
+  viewport: false,
+  title: false,
+  metaDescription: false,
+  singleH1: false,
+  favicon: false,
+  structuredData: false,
+  openGraph: false,
 };
 
 describe('clipDescription (REV-118)', () => {
@@ -75,8 +96,11 @@ describe('buildMvpSeo (REV-118)', () => {
   });
 
   it('describes the page by its first paragraph long enough when the original has no description', () => {
-    const paragraph = 'Nowoczesny gabinet stomatologiczny w centrum Warszawy, czynny od poniedziałku do soboty.';
-    const { seo } = buildMvpSeo(base({ site: { paragraphs: ['Witamy!', paragraph], metaDescription: '  ' } }));
+    const paragraph =
+      'Nowoczesny gabinet stomatologiczny w centrum Warszawy, czynny od poniedziałku do soboty.';
+    const { seo } = buildMvpSeo(
+      base({ site: { paragraphs: ['Witamy!', paragraph], metaDescription: '  ' } }),
+    );
     expect(seo.description).toBe(paragraph);
   });
 
@@ -86,9 +110,22 @@ describe('buildMvpSeo (REV-118)', () => {
   });
 
   it('takes the page photo, then the logo, when the original has no og:image', () => {
-    expect(buildMvpSeo(base({ site: { paragraphs: [] }, photo: 'https://x.pl/p.jpg', logoUrl: 'https://x.pl/l.png' })).seo.image).toBe('https://x.pl/p.jpg');
-    expect(buildMvpSeo(base({ site: { paragraphs: [] }, logoUrl: 'https://x.pl/l.png' })).seo.image).toBe('https://x.pl/l.png');
-    expect(buildMvpSeo(base({ site: { paragraphs: [], ogImage: 'data:image/png;base64,AA' } })).seo.image).toBeUndefined();
+    expect(
+      buildMvpSeo(
+        base({
+          site: { paragraphs: [] },
+          photo: 'https://x.pl/p.jpg',
+          logoUrl: 'https://x.pl/l.png',
+        }),
+      ).seo.image,
+    ).toBe('https://x.pl/p.jpg');
+    expect(
+      buildMvpSeo(base({ site: { paragraphs: [] }, logoUrl: 'https://x.pl/l.png' })).seo.image,
+    ).toBe('https://x.pl/l.png');
+    expect(
+      buildMvpSeo(base({ site: { paragraphs: [], ogImage: 'data:image/png;base64,AA' } })).seo
+        .image,
+    ).toBeUndefined();
   });
 
   it('drops an invalid email, a non-http original URL and social links, and repeated profiles', () => {
@@ -96,18 +133,39 @@ describe('buildMvpSeo (REV-118)', () => {
       base({
         contacts: { email: 'not an email' },
         originalUrl: 'ftp://falcodent.pl',
-        socialLinks: [{ url: 'https://facebook.com/falcodent' }, { url: 'https://facebook.com/falcodent' }, { url: 'javascript:alert(1)' }],
+        socialLinks: [
+          { url: 'https://facebook.com/falcodent' },
+          { url: 'https://facebook.com/falcodent' },
+          { url: 'javascript:alert(1)' },
+        ],
       }),
     );
-    expect(seo.localBusiness).toEqual({ name: 'Falco-Dent', image: 'https://falcodent.pl/og.jpg', sameAs: ['https://facebook.com/falcodent'] });
+    expect(seo.localBusiness).toEqual({
+      name: 'Falco-Dent',
+      image: 'https://falcodent.pl/og.jpg',
+      sameAs: ['https://facebook.com/falcodent'],
+    });
   });
 
   it('records a tag as added only when the audit found the original without it', () => {
-    expect(buildMvpSeo(base({ original: ALL_FAILED })).codes).toEqual(['seo:description', 'seo:og', 'seo:jsonld']);
-    expect(buildMvpSeo(base({ original: { ...ALL_FAILED, metaDescription: true, openGraph: true, structuredData: true } })).codes).toEqual([]);
+    expect(buildMvpSeo(base({ original: ALL_FAILED })).codes).toEqual([
+      'seo:description',
+      'seo:og',
+      'seo:jsonld',
+    ]);
+    expect(
+      buildMvpSeo(
+        base({
+          original: { ...ALL_FAILED, metaDescription: true, openGraph: true, structuredData: true },
+        }),
+      ).codes,
+    ).toEqual([]);
     // Not measured: nothing is claimed
     expect(buildMvpSeo(base()).codes).toEqual([]);
     // No description to add: none is recorded
-    expect(buildMvpSeo(base({ site: { paragraphs: [] }, original: ALL_FAILED })).codes).toEqual(['seo:og', 'seo:jsonld']);
+    expect(buildMvpSeo(base({ site: { paragraphs: [] }, original: ALL_FAILED })).codes).toEqual([
+      'seo:og',
+      'seo:jsonld',
+    ]);
   });
 });

@@ -13,15 +13,33 @@ import { be } from '../../i18n/locales/be.js';
 import { useLanguageStore } from '../../store/useLanguageStore.js';
 
 const original: IStandardsChecks = {
-  https: true, viewport: true, title: true, metaDescription: false, singleH1: false, favicon: true, structuredData: false, openGraph: false,
+  https: true,
+  viewport: true,
+  title: true,
+  metaDescription: false,
+  singleH1: false,
+  favicon: true,
+  structuredData: false,
+  openGraph: false,
 };
 const mvp: IMvpStandards = {
-  checks: { https: true, viewport: true, title: true, metaDescription: true, singleH1: true, favicon: true, structuredData: true, openGraph: true },
+  checks: {
+    https: true,
+    viewport: true,
+    title: true,
+    metaDescription: true,
+    singleH1: true,
+    favicon: true,
+    structuredData: true,
+    openGraph: true,
+  },
   score: 100,
 };
 
 const render = (standardsChecks?: IStandardsChecks, standards?: IMvpStandards) =>
-  renderToStaticMarkup(React.createElement(SeoStandardsCard, { audit: { standardsChecks }, mvp: { standards } }));
+  renderToStaticMarkup(
+    React.createElement(SeoStandardsCard, { audit: { standardsChecks }, mvp: { standards } }),
+  );
 /** The rendered text without tags, entities decoded, so assertions read like the screen */
 const textOf = (html: string) =>
   html
@@ -30,7 +48,8 @@ const textOf = (html: string) =>
     .replace(/&#x27;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, '&');
-const stateOf = (html: string, testId: string) => new RegExp(`data-testid="${testId}" data-state="(\\w+)"`).exec(html)?.[1];
+const stateOf = (html: string, testId: string) =>
+  new RegExp(`data-testid="${testId}" data-state="(\\w+)"`).exec(html)?.[1];
 
 describe('SeoStandardsCard (REV-118)', () => {
   afterEach(() => {
@@ -77,7 +96,12 @@ describe('SeoStandardsCard (REV-118)', () => {
   });
 
   it('is labelled in every language', () => {
-    for (const [code, locale] of [['ru', ru], ['pl', pl], ['lt', lt], ['be', be]] as const) {
+    for (const [code, locale] of [
+      ['ru', ru],
+      ['pl', pl],
+      ['lt', lt],
+      ['be', be],
+    ] as const) {
       useLanguageStore.getState().setLanguage(code);
       const text = textOf(render(original, mvp));
       expect(text).toContain(locale.seo.title);

@@ -15,9 +15,26 @@ import { versionsNewestFirst } from '../../utils/mvpPage.js';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const versions = versionsNewestFirst([
-  { n: 1, kind: 'generate', storagePath: 'v/s/versions/1.html', createdAt: '2026-10-10T10:00:00.000Z' },
-  { n: 2, kind: 'change', instruction: 'Make the hero heading shorter', storagePath: 'v/s/versions/2.html', createdAt: '2026-10-10T11:00:00.000Z' },
-  { n: 3, kind: 'restore', from: 1, storagePath: 'v/s/versions/3.html', createdAt: '2026-10-10T12:00:00.000Z' },
+  {
+    n: 1,
+    kind: 'generate',
+    storagePath: 'v/s/versions/1.html',
+    createdAt: '2026-10-10T10:00:00.000Z',
+  },
+  {
+    n: 2,
+    kind: 'change',
+    instruction: 'Make the hero heading shorter',
+    storagePath: 'v/s/versions/2.html',
+    createdAt: '2026-10-10T11:00:00.000Z',
+  },
+  {
+    n: 3,
+    kind: 'restore',
+    from: 1,
+    storagePath: 'v/s/versions/3.html',
+    createdAt: '2026-10-10T12:00:00.000Z',
+  },
 ]);
 
 describe('MvpVersionList (REV-140)', () => {
@@ -46,11 +63,14 @@ describe('MvpVersionList (REV-140)', () => {
         ),
       ),
     );
-  const rows = () => Array.from(container.querySelectorAll<HTMLElement>('[data-testid="mvp-version"]'));
-  const restore = (n: number) => container.querySelector<HTMLButtonElement>(`[data-testid="mvp-version-restore-${n}"]`);
+  const rows = () =>
+    Array.from(container.querySelectorAll<HTMLElement>('[data-testid="mvp-version"]'));
+  const restore = (n: number) =>
+    container.querySelector<HTMLButtonElement>(`[data-testid="mvp-version-restore-${n}"]`);
 
   it('has a label for every kind', () => {
-    for (const kind of MVP_PAGE_VERSION_KINDS) expect(typeof en.mvpPage.versions.kinds[kind]).toBe('string');
+    for (const kind of MVP_PAGE_VERSION_KINDS)
+      expect(typeof en.mvpPage.versions.kinds[kind]).toBe('string');
   });
 
   it('lists newest first with kind, instruction and date; the current one has no Restore', () => {

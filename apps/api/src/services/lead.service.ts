@@ -9,7 +9,11 @@ import {
   summarizeCompletenessReport,
 } from '@revamp/validation';
 import { ILeadDocument, addLeadToBusiness } from '../models/Lead.model.js';
-import { contactRightViews, latestContactRight, toContactRightView } from '../data/contact-rights.js';
+import {
+  contactRightViews,
+  latestContactRight,
+  toContactRightView,
+} from '../data/contact-rights.js';
 import { scopeFor, tenantIdOf, type TenantScope } from '../data/tenant-scope.js';
 import { ContactRightRefusedError, type DeriveFromAudit } from '@revamp/db';
 import { env, purchaseSettings } from '../config/env.js';
@@ -41,11 +45,26 @@ export function contactRightRefusal(error: ContactRightRefusedError): AppError {
   const until = error.until?.toISOString();
   if (error.reason === 'held') {
     // REV-257: a live inbound lot holds the business with no end date
-    if (!until) return new AppError(409, 'CONTACT_RIGHT_HELD', 'Another studio or a pending sale holds this business.');
-    return new AppError(409, 'CONTACT_RIGHT_HELD', `Another studio holds the right to contact this business until ${until}.`, { expiresAt: until });
+    if (!until)
+      return new AppError(
+        409,
+        'CONTACT_RIGHT_HELD',
+        'Another studio or a pending sale holds this business.',
+      );
+    return new AppError(
+      409,
+      'CONTACT_RIGHT_HELD',
+      `Another studio holds the right to contact this business until ${until}.`,
+      { expiresAt: until },
+    );
   }
   if (error.reason === 'cooldown') {
-    return new AppError(409, 'BUSINESS_IN_COOLDOWN', `This business can be contacted again from ${until}.`, { availableAt: until });
+    return new AppError(
+      409,
+      'BUSINESS_IN_COOLDOWN',
+      `This business can be contacted again from ${until}.`,
+      { availableAt: until },
+    );
   }
   return new AppError(409, 'BUSINESS_OPTED_OUT', 'This business asked not to be contacted.');
 }
@@ -55,9 +74,11 @@ export class LeadService {
    * Counts every lead by status, regardless of list filters, for the dashboard KPI cards (REV-43)
    */
   static async getLeadStats(scope: TenantScope): Promise<ILeadStats> {
-    const rows: Array<{ _id: string | null; count: number }> = await scope.leads.aggregate<{ _id: string | null; count: number }>([
-      { $group: { _id: '$status', count: { $sum: 1 } } },
-    ]).exec();
+    const rows: Array<{ _id: string | null; count: number }> = await scope.leads
+      .aggregate<{ _id: string | null; count: number }>([
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ])
+      .exec();
 
     const byStatus: ILeadStats['byStatus'] = {};
     let total = 0;
@@ -76,7 +97,13 @@ export class LeadService {
   static async createLead(
     dto: CreateLeadDto,
     options: { tags?: string[]; source?: LeadSource; externalId?: string; tenantId: string },
-  ): Promise<{ lead: ILeadDocument; auditId: string; jobId?: string; reused?: boolean; contactRightExpiresAt?: Date }> {
+  ): Promise<{
+    lead: ILeadDocument;
+    auditId: string;
+    jobId?: string;
+    reused?: boolean;
+    contactRightExpiresAt?: Date;
+  }> {
     let domain: string | undefined;
     try {
       domain = normalizeDomain(new URL(dto.originalUrl).hostname);
@@ -94,7 +121,11 @@ export class LeadService {
         tenantId: options.tenantId,
         deriveFromAudit: leadFieldsFromAudit as DeriveFromAudit,
         // REV-225: the studio claims the business's contact right in the same transaction, or the add is refused
-        contactRight: { durations: { rightDays: env.CONTACT_RIGHT_DAYS, cooldownDays: env.CONTACT_COOLDOWN_DAYS }, source: 'ADD_LEAD', heldMinutes: purchaseSettings.reservationMinutes },
+        contactRight: {
+          durations: { rightDays: env.CONTACT_RIGHT_DAYS, cooldownDays: env.CONTACT_COOLDOWN_DAYS },
+          source: 'ADD_LEAD',
+          heldMinutes: purchaseSettings.reservationMinutes,
+        },
         // REV-232: the studio's own add wins over a draft or open lot of the business; the lot is withdrawn in the same
         // transaction and nothing about it reaches the response
         withdrawLots: { statuses: [...LOT_CLAIMABLE_BY_STUDIO] },
@@ -119,9 +150,14 @@ export class LeadService {
     } catch (error) {
       if (error instanceof ContactRightRefusedError) throw contactRightRefusal(error);
       if ((error as { code?: unknown } | null)?.code === 'LEAD_ALREADY_EXISTS') {
-        throw new AppError(409, 'LEAD_ALREADY_EXISTS', 'Your studio already has a lead for this site', {
-          leadId: (error as { leadId?: string }).leadId,
-        });
+        throw new AppError(
+          409,
+          'LEAD_ALREADY_EXISTS',
+          'Your studio already has a lead for this site',
+          {
+            leadId: (error as { leadId?: string }).leadId,
+          },
+        );
       }
       throw error;
     }
@@ -135,11 +171,30 @@ export class LeadService {
       let jobId: string | undefined;
       try {
         // The Redis connection retries forever, so the call needs the same limit as the audit job (REV-202)
-        jobId = (await withTimeout(addAiGenerationJob({ leadId: lead._id.toString(), tenantId: tenantIdOf(scopeFor(options.tenantId)), auditId }), AUDIT_ENQUEUE_TIMEOUT_MS, 'AI generation queue')).id;
+        jobId = (
+          await withTimeout(
+            addAiGenerationJob({
+              leadId: lead._id.toString(),
+              tenantId: tenantIdOf(scopeFor(options.tenantId)),
+              auditId,
+            }),
+            AUDIT_ENQUEUE_TIMEOUT_MS,
+            'AI generation queue',
+          )
+        ).id;
       } catch (error) {
-        console.error(`[LeadService] Could not queue the MVP generation for lead ${lead._id}:`, error);
+        console.error(
+          `[LeadService] Could not queue the MVP generation for lead ${lead._id}:`,
+          error,
+        );
       }
-      return { lead, auditId, jobId, reused: true, ...(contactRightExpiresAt ? { contactRightExpiresAt } : {}) };
+      return {
+        lead,
+        auditId,
+        jobId,
+        reused: true,
+        ...(contactRightExpiresAt ? { contactRightExpiresAt } : {}),
+      };
     }
 
     // 2b. Queue the audit; if that fails the lead becomes AUDIT_FAILED and a 503 is thrown (REV-202)
@@ -200,17 +255,26 @@ export class LeadService {
 
     let mvpMap = new Map<
       string,
-      { fullPreviewUrl?: string; comparisonBannerUrl?: string; completenessReport?: MvpCompletenessReportDto }
+      {
+        fullPreviewUrl?: string;
+        comparisonBannerUrl?: string;
+        completenessReport?: MvpCompletenessReportDto;
+      }
     >();
     const leadIds = leads.map((l: any) => l._id || l.id).filter(Boolean);
     if (leadIds.length > 0) {
-      const mvps = await scope.mvps.find({ leadId: { $in: leadIds } }).lean().exec();
+      const mvps = await scope.mvps
+        .find({ leadId: { $in: leadIds } })
+        .lean()
+        .exec();
       mvpMap = new Map(mvps.map((m: any) => [m.leadId?.toString(), m]));
     }
 
     // The studio's own right per business, one query for the page (REV-228)
     const now = new Date();
-    const businessIds = [...new Set(leads.flatMap((l) => (l.businessId ? [l.businessId.toString()] : [])))];
+    const businessIds = [
+      ...new Set(leads.flatMap((l) => (l.businessId ? [l.businessId.toString()] : []))),
+    ];
     const rightViews = await contactRightViews(scope, businessIds, now);
 
     const enrichedLeads = leads.map((lead: any) => {

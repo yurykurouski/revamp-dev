@@ -4,11 +4,20 @@ import i18n from '../../i18n/index.js';
 import { en } from '../../i18n/locales/en.js';
 import { formatDate } from '../../i18n/languages.js';
 import { ApiError } from '../../api/client.js';
-import { CONTACT_RIGHT_WARNING_DAYS, DATE_FORMAT, contactRightState, refusalMessage } from '../contactRight.js';
+import {
+  CONTACT_RIGHT_WARNING_DAYS,
+  DATE_FORMAT,
+  contactRightState,
+  refusalMessage,
+} from '../contactRight.js';
 
 const NOW = new Date('2026-11-27T12:00:00.000Z');
 const DAY = 86_400_000;
-const right = (expiresInMs: number, extra: Record<string, unknown> = {}) => ({ expiresAt: new Date(NOW.getTime() + expiresInMs).toISOString(), active: true, ...extra });
+const right = (expiresInMs: number, extra: Record<string, unknown> = {}) => ({
+  expiresAt: new Date(NOW.getTime() + expiresInMs).toISOString(),
+  active: true,
+  ...extra,
+});
 
 describe('contactRightState (REV-228)', () => {
   it('is none without a right', () => {
@@ -25,7 +34,12 @@ describe('contactRightState (REV-228)', () => {
   });
 
   it('is ended when the API says inactive, or when the clock passed the expiry', () => {
-    expect(contactRightState(right(10 * DAY, { active: false, endedAt: NOW.toISOString(), endReason: 'opted_out' }), NOW)).toBe('ended');
+    expect(
+      contactRightState(
+        right(10 * DAY, { active: false, endedAt: NOW.toISOString(), endReason: 'opted_out' }),
+        NOW,
+      ),
+    ).toBe('ended');
     expect(contactRightState(right(0), NOW)).toBe('ended');
     expect(contactRightState(right(-DAY), NOW)).toBe('ended');
   });
@@ -37,17 +51,45 @@ describe('refusalMessage (REV-228)', () => {
   const fmt = (lang: 'en' | 'pl') => formatDate(date, lang, DATE_FORMAT);
 
   it('explains each rights refusal with its date', () => {
-    expect(refusalMessage(t, new ApiError('x', 409, 'CONTACT_RIGHT_HELD', { expiresAt: date }), 'en')).toBe(`Another studio holds this business until ${fmt('en')}.`);
-    expect(refusalMessage(t, new ApiError('x', 409, 'BUSINESS_IN_COOLDOWN', { availableAt: date }), 'en')).toBe(`This business can be added again from ${fmt('en')}.`);
-    expect(refusalMessage(t, new ApiError('x', 409, 'BUSINESS_OPTED_OUT'), 'en')).toBe(en.refusals.optedOut);
-    expect(refusalMessage(t, new ApiError('x', 409, 'CONTACT_RIGHT_REQUIRED', { expiredAt: date }), 'en')).toBe(`Your studio's right to contact this business ended on ${fmt('en')}.`);
+    expect(
+      refusalMessage(t, new ApiError('x', 409, 'CONTACT_RIGHT_HELD', { expiresAt: date }), 'en'),
+    ).toBe(`Another studio holds this business until ${fmt('en')}.`);
+    expect(
+      refusalMessage(
+        t,
+        new ApiError('x', 409, 'BUSINESS_IN_COOLDOWN', { availableAt: date }),
+        'en',
+      ),
+    ).toBe(`This business can be added again from ${fmt('en')}.`);
+    expect(refusalMessage(t, new ApiError('x', 409, 'BUSINESS_OPTED_OUT'), 'en')).toBe(
+      en.refusals.optedOut,
+    );
+    expect(
+      refusalMessage(
+        t,
+        new ApiError('x', 409, 'CONTACT_RIGHT_REQUIRED', { expiredAt: date }),
+        'en',
+      ),
+    ).toBe(`Your studio's right to contact this business ended on ${fmt('en')}.`);
   });
 
   it('has a text without a date, also for an unparseable one', () => {
-    expect(refusalMessage(t, new ApiError('x', 409, 'CONTACT_RIGHT_REQUIRED'), 'en')).toBe(en.refusals.rightRequiredNoDate);
-    expect(refusalMessage(t, new ApiError('x', 409, 'CONTACT_RIGHT_REQUIRED', { expiredAt: 'soon' }), 'en')).toBe(en.refusals.rightRequiredNoDate);
-    expect(refusalMessage(t, new ApiError('x', 409, 'CONTACT_RIGHT_HELD'), 'en')).toBe(en.refusals.heldNoDate);
-    expect(refusalMessage(t, new ApiError('x', 409, 'BUSINESS_IN_COOLDOWN', null), 'en')).toBe(en.refusals.cooldownNoDate);
+    expect(refusalMessage(t, new ApiError('x', 409, 'CONTACT_RIGHT_REQUIRED'), 'en')).toBe(
+      en.refusals.rightRequiredNoDate,
+    );
+    expect(
+      refusalMessage(
+        t,
+        new ApiError('x', 409, 'CONTACT_RIGHT_REQUIRED', { expiredAt: 'soon' }),
+        'en',
+      ),
+    ).toBe(en.refusals.rightRequiredNoDate);
+    expect(refusalMessage(t, new ApiError('x', 409, 'CONTACT_RIGHT_HELD'), 'en')).toBe(
+      en.refusals.heldNoDate,
+    );
+    expect(refusalMessage(t, new ApiError('x', 409, 'BUSINESS_IN_COOLDOWN', null), 'en')).toBe(
+      en.refusals.cooldownNoDate,
+    );
   });
 
   it('returns undefined for other codes and other errors', () => {
@@ -59,7 +101,11 @@ describe('refusalMessage (REV-228)', () => {
 
   it('formats the date in the UI language', async () => {
     const pl = i18n.getFixedT('pl') as TFunction;
-    const message = refusalMessage(pl, new ApiError('x', 409, 'CONTACT_RIGHT_HELD', { expiresAt: date }), 'pl')!;
+    const message = refusalMessage(
+      pl,
+      new ApiError('x', 409, 'CONTACT_RIGHT_HELD', { expiresAt: date }),
+      'pl',
+    )!;
     expect(message).toContain(fmt('pl'));
     expect(message).toContain('inne studio');
     expect(fmt('pl')).not.toBe(fmt('en'));

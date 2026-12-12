@@ -23,7 +23,12 @@ const audited: ILeadItem = {
   status: 'AUDITED',
   auditId: 'audit-1',
   generationError: 'MVP deploy failed: MVP_PAGE_UNAVAILABLE: invalid_page',
-  generationFailure: { code: 'MVP_PAGE_UNAVAILABLE', reason: 'invalid_page', message: 'rejected twice', at: '2026-10-10T12:00:00.000Z' },
+  generationFailure: {
+    code: 'MVP_PAGE_UNAVAILABLE',
+    reason: 'invalid_page',
+    message: 'rejected twice',
+    at: '2026-10-10T12:00:00.000Z',
+  },
   createdAt: '2026-09-27T10:00:00.000Z',
 };
 
@@ -45,7 +50,10 @@ describe('Prototype step: a page the model could not make (REV-132, REV-140)', (
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({ defaultProvider: 'claude', providers: [] } as never);
+    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({
+      defaultProvider: 'claude',
+      providers: [],
+    } as never);
   });
 
   afterEach(() => {
@@ -56,20 +64,29 @@ describe('Prototype step: a page the model could not make (REV-132, REV-140)', (
   });
 
   const render = (lead: ILeadItem, mvp: IMvpProjectDetail | null = null) => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
     act(() => {
       root.render(
         React.createElement(
           QueryClientProvider,
           { client: queryClient },
-          React.createElement(ThemeProvider, { theme: getTheme('light') }, React.createElement(PrototypeStep, { lead, audit, mvp })),
+          React.createElement(
+            ThemeProvider,
+            { theme: getTheme('light') },
+            React.createElement(PrototypeStep, { lead, audit, mvp }),
+          ),
         ),
       );
     });
   };
-  const panel = () => container.querySelector<HTMLElement>('[data-testid="mvp-generation-failure"]');
+  const panel = () =>
+    container.querySelector<HTMLElement>('[data-testid="mvp-generation-failure"]');
   const tryAgain = () =>
-    Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent === en.mvpFailure.tryAgain);
+    Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent === en.mvpFailure.tryAgain,
+    );
 
   it('says why in the interface language instead of a spinner, and offers to try again', () => {
     render(audited);
@@ -81,25 +98,48 @@ describe('Prototype step: a page the model could not make (REV-132, REV-140)', (
   });
 
   it('explains a page failure and tries again without a layout', async () => {
-    const generate = vi.spyOn(apiClient, 'generateMvp').mockResolvedValue({ success: true, status: 'GENERATING' });
+    const generate = vi
+      .spyOn(apiClient, 'generateMvp')
+      .mockResolvedValue({ success: true, status: 'GENERATING' });
     render(audited);
     act(() => tryAgain()!.click());
-    await vi.waitFor(() => expect(generate).toHaveBeenCalledWith('audit-1', { leadId: 'lead-1', forceRegenerate: false }));
+    await vi.waitFor(() =>
+      expect(generate).toHaveBeenCalledWith('audit-1', {
+        leadId: 'lead-1',
+        forceRegenerate: false,
+      }),
+    );
   });
 
   it('regenerates over an MVP the lead already has, which stays published', async () => {
-    const generate = vi.spyOn(apiClient, 'generateMvp').mockResolvedValue({ success: true, status: 'GENERATING' });
-    const mvp: IMvpProjectDetail = { id: 'mvp-1', leadId: 'lead-1', fullPreviewUrl: 'about:blank#mvp' };
+    const generate = vi
+      .spyOn(apiClient, 'generateMvp')
+      .mockResolvedValue({ success: true, status: 'GENERATING' });
+    const mvp: IMvpProjectDetail = {
+      id: 'mvp-1',
+      leadId: 'lead-1',
+      fullPreviewUrl: 'about:blank#mvp',
+    };
     render({ ...audited, status: 'NEEDS_APPROVAL', previewUrl: 'about:blank#mvp' }, mvp);
     expect(panel()).not.toBeNull();
     expect(container.querySelector('iframe')).not.toBeNull();
     act(() => tryAgain()!.click());
-    await vi.waitFor(() => expect(generate).toHaveBeenCalledWith('audit-1', { leadId: 'lead-1', forceRegenerate: true }));
+    await vi.waitFor(() =>
+      expect(generate).toHaveBeenCalledWith('audit-1', { leadId: 'lead-1', forceRegenerate: true }),
+    );
   });
 
   it('shows a generic text for a failure of the previous generator, never a raw key', () => {
     // A failure the previous generator stored; the type no longer names its code
-    render({ ...audited, generationFailure: { code: 'MVP_REBUILD_UNAVAILABLE', reason: 'rebuild:flat', level: 'faithful', at: '2026-10-04T12:00:00.000Z' } as never });
+    render({
+      ...audited,
+      generationFailure: {
+        code: 'MVP_REBUILD_UNAVAILABLE',
+        reason: 'rebuild:flat',
+        level: 'faithful',
+        at: '2026-10-04T12:00:00.000Z',
+      } as never,
+    });
     expect(panel()!.textContent).toContain(en.mvpFailure.page.previous);
     expect(panel()!.textContent).not.toMatch(/mvp(Failure|Layout)\./);
   });

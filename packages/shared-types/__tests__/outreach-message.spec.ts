@@ -55,7 +55,11 @@ describe('renderOutreachMessage (REV-221)', () => {
   it('ends the text with the unsubscribe line', () => {
     const m = renderOutreachMessage(base);
     expect(m.text.startsWith('Hello!')).toBe(true);
-    expect(m.text.endsWith('Unsubscribe in one click: http://localhost:4000/api/v1/track/unsubscribe/token-abc-123')).toBe(true);
+    expect(
+      m.text.endsWith(
+        'Unsubscribe in one click: http://localhost:4000/api/v1/track/unsubscribe/token-abc-123',
+      ),
+    ).toBe(true);
   });
 
   it('has the compliance headers and nothing else', () => {
@@ -69,7 +73,9 @@ describe('renderOutreachMessage (REV-221)', () => {
 
   it('defaults the unsubscribe mailbox to the sender domain, never a platform address', () => {
     const m = renderOutreachMessage(base);
-    expect(m.headers['List-Unsubscribe']).toContain('mailto:unsubscribe@studio-a.test?subject=unsubscribe');
+    expect(m.headers['List-Unsubscribe']).toContain(
+      'mailto:unsubscribe@studio-a.test?subject=unsubscribe',
+    );
   });
 
   it('does not duplicate a footer or pixel already present', () => {

@@ -19,7 +19,13 @@ import { ASSESSMENT_CHIP_COLOR, ASSESSMENT_FILTER_BUCKETS } from '../utils/siteA
 import { DiscoveryDrawerFooter } from './DiscoveryDrawerFooter.js';
 import { DiscoveryCandidateRow, STATUS_CHIP_COLOR } from './discovery/DiscoveryCandidateRow.js';
 
-const STATUS_ORDER: DiscoveryCandidateStatus[] = ['new', 'existing_lead', 'duplicate', 'no_website', 'invalid'];
+const STATUS_ORDER: DiscoveryCandidateStatus[] = [
+  'new',
+  'existing_lead',
+  'duplicate',
+  'no_website',
+  'invalid',
+];
 
 interface DiscoveryReviewProps {
   jobId: string;
@@ -79,7 +85,15 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
 
   return (
     <>
-      <Box sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+      <Box
+        sx={{
+          flexGrow: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
         <Box sx={{ px: 3, pt: 2, pb: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
             {STATUS_ORDER.filter((status) => counts[status] > 0).map((status) => (
@@ -103,10 +117,15 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
 
           {searchOutcome !== 'filled' && (
             <Alert severity="info">
-              {t(searchOutcome === 'exhausted' ? 'discovery.searchExhausted' : 'discovery.searchCapped', {
-                new: result.counts?.new ?? counts.new,
-                limit,
-              })}
+              {t(
+                searchOutcome === 'exhausted'
+                  ? 'discovery.searchExhausted'
+                  : 'discovery.searchCapped',
+                {
+                  new: result.counts?.new ?? counts.new,
+                  limit,
+                },
+              )}
             </Alert>
           )}
           {counts.new === 0 && <Alert severity="info">{t('discovery.nothingNewHint')}</Alert>}
@@ -122,10 +141,11 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
               <Typography
                 variant="body2"
                 sx={{
-                  color: "text.secondary",
+                  color: 'text.secondary',
                   fontWeight: 600,
-                  mr: 0.5
-                }}>
+                  mr: 0.5,
+                }}
+              >
                 {t('discovery.assessment.filterLabel')}
               </Typography>
               <Chip
@@ -137,29 +157,38 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
                 label={t('discovery.assessment.all')}
                 onClick={() => setAssessmentFilter('all')}
               />
-              {ASSESSMENT_FILTER_BUCKETS.filter((bucket) => assessmentCounts[bucket] > 0 || assessmentFilter === bucket).map(
-                (bucket) => (
-                  <Chip
-                    key={bucket}
-                    size="small"
-                    clickable
-                    variant={assessmentFilter === bucket ? 'filled' : 'outlined'}
-                    color={ASSESSMENT_CHIP_COLOR[bucket]}
-                    aria-pressed={assessmentFilter === bucket}
-                    label={`${t(`discovery.assessment.verdict.${bucket}`)}: ${assessmentCounts[bucket]}`}
-                    onClick={() => setAssessmentFilter(bucket)}
-                    data-testid={`assessment-filter-${bucket}`}
-                  />
-                ),
-              )}
+              {ASSESSMENT_FILTER_BUCKETS.filter(
+                (bucket) => assessmentCounts[bucket] > 0 || assessmentFilter === bucket,
+              ).map((bucket) => (
+                <Chip
+                  key={bucket}
+                  size="small"
+                  clickable
+                  variant={assessmentFilter === bucket ? 'filled' : 'outlined'}
+                  color={ASSESSMENT_CHIP_COLOR[bucket]}
+                  aria-pressed={assessmentFilter === bucket}
+                  label={`${t(`discovery.assessment.verdict.${bucket}`)}: ${assessmentCounts[bucket]}`}
+                  onClick={() => setAssessmentFilter(bucket)}
+                  data-testid={`assessment-filter-${bucket}`}
+                />
+              ))}
               <Box sx={{ flexGrow: 1 }} />
               <FormControlLabel
                 sx={{ mr: 0 }}
-                control={<Switch size="small" checked={sortBest} onChange={(e) => setSortBest(e.target.checked)} />}
+                control={
+                  <Switch
+                    size="small"
+                    checked={sortBest}
+                    onChange={(e) => setSortBest(e.target.checked)}
+                  />
+                }
                 label={
-                  <Typography variant="body2" sx={{
-                    color: "text.secondary"
-                  }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
                     {t('discovery.assessment.sortBest')}
                   </Typography>
                 }
@@ -168,10 +197,11 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
                 variant="caption"
                 component="p"
                 sx={{
-                  color: "text.secondary",
+                  color: 'text.secondary',
                   width: '100%',
-                  m: 0
-                }}>
+                  m: 0,
+                }}
+              >
                 {t('discovery.assessment.hint')} {t('discovery.assessment.scoring')}
               </Typography>
             </Box>
@@ -202,17 +232,30 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
                 onChange={toggleAll}
               />
             }
-            label={<Typography variant="body2" sx={{ fontWeight: 600 }}>{t('discovery.selectAll')}</Typography>}
+            label={
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                {t('discovery.selectAll')}
+              </Typography>
+            }
           />
           <Box sx={{ flexGrow: 1 }} />
           {counts.existing_lead > 0 && (
             <FormControlLabel
               sx={{ mr: 0 }}
-              control={<Switch size="small" checked={showExisting} onChange={(e) => setShowExisting(e.target.checked)} />}
+              control={
+                <Switch
+                  size="small"
+                  checked={showExisting}
+                  onChange={(e) => setShowExisting(e.target.checked)}
+                />
+              }
               label={
-                <Typography variant="body2" sx={{
-                  color: "text.secondary"
-                }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   {t('discovery.existingSummary', { existing: counts.existing_lead })}
                 </Typography>
               }
@@ -221,11 +264,20 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
           {otherSkippedCount > 0 && (
             <FormControlLabel
               sx={{ mr: 0 }}
-              control={<Switch size="small" checked={showSkipped} onChange={(e) => setShowSkipped(e.target.checked)} />}
+              control={
+                <Switch
+                  size="small"
+                  checked={showSkipped}
+                  onChange={(e) => setShowSkipped(e.target.checked)}
+                />
+              }
               label={
-                <Typography variant="body2" sx={{
-                  color: "text.secondary"
-                }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   {t('discovery.showSkipped', { skipped: otherSkippedCount })}
                 </Typography>
               }
@@ -233,7 +285,11 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
           )}
         </Box>
 
-        <Box component="ul" aria-label={t('discovery.columns.business')} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+        <Box
+          component="ul"
+          aria-label={t('discovery.columns.business')}
+          sx={{ listStyle: 'none', m: 0, p: 0 }}
+        >
           {rows.map((c) => (
             <DiscoveryCandidateRow
               key={c.externalId}
@@ -259,10 +315,14 @@ export const DiscoveryReview: React.FC<DiscoveryReviewProps> = ({
             variant="contained"
             onClick={importSelected}
             disabled={selected.size === 0 || isImporting}
-            startIcon={isImporting ? <CircularProgress size={18} color="inherit" /> : <PlaylistAddIcon />}
+            startIcon={
+              isImporting ? <CircularProgress size={18} color="inherit" /> : <PlaylistAddIcon />
+            }
             sx={{ fontWeight: 700 }}
           >
-            {isImporting ? t('discovery.importing') : t('discovery.import', { selected: selected.size })}
+            {isImporting
+              ? t('discovery.importing')
+              : t('discovery.import', { selected: selected.size })}
           </Button>
         )}
       </DiscoveryDrawerFooter>

@@ -18,7 +18,10 @@ export function jobTenant(tenantId: unknown): Types.ObjectId {
  * Refuses a job whose studio is not its lead's: the lead has none (before `migrate:tenants`) or another one. Call it
  * after the lead is loaded and before the first write.
  */
-export function assertJobTenant(tenantId: unknown, lead: { tenantId?: Types.ObjectId | string | null }): Types.ObjectId {
+export function assertJobTenant(
+  tenantId: unknown,
+  lead: { tenantId?: Types.ObjectId | string | null },
+): Types.ObjectId {
   const tenant = jobTenant(tenantId);
   if (!lead.tenantId || String(lead.tenantId) !== String(tenant)) {
     throw new UnrecoverableError(
@@ -31,7 +34,10 @@ export function assertJobTenant(tenantId: unknown, lead: { tenantId?: Types.Obje
 }
 
 /** `filter` restricted to the studio's records */
-export const withTenant = <F extends Record<string, unknown>>(tenant: Types.ObjectId, filter: F): F & { tenantId: Types.ObjectId } => ({
+export const withTenant = <F extends Record<string, unknown>>(
+  tenant: Types.ObjectId,
+  filter: F,
+): F & { tenantId: Types.ObjectId } => ({
   ...filter,
   tenantId: tenant,
 });

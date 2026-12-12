@@ -30,8 +30,13 @@ async function testBullMQWorker() {
   const domain = new URL(targetUrl).hostname;
   // The business, the lead and its QUEUED audit, as Add lead does (REV-208)
   // The studio the lead and its job belong to (REV-210): argv[3], else the oldest organization
-  const studio = process.argv[3] ?? String((await Organization.findOne({}, { _id: 1 }).sort({ createdAt: 1 }).lean())?._id ?? '');
-  if (!studio) throw new Error('No organization exists: register one or pass an organization id as the third argument');
+  const studio =
+    process.argv[3] ??
+    String((await Organization.findOne({}, { _id: 1 }).sort({ createdAt: 1 }).lean())?._id ?? '');
+  if (!studio)
+    throw new Error(
+      'No organization exists: register one or pass an organization id as the third argument',
+    );
   const added = await addLeadToBusiness({
     tenantId: studio,
     deriveFromAudit: () => ({ set: {}, clearsEmailGuess: false }),
@@ -100,7 +105,9 @@ async function testBullMQWorker() {
   console.log(`- Accent Color:    ${updatedAudit?.extractedBrandTokens?.accentColor}`);
   console.log(`- Font Families:   ${updatedAudit?.extractedBrandTokens?.fontFamilies?.join(', ')}`);
   console.log(`- Favicon URL:     ${updatedAudit?.extractedBrandTokens?.faviconUrl || 'N/A'}`);
-  console.log(`- Logo URL:        ${updatedAudit?.extractedBrandTokens?.logoUrl?.startsWith('data:image/svg') ? 'Generated SVG Monogram' : updatedAudit?.extractedBrandTokens?.logoUrl || 'N/A'}`);
+  console.log(
+    `- Logo URL:        ${updatedAudit?.extractedBrandTokens?.logoUrl?.startsWith('data:image/svg') ? 'Generated SVG Monogram' : updatedAudit?.extractedBrandTokens?.logoUrl || 'N/A'}`,
+  );
   console.log(`- Enriched Phone:  ${updatedLead?.contactPhone || 'N/A'}`);
   console.log(`- Enriched City:   ${updatedLead?.city || 'N/A'}`);
 

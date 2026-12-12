@@ -43,7 +43,13 @@ interface LeadReviewProps {
 export type ReviewDecision = 'approved' | 'rejected';
 
 /** Statuses whose email has been (simulated as) sent, so the outbox has it (REV-221) */
-const OUTBOX_STATUSES: ILeadItem['status'][] = ['SENT', 'OPENED', 'CLICKED', 'ENGAGED', 'UNSUBSCRIBED'];
+const OUTBOX_STATUSES: ILeadItem['status'][] = [
+  'SENT',
+  'OPENED',
+  'CLICKED',
+  'ENGAGED',
+  'UNSUBSCRIBED',
+];
 
 const tabId = (step: ReviewStep) => `lead-review-tab-${step}`;
 const panelId = (step: ReviewStep) => `lead-review-panel-${step}`;
@@ -54,12 +60,27 @@ const panelId = (step: ReviewStep) => `lead-review-panel-${step}`;
  * operator moves between them; approving outreach is offered on the email step only (HITL).
  * Key it by the lead id so another lead starts on the first step with a fresh draft.
  */
-export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecision, headingComponent = 'h1', headerActions }) => {
+export const LeadReview: React.FC<LeadReviewProps> = ({
+  lead,
+  onClose,
+  onDecision,
+  headingComponent = 'h1',
+  headerActions,
+}) => {
   const { t } = useTranslation();
   const [step, setStep] = useState<ReviewStep>('audit');
 
-  const { data: audit, isLoading: isAuditLoading, error: auditError } = useAuditQuery(lead.auditId || lead.id);
-  const { data: mvp, error: mvpError, refetch: refetchMvp, isFetching: isMvpFetching } = useMvpQuery(lead.id);
+  const {
+    data: audit,
+    isLoading: isAuditLoading,
+    error: auditError,
+  } = useAuditQuery(lead.auditId || lead.id);
+  const {
+    data: mvp,
+    error: mvpError,
+    refetch: refetchMvp,
+    isFetching: isMvpFetching,
+  } = useMvpQuery(lead.id);
   // A generation that publishes the lead's MVP is fetched at once, also the first one, which the query had
   // answered with none (REV-132)
   const queryClient = useQueryClient();
@@ -105,7 +126,15 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, height: '100%', minHeight: 0 }}>
       {/* Lead header */}
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 2,
+          flexWrap: 'wrap',
+        }}
+      >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
           {onClose && (
             <Tooltip title={t('review.close')}>
@@ -128,16 +157,22 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
                 />
               )}
               {lead.city && (
-                <Typography variant="body2" sx={{
-                  color: "text.secondary"
-                }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   {lead.city}
                 </Typography>
               )}
             </Box>
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {t('inspector.original', { url: lead.originalUrl || lead.domain })}
             </Typography>
           </Box>
@@ -146,7 +181,11 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
           <ContactRightChip right={lead.contactRight} />
           <OwnerConsentChip lead={lead} />
           {/* The original site's audit score; no MVP score is measured, so none is shown */}
-          <Chip label={t('inspector.originalScore', { score: lead.totalScore ?? NOT_MEASURED })} size="small" color="error" />
+          <Chip
+            label={t('inspector.originalScore', { score: lead.totalScore ?? NOT_MEASURED })}
+            size="small"
+            color="error"
+          />
           {headerActions}
         </Box>
       </Box>
@@ -176,10 +215,18 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
             }
             label={
               s === 'prototype' && flagCount > 0 ? (
-                <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+                <Box
+                  component="span"
+                  sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}
+                >
                   {t(`review.steps.${s}`)}
                   {/* Facts the operator should check before approving (REV-140) */}
-                  <Chip label={t('mvpPage.flags.chip', { count: flagCount })} size="small" color="warning" sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700 }} />
+                  <Chip
+                    label={t('mvpPage.flags.chip', { count: flagCount })}
+                    size="small"
+                    color="warning"
+                    sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700 }}
+                  />
                 </Box>
               ) : (
                 t(`review.steps.${s}`)
@@ -201,7 +248,9 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
             hidden={step !== s}
             sx={{ height: s === 'email' ? undefined : { lg: '100%' } }}
           >
-            {s === 'audit' && <AuditStep audit={audit} mvp={mvp} isLoading={isAuditLoading} error={auditError} />}
+            {s === 'audit' && (
+              <AuditStep audit={audit} mvp={mvp} isLoading={isAuditLoading} error={auditError} />
+            )}
             {s === 'prototype' && (
               <PrototypeStep
                 lead={lead}
@@ -216,10 +265,21 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
               <>
                 {OUTBOX_STATUSES.includes(lead.status) && (
                   <Box sx={{ mb: 1.5 }}>
-                    <Button variant="outlined" color="inherit" size="small" startIcon={<MarkEmailReadIcon />} onClick={() => setOutboxOpen(true)} data-testid="open-outbox">
+                    <Button
+                      variant="outlined"
+                      color="inherit"
+                      size="small"
+                      startIcon={<MarkEmailReadIcon />}
+                      onClick={() => setOutboxOpen(true)}
+                      data-testid="open-outbox"
+                    >
                       {t('email.outbox.open')}
                     </Button>
-                    <OutboxDialog leadId={lead.id} open={outboxOpen} onClose={() => setOutboxOpen(false)} />
+                    <OutboxDialog
+                      leadId={lead.id}
+                      open={outboxOpen}
+                      onClose={() => setOutboxOpen(false)}
+                    />
                   </Box>
                 )}
                 <EmailDraftEditor lead={lead} draft={draft} mvp={mvp} sender={sender} />
@@ -238,7 +298,9 @@ export const LeadReview: React.FC<LeadReviewProps> = ({ lead, onClose, onDecisio
         onApprove={handleApprove}
         onSendTest={handleSendTest}
         onReject={handleReject}
-        isActionLoading={approveMutation.isPending || sendTestMutation.isPending || rejectMutation.isPending}
+        isActionLoading={
+          approveMutation.isPending || sendTestMutation.isPending || rejectMutation.isPending
+        }
         criticalDataIssues={criticalIssueFields(mvp?.completenessReport, lead.completeness)}
         sender={sender}
         onSenderMissing={() => void queryClient.invalidateQueries({ queryKey: SENDER_QUERY_KEY })}

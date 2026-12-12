@@ -54,7 +54,20 @@ describe('shortcut matching (REV-47)', () => {
     target: EventTarget | null = document.body,
     init: Partial<ShortcutEvent> = {},
     mac = true,
-  ) => shortcutMatches(def(id), { key, metaKey: false, ctrlKey: false, altKey: false, defaultPrevented: false, target, ...init }, mac);
+  ) =>
+    shortcutMatches(
+      def(id),
+      {
+        key,
+        metaKey: false,
+        ctrlKey: false,
+        altKey: false,
+        defaultPrevented: false,
+        target,
+        ...init,
+      },
+      mac,
+    );
 
   const element = (html: string) => {
     document.body.innerHTML = html;
@@ -85,7 +98,9 @@ describe('shortcut matching (REV-47)', () => {
     expect(press('approve', 'Enter', document.body, { ctrlKey: true }, false)).toBe(true);
     expect(press('approve', 'Enter', document.body, { metaKey: true }, false)).toBe(false);
     expect(press('approve', 'Enter', document.body, {}, true)).toBe(false);
-    expect(press('approve', 'Enter', document.body, { metaKey: true, altKey: true }, true)).toBe(false);
+    expect(press('approve', 'Enter', document.body, { metaKey: true, altKey: true }, true)).toBe(
+      false,
+    );
   });
 
   it('does nothing while a text field has focus', () => {
@@ -115,13 +130,23 @@ describe('shortcut matching (REV-47)', () => {
   });
 
   it('lets approve work from the email draft, where the operator types', () => {
-    expect(press('approve', 'Enter', element('<textarea data-target></textarea>'), { metaKey: true })).toBe(true);
+    expect(
+      press('approve', 'Enter', element('<textarea data-target></textarea>'), { metaKey: true }),
+    ).toBe(true);
   });
 
   it('does nothing inside a dialog, drawer or menu', () => {
-    expect(press('next', 'j', element('<div role="dialog"><button data-target>Cancel</button></div>'))).toBe(false);
-    expect(press('goQueue', '1', element('<div class="MuiModal-root"><li data-target>Item</li></div>'))).toBe(false);
-    expect(press('approve', 'Enter', element('<div role="dialog"><input data-target></div>'), { metaKey: true })).toBe(false);
+    expect(
+      press('next', 'j', element('<div role="dialog"><button data-target>Cancel</button></div>')),
+    ).toBe(false);
+    expect(
+      press('goQueue', '1', element('<div class="MuiModal-root"><li data-target>Item</li></div>')),
+    ).toBe(false);
+    expect(
+      press('approve', 'Enter', element('<div role="dialog"><input data-target></div>'), {
+        metaKey: true,
+      }),
+    ).toBe(false);
   });
 
   it('leaves a key another element already handled alone', () => {
@@ -147,7 +172,9 @@ describe('platform modifier (REV-47)', () => {
     expect(isMacPlatform({ platform: 'iPad' })).toBe(true);
     expect(isMacPlatform({ userAgentData: { platform: 'macOS' } })).toBe(true);
     expect(isMacPlatform({ platform: 'Win32' })).toBe(false);
-    expect(isMacPlatform({ userAgentData: { platform: 'Linux' }, platform: 'Linux x86_64' })).toBe(false);
+    expect(isMacPlatform({ userAgentData: { platform: 'Linux' }, platform: 'Linux x86_64' })).toBe(
+      false,
+    );
     expect(isMacPlatform({})).toBe(false);
   });
 

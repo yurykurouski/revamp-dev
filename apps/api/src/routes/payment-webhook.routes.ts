@@ -13,12 +13,20 @@ router.post(
   (req: Request, res: Response, next: NextFunction): void => {
     const gateway = getPaymentGateway();
     if (!gateway) {
-      next(new AppError(503, 'PAYMENTS_NOT_CONFIGURED', 'Payments are not configured on this server'));
+      next(
+        new AppError(503, 'PAYMENTS_NOT_CONFIGURED', 'Payments are not configured on this server'),
+      );
       return;
     }
     const signature = req.header('stripe-signature');
     if (!signature || !Buffer.isBuffer(req.body)) {
-      next(new AppError(400, 'INVALID_WEBHOOK_SIGNATURE', 'The webhook signature is missing or invalid'));
+      next(
+        new AppError(
+          400,
+          'INVALID_WEBHOOK_SIGNATURE',
+          'The webhook signature is missing or invalid',
+        ),
+      );
       return;
     }
     let event;
@@ -29,14 +37,22 @@ router.post(
         next(error);
         return;
       }
-      next(new AppError(400, 'INVALID_WEBHOOK_SIGNATURE', 'The webhook signature is missing or invalid'));
+      next(
+        new AppError(
+          400,
+          'INVALID_WEBHOOK_SIGNATURE',
+          'The webhook signature is missing or invalid',
+        ),
+      );
       return;
     }
     handleStripeEvent(event, gateway).then(
       () => void res.status(200).json({ success: true }),
       (error: unknown) => {
         // Stripe retries on a 5xx; every step of the handler is idempotent
-        console.error(`[Payments] Webhook event ${event.id} failed: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(
+          `[Payments] Webhook event ${event.id} failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
         next(error);
       },
     );

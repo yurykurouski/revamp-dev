@@ -20,14 +20,34 @@ async function main() {
   console.log(`[Repair] ${apply ? 'Applying' : 'Dry run'} on ${redactMongoUri(env.MONGODB_URI)}`);
   await mongoose.connect(env.MONGODB_URI);
 
-  const leads = await Lead.find({ status: 'QUEUED' }, { updatedAt: 1, originalUrl: 1 }).lean().exec();
-  const latestAuditByLead = new Map<string, { _id: string; status: 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' }>();
+  const leads = await Lead.find({ status: 'QUEUED' }, { updatedAt: 1, originalUrl: 1 })
+    .lean()
+    .exec();
+  const latestAuditByLead = new Map<
+    string,
+    { _id: string; status: 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' }
+  >();
   for (const lead of leads) {
-    const audit = await Audit.findOne({ leadId: lead._id }, { status: 1 }).sort({ createdAt: -1 }).lean().exec();
-    if (audit) latestAuditByLead.set(String(lead._id), { _id: String(audit._id), status: audit.status });
+    const audit = await Audit.findOne({ leadId: lead._id }, { status: 1 })
+      .sort({ createdAt: -1 })
+      .lean()
+      .exec();
+    if (audit)
+      latestAuditByLead.set(String(lead._id), { _id: String(audit._id), status: audit.status });
   }
-  const jobs = await auditQueue.getJobs(['waiting', 'active', 'delayed', 'prioritized', 'paused', 'waiting-children']);
-  const leadIdsWithJob = new Set(jobs.map((job) => (job?.data as { leadId?: string } | undefined)?.leadId).filter((id): id is string => Boolean(id)));
+  const jobs = await auditQueue.getJobs([
+    'waiting',
+    'active',
+    'delayed',
+    'prioritized',
+    'paused',
+    'waiting-children',
+  ]);
+  const leadIdsWithJob = new Set(
+    jobs
+      .map((job) => (job?.data as { leadId?: string } | undefined)?.leadId)
+      .filter((id): id is string => Boolean(id)),
+  );
 
   const plan = planQueuedLeadRepair({
     leads: leads.map((lead) => ({ _id: String(lead._id), updatedAt: lead.updatedAt as Date })),
@@ -67,5 +87,8 @@ main()
   })
   .finally(async () => {
     // BullMQ leaves the shared Redis connection open, so quit it too
-    await Promise.allSettled([mongoose.disconnect(), auditQueue.close().then(() => redisConnection.quit())]);
+    await Promise.allSettled([
+      mongoose.disconnect(),
+      auditQueue.close().then(() => redisConnection.quit()),
+    ]);
   });

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { STANDARDS_CHECKS, STANDARDS_POINTS } from '@revamp/shared-types';
 import { MvpSeoSchema, MvpStandardsSchema } from '../src/index';
 
-const ALL = Object.fromEntries(STANDARDS_CHECKS.map((check) => [check, true])) as Record<(typeof STANDARDS_CHECKS)[number], boolean>;
+const ALL = Object.fromEntries(STANDARDS_CHECKS.map((check) => [check, true])) as Record<
+  (typeof STANDARDS_CHECKS)[number],
+  boolean
+>;
 
 describe('STANDARDS_POINTS (REV-118)', () => {
   it('has points for every check, adding up to 100', () => {
@@ -14,8 +17,15 @@ describe('STANDARDS_POINTS (REV-118)', () => {
 describe('MvpStandardsSchema (REV-118)', () => {
   it('accepts every check with the score of the passed ones', () => {
     expect(MvpStandardsSchema.safeParse({ checks: ALL, score: 100 }).success).toBe(true);
-    expect(MvpStandardsSchema.safeParse({ checks: { ...ALL, https: false }, score: 80 }).success).toBe(true);
-    expect(MvpStandardsSchema.safeParse({ checks: Object.fromEntries(STANDARDS_CHECKS.map((c) => [c, false])), score: 0 }).success).toBe(true);
+    expect(
+      MvpStandardsSchema.safeParse({ checks: { ...ALL, https: false }, score: 80 }).success,
+    ).toBe(true);
+    expect(
+      MvpStandardsSchema.safeParse({
+        checks: Object.fromEntries(STANDARDS_CHECKS.map((c) => [c, false])),
+        score: 0,
+      }).success,
+    ).toBe(true);
   });
 
   it('rejects a score that is not the points of the passed checks', () => {
@@ -26,7 +36,9 @@ describe('MvpStandardsSchema (REV-118)', () => {
     const missing: Partial<typeof ALL> = { ...ALL };
     delete missing.singleH1;
     expect(MvpStandardsSchema.safeParse({ checks: missing, score: 90 }).success).toBe(false);
-    expect(MvpStandardsSchema.safeParse({ checks: { ...ALL, title: 'yes' }, score: 100 }).success).toBe(false);
+    expect(
+      MvpStandardsSchema.safeParse({ checks: { ...ALL, title: 'yes' }, score: 100 }).success,
+    ).toBe(false);
     expect(MvpStandardsSchema.safeParse({ checks: ALL, score: 101 }).success).toBe(false);
   });
 });
@@ -39,7 +51,14 @@ describe('MvpSeoSchema (REV-118)', () => {
         description: 'Gabinet',
         image: 'https://x.pl/og.jpg',
         locale: 'pl_PL',
-        localBusiness: { name: 'Falco', url: 'https://x.pl', telephone: '+48 1', email: 'a@x.pl', address: 'ul. 1', sameAs: ['https://fb.com/x'] },
+        localBusiness: {
+          name: 'Falco',
+          url: 'https://x.pl',
+          telephone: '+48 1',
+          email: 'a@x.pl',
+          address: 'ul. 1',
+          sameAs: ['https://fb.com/x'],
+        },
       }).success,
     ).toBe(true);
   });
@@ -49,8 +68,12 @@ describe('MvpSeoSchema (REV-118)', () => {
     expect(MvpSeoSchema.safeParse({ description: '' }).success).toBe(false);
     expect(MvpSeoSchema.safeParse({ image: 'javascript:alert(1)' }).success).toBe(false);
     expect(MvpSeoSchema.safeParse({ locale: 'pl-PL' }).success).toBe(false);
-    expect(MvpSeoSchema.safeParse({ localBusiness: { name: 'X', sameAs: ['data:x'] } }).success).toBe(false);
-    expect(MvpSeoSchema.safeParse({ localBusiness: { name: 'X', email: 'nope', sameAs: [] } }).success).toBe(false);
+    expect(
+      MvpSeoSchema.safeParse({ localBusiness: { name: 'X', sameAs: ['data:x'] } }).success,
+    ).toBe(false);
+    expect(
+      MvpSeoSchema.safeParse({ localBusiness: { name: 'X', email: 'nope', sameAs: [] } }).success,
+    ).toBe(false);
     expect(MvpSeoSchema.safeParse({ localBusiness: { name: '', sameAs: [] } }).success).toBe(false);
   });
 });

@@ -54,11 +54,26 @@ export interface BusinessOptOutResult {
  * loser retries and sees the winner's result (REV-257, REV-258). It never calls Stripe: an ended purchased right gets a
  * PENDING `RightRefund` row, and the caller queues the job after the commit.
  */
-export async function optOutInSession(input: BusinessOptOutInput, session: ClientSession, now: Date): Promise<BusinessOptOutResult> {
-  const result: BusinessOptOutResult = { newlyOptedOut: false, rightEnded: false, leadsUnsubscribed: 0, campaignsClosed: 0, addressSuppressed: false };
+export async function optOutInSession(
+  input: BusinessOptOutInput,
+  session: ClientSession,
+  now: Date,
+): Promise<BusinessOptOutResult> {
+  const result: BusinessOptOutResult = {
+    newlyOptedOut: false,
+    rightEnded: false,
+    leadsUnsubscribed: 0,
+    campaignsClosed: 0,
+    addressSuppressed: false,
+  };
   const businessId = input.businessId ? new Types.ObjectId(String(input.businessId)) : undefined;
 
-  if (businessId) await Business.updateOne({ _id: businessId }, { $set: { updatedAt: now } }, { session, timestamps: false });
+  if (businessId)
+    await Business.updateOne(
+      { _id: businessId },
+      { $set: { updatedAt: now } },
+      { session, timestamps: false },
+    );
 
   if (input.recipientEmail?.trim()) {
     const added = await SuppressedAddress.updateOne(
@@ -72,31 +87,50 @@ export async function optOutInSession(input: BusinessOptOutInput, session: Clien
   if (!businessId) return result;
 
   // The first opt-out's time stays
-  const flagged = await Business.updateOne({ _id: businessId, optedOutAt: { $exists: false } }, { $set: { optedOutAt: now } }, { session });
+  const flagged = await Business.updateOne(
+    { _id: businessId, optedOutAt: { $exists: false } },
+    { $set: { optedOutAt: now } },
+    { session },
+  );
   result.newlyOptedOut = flagged.modifiedCount > 0;
 
   const business = await Business.findById(businessId, { contactHold: 1 }, { session }).lean();
   const rightId = business?.contactHold?.rightId;
   if (rightId) {
-    const active = await ContactRight.findOne({ _id: rightId, endedAt: { $exists: false }, expiresAt: { $gt: now } }, null, { session });
+    const active = await ContactRight.findOne(
+      { _id: rightId, endedAt: { $exists: false }, expiresAt: { $gt: now } },
+      null,
+      { session },
+    );
     if (active) {
       await endContactRight(rightId, { at: now, reason: 'opted_out' }, session);
       result.rightEnded = true;
       // `active` was read before the end: its clock is the one granted
-      const refund = await writePendingRightRefund({ right: active, endedAt: now, cause: input.cause ?? 'opt_out', session });
-      if (refund) result.rightRefund = { id: String(refund._id), tenantId: String(refund.tenantId) };
+      const refund = await writePendingRightRefund({
+        right: active,
+        endedAt: now,
+        cause: input.cause ?? 'opt_out',
+        session,
+      });
+      if (refund)
+        result.rightRefund = { id: String(refund._id), tenantId: String(refund.tenantId) };
     }
   }
 
   if (input.withdrawLotStatuses && input.withdrawLotStatuses.length > 0) {
     await Lot.updateMany(
       { businessId, status: { $in: [...input.withdrawLotStatuses] } },
-      { $set: { status: 'WITHDRAWN', withdrawnAt: now, withdrawReason: 'opted_out' }, $unset: { live: '', reservation: '' } },
+      {
+        $set: { status: 'WITHDRAWN', withdrawnAt: now, withdrawReason: 'opted_out' },
+        $unset: { live: '', reservation: '' },
+      },
       { session },
     );
   }
 
-  const leadIds = (await Lead.find({ businessId }, { _id: 1 }, { session }).lean()).map((lead) => lead._id);
+  const leadIds = (await Lead.find({ businessId }, { _id: 1 }, { session }).lean()).map(
+    (lead) => lead._id,
+  );
   const leads = await Lead.updateMany(
     { businessId, status: { $in: [...input.unsubscribableStatuses] } },
     { $set: { status: 'UNSUBSCRIBED' }, $addToSet: { tags: 'unsubscribed' } },
@@ -115,7 +149,9 @@ export async function optOutInSession(input: BusinessOptOutInput, session: Clien
   return result;
 }
 
-export async function recordBusinessOptOut(input: BusinessOptOutInput): Promise<BusinessOptOutResult> {
+export async function recordBusinessOptOut(
+  input: BusinessOptOutInput,
+): Promise<BusinessOptOutResult> {
   const now = input.now ?? new Date();
   let result!: BusinessOptOutResult;
   // A retried transaction starts from zero again: the core builds a fresh result each time
@@ -126,12 +162,19 @@ export async function recordBusinessOptOut(input: BusinessOptOutInput): Promise<
 }
 
 /** Whether the address (any case, any business) is on the suppression list; false for a missing or empty address */
-export async function isAddressSuppressed(email: string | undefined, session?: ClientSession): Promise<boolean> {
+export async function isAddressSuppressed(
+  email: string | undefined,
+  session?: ClientSession,
+): Promise<boolean> {
   if (!email?.trim()) return false;
-  return Boolean(await SuppressedAddress.exists({ hash: hashAddress(email) }).session(session ?? null));
+  return Boolean(
+    await SuppressedAddress.exists({ hash: hashAddress(email) }).session(session ?? null),
+  );
 }
 
-export async function isBusinessOptedOut(businessId: Types.ObjectId | string | undefined): Promise<boolean> {
+export async function isBusinessOptedOut(
+  businessId: Types.ObjectId | string | undefined,
+): Promise<boolean> {
   if (!businessId) return false;
   return Boolean(await Business.exists({ _id: businessId, optedOutAt: { $exists: true } }));
 }

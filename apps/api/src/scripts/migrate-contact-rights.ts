@@ -14,7 +14,9 @@ import { env } from '../config/env.js';
 async function main() {
   const apply = process.argv.includes('--apply');
   await mongoose.connect(env.MONGODB_URI);
-  console.log(`[Migrate] ${redactMongoUri(env.MONGODB_URI)} — ${apply ? 'APPLY' : 'dry run (pass --apply to write)'}`);
+  console.log(
+    `[Migrate] ${redactMongoUri(env.MONGODB_URI)} — ${apply ? 'APPLY' : 'dry run (pass --apply to write)'}`,
+  );
   const report = await migrateContactRights({
     apply,
     durations: { rightDays: env.CONTACT_RIGHT_DAYS, cooldownDays: env.CONTACT_COOLDOWN_DAYS },
@@ -26,7 +28,9 @@ async function main() {
       `${report.addressesToSuppress} address hash(es) ${apply ? 'suppressed' : 'to suppress'}`,
   );
   for (const c of report.conflicts) {
-    console.warn(`[Migrate] business ${c.businessId}: lead ${c.keptLeadId} keeps the right; other studios' leads ${c.otherLeadIds.join(', ')} are left unchanged`);
+    console.warn(
+      `[Migrate] business ${c.businessId}: lead ${c.keptLeadId} keeps the right; other studios' leads ${c.otherLeadIds.join(', ')} are left unchanged`,
+    );
   }
 }
 

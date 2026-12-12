@@ -69,6 +69,10 @@ jobs:
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
+      # REV-272: Prettier, before the slow steps; `npm run format` fixes it locally
+      - name: Format check
+        run: npm run format:check
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 

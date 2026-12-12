@@ -8,12 +8,19 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const ALLOWED_CALLS = new Set(['create', 'find', 'findOne', 'findById', 'countDocuments']);
-const EXEMPT = [/^packages\/db\/src\/ledger\.ts$/, /^packages\/db\/src\/models\/LedgerEntry\.model\.ts$/, /(^|\/)__tests__\//, /\.spec\.ts$/];
+const EXEMPT = [
+  /^packages\/db\/src\/ledger\.ts$/,
+  /^packages\/db\/src\/models\/LedgerEntry\.model\.ts$/,
+  /(^|\/)__tests__\//,
+  /\.spec\.ts$/,
+];
 
 const USE = /\bLedgerEntry\s*\.\s*([a-zA-Z]+)/g;
 
 export function ledgerViolations(file: string, source: string): string[] {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/\/\/.*$/gm, '')
+  const code = source
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/\/\/.*$/gm, '')
     // An import path (`./models/LedgerEntry.model.js`) is not a use
     .replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '""');
   return Array.from(code.matchAll(USE))
@@ -45,10 +52,14 @@ describe('ledger is written only through appendLedgerEntry (REV-234)', () => {
   });
 
   it('the scanner catches a planted update and ignores a comment', () => {
-    expect(ledgerViolations('x.ts', 'await LedgerEntry.updateOne({}, {});\nawait LedgerEntry.collection.deleteMany({});')).toEqual([
-      'x.ts: LedgerEntry.updateOne',
-      'x.ts: LedgerEntry.collection',
-    ]);
-    expect(ledgerViolations('x.ts', '// LedgerEntry.deleteOne\nawait LedgerEntry.find({});')).toEqual([]);
+    expect(
+      ledgerViolations(
+        'x.ts',
+        'await LedgerEntry.updateOne({}, {});\nawait LedgerEntry.collection.deleteMany({});',
+      ),
+    ).toEqual(['x.ts: LedgerEntry.updateOne', 'x.ts: LedgerEntry.collection']);
+    expect(
+      ledgerViolations('x.ts', '// LedgerEntry.deleteOne\nawait LedgerEntry.find({});'),
+    ).toEqual([]);
   });
 });

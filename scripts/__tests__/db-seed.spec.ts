@@ -7,7 +7,9 @@ describe('describeError (REV-199)', () => {
   });
 
   it('reads the code and inner errors of a message-less AggregateError', () => {
-    const refused = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:9000'), { code: 'ECONNREFUSED' });
+    const refused = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:9000'), {
+      code: 'ECONNREFUSED',
+    });
     const error = Object.assign(new AggregateError([refused], ''), { code: 'ECONNREFUSED' });
     expect(describeError(error)).toBe('ECONNREFUSED; connect ECONNREFUSED 127.0.0.1:9000');
   });

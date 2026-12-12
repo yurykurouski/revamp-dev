@@ -18,19 +18,24 @@ export interface LedgerEntryInput {
   reason?: string;
 }
 
-export type AppendLedgerResult = { duplicate: false; entry: ILedgerEntryDocument } | { duplicate: true };
+export type AppendLedgerResult =
+  { duplicate: false; entry: ILedgerEntryDocument } | { duplicate: true };
 
 /**
  * Inserts one entry. A replayed Stripe event (same `stripeEventId`) or a second creation, success or refund entry of one
  * reservation is `{ duplicate: true }` and writes nothing. Inside a transaction (`session`) a duplicate aborts the
  * transaction, so a caller in one guards it first (the reservation's compare-and-set does) and a duplicate there throws.
  */
-export async function appendLedgerEntry(entry: LedgerEntryInput, session?: ClientSession): Promise<AppendLedgerResult> {
+export async function appendLedgerEntry(
+  entry: LedgerEntryInput,
+  session?: ClientSession,
+): Promise<AppendLedgerResult> {
   try {
     const [created] = await LedgerEntry.create([entry], { session });
     return { duplicate: false, entry: created! };
   } catch (error) {
-    if (!session && (error as { code?: unknown } | null)?.code === 11000) return { duplicate: true };
+    if (!session && (error as { code?: unknown } | null)?.code === 11000)
+      return { duplicate: true };
     throw error;
   }
 }

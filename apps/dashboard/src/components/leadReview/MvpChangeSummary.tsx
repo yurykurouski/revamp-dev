@@ -10,7 +10,11 @@ import SpeedIcon from '@mui/icons-material/Speed';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import { useTranslation } from 'react-i18next';
 import type { IAuditDetail, IMvpProjectDetail } from '../../api/client.js';
-import { isMvpChangeSummaryEmpty, MvpChangeSummary as Summary, summarizeMvpChanges } from '../../utils/mvpChanges.js';
+import {
+  isMvpChangeSummaryEmpty,
+  MvpChangeSummary as Summary,
+  summarizeMvpChanges,
+} from '../../utils/mvpChanges.js';
 import { COMPLETENESS_STATUS_COLOR } from '../../utils/completeness.js';
 
 type Tone = 'success' | 'info' | 'warning' | 'error' | 'default';
@@ -25,13 +29,13 @@ interface MvpChangeSummaryProps {
 }
 
 /** One kind of change: an icon tile, its name, a tag saying what happened, and the details */
-const ChangeCard: React.FC<{ icon: React.ReactElement; title: string; tag?: Tag; wide?: boolean; children: React.ReactNode }> = ({
-  icon,
-  title,
-  tag,
-  wide,
-  children,
-}) => {
+const ChangeCard: React.FC<{
+  icon: React.ReactElement;
+  title: string;
+  tag?: Tag;
+  wide?: boolean;
+  children: React.ReactNode;
+}> = ({ icon, title, tag, wide, children }) => {
   const tone = tag && tag.tone !== 'default' ? tag.tone : 'primary';
   return (
     <Box
@@ -69,21 +73,38 @@ const ChangeCard: React.FC<{ icon: React.ReactElement; title: string; tag?: Tag;
         <Typography variant="caption" component="h4" sx={{ fontWeight: 700, flexGrow: 1, m: 0 }}>
           {title}
         </Typography>
-        {tag && <Chip label={tag.label} size="small" color={tag.tone} sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700 }} />}
+        {tag && (
+          <Chip
+            label={tag.label}
+            size="small"
+            color={tag.tone}
+            sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700 }}
+          />
+        )}
       </Box>
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }}>{children}</Box>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }}>
+        {children}
+      </Box>
     </Box>
   );
 };
 
 const Text: React.FC<{ children: React.ReactNode; muted?: boolean }> = ({ children, muted }) => (
-  <Typography variant="caption" color={muted ? 'text.secondary' : 'text.primary'} sx={{ overflowWrap: 'anywhere' }}>
+  <Typography
+    variant="caption"
+    color={muted ? 'text.secondary' : 'text.primary'}
+    sx={{ overflowWrap: 'anywhere' }}
+  >
     {children}
   </Typography>
 );
 
 /** A number worth reading at a glance, with what it counts */
-const Stat: React.FC<{ value: React.ReactNode; label: string; before?: React.ReactNode }> = ({ value, label, before }) => (
+const Stat: React.FC<{ value: React.ReactNode; label: string; before?: React.ReactNode }> = ({
+  value,
+  label,
+  before,
+}) => (
   <Box sx={{ display: 'flex', flexDirection: 'column' }}>
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
       {before !== undefined && (
@@ -92,10 +113,11 @@ const Stat: React.FC<{ value: React.ReactNode; label: string; before?: React.Rea
             variant="h6"
             component="span"
             sx={{
-              color: "text.secondary",
+              color: 'text.secondary',
               fontWeight: 700,
-              lineHeight: 1.2
-            }}>
+              lineHeight: 1.2,
+            }}
+          >
             {before}
           </Typography>
           <ArrowForwardIcon aria-hidden sx={{ fontSize: 16, color: 'text.secondary' }} />
@@ -105,10 +127,11 @@ const Stat: React.FC<{ value: React.ReactNode; label: string; before?: React.Rea
         variant="h6"
         component="span"
         sx={{
-          color: "primary.main",
+          color: 'primary.main',
           fontWeight: 800,
-          lineHeight: 1.2
-        }}>
+          lineHeight: 1.2,
+        }}
+      >
         {value}
       </Typography>
     </Box>
@@ -119,7 +142,8 @@ const Stat: React.FC<{ value: React.ReactNode; label: string; before?: React.Rea
 const SummaryCards: React.FC<{ summary: Summary }> = ({ summary }) => {
   const { t } = useTranslation();
   const { standards, accessibility, performance, businessData, design } = summary;
-  const fieldLabel = (field: string) => t(`completeness.fields.${field}` as 'completeness.fields.phone');
+  const fieldLabel = (field: string) =>
+    t(`completeness.fields.${field}` as 'completeness.fields.phone');
   const checkLabel = (check: string) => t(`seo.checks.${check}` as 'seo.checks.https');
   const standardsTag: Tag | undefined = standards
     ? standards.regressed.length > 0
@@ -132,18 +156,33 @@ const SummaryCards: React.FC<{ summary: Summary }> = ({ summary }) => {
   return (
     <Box
       component="ul"
-      sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 1.25 }}
+      sx={{
+        listStyle: 'none',
+        m: 0,
+        p: 0,
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+        gap: 1.25,
+      }}
     >
       {standards && (
         <ChangeCard icon={<TravelExploreIcon />} title={t('mvpChanges.seo')} tag={standardsTag}>
           <Stat
             before={standards.originalScore}
             value={standards.mvpScore}
-            label={t(standards.originalScore !== undefined ? 'mvpChanges.seoScore' : 'mvpChanges.seoMvpScore')}
+            label={t(
+              standards.originalScore !== undefined
+                ? 'mvpChanges.seoScore'
+                : 'mvpChanges.seoMvpScore',
+            )}
           />
-          {standards.fixed.length > 0 && <Text>{t('seo.fixed', { checks: standards.fixed.map(checkLabel).join(', ') })}</Text>}
+          {standards.fixed.length > 0 && (
+            <Text>{t('seo.fixed', { checks: standards.fixed.map(checkLabel).join(', ') })}</Text>
+          )}
           {standards.regressed.length > 0 && (
-            <Text muted>{t('seo.regressed', { checks: standards.regressed.map(checkLabel).join(', ') })}</Text>
+            <Text muted>
+              {t('seo.regressed', { checks: standards.regressed.map(checkLabel).join(', ') })}
+            </Text>
           )}
         </ChangeCard>
       )}
@@ -153,10 +192,18 @@ const SummaryCards: React.FC<{ summary: Summary }> = ({ summary }) => {
           {performance.lcp || performance.cls ? (
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5 }}>
               {performance.lcp && (
-                <Stat before={performance.lcp.original?.toFixed(1)} value={performance.lcp.mvp.toFixed(1)} label={t('mvpChanges.lcp')} />
+                <Stat
+                  before={performance.lcp.original?.toFixed(1)}
+                  value={performance.lcp.mvp.toFixed(1)}
+                  label={t('mvpChanges.lcp')}
+                />
               )}
               {performance.cls && (
-                <Stat before={performance.cls.original?.toFixed(2)} value={performance.cls.mvp.toFixed(2)} label={t('mvpChanges.cls')} />
+                <Stat
+                  before={performance.cls.original?.toFixed(2)}
+                  value={performance.cls.mvp.toFixed(2)}
+                  label={t('mvpChanges.cls')}
+                />
               )}
             </Box>
           ) : (
@@ -177,7 +224,10 @@ const SummaryCards: React.FC<{ summary: Summary }> = ({ summary }) => {
         <ChangeCard
           icon={<FactCheckIcon />}
           title={t('mvpChanges.businessData')}
-          tag={{ label: t('mvpChanges.tags.issues', { count: businessData.issues.length }), tone: 'error' }}
+          tag={{
+            label: t('mvpChanges.tags.issues', { count: businessData.issues.length }),
+            tone: 'error',
+          }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <LinearProgress
@@ -187,11 +237,16 @@ const SummaryCards: React.FC<{ summary: Summary }> = ({ summary }) => {
               aria-label={t('mvpChanges.businessData')}
               sx={{ flexGrow: 1, height: 6, borderRadius: 3 }}
             />
-            <Typography variant="caption" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+            <Typography
+              variant="caption"
+              sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+            >
               {businessData.kept}/{businessData.checked}
             </Typography>
           </Box>
-          <Text muted>{t('mvpChanges.dataKept', { kept: businessData.kept, checked: businessData.checked })}</Text>
+          <Text muted>
+            {t('mvpChanges.dataKept', { kept: businessData.kept, checked: businessData.checked })}
+          </Text>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
             {/* A field can fail more than once, even with the same status (several unsourced phones) */}
             {businessData.issues.map(({ field, status }, idx) => (
@@ -212,16 +267,20 @@ const SummaryCards: React.FC<{ summary: Summary }> = ({ summary }) => {
         <ChangeCard icon={<AutoAwesomeIcon />} title={t('mvpChanges.design.title')} wide>
           <Text muted>{t('mvpChanges.design.caption')}</Text>
           {design.controlsApplied && <Text>{t('mvpChanges.design.controlsApplied')}</Text>}
-          <Box component="ul" sx={{ m: 0, pl: 2.5, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+          <Box
+            component="ul"
+            sx={{ m: 0, pl: 2.5, display: 'flex', flexDirection: 'column', gap: 0.75 }}
+          >
             {design.changes.map(({ change, reason }, idx) => (
               <Box component="li" key={idx} sx={{ display: 'flex', flexDirection: 'column' }}>
                 <Typography
                   variant="caption"
                   sx={{
-                    color: "text.primary",
+                    color: 'text.primary',
                     fontWeight: 600,
-                    overflowWrap: 'anywhere'
-                  }}>
+                    overflowWrap: 'anywhere',
+                  }}
+                >
                   {change}
                 </Typography>
                 <Text muted>{reason}</Text>
@@ -246,9 +305,18 @@ export const MvpChangeSummary: React.FC<MvpChangeSummaryProps> = ({ mvp, audit }
   if (!summary) return null;
 
   return (
-    <Box component="section" aria-labelledby="mvp-changes-title" sx={{ px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+    <Box
+      component="section"
+      aria-labelledby="mvp-changes-title"
+      sx={{ px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider' }}
+    >
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-        <Typography id="mvp-changes-title" variant="subtitle2" component="h3" sx={{ fontWeight: 700 }}>
+        <Typography
+          id="mvp-changes-title"
+          variant="subtitle2"
+          component="h3"
+          sx={{ fontWeight: 700 }}
+        >
           {t('mvpChanges.title')}
         </Typography>
         <Button
@@ -265,9 +333,12 @@ export const MvpChangeSummary: React.FC<MvpChangeSummaryProps> = ({ mvp, audit }
       <Collapse in={open}>
         <Box id="mvp-changes-body" sx={{ pt: 1, pb: 0.5, maxHeight: 520, overflowY: 'auto' }}>
           {isMvpChangeSummaryEmpty(summary) ? (
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {t('mvpChanges.empty')}
             </Typography>
           ) : (

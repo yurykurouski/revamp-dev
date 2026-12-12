@@ -8,7 +8,9 @@ const NUXT_HEAD =
 describe('withoutPreloadLinks', () => {
   it('should drop preload and modulepreload links and keep every other tag', () => {
     const html = `<head>${NUXT_HEAD}<link rel="stylesheet" href="/a.css"><link rel="canonical" href="/x"></head>`;
-    expect(withoutPreloadLinks(html)).toBe('<head><link rel="stylesheet" href="/a.css"><link rel="canonical" href="/x"></head>');
+    expect(withoutPreloadLinks(html)).toBe(
+      '<head><link rel="stylesheet" href="/a.css"><link rel="canonical" href="/x"></head>',
+    );
   });
 
   it('should leave markup without preload links unchanged', () => {
@@ -22,7 +24,10 @@ describe('withHtmlDocument', () => {
     const onUnhandled = (reason: unknown) => unhandled.push(reason);
     process.on('unhandledRejection', onUnhandled);
     try {
-      const title = withHtmlDocument(`<html><head>${NUXT_HEAD}<title>Nuxt</title></head></html>`, (doc) => doc.title);
+      const title = withHtmlDocument(
+        `<html><head>${NUXT_HEAD}<title>Nuxt</title></head></html>`,
+        (doc) => doc.title,
+      );
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(title).toBe('Nuxt');
       expect(unhandled).toEqual([]);

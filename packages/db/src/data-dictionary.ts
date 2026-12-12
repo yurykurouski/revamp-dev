@@ -39,17 +39,41 @@ function schemaPaths(schema: Schema, prefix = ''): string[] {
 /** Every field path of the eighteen models, per MongoDB collection, without ids, the version key and timestamps */
 export function modelFieldPaths(): Record<string, string[]> {
   return Object.fromEntries(
-    [Lead, Audit, MvpProject, EmailCampaign, AnalyticsEvent, Organization, User, Membership, Invitation, Business, Lot, Interest, PlatformScan, LotReservation, LedgerEntry, OwnerRequest, PlatformEmail, RightRefund].map((model) => [model.collection.collectionName, schemaPaths(model.schema)]),
+    [
+      Lead,
+      Audit,
+      MvpProject,
+      EmailCampaign,
+      AnalyticsEvent,
+      Organization,
+      User,
+      Membership,
+      Invitation,
+      Business,
+      Lot,
+      Interest,
+      PlatformScan,
+      LotReservation,
+      LedgerEntry,
+      OwnerRequest,
+      PlatformEmail,
+      RightRefund,
+    ].map((model) => [model.collection.collectionName, schemaPaths(model.schema)]),
   );
 }
 
 /** The Markdown under the heading that names `collection` in backticks, up to the next heading of the same or a higher level */
 function sectionOf(markdown: string, collection: string): string | undefined {
   const lines = markdown.split('\n');
-  const start = lines.findIndex((line) => /^#{1,6}\s/.test(line) && line.includes(`\`${collection}\``));
+  const start = lines.findIndex(
+    (line) => /^#{1,6}\s/.test(line) && line.includes(`\`${collection}\``),
+  );
   if (start < 0) return undefined;
   const level = /^(#+)/.exec(lines[start] ?? '')?.[1]?.length ?? 6;
-  const end = lines.findIndex((line, i) => i > start && /^(#+)\s/.test(line) && (/^(#+)/.exec(line)?.[1]?.length ?? 7) <= level);
+  const end = lines.findIndex(
+    (line, i) =>
+      i > start && /^(#+)\s/.test(line) && (/^(#+)/.exec(line)?.[1]?.length ?? 7) <= level,
+  );
   return lines.slice(start + 1, end < 0 ? undefined : end).join('\n');
 }
 
@@ -59,18 +83,26 @@ function sectionOf(markdown: string, collection: string): string | undefined {
  * name are on one line (`| \`scores\` | … \`total\` |`), so a value elsewhere in the section that happens to share the
  * last name (`design` in an enum list) does not count
  */
-export function undocumentedFields(markdown: string, paths: Record<string, string[]> = modelFieldPaths()): string[] {
+export function undocumentedFields(
+  markdown: string,
+  paths: Record<string, string[]> = modelFieldPaths(),
+): string[] {
   const missing: string[] = [];
   for (const [collection, fields] of Object.entries(paths)) {
     const section = sectionOf(markdown, collection);
-    const namesOf = (text: string) => new Set(Array.from(text.matchAll(/`([^`]+)`/g), (m) => (m[1] ?? '').trim()));
+    const namesOf = (text: string) =>
+      new Set(Array.from(text.matchAll(/`([^`]+)`/g), (m) => (m[1] ?? '').trim()));
     const named = namesOf(section ?? '');
     const lines = (section ?? '').split('\n').map(namesOf);
     for (const field of fields) {
       const parts = field.split('.');
       const last = parts[parts.length - 1] ?? field;
       const parent = parts[parts.length - 2];
-      const documented = named.has(field) || (parent === undefined ? named.has(last) : lines.some((line) => line.has(parent) && line.has(last)));
+      const documented =
+        named.has(field) ||
+        (parent === undefined
+          ? named.has(last)
+          : lines.some((line) => line.has(parent) && line.has(last)));
       if (!documented) missing.push(`${collection}.${field}`);
     }
   }

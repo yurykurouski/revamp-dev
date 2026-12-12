@@ -4,9 +4,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../queues/audit.queue.js');
 vi.mock('../queues/ai.queue.js', () => ({ addAiGenerationJob: vi.fn(), aiGenerationQueue: {} }));
 vi.mock('../queues/deploy.queue.js', () => ({ deployQueue: {} }));
-vi.mock('../queues/email.queue.js', () => ({ addEmailDispatchJob: vi.fn(), calculateDispatchDelay: vi.fn(), emailQueue: {} }));
+vi.mock('../queues/email.queue.js', () => ({
+  addEmailDispatchJob: vi.fn(),
+  calculateDispatchDelay: vi.fn(),
+  emailQueue: {},
+}));
 vi.mock('../queues/email-test.queue.js', () => ({ sendTestEmailJob: vi.fn() }));
-vi.mock('../queues/mvp-page.queue.js', () => ({ runMvpPageJob: vi.fn(), MVP_PAGE_CHANGE_WAIT_MS: 420_000, MVP_PAGE_PUBLISH_WAIT_MS: 120_000 }));
+vi.mock('../queues/mvp-page.queue.js', () => ({
+  runMvpPageJob: vi.fn(),
+  MVP_PAGE_CHANGE_WAIT_MS: 420_000,
+  MVP_PAGE_PUBLISH_WAIT_MS: 120_000,
+}));
 
 afterEach(() => {
   vi.unstubAllEnvs();

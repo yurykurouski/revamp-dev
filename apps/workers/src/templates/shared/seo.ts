@@ -7,7 +7,12 @@ const LT_ESCAPE = '\\' + 'u003c';
 /** The Schema.org `LocalBusiness` JSON-LD (REV-118), from the verified contacts only */
 export function localBusinessJsonLd(business: NonNullable<IMvpSeo['localBusiness']>): string {
   const { sameAs, ...fields } = business;
-  const json = JSON.stringify({ '@context': 'https://schema.org', '@type': 'LocalBusiness', ...fields, ...(sameAs.length ? { sameAs } : {}) });
+  const json = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'LocalBusiness',
+    ...fields,
+    ...(sameAs.length ? { sameAs } : {}),
+  });
   return json.replace(/</g, LT_ESCAPE);
 }
 
@@ -26,6 +31,8 @@ export function seoHeadTags(seo: IMvpSeo, title: string, description = seo.descr
     meta('property', 'og:image', seo.image),
     meta('property', 'og:locale', seo.locale),
     meta('property', 'og:site_name', seo.localBusiness?.name),
-    seo.localBusiness ? `\n  <script type="application/ld+json">${localBusinessJsonLd(seo.localBusiness)}</script>` : '',
+    seo.localBusiness
+      ? `\n  <script type="application/ld+json">${localBusinessJsonLd(seo.localBusiness)}</script>`
+      : '',
   ].join('');
 }

@@ -18,7 +18,11 @@ export const OwnerCheckPage: React.FC = () => {
   const form = useOwnerCheckForm();
 
   return (
-    <PublicPageShell title={t('ownerCheck.title')} subtitle={form.state === 'ready' ? t('ownerCheck.intro') : undefined} focusKey={form.state === 'loading' ? undefined : form.state}>
+    <PublicPageShell
+      title={t('ownerCheck.title')}
+      subtitle={form.state === 'ready' ? t('ownerCheck.intro') : undefined}
+      focusKey={form.state === 'loading' ? undefined : form.state}
+    >
       {form.state === 'loading' && (
         <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <CircularProgress size={18} />
@@ -45,7 +49,12 @@ export const OwnerCheckPage: React.FC = () => {
                 </Button>
               }
             >
-              <Typography variant="body2" component={RouterLink} to={ownerRequestPath(form.remembered.viewToken)} sx={{ color: 'inherit' }}>
+              <Typography
+                variant="body2"
+                component={RouterLink}
+                to={ownerRequestPath(form.remembered.viewToken)}
+                sx={{ color: 'inherit' }}
+              >
                 {t('ownerCheck.continue', { domain: form.remembered.domain })}
               </Typography>
             </Alert>
@@ -59,14 +68,20 @@ export const OwnerCheckPage: React.FC = () => {
               void form.submit();
             }}
           >
-            {form.formError != null && <Alert severity="error">{ownerCheckErrorMessage(t, form.formError)}</Alert>}
+            {form.formError != null && (
+              <Alert severity="error">{ownerCheckErrorMessage(t, form.formError)}</Alert>
+            )}
             <TextField
               name="url"
               label={t('ownerCheck.fields.url')}
               value={form.values.url}
               onChange={(e) => form.setValue('url', e.target.value)}
               error={!!form.fieldErrors.url}
-              helperText={form.fieldErrors.url ? t('ownerCheck.errors.validation') : t('ownerCheck.fields.urlHint')}
+              helperText={
+                form.fieldErrors.url
+                  ? t('ownerCheck.errors.validation')
+                  : t('ownerCheck.fields.urlHint')
+              }
               autoComplete="url"
               inputMode="url"
               required
@@ -94,8 +109,19 @@ export const OwnerCheckPage: React.FC = () => {
               autoComplete="address-level2"
               required
             />
-            <TurnstileWidget siteKey={form.siteKey} resetKey={form.resetKey} onToken={form.setCaptchaToken} />
-            <Button type="submit" variant="contained" disabled={!form.canSubmit} startIcon={form.submitting ? <CircularProgress size={16} color="inherit" /> : undefined}>
+            <TurnstileWidget
+              siteKey={form.siteKey}
+              resetKey={form.resetKey}
+              onToken={form.setCaptchaToken}
+            />
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={!form.canSubmit}
+              startIcon={
+                form.submitting ? <CircularProgress size={16} color="inherit" /> : undefined
+              }
+            >
               {form.submitting ? t('ownerCheck.submitting') : t('ownerCheck.submit')}
             </Button>
           </Stack>

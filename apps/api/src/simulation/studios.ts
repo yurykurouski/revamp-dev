@@ -15,7 +15,10 @@ export interface SimStudio {
 }
 
 /** Sensitivity axis: the mean budget per release slot, EUR 25 and EUR 75 */
-export const BUDGET_LEVELS_CENTS: readonly number[] = [BUDGET_PER_RELEASE_CENTS, 3 * BUDGET_PER_RELEASE_CENTS];
+export const BUDGET_LEVELS_CENTS: readonly number[] = [
+  BUDGET_PER_RELEASE_CENTS,
+  3 * BUDGET_PER_RELEASE_CENTS,
+];
 
 export function generateStudios(
   rng: Rng,

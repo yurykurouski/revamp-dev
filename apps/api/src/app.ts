@@ -23,7 +23,9 @@ export const createApp = (): Express => {
   app.use(cors(createCorsOptionsDelegate(env)));
   // REV-234: Stripe signs the exact bytes of its webhook body, so that one path is read raw by its own route
   const json = express.json({ limit: '10mb' });
-  app.use((req, res, next) => (req.path === `${env.API_PREFIX}/payments/webhook` ? next() : json(req, res, next)));
+  app.use((req, res, next) =>
+    req.path === `${env.API_PREFIX}/payments/webhook` ? next() : json(req, res, next),
+  );
   app.use(express.urlencoded({ extended: true }));
 
   // REV-220: Prometheus scrape endpoint, outside the API prefix

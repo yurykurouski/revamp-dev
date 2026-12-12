@@ -1,6 +1,11 @@
 import { UnrecoverableError } from 'bullmq';
 import Stripe from 'stripe';
-import { markRightRefundCreated, markRightRefundFailed, markRightRefundSucceeded, type IRightRefundDocument } from '@revamp/db';
+import {
+  markRightRefundCreated,
+  markRightRefundFailed,
+  markRightRefundSucceeded,
+  type IRightRefundDocument,
+} from '@revamp/db';
 import type { IPartialRefundJobData } from '@revamp/shared-types';
 import { rightRefundStatusesInto } from '@revamp/validation';
 import { env } from '../config/env.js';
@@ -11,14 +16,16 @@ import { jobTenant } from '../tenant.js';
 // `RightRefund` row PENDING in its own transaction; this job runs after the commit, never inside a transaction. Never log
 // the key or the idempotency key. Logs name ids only.
 
-export type PartialRefundOutcome = 'created' | 'succeeded' | 'failed' | 'not_configured' | 'noop' | 'missing';
+export type PartialRefundOutcome =
+  'created' | 'succeeded' | 'failed' | 'not_configured' | 'noop' | 'missing';
 
 export interface PartialRefundDeps {
   secretKey?: string | undefined;
   stripe?: Pick<Stripe, 'refunds'>;
 }
 
-const clip = (text: unknown, max = 300): string => (typeof text === 'string' && text.trim() ? text.trim().slice(0, max) : '');
+const clip = (text: unknown, max = 300): string =>
+  typeof text === 'string' && text.trim() ? text.trim().slice(0, max) : '';
 
 /**
  * Makes the refund of one row. Order: the row (missing is not an error), the tenant (a job for another studio's row is refused
@@ -28,7 +35,10 @@ const clip = (text: unknown, max = 300): string => (typeof text === 'string' && 
  * PaymentIntent's refunds and adopts the one that carries this row's id). A refusal by Stripe is FAILED; any other error is
  * thrown so BullMQ retries it, and after the last attempt the sweep queues the row again.
  */
-export async function processPartialRefundJob(data: IPartialRefundJobData, deps: PartialRefundDeps = {}): Promise<{ outcome: PartialRefundOutcome }> {
+export async function processPartialRefundJob(
+  data: IPartialRefundJobData,
+  deps: PartialRefundDeps = {},
+): Promise<{ outcome: PartialRefundOutcome }> {
   const tenant = jobTenant(data.tenantId);
   const row = await RightRefund.findById(data.rightRefundId);
   if (!row) {
@@ -36,7 +46,9 @@ export async function processPartialRefundJob(data: IPartialRefundJobData, deps:
     return { outcome: 'missing' };
   }
   if (String(row.tenantId) !== String(tenant)) {
-    throw new UnrecoverableError('The job belongs to another studio than its refund; nothing was written');
+    throw new UnrecoverableError(
+      'The job belongs to another studio than its refund; nothing was written',
+    );
   }
   if (row.status !== 'PENDING') return { outcome: 'noop' };
   const id = String(row._id);
@@ -48,7 +60,11 @@ export async function processPartialRefundJob(data: IPartialRefundJobData, deps:
   }
   const failInto = rightRefundStatusesInto('FAILED');
   if (!row.paymentIntentId) {
-    await markRightRefundFailed({ id: row._id, failure: { code: 'no_payment', message: 'The right was bought without a recorded payment' }, into: failInto });
+    await markRightRefundFailed({
+      id: row._id,
+      failure: { code: 'no_payment', message: 'The right was bought without a recorded payment' },
+      into: failInto,
+    });
     console.error(`[PartialRefund] Refund ${id} has no payment; it is FAILED`);
     return { outcome: 'failed' };
   }
@@ -56,32 +72,55 @@ export async function processPartialRefundJob(data: IPartialRefundJobData, deps:
   const stripe = deps.stripe ?? new Stripe(secretKey);
   let refund: { id: string; status: string | null; failure_reason?: string | null };
   try {
-    const existing = (await stripe.refunds.list({ payment_intent: row.paymentIntentId, limit: 100 })).data.find((r) => r.metadata?.['rightRefundId'] === id);
+    const existing = (
+      await stripe.refunds.list({ payment_intent: row.paymentIntentId, limit: 100 })
+    ).data.find((r) => r.metadata?.['rightRefundId'] === id);
     refund =
       existing ??
       (await stripe.refunds.create(
-        { payment_intent: row.paymentIntentId, amount: row.amountCents, metadata: { rightRefundId: id, rightId: String(row.rightId) } },
+        {
+          payment_intent: row.paymentIntentId,
+          amount: row.amountCents,
+          metadata: { rightRefundId: id, rightId: String(row.rightId) },
+        },
         { idempotencyKey: `partial-refund-${String(row.rightId)}` },
       ));
   } catch (error) {
     const failure = error as { type?: unknown; code?: unknown; message?: unknown } | null;
     if (failure?.type !== 'StripeInvalidRequestError') throw error;
-    const code = typeof failure.code === 'string' && failure.code ? failure.code.slice(0, 100) : 'stripe_refused';
-    await markRightRefundFailed({ id: row._id, failure: { code, message: clip(failure.message) || 'Stripe refused the refund' }, into: failInto });
+    const code =
+      typeof failure.code === 'string' && failure.code
+        ? failure.code.slice(0, 100)
+        : 'stripe_refused';
+    await markRightRefundFailed({
+      id: row._id,
+      failure: { code, message: clip(failure.message) || 'Stripe refused the refund' },
+      into: failInto,
+    });
     console.error(`[PartialRefund] Stripe refused refund ${id}: ${code}`);
     return { outcome: 'failed' };
   }
 
-  await markRightRefundCreated({ id: row._id, refundId: refund.id, into: rightRefundStatusesInto('CREATED') });
+  await markRightRefundCreated({
+    id: row._id,
+    refundId: refund.id,
+    into: rightRefundStatusesInto('CREATED'),
+  });
   if (refund.status === 'succeeded') {
-    await markRightRefundSucceeded({ refundId: refund.id, into: rightRefundStatusesInto('SUCCEEDED') });
+    await markRightRefundSucceeded({
+      refundId: refund.id,
+      into: rightRefundStatusesInto('SUCCEEDED'),
+    });
     console.log(`[PartialRefund] Refund ${id} succeeded`);
     return { outcome: 'succeeded' };
   }
   if (refund.status === 'failed' || refund.status === 'canceled') {
     await markRightRefundFailed({
       refundId: refund.id,
-      failure: { code: `stripe_${refund.status}`, message: clip(refund.failure_reason) || `The refund was ${refund.status}` },
+      failure: {
+        code: `stripe_${refund.status}`,
+        message: clip(refund.failure_reason) || `The refund was ${refund.status}`,
+      },
       into: failInto,
     });
     return { outcome: 'failed' };
@@ -102,13 +141,19 @@ export async function reconcileCreatedPartialRefund(
   if (!secretKey || !row.refundId) return 'not_configured';
   const refund = await (deps.stripe ?? new Stripe(secretKey)).refunds.retrieve(row.refundId);
   if (refund.status === 'succeeded') {
-    await markRightRefundSucceeded({ refundId: refund.id, into: rightRefundStatusesInto('SUCCEEDED') });
+    await markRightRefundSucceeded({
+      refundId: refund.id,
+      into: rightRefundStatusesInto('SUCCEEDED'),
+    });
     return 'succeeded';
   }
   if (refund.status === 'failed' || refund.status === 'canceled') {
     await markRightRefundFailed({
       refundId: refund.id,
-      failure: { code: `stripe_${refund.status}`, message: clip(refund.failure_reason) || `The refund was ${refund.status}` },
+      failure: {
+        code: `stripe_${refund.status}`,
+        message: clip(refund.failure_reason) || `The refund was ${refund.status}`,
+      },
       into: rightRefundStatusesInto('FAILED'),
     });
     return 'failed';

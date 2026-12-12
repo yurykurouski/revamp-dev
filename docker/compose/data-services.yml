@@ -17,7 +17,7 @@
 # are those of that start-up step; the server process itself runs unprivileged. `stop_grace_period` is how long
 # Docker waits after SIGTERM before SIGKILL: long enough for MongoDB to flush its journal.
 x-hardening: &hardening
-  security_opt: ["no-new-privileges:true"]
+  security_opt: ['no-new-privileges:true']
   cap_drop: [ALL]
 
 services:
@@ -53,7 +53,7 @@ services:
   mongo-init:
     image: mongo:7.0.50
     <<: *hardening
-    restart: "no"
+    restart: 'no'
 
   redis:
     image: redis:7.2.17-alpine
@@ -69,7 +69,7 @@ services:
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
 
   # REV-244: MinIO's own images can no longer be pulled, so the server is the Chainguard build (release
   # RELEASE.2026-11-23T00-10-37Z), pinned by digest (REV-217). minio, minio-volume and minio-init share it: the mc inside
@@ -77,15 +77,15 @@ services:
   # an existing minio_data volume to 65532 before the server starts.
   minio-volume:
     image: cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
-    restart: "no"
+    restart: 'no'
     <<: *hardening
-    user: "0:0"
+    user: '0:0'
     # Root on purpose: it hands the volume to uid 65532 and exits. Needs CHOWN (the chown itself: "Operation not permitted"
     # on every file without it) and DAC_READ_SEARCH (to walk directories another user owns with mode 700: "cannot read
     # directory" without it).
     cap_add: [CHOWN, DAC_READ_SEARCH]
     network_mode: none
-    entrypoint: ["/bin/sh", "-c", "chown -R 65532:65532 /data"]
+    entrypoint: ['/bin/sh', '-c', 'chown -R 65532:65532 /data']
     volumes:
       - minio_data:/data
 
@@ -101,7 +101,7 @@ services:
     volumes:
       - minio_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ['CMD', 'mc', 'ready', 'local']
 
   # One-shot: creates the buckets (the entrypoint differs: production opens them with a read-only policy)
   minio-init:

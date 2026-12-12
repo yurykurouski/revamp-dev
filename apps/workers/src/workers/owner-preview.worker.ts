@@ -11,8 +11,21 @@ import {
   ownerPreviewRecoveryFilter,
   ownerPreviewsToDelete,
 } from '@revamp/db';
-import { OWNER_PREVIEW_JOB_NAMES, QUEUE_NAMES, type IAudit, type IOwnerPreviewJobData, type OwnerPreviewFailureCode, type OwnerPreviewStatus } from '@revamp/shared-types';
-import { OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES, OWNER_PREVIEW_PENDING, OWNER_PREVIEW_REQUEST_STATUSES, OWNER_REQUEST_EXPIRABLE, ownerPreviewStatusesInto } from '@revamp/validation';
+import {
+  OWNER_PREVIEW_JOB_NAMES,
+  QUEUE_NAMES,
+  type IAudit,
+  type IOwnerPreviewJobData,
+  type OwnerPreviewFailureCode,
+  type OwnerPreviewStatus,
+} from '@revamp/shared-types';
+import {
+  OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES,
+  OWNER_PREVIEW_PENDING,
+  OWNER_PREVIEW_REQUEST_STATUSES,
+  OWNER_REQUEST_EXPIRABLE,
+  ownerPreviewStatusesInto,
+} from '@revamp/validation';
 import { env } from '../config/env.js';
 import { Audit } from '../models/Audit.model.js';
 import { Business } from '../models/Business.model.js';
@@ -23,7 +36,11 @@ import { desktopCapture } from '../services/desktop-capture.js';
 import { finishMvpPage } from '../services/mvp-page-finish.js';
 import { MvpPageGenerator, defaultPageGenerator } from '../services/mvp-page-generator.js';
 import { pageContext } from '../services/mvp-page-publish.js';
-import { ownerPreviewDayKey, takeOwnerPreviewSlot, type CapRedis } from '../services/owner-preview-cap.js';
+import {
+  ownerPreviewDayKey,
+  takeOwnerPreviewSlot,
+  type CapRedis,
+} from '../services/owner-preview-cap.js';
 import { ownerPreviewKey, storageService } from '../services/storage.service.js';
 
 // REV-256: the platform's prototype for a confirmed owner. The job carries no `tenantId` (no studio owns the request) and
@@ -43,9 +60,15 @@ const IN = {
   deleted: ownerPreviewStatusesInto('DELETED'),
 } as const;
 
-export type OwnerPreviewOutcome = { outcome: 'ready' | 'reused' | 'waiting' | 'failed' | 'skipped'; reason?: string };
+export type OwnerPreviewOutcome = {
+  outcome: 'ready' | 'reused' | 'waiting' | 'failed' | 'skipped';
+  reason?: string;
+};
 
-type PreviewStorage = Pick<typeof storageService, 'uploadOwnerPreview' | 'copyObject' | 'deleteObject' | 'getPublicUrl'>;
+type PreviewStorage = Pick<
+  typeof storageService,
+  'uploadOwnerPreview' | 'copyObject' | 'deleteObject' | 'getPublicUrl'
+>;
 
 export interface OwnerPreviewDeps {
   generator?: Pick<MvpPageGenerator, 'generate'>;
@@ -55,7 +78,8 @@ export interface OwnerPreviewDeps {
   now?: () => Date;
 }
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 export async function processOwnerPreviewJob(
   job: Pick<Job<IOwnerPreviewJobData>, 'id' | 'data' | 'moveToDelayed'>,
@@ -65,7 +89,11 @@ export async function processOwnerPreviewJob(
   const { ownerRequestId } = job.data;
   const storage = deps.storage ?? storageService;
   const now = deps.now ?? (() => new Date());
-  const fail = async (code: OwnerPreviewFailureCode, message: string, from: readonly OwnerPreviewStatus[] = FROM_GENERATING): Promise<OwnerPreviewOutcome> => {
+  const fail = async (
+    code: OwnerPreviewFailureCode,
+    message: string,
+    from: readonly OwnerPreviewStatus[] = FROM_GENERATING,
+  ): Promise<OwnerPreviewOutcome> => {
     await failOwnerPreview(ownerRequestId, { code, message, into: from, now: now() });
     console.warn(`[OwnerPreview] Request ${ownerRequestId} failed (${code}): ${message}`);
     return { outcome: 'failed', reason: code };
@@ -75,14 +103,18 @@ export async function processOwnerPreviewJob(
   const request = await OwnerRequest.findById(ownerRequestId).exec();
   const status = request?.preview?.status;
   // A CONSENTED request never expires (REV-257), so its prototype is made past `expiresAt` too
-  const expired = OWNER_REQUEST_EXPIRABLE.includes(request?.status as never) && (request?.expiresAt.getTime() ?? 0) <= now().getTime();
+  const expired =
+    OWNER_REQUEST_EXPIRABLE.includes(request?.status as never) &&
+    (request?.expiresAt.getTime() ?? 0) <= now().getTime();
   if (!request || !REQUEST_OK.includes(request.status) || expired) {
     return { outcome: 'skipped', reason: 'not waiting' };
   }
   // A job that finds its preview GENERATING is a run that stalled and was handed out again: that run's work is lost, so it
   // is stored as a failure the owner can retry (no retries of ours: the daily cap counts every run that reaches the model)
-  if (status === 'GENERATING') return fail('stalled', 'The run stopped before it finished', FROM_GENERATING);
-  if (!status || !OWNER_PREVIEW_PENDING.includes(status)) return { outcome: 'skipped', reason: 'not waiting' };
+  if (status === 'GENERATING')
+    return fail('stalled', 'The run stopped before it finished', FROM_GENERATING);
+  if (!status || !OWNER_PREVIEW_PENDING.includes(status))
+    return { outcome: 'skipped', reason: 'not waiting' };
 
   // 2. Reuse: a ready prototype of the same business made within the repeat window is copied (own files per request, so
   // deleting an expired request's files never breaks another). A copy that fails (the source expired) falls through
@@ -99,20 +131,47 @@ export async function processOwnerPreviewJob(
       await storage.copyObject(source.preview.storagePath, key);
       copied = true;
       const url = storage.getPublicUrl(env.S3_BUCKET_DEMOS, key);
-      const done = await finishOwnerPreview(request._id, { storagePath: key, url, reusedFromRequestId: source._id, into: IN.ready, requestStatuses: REQUEST_OK, expirable: OWNER_REQUEST_EXPIRABLE, now: now() });
+      const done = await finishOwnerPreview(request._id, {
+        storagePath: key,
+        url,
+        reusedFromRequestId: source._id,
+        into: IN.ready,
+        requestStatuses: REQUEST_OK,
+        expirable: OWNER_REQUEST_EXPIRABLE,
+        now: now(),
+      });
       if (done) return { outcome: 'reused' };
-      await storage.deleteObject(key).catch((error: unknown) => console.warn(`[OwnerPreview] Copy ${key} was not deleted:`, error));
+      await storage
+        .deleteObject(key)
+        .catch((error: unknown) =>
+          console.warn(`[OwnerPreview] Copy ${key} was not deleted:`, error),
+        );
       return { outcome: 'skipped', reason: 'request changed' };
     } catch (error) {
       // A finish that threw after the copy leaves the file behind: remove it (never masking the original error)
-      if (copied) await storage.deleteObject(key).catch((cleanup: unknown) => console.warn(`[OwnerPreview] Copy ${key} was not deleted:`, cleanup));
-      console.warn(`[OwnerPreview] Reuse of ${source.preview.storagePath} failed; generating instead: ${messageOf(error)}`);
+      if (copied)
+        await storage
+          .deleteObject(key)
+          .catch((cleanup: unknown) =>
+            console.warn(`[OwnerPreview] Copy ${key} was not deleted:`, cleanup),
+          );
+      console.warn(
+        `[OwnerPreview] Reuse of ${source.preview.storagePath} failed; generating instead: ${messageOf(error)}`,
+      );
     }
   }
 
   // 3. The shared audit and the business, before a slot is taken: a request without them never spends one
-  const [audit, business] = await Promise.all([Audit.findById(request.auditId).exec(), Business.findById(request.businessId).exec()]);
-  if (!audit || audit.status !== 'COMPLETED' || !business) return fail('audit_missing', 'The audit or the business of the request is missing', OWNER_PREVIEW_PENDING);
+  const [audit, business] = await Promise.all([
+    Audit.findById(request.auditId).exec(),
+    Business.findById(request.businessId).exec(),
+  ]);
+  if (!audit || audit.status !== 'COMPLETED' || !business)
+    return fail(
+      'audit_missing',
+      'The audit or the business of the request is missing',
+      OWNER_PREVIEW_PENDING,
+    );
   const auditData = (audit.toObject ? audit.toObject() : audit) as unknown as IAudit;
 
   // 4. The daily cap: at the limit the request waits for the next UTC day, with no model call and no stand-in page
@@ -126,15 +185,29 @@ export async function processOwnerPreviewJob(
   }
 
   // 5. This run starts: GENERATING, one more attempt. A claim that finds the request changed gives the slot back
-  const claimed = await claimOwnerPreview(request._id, { into: IN.generating, requestStatuses: REQUEST_OK, expirable: OWNER_REQUEST_EXPIRABLE, now: now() });
+  const claimed = await claimOwnerPreview(request._id, {
+    into: IN.generating,
+    requestStatuses: REQUEST_OK,
+    expirable: OWNER_REQUEST_EXPIRABLE,
+    now: now(),
+  });
   if (!claimed) {
-    await redis.decr(ownerPreviewDayKey(slotAt)).catch((error: unknown) => console.warn(`[OwnerPreview] Slot was not given back: ${messageOf(error)}`));
+    await redis
+      .decr(ownerPreviewDayKey(slotAt))
+      .catch((error: unknown) =>
+        console.warn(`[OwnerPreview] Slot was not given back: ${messageOf(error)}`),
+      );
     return { outcome: 'skipped', reason: 'request changed' };
   }
 
   // 6. The brief and the finishing context from the audit alone (no lead): contacts are the audit's verified ones, no tracker
   const { brief, finish } = pageContext(
-    { businessName: business.businessName || request.domain, niche: request.niche, city: request.city, originalUrl: business.originalUrl },
+    {
+      businessName: business.businessName || request.domain,
+      niche: request.niche,
+      city: request.city,
+      originalUrl: business.originalUrl,
+    },
     auditData,
     { tracker: false },
   );
@@ -142,8 +215,13 @@ export async function processOwnerPreviewJob(
   // 7. The model designs the page; `generate` already runs `checkMvpPage`. No self-review, no completeness judge (paid calls)
   let result;
   try {
-    const screenshot = await (deps.capture ?? desktopCapture)(auditData.screenshotUrls?.desktopFull);
-    result = await (deps.generator ?? defaultPageGenerator()).generate({ brief, ...(screenshot ? { screenshot } : {}) });
+    const screenshot = await (deps.capture ?? desktopCapture)(
+      auditData.screenshotUrls?.desktopFull,
+    );
+    result = await (deps.generator ?? defaultPageGenerator()).generate({
+      brief,
+      ...(screenshot ? { screenshot } : {}),
+    });
   } catch (error) {
     return fail('call_failed', messageOf(error));
   }
@@ -159,15 +237,30 @@ export async function processOwnerPreviewJob(
   }
   let done;
   try {
-    done = await finishOwnerPreview(request._id, { storagePath: uploaded.key, url: uploaded.url, into: IN.ready, requestStatuses: REQUEST_OK, expirable: OWNER_REQUEST_EXPIRABLE, now: now() });
+    done = await finishOwnerPreview(request._id, {
+      storagePath: uploaded.key,
+      url: uploaded.url,
+      into: IN.ready,
+      requestStatuses: REQUEST_OK,
+      expirable: OWNER_REQUEST_EXPIRABLE,
+      now: now(),
+    });
   } catch (error) {
     // The page is uploaded but not recorded: it would be an orphan, so it goes (never masking the original error)
-    await storage.deleteObject(uploaded.key).catch((cleanup: unknown) => console.warn(`[OwnerPreview] Page ${uploaded.key} was not deleted:`, cleanup));
+    await storage
+      .deleteObject(uploaded.key)
+      .catch((cleanup: unknown) =>
+        console.warn(`[OwnerPreview] Page ${uploaded.key} was not deleted:`, cleanup),
+      );
     throw error;
   }
   if (!done) {
     // The request expired (or the sweep ran) while the model worked: no READY preview may exist on it, so the file goes
-    await storage.deleteObject(uploaded.key).catch((error: unknown) => console.warn(`[OwnerPreview] Page ${uploaded.key} was not deleted:`, error));
+    await storage
+      .deleteObject(uploaded.key)
+      .catch((error: unknown) =>
+        console.warn(`[OwnerPreview] Page ${uploaded.key} was not deleted:`, error),
+      );
     return { outcome: 'skipped', reason: 'request changed' };
   }
   return { outcome: 'ready' };
@@ -177,7 +270,10 @@ export async function processOwnerPreviewJob(
  * BullMQ failed the job (stalled, or an error thrown past the processor): the preview is stored as FAILED so the owner can
  * retry, only from a working status (a READY or DELETED preview is never touched)
  */
-export async function handleOwnerPreviewJobFailed(job: Pick<Job<IOwnerPreviewJobData>, 'data'> | undefined, err: Error): Promise<void> {
+export async function handleOwnerPreviewJobFailed(
+  job: Pick<Job<IOwnerPreviewJobData>, 'data'> | undefined,
+  err: Error,
+): Promise<void> {
   const id = job?.data?.ownerRequestId;
   if (!id) return;
   const code: OwnerPreviewFailureCode = /stalled/i.test(err.message) ? 'stalled' : 'call_failed';
@@ -189,13 +285,17 @@ export async function handleOwnerPreviewJobFailed(job: Pick<Job<IOwnerPreviewJob
  * unread one would keep its files forever) and deletes their prototypes from storage. A failed delete is logged, counted and
  * tried again by the next sweep. Never throws.
  */
-export async function sweepOwnerPreviews(deps: { storage?: Pick<PreviewStorage, 'deleteObject'>; now?: () => Date; batch?: number } = {}): Promise<{ expired: number; deleted: number; failed: number }> {
+export async function sweepOwnerPreviews(
+  deps: { storage?: Pick<PreviewStorage, 'deleteObject'>; now?: () => Date; batch?: number } = {},
+): Promise<{ expired: number; deleted: number; failed: number }> {
   const storage = deps.storage ?? storageService;
   const now = deps.now ?? (() => new Date());
   const counts = { expired: 0, deleted: 0, failed: 0 };
   try {
     counts.expired = await expireOwnerRequests({ expirable: OWNER_REQUEST_EXPIRABLE, now: now() });
-    for (const request of await ownerPreviewsToDelete(deps.batch ?? 100, { requestStatuses: OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES })) {
+    for (const request of await ownerPreviewsToDelete(deps.batch ?? 100, {
+      requestStatuses: OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES,
+    })) {
       const key = request.preview?.storagePath;
       if (!key) continue;
       try {
@@ -204,7 +304,9 @@ export async function sweepOwnerPreviews(deps: { storage?: Pick<PreviewStorage, 
         counts.deleted += 1;
       } catch (error) {
         counts.failed += 1;
-        console.warn(`[OwnerPreview] Prototype ${key} was not deleted; the next sweep tries again: ${messageOf(error)}`);
+        console.warn(
+          `[OwnerPreview] Prototype ${key} was not deleted; the next sweep tries again: ${messageOf(error)}`,
+        );
       }
     }
   } catch (error) {
@@ -218,11 +320,19 @@ export async function sweepOwnerPreviews(deps: { storage?: Pick<PreviewStorage, 
  * with the API's job id so a live job is not doubled. A business with a seeded demo lead is skipped like every automatic
  * job (REV-204): a seeded database must start no paid model calls.
  */
-export async function recoverOwnerPreviews(deps: { enqueue?: (data: IOwnerPreviewJobData) => Promise<unknown>; now?: () => Date } = {}): Promise<{ queued: number; skippedDemo: number }> {
+export async function recoverOwnerPreviews(
+  deps: { enqueue?: (data: IOwnerPreviewJobData) => Promise<unknown>; now?: () => Date } = {},
+): Promise<{ queued: number; skippedDemo: number }> {
   const enqueue = deps.enqueue ?? addOwnerPreviewJob;
   const now = deps.now ?? (() => new Date());
   const counts = { queued: 0, skippedDemo: 0 };
-  for (const request of await OwnerRequest.find(ownerPreviewRecoveryFilter(now(), { previewStatuses: OWNER_PREVIEW_PENDING, requestStatuses: REQUEST_OK, expirable: OWNER_REQUEST_EXPIRABLE })).exec()) {
+  for (const request of await OwnerRequest.find(
+    ownerPreviewRecoveryFilter(now(), {
+      previewStatuses: OWNER_PREVIEW_PENDING,
+      requestStatuses: REQUEST_OK,
+      expirable: OWNER_REQUEST_EXPIRABLE,
+    }),
+  ).exec()) {
     if (await businessHasDemoLead(request.businessId)) {
       counts.skippedDemo += 1;
       continue;
@@ -253,7 +363,9 @@ export const createOwnerPreviewWorker = (): Worker => {
     console.error(`[OwnerPreview] Job ${job?.id} failed: ${err.message}`);
     if (job?.name === OWNER_PREVIEW_JOB_NAMES.GENERATE) {
       handleOwnerPreviewJobFailed(job as Job<IOwnerPreviewJobData>, err).catch((error: unknown) =>
-        console.error(`[OwnerPreview] Could not store the failure of job ${job.id}: ${messageOf(error)}`),
+        console.error(
+          `[OwnerPreview] Could not store the failure of job ${job.id}: ${messageOf(error)}`,
+        ),
       );
     }
   });

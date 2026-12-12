@@ -27,13 +27,21 @@ describe('ownerCheckErrorMessage (REV-259)', () => {
   });
 
   it('gives the minutes of a rate limit, rounded up', () => {
-    expect(ownerCheckErrorMessage(t, new ApiError('x', 429, 'RATE_LIMITED', { retryAfterSeconds: 61 }))).toBe(e.rateLimited.replace('{{minutes}}', '2'));
-    expect(ownerCheckErrorMessage(t, new ApiError('x', 429, 'RATE_LIMITED', { retryAfterSeconds: 5 }))).toBe(e.rateLimited.replace('{{minutes}}', '1'));
-    expect(ownerCheckErrorMessage(t, new ApiError('x', 429, 'RATE_LIMITED'))).toBe(e.rateLimitedShortly);
+    expect(
+      ownerCheckErrorMessage(t, new ApiError('x', 429, 'RATE_LIMITED', { retryAfterSeconds: 61 })),
+    ).toBe(e.rateLimited.replace('{{minutes}}', '2'));
+    expect(
+      ownerCheckErrorMessage(t, new ApiError('x', 429, 'RATE_LIMITED', { retryAfterSeconds: 5 })),
+    ).toBe(e.rateLimited.replace('{{minutes}}', '1'));
+    expect(ownerCheckErrorMessage(t, new ApiError('x', 429, 'RATE_LIMITED'))).toBe(
+      e.rateLimitedShortly,
+    );
   });
 
   it('maps a validation error to its own text, never the server words (REV-259)', () => {
-    expect(ownerCheckErrorMessage(t, new ApiError('City is required', 400, 'VALIDATION_ERROR'))).toBe(e.validation);
+    expect(
+      ownerCheckErrorMessage(t, new ApiError('City is required', 400, 'VALIDATION_ERROR')),
+    ).toBe(e.validation);
   });
 
   it('a network error (TypeError) reads "could not be reached"', () => {

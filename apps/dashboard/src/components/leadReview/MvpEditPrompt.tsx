@@ -58,7 +58,12 @@ export const MvpEditPrompt: React.FC<MvpEditPromptProps> = ({ edit, disabled, di
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
         <AutoAwesomeIcon sx={{ fontSize: 18, color: 'primary.main' }} />
-        <Typography component="label" htmlFor="mvp-edit-instruction" variant="caption" sx={{ fontWeight: 700 }}>
+        <Typography
+          component="label"
+          htmlFor="mvp-edit-instruction"
+          variant="caption"
+          sx={{ fontWeight: 700 }}
+        >
           {t('mvpEdit.label')}
         </Typography>
       </Box>
@@ -82,21 +87,38 @@ export const MvpEditPrompt: React.FC<MvpEditPromptProps> = ({ edit, disabled, di
         }}
         helperText={t('mvpEdit.hint', { count: instruction.length, max: MVP_EDIT_INSTRUCTION_MAX })}
         slotProps={{
-          htmlInput: { maxLength: MVP_EDIT_INSTRUCTION_MAX }
+          htmlInput: { maxLength: MVP_EDIT_INSTRUCTION_MAX },
         }}
       />
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         {t('mvpEdit.grounding')}
       </Typography>
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+          alignItems: 'center',
+          gap: 1,
+          flexWrap: 'wrap',
+        }}
+      >
         <Button
           type="submit"
           size="small"
           variant="contained"
           disabled={!canSubmit}
-          startIcon={edit.isPending ? <CircularProgress size={14} color="inherit" /> : <AutoAwesomeIcon sx={{ fontSize: 16 }} />}
+          startIcon={
+            edit.isPending ? (
+              <CircularProgress size={14} color="inherit" />
+            ) : (
+              <AutoAwesomeIcon sx={{ fontSize: 16 }} />
+            )
+          }
         >
           {edit.isPending ? t('mvpEdit.applying') : t('mvpEdit.apply')}
         </Button>

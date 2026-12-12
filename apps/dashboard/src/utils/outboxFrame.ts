@@ -9,8 +9,14 @@ export const OUTBOX_FRAME_HEAD =
 
 export function outboxSrcDoc(html: string): string {
   const head = /<head(\s[^>]*)?>/i.exec(html);
-  if (head) return html.slice(0, head.index + head[0].length) + OUTBOX_FRAME_HEAD + html.slice(head.index + head[0].length);
+  if (head)
+    return (
+      html.slice(0, head.index + head[0].length) +
+      OUTBOX_FRAME_HEAD +
+      html.slice(head.index + head[0].length)
+    );
   const root = /<html(\s[^>]*)?>/i.exec(html);
-  if (root) return `${html.slice(0, root.index + root[0].length)}<head>${OUTBOX_FRAME_HEAD}</head>${html.slice(root.index + root[0].length)}`;
+  if (root)
+    return `${html.slice(0, root.index + root[0].length)}<head>${OUTBOX_FRAME_HEAD}</head>${html.slice(root.index + root[0].length)}`;
   return `<head>${OUTBOX_FRAME_HEAD}</head>${html}`;
 }

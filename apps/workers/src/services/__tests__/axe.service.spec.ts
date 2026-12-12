@@ -12,16 +12,15 @@ vi.mock('@axe-core/playwright', () => {
             {
               id: 'color-contrast',
               impact: 'serious',
-              description: 'Ensures the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds',
-              nodes: [
-                { target: ['#header > p'] },
-                { target: ['#footer > span'] },
-              ],
+              description:
+                'Ensures the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds',
+              nodes: [{ target: ['#header > p'] }, { target: ['#footer > span'] }],
             },
             {
               id: 'image-alt',
               impact: 'critical',
-              description: 'Ensures <img> elements have alternate text or a role of none or presentation',
+              description:
+                'Ensures <img> elements have alternate text or a role of none or presentation',
               nodes: [{ target: ['img.banner'] }],
             },
             {
@@ -77,7 +76,10 @@ describe('AxeService', () => {
       ['image-alt', 'critical', 1],
       ['heading-order', 'moderate', 1],
     ]);
-    expect(result.violations?.[0].nodes.map((n) => n.target)).toEqual(['#header > p', '#footer > span']);
+    expect(result.violations?.[0].nodes.map((n) => n.target)).toEqual([
+      '#header > p',
+      '#footer > span',
+    ]);
   });
 
   it('keeps each violation for storage with its rule, help and nodes (REV-102)', () => {
@@ -93,7 +95,8 @@ describe('AxeService', () => {
           {
             target: [['iframe#booking', 'input#name']],
             html: '<input id="name">',
-            failureSummary: 'Fix any of the following: Form element does not have an implicit label',
+            failureSummary:
+              'Fix any of the following: Form element does not have an implicit label',
           },
         ],
       },
@@ -136,7 +139,9 @@ describe('AxeService', () => {
   });
 
   it('leaves out an unknown impact rather than guessing one', () => {
-    const [stored] = AxeService.toStoredViolations([{ id: 'region', impact: null, nodes: [{ target: ['div'] }] }]);
+    const [stored] = AxeService.toStoredViolations([
+      { id: 'region', impact: null, nodes: [{ target: ['div'] }] },
+    ]);
 
     expect(stored).not.toHaveProperty('impact');
     expect(stored.nodes).toEqual([{ target: 'div', html: '' }]);
@@ -148,14 +153,21 @@ describe('AxeService', () => {
     vi.mocked(AxeBuilder).mockImplementationOnce(function () {
       return {
         withTags: vi.fn().mockReturnThis(),
-        analyze: vi.fn().mockRejectedValue(new Error('Target page, context or browser has been closed')),
+        analyze: vi
+          .fn()
+          .mockRejectedValue(new Error('Target page, context or browser has been closed')),
       } as any;
     });
 
     const result = await new AxeService().scanPage({} as any);
 
     expect(result).toEqual({
-      errors: [{ measurement: 'accessibility', message: 'Target page, context or browser has been closed' }],
+      errors: [
+        {
+          measurement: 'accessibility',
+          message: 'Target page, context or browser has been closed',
+        },
+      ],
     });
     expect(result.a11yScore).toBeUndefined();
     expect(result.summary).toBeUndefined();

@@ -39,7 +39,9 @@ const started = Date.now();
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
-const auditUrl = args.includes('--audit-url') ? args[args.indexOf('--audit-url') + 1] : 'https://www.w3.org/';
+const auditUrl = args.includes('--audit-url')
+  ? args[args.indexOf('--audit-url') + 1]
+  : 'https://www.w3.org/';
 if (!auditUrl || auditUrl.startsWith('--')) {
   console.error('--audit-url needs a URL');
   process.exit(2);
@@ -67,7 +69,11 @@ const isCleanup = (cmdArgs) => cmdArgs.includes('down') || cmdArgs.includes('rm'
 function run(cmd, cmdArgs, { cwd, env } = {}) {
   if (interrupted && !isCleanup(cmdArgs)) return Promise.resolve({ status: 130, stdout: '' });
   return new Promise((resolve) => {
-    const child = spawn(cmd, cmdArgs, { cwd, env: env ?? process.env, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(cmd, cmdArgs, {
+      cwd,
+      env: env ?? process.env,
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
     if (!isCleanup(cmdArgs)) current = child;
     let stdout = '';
     child.stdout.on('data', (chunk) => {
@@ -77,7 +83,9 @@ function run(cmd, cmdArgs, { cwd, env } = {}) {
       console.error(`Could not run ${cmd}: ${error.message}`);
       resolve({ status: 1, stdout });
     });
-    child.once('exit', (status, signal) => resolve({ status: status ?? (signal ? 130 : 1), stdout }));
+    child.once('exit', (status, signal) =>
+      resolve({ status: status ?? (signal ? 130 : 1), stdout }),
+    );
   });
 }
 
@@ -101,16 +109,23 @@ function capture(cmd, cmdArgs, options = {}) {
 function machineDescription() {
   const cpu = os.cpus()[0]?.model ?? 'unknown CPU';
   const ram = `${Math.round(os.totalmem() / 1024 ** 3)} GB`;
-  const dockerInfo = capture('docker', ['info', '--format', '{{.ServerVersion}}|{{.NCPU}}|{{.MemTotal}}']).split('|');
+  const dockerInfo = capture('docker', [
+    'info',
+    '--format',
+    '{{.ServerVersion}}|{{.NCPU}}|{{.MemTotal}}',
+  ]).split('|');
   const compose = capture('docker', ['compose', 'version', '--short']);
-  const dockerMem = Number(dockerInfo[2]) ? `${(Number(dockerInfo[2]) / 1024 ** 3).toFixed(2)} GiB` : '?';
+  const dockerMem = Number(dockerInfo[2])
+    ? `${(Number(dockerInfo[2]) / 1024 ** 3).toFixed(2)} GiB`
+    : '?';
   return `${cpu}, ${ram}, ${os.type()} ${os.release()}; Docker ${dockerInfo[0] || '?'} (${dockerInfo[1] || '?'} CPUs and ${dockerMem} given to Docker), Compose ${compose || '?'}`;
 }
 
 function extractTree(commit, target) {
   fs.mkdirSync(target, { recursive: true });
   const archive = spawnSync('git', ['archive', commit], { cwd: root, maxBuffer: 1024 ** 3 });
-  if (archive.status !== 0) throw new StepError(`git archive ${commit} failed: ${archive.stderr?.toString() ?? ''}`);
+  if (archive.status !== 0)
+    throw new StepError(`git archive ${commit} failed: ${archive.stderr?.toString() ?? ''}`);
   const untar = spawnSync('tar', ['-x', '-C', target], { input: archive.stdout });
   if (untar.status !== 0) throw new StepError(`unpacking ${commit} failed`);
 }
@@ -128,7 +143,9 @@ try {
   const commit = capture('git', ['rev-parse', 'HEAD'], { cwd: root });
   if (!commit) throw new StepError('this is not a git checkout (git rev-parse HEAD failed)');
   if (!noBefore && !capture('git', ['cat-file', '-t', BEFORE_COMMIT], { cwd: root })) {
-    throw new StepError(`the commit ${BEFORE_COMMIT} (before REV-217) is not in this clone; fetch the history or use --no-before`);
+    throw new StepError(
+      `the commit ${BEFORE_COMMIT} (before REV-217) is not in this clone; fetch the history or use --no-before`,
+    );
   }
 
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'revamp-stack-metrics-'));
@@ -136,21 +153,38 @@ try {
   project = `revamp-metrics-${crypto.randomBytes(3).toString('hex')}`;
   afterDir = path.join(dir, 'after');
   const beforeDir = path.join(dir, 'before');
-  log.step(`Unpacking ${commit.slice(0, 12)} (HEAD as committed: uncommitted changes are not measured)${noBefore ? '' : ` and ${BEFORE_COMMIT}`}`);
+  log.step(
+    `Unpacking ${commit.slice(0, 12)} (HEAD as committed: uncommitted changes are not measured)${noBefore ? '' : ` and ${BEFORE_COMMIT}`}`,
+  );
   extractTree(commit, afterDir);
   if (!noBefore) extractTree(BEFORE_COMMIT, beforeDir);
 
   const [apiPort, dashboardPort] = await freePorts(2);
   const hash = baseHash(afterDir, resolveImageIds());
-  const env = { ...buildTestEnv({ dir, apiPort, dashboardPort, baseHash: hash }), IMAGE_TAG: 'metrics' };
+  const env = {
+    ...buildTestEnv({ dir, apiPort, dashboardPort, baseHash: hash }),
+    IMAGE_TAG: 'metrics',
+  };
   envFile = path.join(dir, 'metrics.env');
-  fs.writeFileSync(envFile, `${Object.entries(env).map(([key, value]) => `${key}=${value}`).join('\n')}\n`, { mode: 0o600 });
+  fs.writeFileSync(
+    envFile,
+    `${Object.entries(env)
+      .map(([key, value]) => `${key}=${value}`)
+      .join('\n')}\n`,
+    { mode: 0o600 },
+  );
   writeStackSecretFiles(afterDir, env, dir);
   imagesToRemove.push(...APP_IMAGES.map(({ image }) => `${image}:metrics`));
-  if (!noBefore) imagesToRemove.push(...APP_IMAGES.map(({ service }) => `revamp-metrics-before-${service}:${BEFORE_COMMIT}`));
-  log.ok(`Project ${project}: API on 127.0.0.1:${apiPort}, dashboard on 127.0.0.1:${dashboardPort}, images revamp-*:metrics`);
+  if (!noBefore)
+    imagesToRemove.push(
+      ...APP_IMAGES.map(({ service }) => `revamp-metrics-before-${service}:${BEFORE_COMMIT}`),
+    );
+  log.ok(
+    `Project ${project}: API on 127.0.0.1:${apiPort}, dashboard on 127.0.0.1:${dashboardPort}, images revamp-*:metrics`,
+  );
 
-  const compose = (...rest) => run('docker', [...composeArgs(project, envFile), ...rest], { cwd: afterDir });
+  const compose = (...rest) =>
+    run('docker', [...composeArgs(project, envFile), ...rest], { cwd: afterDir });
 
   // 1. Builds
   let builds = [];
@@ -159,11 +193,26 @@ try {
     const built = await compose('build', ...APP_IMAGES.map(({ service }) => service));
     if (built.status !== 0) throw new StepError(`build failed (exit ${built.status})`);
   } else {
-    log.step(`Measuring builds: each image cold on a fresh builder, then warm${noBefore ? '' : `, then as built at ${BEFORE_COMMIT}`}`);
-    builds = await measureBuilds({ images: APP_IMAGES, root: afterDir, beforeRoot: noBefore ? null : beforeDir, project, envFile }, run);
+    log.step(
+      `Measuring builds: each image cold on a fresh builder, then warm${noBefore ? '' : `, then as built at ${BEFORE_COMMIT}`}`,
+    );
+    builds = await measureBuilds(
+      {
+        images: APP_IMAGES,
+        root: afterDir,
+        beforeRoot: noBefore ? null : beforeDir,
+        project,
+        envFile,
+      },
+      run,
+    );
     const failed = builds.filter((build) => build.error);
-    if (failed.length > 0) throw new StepError(`build step failed: ${failed.map((build) => build.error).join('; ')}`);
-    for (const build of builds) log.ok(`${build.image}: cold ${Math.round(build.coldMs / 1000)} s, warm ${Math.round(build.warmMs / 1000)} s`);
+    if (failed.length > 0)
+      throw new StepError(`build step failed: ${failed.map((build) => build.error).join('; ')}`);
+    for (const build of builds)
+      log.ok(
+        `${build.image}: cold ${Math.round(build.coldMs / 1000)} s, warm ${Math.round(build.warmMs / 1000)} s`,
+      );
   }
 
   // 2. Cold start from empty (tmpfs) volumes
@@ -180,7 +229,10 @@ try {
   const sample = async () => {
     const stats = await run('docker', ['stats', '--no-stream', '--format', '{{json .}}']);
     if (stats.status !== 0) throw new StepError(`docker stats failed (exit ${stats.status})`);
-    return stats.stdout.split('\n').map((line) => parseStatsLine(line, project)).filter(Boolean);
+    return stats.stdout
+      .split('\n')
+      .map((line) => parseStatsLine(line, project))
+      .filter(Boolean);
   };
 
   // 3. Idle
@@ -202,21 +254,39 @@ try {
       throw new StepError(`${step}: ${error.message}`);
     }
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new StepError(`${step}: HTTP ${response.status} ${body?.error?.code ?? ''}`.trim());
+    if (!response.ok)
+      throw new StepError(`${step}: HTTP ${response.status} ${body?.error?.code ?? ''}`.trim());
     return body;
   };
   const headers = { 'content-type': 'application/json' };
   const registered = await call(
     `${api}/auth/register`,
-    { method: 'POST', headers, body: JSON.stringify({ email: `metrics-${crypto.randomBytes(4).toString('hex')}@example.com`, password: crypto.randomBytes(18).toString('base64url'), organizationName: 'Metrics studio' }) },
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        email: `metrics-${crypto.randomBytes(4).toString('hex')}@example.com`,
+        password: crypto.randomBytes(18).toString('base64url'),
+        organizationName: 'Metrics studio',
+      }),
+    },
     'register',
   );
   const token = registered?.data?.token;
-  if (typeof token !== 'string' || !token) throw new StepError('register: no token in the response');
+  if (typeof token !== 'string' || !token)
+    throw new StepError('register: no token in the response');
   const auth = { ...headers, authorization: `Bearer ${token}` };
 
   const auditStart = Date.now();
-  const created = await call(`${api}/leads`, { method: 'POST', headers: auth, body: JSON.stringify({ businessName: 'Metrics audit', originalUrl: auditUrl }) }, 'add lead');
+  const created = await call(
+    `${api}/leads`,
+    {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ businessName: 'Metrics audit', originalUrl: auditUrl }),
+    },
+    'add lead',
+  );
   const leadId = created?.data?.id;
   if (!leadId) throw new StepError('add lead: no id in the response');
 
@@ -233,7 +303,8 @@ try {
     }
   }
   if (interrupted) throw new StepError('interrupted');
-  if (auditMs === 0) throw new StepError(`audit did not leave ${status} within ${AUDIT_TIMEOUT_MS / 1000} s`);
+  if (auditMs === 0)
+    throw new StepError(`audit did not leave ${status} within ${AUDIT_TIMEOUT_MS / 1000} s`);
   log.ok(`Audit left AUDITING after ${(auditMs / 1000).toFixed(1)} s, status ${status}`);
 
   // 5. Report
@@ -261,7 +332,9 @@ try {
 } finally {
   if (interrupted) code = 130;
   if (project && envFile && fs.existsSync(envFile)) {
-    await run('docker', [...composeArgs(project, envFile), 'down', '-v', '--remove-orphans'], { cwd: afterDir || root });
+    await run('docker', [...composeArgs(project, envFile), 'down', '-v', '--remove-orphans'], {
+      cwd: afterDir || root,
+    });
   }
   if (!keepImages) {
     for (const image of imagesToRemove) {

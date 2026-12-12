@@ -42,12 +42,27 @@ describe('review queue layout (REV-245)', () => {
 
   beforeEach(async () => {
     useAuthStore.setState({
-      session: { token: 'tok', user: { id: 'u1', email: 'owner@studio.test' }, organization: { id: 'o1', name: 'Pixel Studio' }, role: 'owner' },
+      session: {
+        token: 'tok',
+        user: { id: 'u1', email: 'owner@studio.test' },
+        organization: { id: 'o1', name: 'Pixel Studio' },
+        role: 'owner',
+      },
     });
     vi.spyOn(apiClient, 'getLeads').mockResolvedValue({ leads: LEADS, total: LEADS.length });
-    vi.spyOn(apiClient, 'getLeadStats').mockResolvedValue({ total: 1, byStatus: { NEEDS_APPROVAL: 1 } });
-    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({ workersOnline: false, providers: [] });
-    vi.spyOn(senderApi, 'get').mockResolvedValue({ configured: true, name: 'Studio A', address: 'a@studio-a.test' });
+    vi.spyOn(apiClient, 'getLeadStats').mockResolvedValue({
+      total: 1,
+      byStatus: { NEEDS_APPROVAL: 1 },
+    });
+    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({
+      workersOnline: false,
+      providers: [],
+    });
+    vi.spyOn(senderApi, 'get').mockResolvedValue({
+      configured: true,
+      name: 'Studio A',
+      address: 'a@studio-a.test',
+    });
     useLeadFilterStore.getState().resetFilters();
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -61,7 +76,11 @@ describe('review queue layout (REV-245)', () => {
           React.createElement(
             ThemeProvider,
             { theme: getTheme('dark', 'en') },
-            React.createElement(MemoryRouter, { initialEntries: ['/'] }, React.createElement(AppRoutes)),
+            React.createElement(
+              MemoryRouter,
+              { initialEntries: ['/'] },
+              React.createElement(AppRoutes),
+            ),
           ),
         ),
       );

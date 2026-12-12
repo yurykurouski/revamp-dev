@@ -22,16 +22,39 @@ async function main() {
   console.log(`[Repair] ${apply ? 'Applying' : 'Dry run'} on ${redactMongoUri(env.MONGODB_URI)}`);
   await mongoose.connect(env.MONGODB_URI);
 
-  const leads = await Lead.find({ status: 'SCHEDULED' }, { updatedAt: 1, businessName: 1 }).lean().exec();
-  const campaigns = await EmailCampaign.find({ leadId: { $in: leads.map((l) => l._id) } }, { leadId: 1, status: 1 }).lean().exec();
-  const campaignStatusByLead = new Map(campaigns.map((c) => [String(c.leadId), c.status as EmailCampaignStatus]));
-  const jobs = await emailQueue.getJobs(['waiting', 'active', 'delayed', 'prioritized', 'paused', 'waiting-children']);
-  const leadIdsWithJob = new Set(jobs.map((job) => job?.data?.leadId).filter((id): id is string => Boolean(id)));
+  const leads = await Lead.find({ status: 'SCHEDULED' }, { updatedAt: 1, businessName: 1 })
+    .lean()
+    .exec();
+  const campaigns = await EmailCampaign.find(
+    { leadId: { $in: leads.map((l) => l._id) } },
+    { leadId: 1, status: 1 },
+  )
+    .lean()
+    .exec();
+  const campaignStatusByLead = new Map(
+    campaigns.map((c) => [String(c.leadId), c.status as EmailCampaignStatus]),
+  );
+  const jobs = await emailQueue.getJobs([
+    'waiting',
+    'active',
+    'delayed',
+    'prioritized',
+    'paused',
+    'waiting-children',
+  ]);
+  const leadIdsWithJob = new Set(
+    jobs.map((job) => job?.data?.leadId).filter((id): id is string => Boolean(id)),
+  );
   // A send that failed after its retries may still have reached the provider: such a lead is listed, never reverted
   const failed = await emailQueue.getJobs(['failed']);
-  const leadIdsWithFailedJob = new Set(failed.map((job) => job?.data?.leadId).filter((id): id is string => Boolean(id)));
+  const leadIdsWithFailedJob = new Set(
+    failed.map((job) => job?.data?.leadId).filter((id): id is string => Boolean(id)),
+  );
   for (const id of leadIdsWithFailedJob) {
-    if (leads.some((lead) => String(lead._id) === id)) console.log(`[Repair] ${id}: SCHEDULED with a failed send job; check it by hand, not reverted`);
+    if (leads.some((lead) => String(lead._id) === id))
+      console.log(
+        `[Repair] ${id}: SCHEDULED with a failed send job; check it by hand, not reverted`,
+      );
   }
 
   const plan = planScheduledLeadRepair({
@@ -61,5 +84,8 @@ main()
   })
   .finally(async () => {
     // BullMQ leaves the shared Redis connection open, so quit it too
-    await Promise.allSettled([mongoose.disconnect(), emailQueue.close().then(() => redisConnection.quit())]);
+    await Promise.allSettled([
+      mongoose.disconnect(),
+      emailQueue.close().then(() => redisConnection.quit()),
+    ]);
   });

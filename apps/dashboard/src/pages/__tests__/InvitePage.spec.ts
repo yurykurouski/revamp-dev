@@ -16,7 +16,12 @@ import { InvitePage } from '../InvitePage.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const PREVIEW: IInvitationPreview = { organizationName: 'Pixel Studio', email: 'ann@studio.test', role: 'operator', expiresAt: '2026-12-01T00:00:00.000Z' };
+const PREVIEW: IInvitationPreview = {
+  organizationName: 'Pixel Studio',
+  email: 'ann@studio.test',
+  role: 'operator',
+  expiresAt: '2026-12-01T00:00:00.000Z',
+};
 const joined = (role: IAuthSession['role'] = 'operator'): IAuthSession => ({
   token: 'joined-token',
   user: { id: 'u9', email: 'ann@studio.test' },
@@ -30,14 +35,19 @@ const own: IAuthSession = {
   role: 'owner',
 };
 
-const Where: React.FC = () => React.createElement('div', { 'data-testid': 'where' }, useLocation().pathname);
+const Where: React.FC = () =>
+  React.createElement('div', { 'data-testid': 'where' }, useLocation().pathname);
 
 describe('InvitePage (REV-207)', () => {
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     useAuthStore.setState({ session: null });
     vi.spyOn(invitationApi, 'preview').mockResolvedValue(PREVIEW);
     container = document.createElement('div');
@@ -67,7 +77,10 @@ describe('InvitePage (REV-207)', () => {
             React.createElement(
               Routes,
               null,
-              React.createElement(Route, { path: '/invite/:token', element: React.createElement(InvitePage) }),
+              React.createElement(Route, {
+                path: '/invite/:token',
+                element: React.createElement(InvitePage),
+              }),
               React.createElement(Route, { path: '*', element: React.createElement(Where) }),
             ),
           ),
@@ -78,18 +91,28 @@ describe('InvitePage (REV-207)', () => {
     await flush();
   };
 
-  const field = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  const field = (name: string) =>
+    container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
   const type = async (name: string, value: string) => {
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(name), value);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        field(name),
+        value,
+      );
       field(name).dispatchEvent(new Event('input', { bubbles: true }));
     });
   };
   const submit = async () => {
-    await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await act(async () =>
+      container
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
     await flush();
   };
-  const button = (text: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === text) as HTMLButtonElement | undefined;
+  const button = (text: string) =>
+    [...container.querySelectorAll('button')].find((b) => b.textContent === text) as
+      HTMLButtonElement | undefined;
   const alert = () => container.querySelector('[role="alert"]')?.textContent ?? '';
   const where = () => document.querySelector('[data-testid="where"]')?.textContent;
   const body = () => container.textContent ?? '';
@@ -106,13 +129,18 @@ describe('InvitePage (REV-207)', () => {
   it.each([
     ['INVITATION_NOT_FOUND', en.invite.errors.INVITATION_NOT_FOUND],
     ['INVITATION_EXPIRED', en.invite.errors.INVITATION_EXPIRED],
-  ] as const)('%s shows its message and a way to the sign-in page, without a form', async (code, message) => {
-    vi.mocked(invitationApi.preview).mockRejectedValue(new ApiError('x', code === 'INVITATION_EXPIRED' ? 410 : 404, code));
-    await mount();
-    expect(alert()).toBe(message);
-    expect(container.querySelector('form')).toBeNull();
-    expect(container.querySelector('a[href="/login"]')?.textContent).toBe(en.invite.goSignIn);
-  });
+  ] as const)(
+    '%s shows its message and a way to the sign-in page, without a form',
+    async (code, message) => {
+      vi.mocked(invitationApi.preview).mockRejectedValue(
+        new ApiError('x', code === 'INVITATION_EXPIRED' ? 410 : 404, code),
+      );
+      await mount();
+      expect(alert()).toBe(message);
+      expect(container.querySelector('form')).toBeNull();
+      expect(container.querySelector('a[href="/login"]')?.textContent).toBe(en.invite.goSignIn);
+    },
+  );
 
   it('says the server could not be reached when the preview fails for another reason', async () => {
     vi.mocked(invitationApi.preview).mockRejectedValue(new TypeError('Failed to fetch'));
@@ -130,7 +158,12 @@ describe('InvitePage (REV-207)', () => {
       await type('password', 'correct horse battery');
       await type('name', ' Ann ');
       await submit();
-      expect(register).toHaveBeenCalledWith({ email: 'ann@studio.test', password: 'correct horse battery', name: 'Ann', invitationToken: 'abc_DEF-1' });
+      expect(register).toHaveBeenCalledWith({
+        email: 'ann@studio.test',
+        password: 'correct horse battery',
+        name: 'Ann',
+        invitationToken: 'abc_DEF-1',
+      });
       expect(useAuthStore.getState().session).toEqual(joined());
       expect(where()).toBe('/');
     });
@@ -144,7 +177,11 @@ describe('InvitePage (REV-207)', () => {
       expect(alert()).toBe(en.invite.errors.passwordShort);
       await type('password', 'correct horse battery');
       await submit();
-      expect(register).toHaveBeenCalledWith({ email: 'ann@studio.test', password: 'correct horse battery', invitationToken: 'abc_DEF-1' });
+      expect(register).toHaveBeenCalledWith({
+        email: 'ann@studio.test',
+        password: 'correct horse battery',
+        invitationToken: 'abc_DEF-1',
+      });
     });
 
     it('says something went wrong, not "password too short", when the name is what is invalid', async () => {
@@ -177,13 +214,17 @@ describe('InvitePage (REV-207)', () => {
 
     it('disables the button while the request runs: one request for a double submit', async () => {
       let finish: (s: IAuthSession) => void = () => undefined;
-      const register = vi.spyOn(authApi, 'register').mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      const register = vi
+        .spyOn(authApi, 'register')
+        .mockReturnValue(new Promise((resolve) => (finish = resolve)));
       await mount();
       await type('password', 'correct horse battery');
       await submit();
       await submit();
       expect(register).toHaveBeenCalledTimes(1);
-      expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+      expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(
+        true,
+      );
       await act(async () => finish(joined()));
     });
   });
@@ -206,7 +247,9 @@ describe('InvitePage (REV-207)', () => {
     });
 
     it('shows a wrong password and stays signed out', async () => {
-      vi.spyOn(invitationApi, 'join').mockRejectedValue(new ApiError('x', 401, 'INVALID_CREDENTIALS'));
+      vi.spyOn(invitationApi, 'join').mockRejectedValue(
+        new ApiError('x', 401, 'INVALID_CREDENTIALS'),
+      );
       await mount();
       await switchToLogin();
       await type('password', 'wrong');
@@ -241,7 +284,9 @@ describe('InvitePage (REV-207)', () => {
 
     it('shows ALREADY_MEMBER and INVITATION_EMAIL_MISMATCH from the accept call', async () => {
       useAuthStore.setState({ session: own });
-      const accept = vi.spyOn(invitationApi, 'accept').mockRejectedValueOnce(new ApiError('x', 409, 'ALREADY_MEMBER'));
+      const accept = vi
+        .spyOn(invitationApi, 'accept')
+        .mockRejectedValueOnce(new ApiError('x', 409, 'ALREADY_MEMBER'));
       await mount();
       await act(async () => button('Join Pixel Studio')!.click());
       await flush();

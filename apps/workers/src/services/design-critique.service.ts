@@ -88,7 +88,8 @@ export class DesignCritiqueService {
     this.anthropicApiKey = options.anthropicApiKey ?? env.ANTHROPIC_API_KEY;
     this.openaiApiKey = options.openaiApiKey ?? env.OPENAI_API_KEY;
     this.fetcher = options.customFetcher ?? fetch;
-    this.claudeCliAvailable = options.claudeCliAvailable ?? Boolean(findExecutable(env.CLAUDE_CLI_PATH));
+    this.claudeCliAvailable =
+      options.claudeCliAvailable ?? Boolean(findExecutable(env.CLAUDE_CLI_PATH));
     this.claudeCliModel = options.claudeCliModel ?? env.CLAUDE_CLI_MODEL;
     this.claudeCliRunner =
       options.claudeCliRunner ??
@@ -117,9 +118,13 @@ export class DesignCritiqueService {
       case undefined:
         return 'No Vision LLM is configured for the design critique: set ANTHROPIC_API_KEY or OPENAI_API_KEY, or install the Claude Code CLI (CLAUDE_CLI_PATH)';
       case 'anthropic':
-        return this.anthropicApiKey ? undefined : 'Vision LLM provider "anthropic" has no API key: set ANTHROPIC_API_KEY';
+        return this.anthropicApiKey
+          ? undefined
+          : 'Vision LLM provider "anthropic" has no API key: set ANTHROPIC_API_KEY';
       case 'openai':
-        return this.openaiApiKey ? undefined : 'Vision LLM provider "openai" has no API key: set OPENAI_API_KEY';
+        return this.openaiApiKey
+          ? undefined
+          : 'Vision LLM provider "openai" has no API key: set OPENAI_API_KEY';
       case 'claude-cli':
         return this.claudeCliAvailable
           ? undefined
@@ -187,7 +192,9 @@ export class DesignCritiqueService {
         const validation = DesignCritiqueOutputSchema.safeParse(parsedJson);
 
         if (validation.success) {
-          console.log(`[DesignCritiqueService] Successfully parsed Vision critique on attempt ${attempt + 1}.`);
+          console.log(
+            `[DesignCritiqueService] Successfully parsed Vision critique on attempt ${attempt + 1}.`,
+          );
           return {
             critique: validation.data,
             aiFallbackUsed: false,
@@ -217,7 +224,10 @@ export class DesignCritiqueService {
     );
 
     const fallbackCritique = this.generateDeterministicFallback(input);
-    const lastMessage = (lastError?.message ?? 'unknown error').slice(0, FALLBACK_REASON_ERROR_LENGTH);
+    const lastMessage = (lastError?.message ?? 'unknown error').slice(
+      0,
+      FALLBACK_REASON_ERROR_LENGTH,
+    );
     return {
       critique: fallbackCritique,
       aiFallbackUsed: true,

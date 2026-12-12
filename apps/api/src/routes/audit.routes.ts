@@ -23,19 +23,30 @@ router.post(
       // Only a queued lead or a failed audit can be (re)run; an audit never moves a lead that is
       // further along back to AUDITING (REV-62)
       if (lead.status !== 'QUEUED' && !canTransition(lead.status, 'QUEUED')) {
-        throw new AppError(409, 'LEAD_NOT_AUDITABLE', `An audit cannot be started while the lead is ${lead.status}`, {
-          status: lead.status,
-        });
+        throw new AppError(
+          409,
+          'LEAD_NOT_AUDITABLE',
+          `An audit cannot be started while the lead is ${lead.status}`,
+          {
+            status: lead.status,
+          },
+        );
       }
 
       // REV-44: retrying a failed audit clears the error and puts the lead back in the queue
       if (lead.status !== 'QUEUED' || lead.auditError) {
-        const requeued = await req.tenant!.leads.findOneAndUpdate(
-          { _id: lead._id, status: { $in: leadStatusesInto('QUEUED', { includeSelf: true }) } },
-          { $set: { status: 'QUEUED' }, $unset: { auditError: '' } },
-        ).exec();
+        const requeued = await req
+          .tenant!.leads.findOneAndUpdate(
+            { _id: lead._id, status: { $in: leadStatusesInto('QUEUED', { includeSelf: true }) } },
+            { $set: { status: 'QUEUED' }, $unset: { auditError: '' } },
+          )
+          .exec();
         if (!requeued) {
-          throw new AppError(409, 'LEAD_NOT_AUDITABLE', 'The lead changed while the audit was being queued; try again');
+          throw new AppError(
+            409,
+            'LEAD_NOT_AUDITABLE',
+            'The lead changed while the audit was being queued; try again',
+          );
         }
       }
 
@@ -86,8 +97,14 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
         if (found) {
           // A platform audit has no leadId (REV-232): never put `{ _id: undefined }` in the $or, it matches every lead.
           // With neither a lead nor a business there is no reader: answer as missing
-          const readerFilters = [...(found.leadId ? [{ _id: found.leadId }] : []), ...(found.businessId ? [{ businessId: found.businessId }] : [])];
-          const readers = readerFilters.length === 0 ? [] : await req.tenant!.leads.find({ $or: readerFilters }).limit(1).exec();
+          const readerFilters = [
+            ...(found.leadId ? [{ _id: found.leadId }] : []),
+            ...(found.businessId ? [{ businessId: found.businessId }] : []),
+          ];
+          const readers =
+            readerFilters.length === 0
+              ? []
+              : await req.tenant!.leads.find({ $or: readerFilters }).limit(1).exec();
           audit = readers.length > 0 ? found : null;
         }
       }

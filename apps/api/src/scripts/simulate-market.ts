@@ -26,7 +26,8 @@ export function parseSimulateArgs(argv: readonly string[]): SimulateArgs {
     const value = argv[i + 1];
     if (!flag.startsWith('--')) throw new Error(`Unknown option ${flag}`);
     const name = flag.slice(2);
-    const known = (NUMERIC as readonly string[]).includes(name) || name === 'out' || name === 'json';
+    const known =
+      (NUMERIC as readonly string[]).includes(name) || name === 'out' || name === 'json';
     if (!known) throw new Error(`Unknown option ${flag}`);
     if (value === undefined) throw new Error(`Option ${flag} needs a value`);
     if (name === 'out') out = value;
