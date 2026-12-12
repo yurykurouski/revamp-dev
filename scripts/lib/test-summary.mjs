@@ -70,7 +70,11 @@ export function summarizeTests(report, rootDir) {
       });
     }
     if (failedAssertions.length === 0 && result.status === 'failed') {
-      failures.push({ file: rel(result.name), name: null, reason: firstLine(result.message) });
+      failures.push({
+        file: rel(result.name),
+        name: null,
+        reason: firstLine(result.message) || 'failed without a message in the report',
+      });
     }
   }
   const slowest = results

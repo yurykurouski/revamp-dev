@@ -64,7 +64,10 @@ describe('coverage configuration (REV-179)', () => {
   });
 
   it('has a test:coverage script, and the coverage package matches the vitest version', () => {
-    expect(pkg('package.json').scripts?.['test:coverage']).toBe('vitest run --coverage');
+    // REV-273: the same run also writes the JSON report the test summary reads
+    expect(pkg('package.json').scripts?.['test:coverage']).toBe(
+      'vitest run --coverage --reporter=default --reporter=json --outputFile.json=reports/vitest.json',
+    );
     const vitest = pkg('node_modules/vitest/package.json').version;
     const v8 = pkg('node_modules/@vitest/coverage-v8/package.json').version;
     expect(v8).toBe(vitest);

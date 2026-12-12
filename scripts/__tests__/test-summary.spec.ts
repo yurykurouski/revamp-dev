@@ -69,6 +69,14 @@ describe('test summary (REV-273)', () => {
     ]);
   });
 
+  it('names a failed file whose report has no message', () => {
+    const silent = { ...report, testResults: [file('s.spec.ts', 0, 5, { status: 'failed' })] };
+    const s = summarizeTests(silent, root);
+    expect(s.failures).toEqual([
+      { file: 's.spec.ts', name: null, reason: 'failed without a message in the report' },
+    ]);
+  });
+
   it('lists the five slowest files in descending order', () => {
     const many = {
       ...report,
