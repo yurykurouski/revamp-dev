@@ -96,14 +96,19 @@ describe('README › Containers', () => {
 
   it('quotes the outdated 22 Nov image sizes only as old figures (REV-266)', () => {
     for (const figure of ['958 MB', '192 MB', '57.6 MB']) {
-      for (const line of readme.split('\n').filter((l) => l.includes(figure))) {
+      // the Metrics table (REV-265) holds the old figure as its measured "Size before" column
+      for (const line of readme.split('\n').filter((l) => l.includes(figure) && !l.startsWith('| revamp-'))) {
         expect(line, `${figure} must only appear as an old figure`).toContain('the figures of 22 Nov were');
       }
     }
     const images = readme.split('\n').find((l) => l.startsWith('**Images (REV-217)')) ?? '';
-    expect(images).toContain('1.02 GB');
-    expect(images).toContain('216 MB');
-    expect(images).toContain('84.6 MB');
+    // REV-265: the figures of the Images paragraph are the "Size after" column of the measured Metrics table
+    const metrics = section.slice(section.indexOf('#### Metrics (REV-265)'), section.indexOf('#### Runtime restrictions and shutdown'));
+    for (const image of ['revamp-api', 'revamp-workers', 'revamp-dashboard']) {
+      const after = (metrics.split('\n').find((l) => l.startsWith(`| ${image} |`)) ?? '').split('|')[3]?.trim() ?? '';
+      expect(after, `size after of ${image}`).toMatch(/^\d+(\.\d+)? (MB|GB)$/);
+      expect(images, `${image}: ${after}`).toContain(after);
+    }
   });
 
   it('does not claim the base follows a new Node patch release outside the --pull paths (REV-266)', () => {
@@ -191,5 +196,145 @@ describe('README › Monitoring profile (REV-269)', () => {
   it('warns against mounting docker.sock anywhere but the proxy, in the README and the root AGENTS.md', () => {
     expect(readme).toContain('Only `docker-socket-proxy` mounts `/var/run/docker.sock`');
     expect(fs.readFileSync(path.join(rootDir, 'AGENTS.md'), 'utf-8')).toContain('never mount `/var/run/docker.sock` in any other service');
+  });
+});
+
+/** REV-265: every container has its environment and healthcheck in the README, and the metrics are dated and reproducible */
+describe('README › Container details and metrics (REV-265)', () => {
+  const rootDir = path.resolve(__dirname, '../..');
+  const read = (file: string) => fs.readFileSync(path.join(rootDir, file), 'utf-8');
+  const readme = read('README.md');
+  const start = readme.indexOf('\n## Containers\n');
+  const section = readme.slice(start, readme.indexOf('\n## CI/CD\n'));
+  const BUILD_ONLY = ['base-alpine', 'base-bookworm'];
+
+  /** The service names of a compose file (the two-space keys under `services:`) and the text of each block */
+  const blocks = (file: string): Record<string, string> => {
+    const text = read(file);
+    const body = text.slice(text.indexOf('\nservices:\n') + 1).split(/\n(?=[a-z])/)[0] ?? '';
+    const found: Record<string, string> = {};
+    const parts = body.split(/^(?=  [a-z][a-z0-9-]*:\s*$)/m);
+    for (const part of parts) {
+      const name = /^  ([a-z][a-z0-9-]*):\s*$/m.exec(part.split('\n')[0] ?? '')?.[1];
+      if (name) found[name] = part;
+    }
+    return found;
+  };
+
+  /** The `interval` and `start_period` in effect: the compose healthcheck, else the Dockerfile's HEALTHCHECK. None: no healthcheck. */
+  const healthOf = (service: string, block: string): { interval?: string; startPeriod?: string } | null => {
+    const lines = block.split('\n');
+    const at = lines.findIndex((line) => /^\s+healthcheck:\s*$/.test(line));
+    let interval: string | undefined;
+    let startPeriod: string | undefined;
+    let any = false;
+    if (at >= 0) {
+      any = true;
+      const indent = /^\s*/.exec(lines[at] ?? '')?.[0].length ?? 0;
+      for (const line of lines.slice(at + 1)) {
+        if (line.trim() && (/^\s*/.exec(line)?.[0].length ?? 0) <= indent) break;
+        interval ??= /^\s*interval:\s*(\S+)/.exec(line)?.[1];
+        startPeriod ??= /^\s*start_period:\s*(\S+)/.exec(line)?.[1];
+      }
+    }
+    const dockerfile = `apps/${service}/Dockerfile`;
+    if (fs.existsSync(path.join(rootDir, dockerfile))) {
+      const instruction = /^HEALTHCHECK\s+((?:.*\\\n)*.*)$/m.exec(read(dockerfile))?.[1] ?? '';
+      if (instruction) {
+        any = true;
+        interval ??= /--interval=(\S+)/.exec(instruction)?.[1];
+        startPeriod ??= /--start-period=(\S+)/.exec(instruction)?.[1];
+      }
+    }
+    // A service that extends the shared data services has its test there
+    if (!any && /extends:/.test(block) && /service:\s*(redis|minio|mongo)\b/.test(block)) {
+      const shared = blocks('docker/compose/data-services.yml')[/service:\s*([a-z-]+)/.exec(block)?.[1] ?? ''] ?? '';
+      if (/^\s+healthcheck:/m.test(shared)) any = true;
+    }
+    return any ? { interval, startPeriod } : null;
+  };
+
+  const table = (() => {
+    const lines = section.split('\n');
+    const headerAt = lines.findIndex((line) => line.startsWith('|') && line.includes('| Key environment |') && line.includes('| Healthcheck'));
+    const header = (lines[headerAt] ?? '').split('|').map((cell) => cell.trim());
+    const rows: string[][] = [];
+    for (const line of lines.slice(headerAt + 2)) {
+      if (!line.startsWith('|')) break;
+      rows.push(line.split('|').map((cell) => cell.trim()));
+    }
+    return { header, rows, found: headerAt >= 0 };
+  })();
+  const cell = (service: string, column: string): string | undefined => {
+    const index = table.header.findIndex((name) => name.startsWith(column));
+    return table.rows.find((row) => row[1]?.includes(`\`${service}\``))?.[index];
+  };
+
+  it('has a container table with a "Key environment" and a "Healthcheck" column', () => {
+    expect(table.found).toBe(true);
+    expect(table.header.some((name) => name.startsWith('Healthcheck'))).toBe(true);
+  });
+
+  it('keeps the two build-only base services build-only, so the exception stays true', () => {
+    const full = blocks('docker-compose.full.yml');
+    for (const name of BUILD_ONLY) expect(full[name], name).toMatch(/^\s+scale:\s*0\s*$/m);
+  });
+
+  for (const file of ['docker-compose.full.yml', 'docker-compose.prod.yml']) {
+    describe(file, () => {
+      const services = Object.entries(blocks(file)).filter(([name]) => !BUILD_ONLY.includes(name));
+
+      it('finds the services of the compose file', () => {
+        expect(services.length).toBeGreaterThan(8);
+      });
+
+      it.each(services)('%s has a row with environment and healthcheck cells that match the compose file', (name, block) => {
+        const healthcheck = cell(name, 'Healthcheck');
+        expect(healthcheck, `a README row for \`${name}\``).toBeTruthy();
+        expect(cell(name, 'Key environment'), `${name}: key environment`).toBeTruthy();
+        const health = healthOf(name, block);
+        if (!health) {
+          expect(healthcheck, `${name} has no healthcheck`).toContain('one-shot');
+          return;
+        }
+        if (health.interval) expect(healthcheck, `${name}: interval`).toContain(health.interval);
+        if (health.startPeriod) expect(healthcheck, `${name}: start period`).toContain(health.startPeriod);
+      });
+    });
+  }
+
+  it('names the secret files and the MongoDB URI file in the api and workers rows', () => {
+    for (const service of ['api', 'workers']) {
+      expect(cell(service, 'Key environment'), service).toContain('JWT_SECRET_FILE');
+      expect(cell(service, 'Key environment'), service).toContain('MONGODB_URI_FILE');
+    }
+  });
+
+  describe('metrics', () => {
+    const metrics = section.slice(section.indexOf('#### Metrics (REV-265)'), section.indexOf('#### Runtime restrictions and shutdown'));
+
+    it('has a dated, reproducible metrics subsection', () => {
+      expect(section.indexOf('#### Metrics (REV-265)')).toBeGreaterThan(-1);
+      expect(metrics).toContain('npm run stack:metrics');
+      expect(metrics).toMatch(/Measured \d{1,2} \w{3} 2026/);
+      expect(metrics).toContain('Cold start from empty volumes');
+      expect(metrics).toContain('**Total**');
+      expect(metrics).toContain('Audit:');
+    });
+
+    it.each(['revamp-api', 'revamp-workers', 'revamp-dashboard'])('has measured figures for %s', (image) => {
+      const row = metrics.split('\n').find((line) => line.startsWith(`| ${image} |`)) ?? '';
+      expect(row, `a metrics row for ${image}`).not.toBe('');
+      expect(row.match(/\d+(\.\d+)? (s|MB|GB)/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    });
+
+    it('does not say the figures were not measured', () => {
+      expect(readme).not.toContain('has not been measured');
+    });
+  });
+
+  it('adds the script to package.json and to the Scripts table', () => {
+    expect(JSON.parse(read('package.json')).scripts['stack:metrics']).toBe('node scripts/stack-metrics.mjs');
+    expect(readme).toContain('| `npm run stack:metrics` |');
   });
 });
