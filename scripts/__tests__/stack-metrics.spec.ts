@@ -268,4 +268,10 @@ describe('renderReport (REV-265)', () => {
     expect(report).toContain('| **Total** | 400 MiB |');
     expect(report).toContain('Audit: https://www.w3.org/, 22.3 s from adding the lead until it left AUDITING, final status AUDITED.');
   });
+
+  it('leaves the build table out when no build was measured (--no-builds)', () => {
+    const text: string = renderReport({ ...input, builds: [] });
+    expect(text).not.toContain('| Image |');
+    expect(text).toContain('Cold start from empty volumes');
+  });
 });

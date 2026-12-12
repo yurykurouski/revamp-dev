@@ -170,9 +170,8 @@ export function renderReport({ date, machine, command, commit, builds, coldStart
   const lines = [
     `Measured ${formatDate(date)} on ${machine}. Command: \`${command}\` at commit \`${String(commit).slice(0, 12)}\`; "before" is \`${BEFORE_COMMIT}\`, the commit before REV-217.`,
     '',
-    '| Image | Size before | Size after | Cold build before | Cold build | Warm build |',
-    '|---|---|---|---|---|---|',
   ];
+  if (builds.length > 0) lines.push('| Image | Size before | Size after | Cold build before | Cold build | Warm build |', '|---|---|---|---|---|---|');
   const errors = [];
   for (const build of builds) {
     // "failed" only for a step that ran and failed; a before figure that was never asked for is "not measured"
