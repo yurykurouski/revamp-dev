@@ -82,17 +82,49 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # REV-273: ESLint runs once and writes reports/eslint.json (still fails the job on an error); the log
+      # output moves to the Lint summary step
       - name: Lint
-        run: npm run lint
+        run: npm run lint:ci
+
+      # REV-273: the lint result (errors, warnings, top rules, problems) on the run page and in the log
+      - name: Lint summary
+        if: ${{ always() && hashFiles('reports/eslint.json') != '' }}
+        run: npm run lint:summary
+
+      # REV-273: kept also when Lint failed
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: reports/eslint.json
+          if-no-files-found: ignore
+          retention-days: 14
 
       # REV-179: the same tests as `npm test`, measured with v8; falls below 70 % lines, branches, functions or
       # statements (globally or in one workspace) and the job fails
       - name: Test with coverage
         run: npm run test:coverage
 
+      # REV-273: the test count, failed test names and slowest files on the run page
+      - name: Test summary
+        if: ${{ always() && hashFiles('reports/vitest.json') != '' }}
+        run: npm run test:summary
+
       - name: Coverage summary
         if: ${{ always() && hashFiles('coverage/coverage-summary.json') != '' }}
         run: npm run coverage:summary
+
+      # REV-273: kept also when a test failed
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: reports/vitest.json
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload coverage report
         if: always()
