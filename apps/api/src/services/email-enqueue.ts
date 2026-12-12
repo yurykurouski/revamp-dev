@@ -1,7 +1,7 @@
 import type { IEmailDispatchJobData } from '@revamp/shared-types';
 import { revertOutreachApproval } from '../models/EmailCampaign.model.js';
 import { addEmailDispatchJob } from '../queues/email.queue.js';
-import { redisConnection } from '../queues/connection.js';
+import { redisStatus } from '../queues/connection.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { withTimeout } from './with-timeout.js';
 
@@ -21,7 +21,7 @@ export async function enqueueEmailOrRevert(
 ): Promise<{ jobId?: string }> {
   try {
     // ioredis keeps a command sent while disconnected and runs it on reconnect; not calling it leaves no late job
-    if (redisConnection.status !== 'ready') throw new Error(`Redis is ${redisConnection.status}`);
+    if (redisStatus() !== 'ready') throw new Error(`Redis is ${redisStatus()}`);
     const job = await withTimeout(addEmailDispatchJob(data, { delay: delayMs }), timeoutMs, 'Email queue');
     return { jobId: job.id };
   } catch (queueError) {

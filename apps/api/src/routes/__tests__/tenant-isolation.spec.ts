@@ -39,7 +39,7 @@ vi.mock('../../queues/mvp-page.queue.js', () => ({
   MVP_PAGE_PUBLISH_WAIT_MS: 120_000,
 }));
 vi.mock('../../queues/discovery.queue.js', () => ({ addDiscoveryJob: vi.fn(), getDiscoveryJob: vi.fn(), discoveryQueue: {} }));
-vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', get: vi.fn(), disconnect: vi.fn() } }));
+vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', get: vi.fn(), disconnect: vi.fn() }, redisStatus: () => 'ready' }));
 
 const PREFIX = env.API_PREFIX;
 

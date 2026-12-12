@@ -11,7 +11,7 @@ vi.mock('../../models/Lead.model.js');
 vi.mock('../../models/Audit.model.js');
 vi.mock('../../queues/audit.queue.js');
 const redis = vi.hoisted(() => ({ status: 'ready' }));
-vi.mock('../../queues/connection.js', () => ({ redisConnection: redis }));
+vi.mock('../../queues/connection.js', () => ({ redisConnection: redis, redisStatus: () => redis.status }));
 
 const params = { leadId: 'lead-1', auditId: 'audit-1', url: 'https://a.lt', niche: 'dental' as const };
 const exec = (value: unknown) => ({ exec: () => Promise.resolve(value) }) as any;
