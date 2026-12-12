@@ -90,7 +90,7 @@ describe('lint summary (REV-273)', () => {
     expect(md).toContain('| no-unused-vars | 0 | 2 |');
     expect(md).toContain('| (parse error) | 1 | 0 |');
     expect(md).toContain('#### Problems');
-    expect(md).toContain('- `a.ts:1:2` error Parsing error: x ((parse error))');
+    expect(md).toContain('- `a.ts:1:2` error Parsing error: x (parse error)');
     expect(md.indexOf('`a.ts:1:2` error')).toBeLessThan(md.indexOf('`a.ts:3:2` warning'));
   });
 

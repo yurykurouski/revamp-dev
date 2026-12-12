@@ -77,7 +77,7 @@ export function renderLintMarkdown(summary) {
     lines.push('', '#### Problems', '');
     for (const p of summary.problems.slice(0, MAX_PROBLEMS)) {
       lines.push(
-        `- \`${p.file}:${p.line}:${p.column}\` ${p.severity} ${escapeMd(p.message)} (${escapeMd(p.rule ?? NO_RULE)})`,
+        `- \`${p.file}:${p.line}:${p.column}\` ${p.severity} ${escapeMd(p.message)} ${p.rule === null ? NO_RULE : `(${escapeMd(p.rule)})`}`,
       );
     }
     if (summary.problems.length > MAX_PROBLEMS) {
