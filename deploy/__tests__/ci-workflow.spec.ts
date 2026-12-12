@@ -69,12 +69,13 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(wf.jobs.gates?.name).toBe('Gates');
   });
 
-  it('runs the audit gate (REV-262) right after install, then the gates in order: build:packages, typecheck, lint, tests with coverage (REV-179, in place of npm test), build', () => {
+  it('runs the audit gate (REV-262) right after install, then the format check (REV-272), then the gates in order: build:packages, typecheck, lint, tests with coverage (REV-179, in place of npm test), build', () => {
     const { wf } = readWorkflow();
     const commands = runs(wf.jobs.gates).filter((r) => r.startsWith('npm '));
     expect(commands).toEqual([
       'npm ci',
       'npm audit --audit-level=high',
+      'npm run format:check',
       'npm run build:packages',
       'npm run typecheck',
       'npm run lint',
@@ -82,6 +83,38 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
       'npm run coverage:summary',
       'npm run build',
     ]);
+  });
+
+  it('runs Prettier as the format check, with no write flag (REV-272)', () => {
+    const scripts = rootScripts();
+    expect(scripts['format:check']).toBe('prettier --check .');
+    expect(scripts['format']).toBe('prettier --write .');
+    const { wf } = readWorkflow();
+    const steps = wf.jobs.gates.steps;
+    const check = steps.findIndex((s) => s.run === 'npm run format:check');
+    expect(check).toBeGreaterThanOrEqual(0);
+    expect(steps[check]!.name).toBe('Format check');
+    expect(check).toBeLessThan(steps.findIndex((s) => s.run === 'npm run lint'));
+    expect(check).toBeLessThan(steps.findIndex((s) => s.run?.includes('playwright install')));
+  });
+
+  it('ignores what must not be reformatted (REV-272)', () => {
+    const lines = fs
+      .readFileSync(path.join(rootDir, '.prettierignore'), 'utf-8')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'));
+    for (const entry of [
+      '*.md',
+      'package-lock.json',
+      '**/__tests__/fixtures/',
+      '**/__snapshots__/',
+      '**/dist/',
+      '**/coverage/',
+      '.claude/',
+    ]) {
+      expect(lines).toContain(entry);
+    }
   });
 
   it('installs the Playwright Chromium the browser tests need before running them', () => {
