@@ -536,7 +536,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         if (file === 'docker-compose.full.yml') {
           const text = serviceOf(content, 'minio-volume');
           expect(text).toContain('logging: *logging');
-          expect(text).toMatch(/limits: \{ cpus: "[\d.]+", memory: \w+ \}/);
+          expect(text).toMatch(/limits: \{ cpus: ['"][\d.]+['"], memory: \w+ \}/);
         }
       });
 
@@ -653,7 +653,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       for (const name of ['mongo', 'mongo-init', 'redis', 'minio', 'minio-init', 'workers']) {
         expect(service(name), `${name} publishes no port`).not.toMatch(/^\s+ports:/m);
       }
-      const published = [...content.matchAll(/^\s+- "([^"]*:\d+)"$/gm)].map((match) => match[1] ?? '');
+      const published = [...content.matchAll(/^\s+- ['"]([^'"]*:\d+)['"]$/gm)].map((match) => match[1] ?? '');
       // The API, the dashboard and, in the optional `monitoring` profile, Prometheus (REV-220) and Grafana (REV-269)
       expect(published).toHaveLength(4);
       for (const port of published) expect(port).toMatch(/^127\.0\.0\.1:/);
@@ -677,12 +677,12 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       for (const name of ['workers', 'dashboard']) {
         expect(service(name)).toMatch(/api:\n\s+condition: service_healthy/);
       }
-      expect(service('mongo-init')).toContain('network_mode: "service:mongo"');
+      expect(service('mongo-init')).toMatch(/network_mode: ['"]service:mongo['"]/);
     });
 
     it('limits memory and CPU of every long-running service and restarts them on failure', () => {
       for (const name of ['mongo', 'redis', 'minio', 'api', 'workers', 'dashboard']) {
-        expect(service(name), `${name} limits`).toMatch(/limits: \{ cpus: "[\d.]+", memory: \w+ \}/);
+        expect(service(name), `${name} limits`).toMatch(/limits: \{ cpus: ['"][\d.]+['"], memory: \w+ \}/);
         expect(service(name), `${name} restart`).toContain('restart: unless-stopped');
       }
     });
@@ -967,12 +967,12 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(compose.match(/secrets: \[jwt_secret, mongodb_uri, s3_secret_key\]/g)).toHaveLength(2);
       for (const name of ['JWT_SECRET', 'MONGODB_URI', 'S3_SECRET_KEY']) {
         // The root .env value is hidden by an empty one, and the file fills it
-        expect(compose).toContain(`${name}: ""`);
+        expect(compose).toMatch(new RegExp(`${name}: (""|'')`));
         expect(compose).toContain(`${name}_FILE: /run/secrets/`);
       }
       // The passwords of the data services sit in the same .env: the apps get them blanked
       for (const name of ['MONGO_ROOT_PASSWORD', 'MONGO_APP_PASSWORD', 'MONGO_READ_PASSWORD', 'MONGO_ADMIN_PASSWORD', 'STACK_S3_SECRET_KEY']) {
-        expect(compose).toContain(`  ${name}: ""`);
+        expect(compose).toMatch(new RegExp(`^  ${name}: (""|'')$`, 'm'));
       }
       expect(read('.gitignore')).toContain('.stack-secrets/');
     });
@@ -990,7 +990,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     it('has a debug override that opens the inspector and the data ports on 127.0.0.1 only', () => {
       const debug = read('docker-compose.debug.yml');
       expect(debug).toContain('--inspect=0.0.0.0:9229');
-      const published = [...debug.matchAll(/^\s+- "([^"]*:\d+)"$/gm)].map((match) => match[1] ?? '');
+      const published = [...debug.matchAll(/^\s+- ['"]([^'"]*:\d+)['"]$/gm)].map((match) => match[1] ?? '');
       expect(published.length).toBeGreaterThanOrEqual(5);
       for (const port of published) expect(port).toMatch(/^127\.0\.0\.1:/);
       expect(debug).toContain('LOG_FORMAT: text');
@@ -1087,9 +1087,9 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         ['api', 'certbot', 'dashboard', 'minio', 'minio-init', 'minio-volume', 'mongo', 'mongo-init', 'nginx', 'redis', 'workers'],
       );
       expect(content).toContain('revamp-prod-net:');
-      expect(content).toContain('driver: "json-file"');
-      expect(content).toContain('max-size: "20m"');
-      expect(content).toContain('max-file: "5"');
+      expect(content).toMatch(/driver: ['"]json-file['"]/);
+      expect(content).toMatch(/max-size: ['"]20m['"]/);
+      expect(content).toMatch(/max-file: ['"]5['"]/);
       expect(content).toContain('condition: service_healthy');
     });
 
