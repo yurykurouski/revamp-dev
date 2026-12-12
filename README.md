@@ -203,6 +203,8 @@ Generated MVPs are served from the `revamp-demos` bucket, not the API, so the pa
 | `npm run build` | Builds the packages, then every app |
 | `npm run typecheck` | Type-checks every workspace |
 | `npm run lint` | ESLint |
+| `npm run format` | REV-272: Prettier, rewrites the files it changes (`.prettierignore` leaves out Markdown, fixtures, snapshots, the lockfile and build output) |
+| `npm run format:check` | REV-272: Prettier check without writing, the CI gate; `npm run format` fixes what it reports |
 | `npm test` | Vitest, all workspaces |
 | `npm run test:coverage` | REV-179: the same tests measured with v8; prints a text summary, writes the HTML report to `coverage/index.html` and fails below 70 % lines, branches, functions or statements, globally or in any one workspace. `npm run coverage:summary` then prints the per-workspace table |
 | `npm run docker:up` / `docker:down` / `docker:logs` | Local infrastructure; `docker:up` also sets up the MongoDB users and replica set |
@@ -743,7 +745,7 @@ flowchart LR
   Cron --> Stack
   subgraph Gates["Gates"]
     direction LR
-    g1["audit"] --> g2["build:packages"] --> g3["typecheck"] --> g4["lint"] --> g5["test:coverage"] --> g6["build"]
+    g1["audit"] --> gf["format"] --> g2["build:packages"] --> g3["typecheck"] --> g4["lint"] --> g5["test:coverage"] --> g6["build"]
   end
   subgraph Stack["Stack test"]
     direction LR
@@ -765,7 +767,7 @@ flowchart LR
 
 ### Stages: what is automated and why
 
-- **Gates** (job name `Gates`): `npm ci`, `npm audit --audit-level=high` (REV-262: any high or critical advisory fails the job), Playwright Chromium, then the local gates in order: `npm run build:packages`, `npm run typecheck`, `npm run lint`, `npm run test:coverage` (the tests of `npm test` with the REV-179 coverage floor of 70 %, globally and per workspace; the job summary shows the per-workspace table and the HTML report is uploaded as the `coverage-report` artifact, also when the run fails), `npm run build`. It automates the commands a developer runs before pushing, because then a pull request cannot merge with a vulnerable dependency, a type error, a lint error, a failing test or coverage below 70 %.
+- **Gates** (job name `Gates`): `npm ci`, `npm audit --audit-level=high` (REV-262: any high or critical advisory fails the job), `npm run format:check` (REV-272: Prettier; `.prettierignore` leaves out Markdown, test fixtures, snapshots, the lockfile and build output), Playwright Chromium, then the local gates in order: `npm run build:packages`, `npm run typecheck`, `npm run lint`, `npm run test:coverage` (the tests of `npm test` with the REV-179 coverage floor of 70 %, globally and per workspace; the job summary shows the per-workspace table and the HTML report is uploaded as the `coverage-report` artifact, also when the run fails), `npm run build`. It automates the commands a developer runs before pushing, because then a pull request cannot merge with a vulnerable dependency, a type error, a lint error, a failing test or coverage below 70 %.
 - **Stack test** (REV-268; job name `Stack test`, same triggers as Gates): `npm run stack:test` on the runner's Docker. It builds the images, starts the whole system under a throw-away project, runs the smoke container (health, sign-up, demo data, sign-in, a served demo page, the dashboard) and removes everything. It needs no secret, has no write access and calls no model. It exists because the unit tests never start the containers, so a broken Dockerfile or compose file would otherwise first fail on the server. After it, the step `Scan images for known CVEs` (REV-267) runs `npm run docker:scan -- --tag test` over the images it built, with a date-keyed cache of Trivy's DB, and fails on a fixable HIGH or CRITICAL finding (see Security: image scanning). The Images job needs it too, so `main` builds and deploys only a commit whose stack passed.
 - **Images** (REV-211; push to `main` or manual dispatch on `main`, only after Gates and Stack test pass): with `Image retention`, one of the two jobs with `packages: write`. It first builds or reuses the shared base images (`node scripts/docker-images.mjs base --push`: a base whose content hash is already in GHCR is pulled, not rebuilt), then builds the production images with `--provenance=false` (one manifest per tag, so one GHCR package version each) and pushes them to GHCR as `ghcr.io/yurykurouski/revamp-<app>:<first 12 characters of the commit>`. Why: the server never builds, it pulls exactly the images the gates passed, and a commit tag tells which code runs.
 - **Image retention** (REV-266; after Images, `continue-on-error`, not a dependency of Deploy): `actions/delete-package-versions` keeps the last 30 versions of each app package and 12 of `revamp-node-base` (3x the tag count so the newest 10 releases and 4 base tags stay whole while older three-version tags exist; the base is pushed with `--provenance=false` too). Because GHCR storage is not unlimited and nobody should clean it by hand; a failure leaves old versions in place and never blocks a release.
@@ -819,7 +821,7 @@ Directions claimed: Direction 2 (containerization) and Direction 4 (quality gate
 | List of artifacts | Done | `README.md` (Artifacts) | Read the Artifacts table; open a run page and its Artifacts list |
 | Environments | Done | `README.md` (Environments) | Read the Environments table and [Environments: dev, test, prod](#environments-dev-test-prod) |
 | CI: lint | Done | `.github/workflows/ci.yml`, `eslint.config.js` | `npm run lint`; the `Lint` step of `Gates` |
-| CI: format check | Not done (REV-272) | `.prettierrc`, `package.json` | Prettier is a dev dependency with a config, but no script or step runs `prettier --check`: `grep -n prettier package.json` |
+| CI: format check | Done | `.github/workflows/ci.yml`, `.prettierrc`, `.prettierignore`, `package.json` | `npm run format:check`; the `Format check` step of `Gates` |
 | CI: build | Done | `.github/workflows/ci.yml`, `package.json` | `npm run build`; the `Build` step of `Gates` |
 | CI: unit tests | Done | `vitest.config.ts`, `vitest.browser-specs.ts` | `npm run test:coverage`; the `Test with coverage` step |
 | CI: e2e / integration tests | Done | `scripts/stack-smoke.mjs`, `scripts/stack-test.mjs`, `docker-compose.test.yml` | `npm run stack:test` (needs Docker); the `Stack test` job |
@@ -889,6 +891,8 @@ Until the crawler guard (REV-260) is done, a signed-in user can still point an a
 ## Contributing
 
 Work is tracked in the [Linear REV team](https://linear.app/revamp-proect/team/REV/overview). Every bug fix and feature follows the same pipeline: ticket → branch → tests and local gates → PR → merge → close ticket. See [AGENTS.md](./AGENTS.md) for the engineering rules (area rules live in `apps/*/AGENTS.md` and `packages/db/AGENTS.md`) and [docs/agents/ticket-pipeline.md](./docs/agents/ticket-pipeline.md) for branch and commit conventions and the full checklist.
+
+Code is formatted with Prettier: `npm run format` fixes it, `npm run format:check` is the CI gate (REV-272). The one-time reformat is listed in `.git-blame-ignore-revs`; GitHub reads it on its own, locally run `git config blame.ignoreRevsFile .git-blame-ignore-revs`. A branch made before the reformat needs `npm run format` after merging `main`.
 
 ## Documentation
 
