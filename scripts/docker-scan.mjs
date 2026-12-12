@@ -26,7 +26,8 @@ const flag = (name) => {
 const started = Date.now();
 try {
   const ignores = loadIgnoreFile(fs.readFileSync(path.resolve(root, flag('--ignore-file') ?? IGNORE_FILE), 'utf-8'));
-  const cacheDir = flag('--cache-dir');
+  // an absolute path: a relative one would be taken for the name of a Docker volume
+  const cacheDir = flag('--cache-dir') ? path.resolve(flag('--cache-dir')) : undefined;
   if (cacheDir) fs.mkdirSync(cacheDir, { recursive: true });
   const { code, results } = await runDockerScan(
     { root, tag: flag('--tag') ?? 'local', only: flag('--only'), ignores, today: new Date(), scanOptions: { cacheDir } },

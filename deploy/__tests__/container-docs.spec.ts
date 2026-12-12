@@ -21,6 +21,32 @@ describe('README › Containers', () => {
     expect(readmeRows.length).toBeGreaterThan(0);
   });
 
+  it('documents the image CVE scan: command, fail rule, ignore file and the CI step (REV-267)', () => {
+    const scan = section.slice(section.indexOf('#### Security: image scanning (REV-267)'));
+    expect(scan.length).toBeGreaterThan(100);
+    expect(scan).toContain('image scanning');
+    expect(scan).toContain('npm run docker:scan');
+    expect(scan).toContain('security/image-scan-ignore.yml');
+    expect(scan).toContain('aquasec/trivy:0.77.0');
+    expect(scan).toMatch(/HIGH or CRITICAL/);
+    expect(scan).toContain('a fixed version exists');
+    expect(scan).toContain('expires');
+    expect(scan).toContain('Scan images for known CVEs');
+    expect(scan).toContain('0 5 * * 1');
+    const scripts = readme.slice(readme.indexOf('\n| `npm run docker:scan` |'));
+    expect(scripts.startsWith('\n| `npm run docker:scan` |')).toBe(true);
+    const ci = readme.slice(readme.indexOf('\n## CI/CD\n'), readme.indexOf('\n## Production\n'));
+    expect(ci).toContain('Scan images for known CVEs');
+    expect(ci).toContain('every Monday');
+  });
+
+  it('pins the Trivy image in the README pin table with the tag the script uses (REV-267)', () => {
+    const lib = fs.readFileSync(path.join(rootDir, 'scripts/lib/docker-scan.mjs'), 'utf-8');
+    const tag = /TRIVY_IMAGE = 'aquasec\/trivy:([\d.]+)'/.exec(lib)?.[1];
+    expect(tag).toBeDefined();
+    expect(readme).toMatch(new RegExp(`\\| \`aquasec/trivy\` .*\\| \`${tag}\` \\| \`sha256:[0-9a-f]{64}\``));
+  });
+
   it('has the section before CI/CD', () => {
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
@@ -75,8 +101,9 @@ describe('README › Containers', () => {
       }
     }
     const images = readme.split('\n').find((l) => l.startsWith('**Images (REV-217)')) ?? '';
-    expect(images).toContain('979 MB');
+    expect(images).toContain('1.02 GB');
     expect(images).toContain('216 MB');
+    expect(images).toContain('84.6 MB');
   });
 
   it('does not claim the base follows a new Node patch release outside the --pull paths (REV-266)', () => {
