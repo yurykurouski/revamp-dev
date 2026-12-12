@@ -162,6 +162,12 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     const scanIndex = job.steps.findIndex((s) => s.run?.includes('npm run docker:scan'));
     const stackIndex = job.steps.findIndex((s) => s.run === 'npm run stack:test');
     expect(scanIndex).toBeGreaterThan(stackIndex);
+    // the scan script imports `yaml`, so dependencies are installed after stack:test and before the scan
+    const installIndex = job.steps.findIndex((s) => s.run?.startsWith('npm ci'));
+    expect(installIndex).toBeGreaterThan(stackIndex);
+    expect(installIndex).toBeLessThan(scanIndex);
+    expect(job.steps[installIndex]?.run).toContain('--ignore-scripts');
+    expect(job.steps.find((s) => s.uses?.startsWith('actions/setup-node@'))?.with?.cache).toBe('npm');
     expect(names[scanIndex]).toBe('Scan images for known CVEs');
     expect(job.steps[scanIndex]?.run).toContain('--tag test');
     expect(job.steps[scanIndex]?.run).toContain('--cache-dir ~/.cache/trivy-ci');
