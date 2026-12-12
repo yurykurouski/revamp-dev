@@ -55,9 +55,12 @@ COPY --from=prod-deps /app/packages/db/package.json ./packages/db/package.json
 COPY --from=builder /app/apps/workers/dist ./apps/workers/dist
 COPY --from=builder /app/apps/workers/package.json ./apps/workers/package.json
 
-# The workers listen on no port. They touch /tmp/revamp-workers-heartbeat while MongoDB and Redis are
+# The workers serve no API. They declare 9101, the Prometheus metrics port (METRICS_PORT), reached only on the compose
+# network; no compose file publishes it. They touch /tmp/revamp-workers-heartbeat while MongoDB and Redis are
 # connected (apps/workers/src/services/heartbeat.ts), and Docker watches that file.
 USER node
+
+EXPOSE 9101
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
   CMD test -n "$(find /tmp/revamp-workers-heartbeat -mmin -1 2>/dev/null)" || exit 1

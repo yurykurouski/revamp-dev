@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { missingPaths, parseTraceabilityTable, pathsIn } from './traceability';
 
 /** REV-219: the Containers section of the README stays in step with the environment templates and the compose files */
 describe('README › Containers', () => {
@@ -336,5 +337,150 @@ describe('README › Container details and metrics (REV-265)', () => {
   it('adds the script to package.json and to the Scripts table', () => {
     expect(JSON.parse(read('package.json')).scripts['stack:metrics']).toBe('node scripts/stack-metrics.mjs');
     expect(readme).toContain('| `npm run stack:metrics` |');
+  });
+});
+
+/** REV-264: every line of the Containerization rubric, in the order of the table */
+export const CONTAINER_RUBRIC_ITEMS = [
+  // Minimum: images
+  'Dockerfile per service',
+  'Layer order',
+  '.dockerignore',
+  'ENV variables for all settings',
+  'Volumes for persistent data',
+  'EXPOSE ports',
+  'Image size limits',
+  'Package manager cache removed',
+  'No unnecessary tools',
+  'Multi-stage build',
+  'No sensitive data in images',
+  'Non-root USER',
+  'Versioned images',
+  // Minimum: compose
+  'docker-compose.yml for local deployment',
+  'All services start with one command',
+  'depends_on',
+  'Isolated networks',
+  'Volumes for the database and uploads',
+  'Environment through .env',
+  '.env.example',
+  // Minimum: documentation
+  'README with launch instructions',
+  'Description of each image',
+  'List of ENV variables',
+  'Container architecture diagram',
+  'Resource requirements',
+  // Maximum: advanced optimization
+  'Custom base image',
+  'Conditional caching',
+  'Build pipeline with image clean-up',
+  'Distroless or Alpine',
+  'Layer caching strategy documented',
+  // Maximum: production-ready features
+  'Healthcheck for each container',
+  'Resource limits',
+  'Graceful shutdown',
+  'Restart policies',
+  'JSON logging',
+  // Maximum: extended configuration
+  'Compose files per environment',
+  'Override files',
+  'Secrets management',
+  'Network policies',
+  // Maximum: monitoring and debugging
+  'Prometheus metrics',
+  'Centralized logging',
+  'Debug mode',
+  'Container performance metrics',
+  // Restrictions: security
+  'No secrets in Dockerfile, images or commits',
+  'No --privileged',
+  'No default passwords',
+  'No private images in public registries',
+  // Restrictions: architecture
+  'No root without justification',
+  'No latest in production',
+  'No hardcoded paths, URLs or configuration',
+  'No stateful containers without volumes',
+  'No fat container',
+  // Restrictions: optimization
+  'No node_modules, venv or .git in the image',
+  'Layer order respected',
+  'No packages installed at runtime',
+  'Package manager cache cleared',
+  'No images with known CVEs',
+  // Restrictions: implementation
+  '.dockerignore present',
+  'Exit codes and OS signals handled',
+  'Logs to stdout/stderr',
+  'No unfiltered COPY . .',
+  'One process per container',
+  // Presentation
+  'Compose file with comments',
+  'Build pipeline and service diagram',
+  'Image descriptions',
+  'Container descriptions',
+  'Metrics: build time',
+  'Metrics: sizes before and after',
+  'Metrics: cold start',
+  'Metrics: runtime usage',
+];
+
+describe('README › Criterion traceability (REV-264)', () => {
+  const rootDir = path.resolve(__dirname, '../..');
+  const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf-8');
+  // only the Containers section, so the CI/CD table (same header) is never parsed
+  const section = readme.slice(readme.indexOf('\n## Containers\n'), readme.indexOf('\n## CI/CD\n'));
+  // an absent table fails each test below instead of the whole file
+  const rows = (() => {
+    try {
+      return parseTraceabilityTable(section);
+    } catch {
+      return [];
+    }
+  })();
+
+  it('has a row for every line of the containerization rubric', () => {
+    expect(rows.length, 'no traceability table in the Containers section').toBeGreaterThan(0);
+    expect(rows[0]?.criterion).toBe('Dockerfile per service');
+    for (const item of CONTAINER_RUBRIC_ITEMS) {
+      expect(rows.filter((row) => row.criterion === item), item).toHaveLength(1);
+    }
+    expect(rows.map((row) => row.criterion)).toEqual(CONTAINER_RUBRIC_ITEMS);
+  });
+
+  it('points every row at files that exist', () => {
+    expect(missingPaths(rows, rootDir)).toEqual([]);
+    for (const row of rows) {
+      if (row.status.startsWith('Not done')) continue;
+      expect(pathsIn(row.where).length, `${row.criterion} names no file`).toBeGreaterThan(0);
+    }
+  });
+
+  it('gives a command, a file or a link to verify every row', () => {
+    for (const row of rows) {
+      expect(row.verify, row.criterion).toMatch(/`[^`]+`|\]\(#|https:\/\//);
+    }
+  });
+
+  it('uses only the statuses Done, Partly and Not done', () => {
+    for (const row of rows) {
+      expect(row.status, row.criterion).toMatch(/^(Done|Partly: .{10,}|Not done.*)$/);
+    }
+  });
+
+  it('never claims Done next to words that say otherwise', () => {
+    for (const row of rows.filter((r) => r.status === 'Done')) {
+      expect(`${row.where} ${row.verify}`, row.criterion).not.toMatch(/not done|missing|TODO/i);
+    }
+  });
+
+  it('points the CVE row at the image scanning section (REV-267)', () => {
+    const row = rows.find((r) => r.criterion === 'No images with known CVEs');
+    expect(row?.where).toContain('#security-image-scanning-rev-267');
+  });
+
+  it('declares the metrics port of the workers image', () => {
+    expect(fs.readFileSync(path.join(rootDir, 'apps/workers/Dockerfile'), 'utf-8')).toContain('EXPOSE 9101');
   });
 });
