@@ -21,7 +21,8 @@ describe('bookingScript theme variables', () => {
       tracker: null,
       themeVars: { primary: '--a', primaryRgb: '--a-rgb', secondary: '--b', accent: '--c' },
     });
-    for (const name of ['--a', '--a-rgb', '--b', '--c']) expect(script).toContain(`setProperty('${name}'`);
+    for (const name of ['--a', '--a-rgb', '--b', '--c'])
+      expect(script).toContain(`setProperty('${name}'`);
   });
 });
 

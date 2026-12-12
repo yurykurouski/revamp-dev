@@ -29,7 +29,13 @@ interface ReviewActionBarProps extends ReviewActionsInput {
 const SettingsLink: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const inRouter = useInRouterContext();
   return inRouter ? (
-    <Button component={RouterLink} to={ROUTES.settings} size="small" color="inherit" sx={{ fontWeight: 600 }}>
+    <Button
+      component={RouterLink}
+      to={ROUTES.settings}
+      size="small"
+      color="inherit"
+      sx={{ fontWeight: 600 }}
+    >
       {children}
     </Button>
   ) : (
@@ -97,9 +103,15 @@ export const ReviewActionBar: React.FC<ReviewActionBarProps> = ({
         <Alert
           severity="warning"
           data-testid="sender-missing-notice"
-          action={canManageMembers ? <SettingsLink>{t('email.sender.openSettings')}</SettingsLink> : undefined}
+          action={
+            canManageMembers ? (
+              <SettingsLink>{t('email.sender.openSettings')}</SettingsLink>
+            ) : undefined
+          }
         >
-          {canManageMembers ? t('email.sender.notConfigured') : `${t('email.sender.notConfigured')} ${t('email.sender.askOwner')}`}
+          {canManageMembers
+            ? t('email.sender.notConfigured')
+            : `${t('email.sender.notConfigured')} ${t('email.sender.askOwner')}`}
         </Alert>
       )}
       {canWrite && isEmailStep && canApprove && !senderMissing && rightBlocked && (
@@ -109,12 +121,17 @@ export const ReviewActionBar: React.FC<ReviewActionBarProps> = ({
       )}
       {isEmailStep && lead.status === 'NEEDS_APPROVAL' && lead.outreachError && (
         <Alert severity="error" data-testid="outreach-error-notice">
-          {t(`outreachError.${lead.outreachError.code}`)} {t('outreachError.at', { date: formatDate(lead.outreachError.at, language, DATE_FORMAT) })}
+          {t(`outreachError.${lead.outreachError.code}`)}{' '}
+          {t('outreachError.at', {
+            date: formatDate(lead.outreachError.at, language, DATE_FORMAT),
+          })}
         </Alert>
       )}
       {canWrite && isEmailStep && !canApprove && !successAlert && (
         <Alert severity="info" data-testid="outreach-status-notice">
-          {t(canReject ? 'email.approveUnavailable' : 'email.outreachClosed', { status: lead.status })}
+          {t(canReject ? 'email.approveUnavailable' : 'email.outreachClosed', {
+            status: lead.status,
+          })}
         </Alert>
       )}
 
@@ -134,18 +151,24 @@ export const ReviewActionBar: React.FC<ReviewActionBarProps> = ({
           gap: 1.5,
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', minWidth: 0 }}>
+        <Box
+          sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', minWidth: 0 }}
+        >
           <Typography
             variant="caption"
             sx={{
-              color: "text.secondary",
-              fontWeight: 600
-            }}>
+              color: 'text.secondary',
+              fontWeight: 600,
+            }}
+          >
             {t('review.stepOf', { step: stepNumber, total: REVIEW_STEPS.length })}
           </Typography>
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {step === 'email' ? t('inspector.hitlNotice') : t(`review.hints.${step}`)}
           </Typography>
           {isEmailStep && canApprove && (
@@ -161,7 +184,12 @@ export const ReviewActionBar: React.FC<ReviewActionBarProps> = ({
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
           {step !== 'audit' && (
-            <Button color="inherit" startIcon={<ArrowBackIcon />} onClick={onBack} sx={{ fontWeight: 600 }}>
+            <Button
+              color="inherit"
+              startIcon={<ArrowBackIcon />}
+              onClick={onBack}
+              sx={{ fontWeight: 600 }}
+            >
               {t('review.back')}
             </Button>
           )}
@@ -192,15 +220,27 @@ export const ReviewActionBar: React.FC<ReviewActionBarProps> = ({
 
           {/* Keyed by step, so the button remounts and focus never carries from Next to Approve */}
           {step === 'email' ? (
-            <Tooltip key="approve" title={<ShortcutTitle label={t('email.approve')} shortcut="approve" />}>
+            <Tooltip
+              key="approve"
+              title={<ShortcutTitle label={t('email.approve')} shortcut="approve" />}
+            >
               {/* A disabled button fires no events, so the tooltip listens on this wrapper */}
               <Box component="span" sx={{ display: 'inline-flex' }}>
                 <Button
                   color="primary"
                   variant="contained"
-                  startIcon={isActionLoading ? <CircularProgress size={18} color="inherit" /> : <SendIcon />}
+                  startIcon={
+                    isActionLoading ? <CircularProgress size={18} color="inherit" /> : <SendIcon />
+                  }
                   onClick={approveSubmit}
-                  disabled={isActionLoading || !canApprove || !approveArmed || !canWrite || senderMissing || rightBlocked}
+                  disabled={
+                    isActionLoading ||
+                    !canApprove ||
+                    !approveArmed ||
+                    !canWrite ||
+                    senderMissing ||
+                    rightBlocked
+                  }
                   aria-keyshortcuts={ariaKeyShortcuts(getShortcut('approve'))}
                   sx={{ px: 2 }}
                 >

@@ -1,19 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUDIT_ENQUEUE_TIMEOUT_MS, AUDIT_QUEUE_ERROR, enqueueAuditOrFail } from '../audit-enqueue.js';
+import {
+  AUDIT_ENQUEUE_TIMEOUT_MS,
+  AUDIT_QUEUE_ERROR,
+  enqueueAuditOrFail,
+} from '../audit-enqueue.js';
 import { Lead } from '../../models/Lead.model.js';
 import { Audit } from '../../models/Audit.model.js';
 import * as auditQueueModule from '../../queues/audit.queue.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { scopeFor } from '../../data/tenant-scope.js';
 
-vi.mock('../../data/tenant-scope.js', async () => (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock());
+vi.mock('../../data/tenant-scope.js', async () =>
+  (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock(),
+);
 vi.mock('../../models/Lead.model.js');
 vi.mock('../../models/Audit.model.js');
 vi.mock('../../queues/audit.queue.js');
 const redis = vi.hoisted(() => ({ status: 'ready' }));
-vi.mock('../../queues/connection.js', () => ({ redisConnection: redis, redisStatus: () => redis.status }));
+vi.mock('../../queues/connection.js', () => ({
+  redisConnection: redis,
+  redisStatus: () => redis.status,
+}));
 
-const params = { leadId: 'lead-1', auditId: 'audit-1', url: 'https://a.lt', niche: 'dental' as const };
+const params = {
+  leadId: 'lead-1',
+  auditId: 'audit-1',
+  url: 'https://a.lt',
+  niche: 'dental' as const,
+};
 const exec = (value: unknown) => ({ exec: () => Promise.resolve(value) }) as any;
 const isQueueError = (e: unknown) =>
   e instanceof AppError &&
@@ -39,7 +53,12 @@ describe('enqueueAuditOrFail (REV-202)', () => {
   it('queues the job and returns its id', async () => {
     vi.mocked(auditQueueModule.addAuditJob).mockResolvedValue({ id: 'job-1' } as any);
     await expect(enqueueAuditOrFail(scope, params)).resolves.toEqual({ jobId: 'job-1' });
-    expect(auditQueueModule.addAuditJob).toHaveBeenCalledWith({ leadId: 'lead-1', tenantId: '5eed00000000000000000001', url: 'https://a.lt', niche: 'dental' });
+    expect(auditQueueModule.addAuditJob).toHaveBeenCalledWith({
+      leadId: 'lead-1',
+      tenantId: '5eed00000000000000000001',
+      url: 'https://a.lt',
+      niche: 'dental',
+    });
     expect(Lead.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
@@ -72,19 +91,27 @@ describe('enqueueAuditOrFail (REV-202)', () => {
     redis.status = 'reconnecting';
     await expect(enqueueAuditOrFail(scope, params)).rejects.toSatisfy(isQueueError);
     expect(auditQueueModule.addAuditJob).not.toHaveBeenCalled();
-    expect(Lead.findOneAndUpdate).toHaveBeenCalledWith({ _id: 'lead-1', status: 'QUEUED' }, expect.anything());
+    expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'lead-1', status: 'QUEUED' },
+      expect.anything(),
+    );
   });
 
   it('still answers 503 when the lead already moved on (a late job picked it up)', async () => {
     vi.mocked(auditQueueModule.addAuditJob).mockRejectedValue(new Error('down'));
     vi.mocked(Lead.findOneAndUpdate).mockReturnValue(exec(null));
     await expect(enqueueAuditOrFail(scope, params)).rejects.toSatisfy(isQueueError);
-    expect(Audit.updateOne).toHaveBeenCalledWith(expect.objectContaining({ status: 'QUEUED' }), expect.anything());
+    expect(Audit.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'QUEUED' }),
+      expect.anything(),
+    );
   });
 
   it('still answers 503 when marking the lead failed throws too', async () => {
     vi.mocked(auditQueueModule.addAuditJob).mockRejectedValue(new Error('down'));
-    vi.mocked(Lead.findOneAndUpdate).mockReturnValue({ exec: () => Promise.reject(new Error('mongo down')) } as any);
+    vi.mocked(Lead.findOneAndUpdate).mockReturnValue({
+      exec: () => Promise.reject(new Error('mongo down')),
+    } as any);
     await expect(enqueueAuditOrFail(scope, params)).rejects.toSatisfy(isQueueError);
   });
 });

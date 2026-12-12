@@ -12,18 +12,28 @@ const lookup = (email: string | null) =>
     lean: () => ({ exec: async () => (email === null ? null : { email }) }),
   } as never);
 
-const run = async (guard: ReturnType<typeof createPlatformAdminGuard>, auth: unknown = { userId: 'u1', organizationId: 'o1', role: 'owner' }) => {
+const run = async (
+  guard: ReturnType<typeof createPlatformAdminGuard>,
+  auth: unknown = { userId: 'u1', organizationId: 'o1', role: 'owner' },
+) => {
   let next!: ReturnType<typeof vi.fn>;
   await new Promise<void>((resolve) => {
     next = vi.fn(() => resolve());
-    guard({ auth: auth ?? undefined } as unknown as Request, {} as Response, next as unknown as NextFunction);
+    guard(
+      { auth: auth ?? undefined } as unknown as Request,
+      {} as Response,
+      next as unknown as NextFunction,
+    );
   });
   return next;
 };
 
 describe('parsePlatformAdminEmails and isPlatformAdmin (REV-232)', () => {
   it('trims, lowercases and drops empty entries', () => {
-    expect([...parsePlatformAdminEmails(' Admin@X.test , b@x.test,, ')]).toEqual(['admin@x.test', 'b@x.test']);
+    expect([...parsePlatformAdminEmails(' Admin@X.test , b@x.test,, ')]).toEqual([
+      'admin@x.test',
+      'b@x.test',
+    ]);
   });
 
   it('an empty variable makes nobody an admin', () => {
@@ -73,12 +83,17 @@ describe('requirePlatformAdmin (REV-232)', () => {
   });
 
   it('answers 401 when the guard runs before requireAuth', async () => {
-    const next = await run(createPlatformAdminGuard(parsePlatformAdminEmails('admin@x.test')), null);
+    const next = await run(
+      createPlatformAdminGuard(parsePlatformAdminEmails('admin@x.test')),
+      null,
+    );
     expect(next.mock.calls[0]![0]).toMatchObject({ statusCode: 401, code: 'UNAUTHENTICATED' });
   });
 
   it('passes a database error on', async () => {
-    vi.mocked(User.findById).mockReturnValue({ lean: () => ({ exec: async () => Promise.reject(new Error('mongo down')) }) } as never);
+    vi.mocked(User.findById).mockReturnValue({
+      lean: () => ({ exec: async () => Promise.reject(new Error('mongo down')) }),
+    } as never);
     const next = await run(createPlatformAdminGuard(parsePlatformAdminEmails('admin@x.test')));
     expect(next.mock.calls[0]![0]).toBeInstanceOf(Error);
   });

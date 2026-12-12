@@ -33,7 +33,8 @@ export const isSharingImage = (image: { width?: number; height?: number }) =>
 const SINGLE_REGION: Record<string, string> = { pl: 'PL', lt: 'LT', be: 'BY' };
 
 const EmailSchema = z.string().email().max(254);
-const isHttp = (url?: string): url is string => Boolean(url && /^https?:\/\//i.test(url) && url.length <= 2000);
+const isHttp = (url?: string): url is string =>
+  Boolean(url && /^https?:\/\//i.test(url) && url.length <= 2000);
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 /** The text cut at a word boundary to fit `max`, marked with an ellipsis when cut */
@@ -58,7 +59,11 @@ export function buildMvpSeo(input: MvpSeoInput): { seo: IMvpSeo; codes: string[]
   const site = input.site;
   const own = site?.metaDescription && squash(site.metaDescription);
   const paragraph = site?.paragraphs?.map(squash).find((p) => p.length >= SEO_PARAGRAPH_MIN);
-  const description = own ? clipDescription(own) : paragraph ? clipDescription(paragraph) : undefined;
+  const description = own
+    ? clipDescription(own)
+    : paragraph
+      ? clipDescription(paragraph)
+      : undefined;
   const image = [site?.ogImage, input.photo, input.logoUrl].find(isHttp);
   const locale = ogLocale(input.language);
   const phone = input.contacts.phone?.trim().slice(0, 30);

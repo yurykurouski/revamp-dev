@@ -36,23 +36,33 @@ export async function handleGenerationFailure(
   if (job.attemptsMade < attempts && !final) return;
 
   const status = statusAfterFailedGeneration(job.data.previousStatus);
-  const generationError = `MVP ${stage} failed: ${err?.message || 'unknown error'}`.slice(0, MAX_ERROR_LENGTH);
+  const generationError = `MVP ${stage} failed: ${err?.message || 'unknown error'}`.slice(
+    0,
+    MAX_ERROR_LENGTH,
+  );
   // The code and reason the dashboard explains in the operator's language (REV-132)
   const rawFailure = (err as { failure?: unknown } | undefined)?.failure;
   // Stored as the Mixed Lead.generationFailure, so only a failure MvpRenderFailureSchema accepts (REV-200); the reset
   // itself never depends on it
-  const parsedFailure = rawFailure === undefined ? undefined : MvpRenderFailureSchema.safeParse(rawFailure);
+  const parsedFailure =
+    rawFailure === undefined ? undefined : MvpRenderFailureSchema.safeParse(rawFailure);
   if (parsedFailure && !parsedFailure.success) {
-    console.warn(`[GenerationFailure] Lead ${job.data.leadId}: generationFailure left out, it does not match MvpRenderFailureSchema`);
+    console.warn(
+      `[GenerationFailure] Lead ${job.data.leadId}: generationFailure left out, it does not match MvpRenderFailureSchema`,
+    );
   }
-  const generationFailure = parsedFailure?.success ? (parsedFailure.data as IMvpRenderFailure) : undefined;
+  const generationFailure = parsedFailure?.success
+    ? (parsedFailure.data as IMvpRenderFailure)
+    : undefined;
   try {
     // Only a lead still marked GENERATING by this run is reset; never overwrite a newer state
     await Lead.findOneAndUpdate(
       { _id: job.data.leadId, status: 'GENERATING', tenantId },
       { $set: { status, generationError, ...(generationFailure ? { generationFailure } : {}) } },
     ).exec();
-    console.warn(`[GenerationFailure] Lead ${job.data.leadId} reset to ${status}: ${generationError}`);
+    console.warn(
+      `[GenerationFailure] Lead ${job.data.leadId} reset to ${status}: ${generationError}`,
+    );
   } catch (updateErr) {
     console.error(`[GenerationFailure] Could not reset lead ${job.data.leadId}:`, updateErr);
   }

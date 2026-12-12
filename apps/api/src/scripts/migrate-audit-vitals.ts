@@ -27,16 +27,30 @@ async function main() {
 
   // The raw collection: Mongoose's strict mode drops updates to paths the schema no longer has
   const steps = [
-    { label: 'unmeasured vitals cleared', filter: auditsWithRemovedVitals(), update: unsetRemovedVitals() },
-    { label: 'lighthouseMetrics renamed to webVitals', filter: auditsWithLegacyVitalsOnly(), update: renameLegacyVitals() },
-    { label: 'stale lighthouseMetrics dropped', filter: auditsWithStaleLegacyVitals(), update: unsetLegacyVitals() },
+    {
+      label: 'unmeasured vitals cleared',
+      filter: auditsWithRemovedVitals(),
+      update: unsetRemovedVitals(),
+    },
+    {
+      label: 'lighthouseMetrics renamed to webVitals',
+      filter: auditsWithLegacyVitalsOnly(),
+      update: renameLegacyVitals(),
+    },
+    {
+      label: 'stale lighthouseMetrics dropped',
+      filter: auditsWithStaleLegacyVitals(),
+      update: unsetLegacyVitals(),
+    },
   ];
   for (const step of steps) {
     // A dry run counts each step on the current data, so a later step may count audits an earlier one would change
     const count = dryRun
       ? await Audit.collection.countDocuments(step.filter)
       : (await Audit.collection.updateMany(step.filter, step.update)).modifiedCount;
-    console.log(`[Migrate] ${dryRun ? 'Would apply' : 'Applied'} "${step.label}" to ${count} audit(s)`);
+    console.log(
+      `[Migrate] ${dryRun ? 'Would apply' : 'Applied'} "${step.label}" to ${count} audit(s)`,
+    );
   }
 }
 

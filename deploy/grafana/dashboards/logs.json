@@ -2,10 +2,7 @@
   "uid": "revamp-logs",
   "title": "Logs",
   "description": "Logs of the stack's containers from Loki: errors by service, API requests and the log lines (REV-269)",
-  "tags": [
-    "revamp",
-    "rev-269"
-  ],
+  "tags": ["revamp", "rev-269"],
   "schemaVersion": 39,
   "version": 1,
   "editable": false,

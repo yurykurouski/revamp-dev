@@ -50,7 +50,11 @@ describe('readMvpTheme (REV-136)', () => {
   });
 
   it('ignores a :root inside an at-rule, such as a dark-mode variant (review, REV-137)', () => {
-    expect(readMvpTheme([':root{--rv-color-bg:#ffffff}@media (prefers-color-scheme: dark){:root{--rv-color-bg:#000000}}'])).toEqual({ bg: '#ffffff' });
+    expect(
+      readMvpTheme([
+        ':root{--rv-color-bg:#ffffff}@media (prefers-color-scheme: dark){:root{--rv-color-bg:#000000}}',
+      ]),
+    ).toEqual({ bg: '#ffffff' });
   });
 
   it('ignores blocks that do not parse', () => {
@@ -60,7 +64,10 @@ describe('readMvpTheme (REV-136)', () => {
 
 describe('withHtmlDocument (REV-136)', () => {
   it('parses without running scripts', () => {
-    const title = withHtmlDocument('<!doctype html><html><head><title>T</title></head><body><script>document.title="X"</script></body></html>', (doc) => doc.title);
+    const title = withHtmlDocument(
+      '<!doctype html><html><head><title>T</title></head><body><script>document.title="X"</script></body></html>',
+      (doc) => doc.title,
+    );
     expect(title).toBe('T');
   });
 });

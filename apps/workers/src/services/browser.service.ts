@@ -225,7 +225,11 @@ export class BrowserService {
   /**
    * Safely navigates page to the target URL with 25s timeout and networkidle handling
    */
-  private async navigateWithFallback(page: Page, url: string, timeoutMs: number = 25000): Promise<void> {
+  private async navigateWithFallback(
+    page: Page,
+    url: string,
+    timeoutMs: number = 25000,
+  ): Promise<void> {
     try {
       await page.goto(url, {
         waitUntil: 'domcontentloaded',
@@ -328,7 +332,9 @@ export class BrowserService {
   async extractSiteContent(page: Page): Promise<RawSiteContent | undefined> {
     try {
       const content = await page.evaluate(extractSiteContentInPage);
-      return content && typeof content === 'object' && Array.isArray(content.paragraphs) ? content : undefined;
+      return content && typeof content === 'object' && Array.isArray(content.paragraphs)
+        ? content
+        : undefined;
     } catch (err) {
       console.warn('[BrowserService] Site content extraction failed:', err);
       return undefined;
@@ -342,7 +348,9 @@ export class BrowserService {
   async extractComplexitySignals(page: Page): Promise<RawComplexitySignals | undefined> {
     try {
       const signals = await page.evaluate(collectComplexitySignalsInPage);
-      return signals && typeof signals === 'object' && Array.isArray(signals.links) ? signals : undefined;
+      return signals && typeof signals === 'object' && Array.isArray(signals.links)
+        ? signals
+        : undefined;
     } catch (err) {
       console.warn('[BrowserService] Site complexity signal collection failed:', err);
       return undefined;
@@ -361,7 +369,13 @@ export class BrowserService {
       return raw && typeof raw === 'object' ? { raw } : { error: 'The page returned no era facts' };
     } catch (err) {
       console.warn('[BrowserService] Era facts collection failed:', err);
-      return { error: `Era facts collection failed: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300) };
+      return {
+        error:
+          `Era facts collection failed: ${err instanceof Error ? err.message : String(err)}`.slice(
+            0,
+            300,
+          ),
+      };
     }
   }
 
@@ -428,7 +442,11 @@ export class BrowserService {
         'header img[class*="logo" i], header img[id*="logo" i], header img[alt*="logo" i], header img[src*="logo" i]',
         '[class*="logo" i] img, [id*="logo" i] img, img[src*="logo" i]',
         'nav img[class*="logo" i], nav img[id*="logo" i]',
-        'a[href="/"] img, a[href="' + location.origin + '/"] img, a[href="' + location.origin + '"] img',
+        'a[href="/"] img, a[href="' +
+          location.origin +
+          '/"] img, a[href="' +
+          location.origin +
+          '"] img',
         'header img, nav img',
       ];
       let logoImg: HTMLImageElement | null = null;
@@ -464,11 +482,17 @@ export class BrowserService {
       let email: string | undefined = undefined;
       const mailLink = document.querySelector('a[href^="mailto:"]') as HTMLAnchorElement | null;
       if (mailLink) {
-        email = mailLink.getAttribute('href')?.replace(/^mailto:/i, '').split('?')[0]?.trim();
+        email = mailLink
+          .getAttribute('href')
+          ?.replace(/^mailto:/i, '')
+          .split('?')[0]
+          ?.trim();
       }
       if (!email) {
         const textBlocks = Array.from(
-          document.querySelectorAll('header, footer, [class*="contact"], [class*="footer"], address, body'),
+          document.querySelectorAll(
+            'header, footer, [class*="contact"], [class*="footer"], address, body',
+          ),
         )
           .map((el) => el.textContent || '')
           .join(' ');
@@ -568,7 +592,6 @@ export class BrowserService {
   }
 
   private async runFullAudit(browser: Browser, url: string): Promise<FullAuditCrawlingResult> {
-
     let desktopBuffer: Buffer;
     let mobileBuffer: Buffer;
     let desktopFullBuffer: Buffer;
@@ -612,7 +635,10 @@ export class BrowserService {
       try {
         homeHtml = (await page.content()).slice(0, MAX_HTML_BYTES);
       } catch (htmlErr) {
-        console.warn('[BrowserService] Could not read the page HTML for the dated-site check:', htmlErr);
+        console.warn(
+          '[BrowserService] Could not read the page HTML for the dated-site check:',
+          htmlErr,
+        );
       }
     } finally {
       await desktopContext.close();
@@ -685,7 +711,12 @@ export class BrowserService {
    */
   async captureHtmlScreenshot(
     html: string,
-    options: { width?: number; height?: number; deviceScaleFactor?: number; fullPage?: boolean } = {},
+    options: {
+      width?: number;
+      height?: number;
+      deviceScaleFactor?: number;
+      fullPage?: boolean;
+    } = {},
   ): Promise<Buffer> {
     const width = options.width ?? 375;
     const height = options.height ?? 812;

@@ -44,7 +44,8 @@ export function pathsIn(cell: string): string[] {
     const token = (match[1] ?? '').trim();
     if (!token || NOT_A_PATH.test(token) || /\s/.test(token)) continue;
     const clean = token.replace(/:\d+$/, '');
-    if (clean.includes('/') || /\.[A-Za-z0-9]+$/.test(clean) || KNOWN_FILES.has(clean)) paths.push(clean);
+    if (clean.includes('/') || /\.[A-Za-z0-9]+$/.test(clean) || KNOWN_FILES.has(clean))
+      paths.push(clean);
   }
   return paths;
 }
@@ -54,7 +55,8 @@ export function missingPaths(rows: TraceabilityRow[], rootDir: string): string[]
   const missing: string[] = [];
   for (const row of rows) {
     for (const p of pathsIn(row.where)) {
-      if (!fs.existsSync(path.join(rootDir, p.replace(/\/$/, '')))) missing.push(`${row.criterion}: ${p}`);
+      if (!fs.existsSync(path.join(rootDir, p.replace(/\/$/, ''))))
+        missing.push(`${row.criterion}: ${p}`);
     }
   }
   return missing;

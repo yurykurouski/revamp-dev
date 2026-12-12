@@ -33,13 +33,15 @@ describe('tenant guard (REV-209)', () => {
     ];
 
     it.each(planted)('catches %s', (line) => {
-      expect(findViolations('routes/x.ts', `import x;\n${line}\n`)).toEqual([{ file: 'routes/x.ts', line: 2, text: line }]);
+      expect(findViolations('routes/x.ts', `import x;\n${line}\n`)).toEqual([
+        { file: 'routes/x.ts', line: 2, text: line },
+      ]);
     });
 
     it('catches a call split over lines', () => {
-      expect(findViolations('routes/x.ts', 'const rows = await Lead\n  .find({})\n  .exec();\n')).toEqual([
-        { file: 'routes/x.ts', line: 1, text: 'const rows = await Lead' },
-      ]);
+      expect(
+        findViolations('routes/x.ts', 'const rows = await Lead\n  .find({})\n  .exec();\n'),
+      ).toEqual([{ file: 'routes/x.ts', line: 1, text: 'const rows = await Lead' }]);
     });
 
     it('does not take a comment, a string, a type or an unrelated name for a query', () => {

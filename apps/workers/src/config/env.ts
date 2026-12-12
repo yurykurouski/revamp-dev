@@ -3,7 +3,11 @@ import path from 'path';
 import { z } from 'zod';
 import { loadFileSecrets } from '@revamp/db';
 import { DEFAULT_CONTACT_COOLDOWN_DAYS, DEFAULT_CONTACT_RIGHT_DAYS } from '@revamp/shared-types';
-import { inboundPlacementSettings, lotPriceSettingsFromEnv, scanSettingsFromEnv } from '@revamp/validation';
+import {
+  inboundPlacementSettings,
+  lotPriceSettingsFromEnv,
+  scanSettingsFromEnv,
+} from '@revamp/validation';
 
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
@@ -13,7 +17,8 @@ loadFileSecrets();
 /** An on/off variable: "false", "0", "no", "off" and empty are off (z.coerce.boolean would read "false" as true) */
 const envFlag = (defaultValue: boolean) =>
   z.preprocess(
-    (v) => (typeof v === 'string' ? !['false', '0', 'no', 'off', ''].includes(v.trim().toLowerCase()) : v),
+    (v) =>
+      typeof v === 'string' ? !['false', '0', 'no', 'off', ''].includes(v.trim().toLowerCase()) : v,
     z.boolean().default(defaultValue),
   );
 
@@ -106,4 +111,7 @@ export const env = EnvSchema.parse(process.env);
 export const scanSettings = scanSettingsFromEnv(process.env);
 export const lotPriceSettings = lotPriceSettingsFromEnv(process.env);
 // REV-257: what `@revamp/db` needs to place an owner's consent when a reservation ends (the same settings as the API's)
-export const inboundPlacement = inboundPlacementSettings({ hoursUtc: scanSettings.releaseHoursUtc, minLeadMinutes: scanSettings.releaseMinLeadMinutes });
+export const inboundPlacement = inboundPlacementSettings({
+  hoursUtc: scanSettings.releaseHoursUtc,
+  minLeadMinutes: scanSettings.releaseMinLeadMinutes,
+});

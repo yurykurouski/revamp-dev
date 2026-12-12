@@ -11,7 +11,10 @@ vi.mock('../../queues/connection.js', () => ({
   redisConnection: {} as any,
 }));
 const failScan = vi.hoisted(() => vi.fn());
-vi.mock('@revamp/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('@revamp/db')>()), failScan }));
+vi.mock('@revamp/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@revamp/db')>()),
+  failScan,
+}));
 vi.mock('../platform-scan.js', () => ({
   processPlatformScan: vi.fn(),
 }));
@@ -54,9 +57,19 @@ describe('DiscoveryWorker (@revamp/workers)', () => {
   describe('a platform-scan job that failed (REV-237)', () => {
     const failedHandler = () => {
       const worker = createDiscoveryWorker() as any;
-      return worker.on.mock.calls.find((c: unknown[]) => c[0] === 'failed')![1] as (job: unknown, err: Error) => Promise<void>;
+      return worker.on.mock.calls.find((c: unknown[]) => c[0] === 'failed')![1] as (
+        job: unknown,
+        err: Error,
+      ) => Promise<void>;
     };
-    const scanJob = (over: Record<string, unknown> = {}) => ({ id: 'scan-s1', name: 'platform-scan', attemptsMade: 2, opts: { attempts: 2 }, data: { scanId: 's1' }, ...over });
+    const scanJob = (over: Record<string, unknown> = {}) => ({
+      id: 'scan-s1',
+      name: 'platform-scan',
+      attemptsMade: 2,
+      opts: { attempts: 2 },
+      data: { scanId: 's1' },
+      ...over,
+    });
 
     it('fails the scan with the sanitized error once the attempts are used up', async () => {
       await failedHandler()(scanJob(), new Error('Overpass timed out\n  at stack'));
@@ -64,14 +77,20 @@ describe('DiscoveryWorker (@revamp/workers)', () => {
     });
 
     it('fails it at once on an unrecoverable error', async () => {
-      await failedHandler()(scanJob({ attemptsMade: 1 }), new UnrecoverableError('Location not found'));
+      await failedHandler()(
+        scanJob({ attemptsMade: 1 }),
+        new UnrecoverableError('Location not found'),
+      );
       expect(failScan).toHaveBeenCalledWith('s1', 'Location not found');
     });
 
     it('leaves it for the retry while attempts remain, and ignores studio jobs', async () => {
       const handler = failedHandler();
       await handler(scanJob({ attemptsMade: 1 }), new Error('boom'));
-      await handler({ id: 'd', name: 'discover-businesses', attemptsMade: 2, opts: { attempts: 2 }, data: {} }, new Error('boom'));
+      await handler(
+        { id: 'd', name: 'discover-businesses', attemptsMade: 2, opts: { attempts: 2 }, data: {} },
+        new Error('boom'),
+      );
       await handler(undefined, new Error('boom'));
       expect(failScan).not.toHaveBeenCalled();
     });
@@ -96,7 +115,12 @@ describe('DiscoveryWorker (@revamp/workers)', () => {
       found: 2,
       candidates: [
         { provider: 'osm' as const, externalId: 'node/1', name: 'A', status: 'new' as const },
-        { provider: 'osm' as const, externalId: 'node/2', name: 'B', status: 'no_website' as const },
+        {
+          provider: 'osm' as const,
+          externalId: 'node/2',
+          name: 'B',
+          status: 'no_website' as const,
+        },
       ],
       counts: { new: 1, existing_lead: 0, duplicate: 0, no_website: 1, invalid: 0 },
       requests: 2,
@@ -108,7 +132,9 @@ describe('DiscoveryWorker (@revamp/workers)', () => {
     await expect(capturedProcessor!(job)).resolves.toEqual(summary);
     expect(runDiscovery).toHaveBeenCalledWith(job.data);
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringMatching(/after 2 request\(s\) \(provider exhausted\): found 2, new 1, .*no website 1/),
+      expect.stringMatching(
+        /after 2 request\(s\) \(provider exhausted\): found 2, new 1, .*no website 1/,
+      ),
     );
   });
 

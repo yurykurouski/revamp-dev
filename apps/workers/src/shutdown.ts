@@ -45,7 +45,10 @@ export async function closeWorkersWithin(
   const deadline = new Promise<'deadline'>((resolve) => {
     timer = setTimeout(() => resolve('deadline'), timeoutMs);
   });
-  const outcome = await Promise.race([Promise.all(graceful).then(() => 'drained' as const), deadline]);
+  const outcome = await Promise.race([
+    Promise.all(graceful).then(() => 'drained' as const),
+    deadline,
+  ]);
   clearTimeout(timer);
 
   const forced = new Set(failed);

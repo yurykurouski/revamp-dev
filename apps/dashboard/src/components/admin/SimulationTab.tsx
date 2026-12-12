@@ -1,7 +1,24 @@
 import React, { useState } from 'react';
-import { Alert, Box, Button, List, ListItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  List,
+  ListItem,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { SIMULATION_RULES, type ISimulationParams, type ISimulationReport } from '@revamp/shared-types';
+import {
+  SIMULATION_RULES,
+  type ISimulationParams,
+  type ISimulationReport,
+} from '@revamp/shared-types';
 import { SIMULATION_LIMITS, SimulationRequestSchema } from '@revamp/validation';
 import { useSimulate } from '../../hooks/useAdmin.js';
 import { formatMoney } from '../../i18n/languages.js';
@@ -13,7 +30,10 @@ const DEFAULTS: Record<(typeof FIELDS)[number], string> = Object.fromEntries(
   Object.entries(SimulationRequestSchema.parse({})).map(([key, value]) => [key, String(value)]),
 ) as Record<(typeof FIELDS)[number], string>;
 
-const percent = (share: number, language: string): string => new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(share * 100);
+const percent = (share: number, language: string): string =>
+  new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(
+    share * 100,
+  );
 
 /**
  * The market simulation (REV-239): a synthetic, seeded model run by the API on request. Nothing is stored; the Markdown
@@ -30,7 +50,9 @@ export const SimulationTab: React.FC = () => {
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const typed = Object.fromEntries(FIELDS.map((name) => [name, values[name].trim() === '' ? Number.NaN : Number(values[name])]));
+    const typed = Object.fromEntries(
+      FIELDS.map((name) => [name, values[name].trim() === '' ? Number.NaN : Number(values[name])]),
+    );
     const parsed = SimulationRequestSchema.safeParse(typed);
     if (!parsed.success) {
       setInvalid(true);
@@ -51,10 +73,20 @@ export const SimulationTab: React.FC = () => {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Typography sx={{
-        color: "text.secondary"
-      }}>{t('admin.simulation.intro')}</Typography>
-      <Box component="form" onSubmit={submit} noValidate aria-label={t('admin.tabs.simulation')} sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
+      <Typography
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
+        {t('admin.simulation.intro')}
+      </Typography>
+      <Box
+        component="form"
+        onSubmit={submit}
+        noValidate
+        aria-label={t('admin.tabs.simulation')}
+        sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}
+      >
         {FIELDS.map((name) => (
           <TextField
             key={name}
@@ -64,7 +96,14 @@ export const SimulationTab: React.FC = () => {
             label={t(`admin.simulation.${name}`)}
             value={values[name]}
             onChange={(event) => setValues((v) => ({ ...v, [name]: event.target.value }))}
-            slotProps={{ htmlInput: { name, min: SIMULATION_LIMITS[name].min, max: SIMULATION_LIMITS[name].max, step: 1 } }}
+            slotProps={{
+              htmlInput: {
+                name,
+                min: SIMULATION_LIMITS[name].min,
+                max: SIMULATION_LIMITS[name].max,
+                step: 1,
+              },
+            }}
             sx={{ width: 150 }}
           />
         ))}
@@ -93,9 +132,12 @@ export const SimulationTab: React.FC = () => {
             <Typography variant="h6" component="h2">
               {t('admin.simulation.assumptions')}
             </Typography>
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {t('admin.simulation.englishNote')}
             </Typography>
             <List dense disablePadding sx={{ listStyle: 'disc', pl: 2.5 }}>
@@ -121,9 +163,10 @@ export const SimulationTab: React.FC = () => {
                 variant="caption"
                 component="p"
                 sx={{
-                  color: "text.secondary",
-                  mb: 0.5
-                }}>
+                  color: 'text.secondary',
+                  mb: 0.5,
+                }}
+              >
                 {t('admin.simulation.cutOff', { count: scenario.listingCutOff })}
               </Typography>
               <Table size="small">
@@ -153,21 +196,28 @@ export const SimulationTab: React.FC = () => {
                               variant="caption"
                               component="span"
                               sx={{
-                                color: "text.secondary",
-                                display: 'block'
-                              }}>
+                                color: 'text.secondary',
+                                display: 'block',
+                              }}
+                            >
                               {t('admin.simulation.thin')}
                             </Typography>
                           )}
                         </TableCell>
-                        <TableCell align="right">{money(m.revenueCents, report.currency)}</TableCell>
+                        <TableCell align="right">
+                          {money(m.revenueCents, report.currency)}
+                        </TableCell>
                         <TableCell align="right">{m.soldCount}</TableCell>
                         <TableCell align="right">{percent(m.unsoldShare, language)}</TableCell>
                         <TableCell align="right">{m.buyerHHI.toFixed(4)}</TableCell>
                         <TableCell align="right">{percent(m.topBuyerShare, language)}</TableCell>
                         <TableCell align="right">{percent(m.overpaidShare, language)}</TableCell>
-                        <TableCell align="right">{money(m.overpaymentCents, report.currency)}</TableCell>
-                        <TableCell align="right">{money(m.meanSurplusCents, report.currency)}</TableCell>
+                        <TableCell align="right">
+                          {money(m.overpaymentCents, report.currency)}
+                        </TableCell>
+                        <TableCell align="right">
+                          {money(m.meanSurplusCents, report.currency)}
+                        </TableCell>
                         <TableCell align="right">{percent(m.capBoundShare, language)}</TableCell>
                       </TableRow>
                     );
@@ -189,9 +239,12 @@ export const SimulationTab: React.FC = () => {
               ))}
             </List>
           </Box>
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {t('admin.simulation.cliNote')}
           </Typography>
         </>

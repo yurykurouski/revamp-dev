@@ -7,9 +7,12 @@ const A = new Types.ObjectId();
 const B = new Types.ObjectId();
 
 describe('worker tenant checks (REV-210)', () => {
-  it.each([undefined, null, '', 'not-an-id', 42, '5eed0000000000000000000'])('refuses a job whose tenantId is %j', (value) => {
-    expect(() => jobTenant(value)).toThrow(UnrecoverableError);
-  });
+  it.each([undefined, null, '', 'not-an-id', 42, '5eed0000000000000000000'])(
+    'refuses a job whose tenantId is %j',
+    (value) => {
+      expect(() => jobTenant(value)).toThrow(UnrecoverableError);
+    },
+  );
 
   it('accepts a valid id and returns it as an ObjectId', () => {
     expect(String(jobTenant(String(A)))).toBe(String(A));
@@ -31,6 +34,10 @@ describe('worker tenant checks (REV-210)', () => {
   });
 
   it('adds the studio to a filter without changing the rest', () => {
-    expect(withTenant(A, { _id: 'x', status: 'QUEUED' })).toEqual({ _id: 'x', status: 'QUEUED', tenantId: A });
+    expect(withTenant(A, { _id: 'x', status: 'QUEUED' })).toEqual({
+      _id: 'x',
+      status: 'QUEUED',
+      tenantId: A,
+    });
   });
 });

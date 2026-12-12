@@ -7,7 +7,9 @@ import { LeadService } from '../lead.service.js';
 import { scopeFor } from '../../data/tenant-scope.js';
 import { contactAvailabilityByDomain } from '@revamp/db';
 
-vi.mock('../../data/tenant-scope.js', async () => (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock());
+vi.mock('../../data/tenant-scope.js', async () =>
+  (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock(),
+);
 vi.mock('../../queues/discovery.queue.js', () => ({
   addDiscoveryJob: vi.fn(),
   getDiscoveryJob: vi.fn(),
@@ -15,9 +17,14 @@ vi.mock('../../queues/discovery.queue.js', () => ({
 vi.mock('../../models/Lead.model.js');
 vi.mock('../lead.service.js');
 // REV-225: the contact registry read; real MongoDB tests cover it in @revamp/db
-vi.mock('@revamp/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('@revamp/db')>()), contactAvailabilityByDomain: vi.fn() }));
+vi.mock('@revamp/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@revamp/db')>()),
+  contactAvailabilityByDomain: vi.fn(),
+}));
 
-const mockLeadIdentities = (leads: Array<{ _id: string; externalId?: string; domain?: string; phoneE164?: string }>) => {
+const mockLeadIdentities = (
+  leads: Array<{ _id: string; externalId?: string; domain?: string; phoneE164?: string }>,
+) => {
   vi.spyOn(Lead, 'find').mockReturnValue({
     lean: () => ({ exec: vi.fn().mockResolvedValue(leads) }),
   } as any);
@@ -38,7 +45,13 @@ const candidate = (id: string, extra: Record<string, unknown> = {}) => ({
 
 const completedJob = (candidates: unknown[], state = 'completed') => ({
   id: 'disc-9',
-  data: { provider: 'osm', niche: 'dental', location: 'Vilnius, Lithuania', limit: 10, tenantId: TENANT },
+  data: {
+    provider: 'osm',
+    niche: 'dental',
+    location: 'Vilnius, Lithuania',
+    limit: 10,
+    tenantId: TENANT,
+  },
   returnvalue: { found: candidates.length, candidates },
   attemptsMade: 1,
   timestamp: Date.UTC(2026, 8, 26),
@@ -46,7 +59,13 @@ const completedJob = (candidates: unknown[], state = 'completed') => ({
   getState: vi.fn().mockResolvedValue(state),
 });
 
-const params = { provider: 'google' as const, niche: 'legal' as const, location: 'Warsaw', keyword: 'notary', limit: 15 };
+const params = {
+  provider: 'google' as const,
+  niche: 'legal' as const,
+  location: 'Warsaw',
+  keyword: 'notary',
+  limit: 15,
+};
 
 const TENANT = '5eed00000000000000000001';
 const scope = scopeFor(TENANT);
@@ -58,19 +77,32 @@ describe('DiscoveryService (API)', () => {
   });
 
   it('startDiscovery should enqueue a job with only the known fields', async () => {
-    vi.mocked(addDiscoveryJob).mockResolvedValue({ id: 'disc-9', data: { ...params, tenantId: TENANT } } as any);
+    vi.mocked(addDiscoveryJob).mockResolvedValue({
+      id: 'disc-9',
+      data: { ...params, tenantId: TENANT },
+    } as any);
 
-    const result = await DiscoveryService.startDiscovery(scope, { ...params, extra: 'ignored' } as any);
+    const result = await DiscoveryService.startDiscovery(scope, {
+      ...params,
+      extra: 'ignored',
+    } as any);
 
     expect(addDiscoveryJob).toHaveBeenCalledWith({ ...params, tenantId: TENANT });
     expect(result).toEqual({ jobId: 'disc-9', params });
   });
 
   it('startDiscovery should pass the domains to skip, and leave out an empty list (REV-107)', async () => {
-    vi.mocked(addDiscoveryJob).mockResolvedValue({ id: 'disc-10', data: { ...params, tenantId: TENANT } } as any);
+    vi.mocked(addDiscoveryJob).mockResolvedValue({
+      id: 'disc-10',
+      data: { ...params, tenantId: TENANT },
+    } as any);
 
     await DiscoveryService.startDiscovery(scope, { ...params, excludeDomains: ['a.lt'] } as any);
-    expect(addDiscoveryJob).toHaveBeenLastCalledWith({ ...params, tenantId: TENANT, excludeDomains: ['a.lt'] });
+    expect(addDiscoveryJob).toHaveBeenLastCalledWith({
+      ...params,
+      tenantId: TENANT,
+      excludeDomains: ['a.lt'],
+    });
 
     await DiscoveryService.startDiscovery(scope, { ...params, excludeDomains: [] } as any);
     expect(addDiscoveryJob).toHaveBeenLastCalledWith({ ...params, tenantId: TENANT });
@@ -124,11 +156,19 @@ describe('DiscoveryService (API)', () => {
     vi.mocked(getDiscoveryJob).mockResolvedValue(job as any);
 
     const waiting = await DiscoveryService.getDiscoveryStatus(scope, 'disc-10');
-    expect(waiting).toMatchObject({ state: 'waiting', result: null, error: null, finishedAt: null });
+    expect(waiting).toMatchObject({
+      state: 'waiting',
+      result: null,
+      error: null,
+      finishedAt: null,
+    });
 
     job.getState.mockResolvedValue('failed');
     const failed = await DiscoveryService.getDiscoveryStatus(scope, 'disc-10');
-    expect(failed).toMatchObject({ state: 'failed', error: 'GOOGLE_PLACES_API_KEY is not configured' });
+    expect(failed).toMatchObject({
+      state: 'failed',
+      error: 'GOOGLE_PLACES_API_KEY is not configured',
+    });
   });
 
   describe('reverseGeocode (REV-28)', () => {
@@ -136,11 +176,16 @@ describe('DiscoveryService (API)', () => {
       ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
 
     it('should query Nominatim at city level with the language and User-Agent', async () => {
-      const fetchFn = vi.fn().mockResolvedValue(
-        jsonResponse({ address: { city: 'Вільня', country: 'Літва', road: 'Gedimino pr.' } }),
-      );
+      const fetchFn = vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse({ address: { city: 'Вільня', country: 'Літва', road: 'Gedimino pr.' } }),
+        );
 
-      const result = await DiscoveryService.reverseGeocode({ lat: 54.6872, lng: 25.2797, lang: 'be' }, fetchFn);
+      const result = await DiscoveryService.reverseGeocode(
+        { lat: 54.6872, lng: 25.2797, lang: 'be' },
+        fetchFn,
+      );
 
       expect(result).toEqual({ location: 'Вільня, Літва', city: 'Вільня', country: 'Літва' });
       const [url, init] = fetchFn.mock.calls[0];
@@ -154,7 +199,9 @@ describe('DiscoveryService (API)', () => {
     });
 
     it('should omit accept-language when no language is given', async () => {
-      const fetchFn = vi.fn().mockResolvedValue(jsonResponse({ address: { city: 'Riga', country: 'Latvia' } }));
+      const fetchFn = vi
+        .fn()
+        .mockResolvedValue(jsonResponse({ address: { city: 'Riga', country: 'Latvia' } }));
       await DiscoveryService.reverseGeocode({ lat: 56.9, lng: 24.1 }, fetchFn);
       expect(new URL(fetchFn.mock.calls[0][0]).searchParams.has('accept-language')).toBe(false);
     });
@@ -163,13 +210,23 @@ describe('DiscoveryService (API)', () => {
       const fetchFn = vi
         .fn()
         .mockResolvedValueOnce(jsonResponse({ address: { town: 'Trakai', country: 'Lithuania' } }))
-        .mockResolvedValueOnce(jsonResponse({ address: { village: 'Rudamina', county: 'Vilnius County', country: 'Lithuania' } }))
+        .mockResolvedValueOnce(
+          jsonResponse({
+            address: { village: 'Rudamina', county: 'Vilnius County', country: 'Lithuania' },
+          }),
+        )
         .mockResolvedValueOnce(jsonResponse({ address: { state: 'Podlaskie', country: 'Poland' } }))
         .mockResolvedValueOnce(jsonResponse({ address: { country: 'Poland' } }));
 
-      expect((await DiscoveryService.reverseGeocode({ lat: 1, lng: 1 }, fetchFn)).location).toBe('Trakai, Lithuania');
-      expect((await DiscoveryService.reverseGeocode({ lat: 1, lng: 1 }, fetchFn)).location).toBe('Rudamina, Lithuania');
-      expect((await DiscoveryService.reverseGeocode({ lat: 1, lng: 1 }, fetchFn)).location).toBe('Podlaskie, Poland');
+      expect((await DiscoveryService.reverseGeocode({ lat: 1, lng: 1 }, fetchFn)).location).toBe(
+        'Trakai, Lithuania',
+      );
+      expect((await DiscoveryService.reverseGeocode({ lat: 1, lng: 1 }, fetchFn)).location).toBe(
+        'Rudamina, Lithuania',
+      );
+      expect((await DiscoveryService.reverseGeocode({ lat: 1, lng: 1 }, fetchFn)).location).toBe(
+        'Podlaskie, Poland',
+      );
       expect(await DiscoveryService.reverseGeocode({ lat: 1, lng: 1 }, fetchFn)).toEqual({
         location: 'Poland',
         city: undefined,
@@ -183,7 +240,9 @@ describe('DiscoveryService (API)', () => {
         .mockResolvedValueOnce(jsonResponse({ error: 'Unable to geocode' }))
         .mockResolvedValueOnce(jsonResponse({ address: { road: 'Somewhere' } }));
       for (let i = 0; i < 2; i++) {
-        const error = await DiscoveryService.reverseGeocode({ lat: 0, lng: -30 }, fetchFn).catch((e) => e);
+        const error = await DiscoveryService.reverseGeocode({ lat: 0, lng: -30 }, fetchFn).catch(
+          (e) => e,
+        );
         expect(error).toBeInstanceOf(AppError);
         expect(error.statusCode).toBe(404);
         expect(error.code).toBe('PLACE_NOT_FOUND');
@@ -196,7 +255,9 @@ describe('DiscoveryService (API)', () => {
         .mockResolvedValueOnce(jsonResponse({}, 503))
         .mockRejectedValueOnce(new TypeError('fetch failed'));
       for (let i = 0; i < 2; i++) {
-        const error = await DiscoveryService.reverseGeocode({ lat: 1, lng: 1 }, fetchFn).catch((e) => e);
+        const error = await DiscoveryService.reverseGeocode({ lat: 1, lng: 1 }, fetchFn).catch(
+          (e) => e,
+        );
         expect(error).toBeInstanceOf(AppError);
         expect(error.statusCode).toBe(502);
         expect(error.code).toBe('GEOCODING_UNAVAILABLE');
@@ -208,7 +269,11 @@ describe('DiscoveryService (API)', () => {
     it('should mark new candidates that have since become leads', async () => {
       mockExistingLeads(['clinic-2.lt']);
       vi.mocked(getDiscoveryJob).mockResolvedValue(
-        completedJob([candidate('1'), candidate('2'), candidate('3', { status: 'no_website', website: undefined, domain: undefined })]) as any,
+        completedJob([
+          candidate('1'),
+          candidate('2'),
+          candidate('3', { status: 'no_website', website: undefined, domain: undefined }),
+        ]) as any,
       );
 
       const { result } = await DiscoveryService.getDiscoveryStatus(scope, 'disc-9');
@@ -235,7 +300,11 @@ describe('DiscoveryService (API)', () => {
         { _id: 'by-phone', phoneE164: '+37060000000' },
       ]);
       const counts = { new: 3, existing_lead: 0, duplicate: 0, no_website: 0, invalid: 0 };
-      const job = completedJob([candidate('1'), candidate('2', { phone: '+370 600 00000' }), candidate('3')]);
+      const job = completedJob([
+        candidate('1'),
+        candidate('2', { phone: '+370 600 00000' }),
+        candidate('3'),
+      ]);
       job.returnvalue = { ...job.returnvalue, counts, requests: 1, exhausted: true } as any;
       vi.mocked(getDiscoveryJob).mockResolvedValue(job as any);
 
@@ -264,7 +333,11 @@ describe('DiscoveryService (API)', () => {
         htmlBytes: 9000,
         assessedAt: '2026-09-28T10:00:00.000Z',
       };
-      const failed = { outcome: 'failed', failure: 'timeout', assessedAt: '2026-09-28T10:00:00.000Z' };
+      const failed = {
+        outcome: 'failed',
+        failure: 'timeout',
+        assessedAt: '2026-09-28T10:00:00.000Z',
+      };
       vi.mocked(getDiscoveryJob).mockResolvedValue(
         completedJob([
           candidate('1', { assessment: good }),
@@ -285,7 +358,9 @@ describe('DiscoveryService (API)', () => {
     });
 
     it('should skip the lead lookup when nothing is new, and pass legacy results through', async () => {
-      vi.mocked(getDiscoveryJob).mockResolvedValue(completedJob([candidate('1', { status: 'duplicate' })]) as any);
+      vi.mocked(getDiscoveryJob).mockResolvedValue(
+        completedJob([candidate('1', { status: 'duplicate' })]) as any,
+      );
       await DiscoveryService.getDiscoveryStatus(scope, 'disc-9');
       expect(Lead.find).not.toHaveBeenCalled();
 
@@ -339,12 +414,20 @@ describe('DiscoveryService (API)', () => {
 
     it('imports the first and third, reports the held middle one with its date, and keeps going', async () => {
       mockExistingLeads([]);
-      vi.mocked(contactAvailabilityByDomain).mockResolvedValue(new Map([['clinic-2.lt', { reason: 'held' as const, until: held }]]));
-      vi.mocked(getDiscoveryJob).mockResolvedValue(completedJob([candidate('1'), candidate('2'), candidate('3')]) as any);
+      vi.mocked(contactAvailabilityByDomain).mockResolvedValue(
+        new Map([['clinic-2.lt', { reason: 'held' as const, until: held }]]),
+      );
+      vi.mocked(getDiscoveryJob).mockResolvedValue(
+        completedJob([candidate('1'), candidate('2'), candidate('3')]) as any,
+      );
       let n = 0;
-      vi.mocked(LeadService.createLead).mockImplementation(async () => ({ lead: { _id: { toString: () => `L${++n}` } }, auditId: 'a' }) as any);
+      vi.mocked(LeadService.createLead).mockImplementation(
+        async () => ({ lead: { _id: { toString: () => `L${++n}` } }, auditId: 'a' }) as any,
+      );
 
-      const result = await DiscoveryService.importCandidates(scope, 'disc-9', { externalIds: ['node/1', 'node/2', 'node/3'] });
+      const result = await DiscoveryService.importCandidates(scope, 'disc-9', {
+        externalIds: ['node/1', 'node/2', 'node/3'],
+      });
 
       expect(result.imported).toBe(2);
       expect(result.results).toEqual([
@@ -358,8 +441,12 @@ describe('DiscoveryService (API)', () => {
     it('reports cooldown and opted_out candidates without creating them', async () => {
       mockExistingLeads([]);
       vi.mocked(contactAvailabilityByDomain).mockResolvedValue(availability());
-      vi.mocked(getDiscoveryJob).mockResolvedValue(completedJob([candidate('3'), candidate('4')]) as any);
-      const result = await DiscoveryService.importCandidates(scope, 'disc-9', { externalIds: ['node/3', 'node/4'] });
+      vi.mocked(getDiscoveryJob).mockResolvedValue(
+        completedJob([candidate('3'), candidate('4')]) as any,
+      );
+      const result = await DiscoveryService.importCandidates(scope, 'disc-9', {
+        externalIds: ['node/3', 'node/4'],
+      });
       expect(result.results).toEqual([
         { externalId: 'node/3', outcome: 'cooldown', until: cooldown.toISOString() },
         { externalId: 'node/4', outcome: 'opted_out' },
@@ -369,14 +456,24 @@ describe('DiscoveryService (API)', () => {
 
     it('maps a refusal that happens at the add (a race after the read) to the same outcomes and continues', async () => {
       mockExistingLeads([]);
-      vi.mocked(getDiscoveryJob).mockResolvedValue(completedJob([candidate('1'), candidate('2'), candidate('3'), candidate('4')]) as any);
+      vi.mocked(getDiscoveryJob).mockResolvedValue(
+        completedJob([candidate('1'), candidate('2'), candidate('3'), candidate('4')]) as any,
+      );
       vi.mocked(LeadService.createLead)
-        .mockRejectedValueOnce(new AppError(409, 'CONTACT_RIGHT_HELD', 'held', { expiresAt: held.toISOString() }))
-        .mockRejectedValueOnce(new AppError(409, 'BUSINESS_IN_COOLDOWN', 'cooldown', { availableAt: cooldown.toISOString() }))
+        .mockRejectedValueOnce(
+          new AppError(409, 'CONTACT_RIGHT_HELD', 'held', { expiresAt: held.toISOString() }),
+        )
+        .mockRejectedValueOnce(
+          new AppError(409, 'BUSINESS_IN_COOLDOWN', 'cooldown', {
+            availableAt: cooldown.toISOString(),
+          }),
+        )
         .mockRejectedValueOnce(new AppError(409, 'BUSINESS_OPTED_OUT', 'out'))
         .mockResolvedValueOnce({ lead: { _id: { toString: () => 'L4' } }, auditId: 'a' } as any);
 
-      const result = await DiscoveryService.importCandidates(scope, 'disc-9', { externalIds: ['node/1', 'node/2', 'node/3', 'node/4'] });
+      const result = await DiscoveryService.importCandidates(scope, 'disc-9', {
+        externalIds: ['node/1', 'node/2', 'node/3', 'node/4'],
+      });
 
       expect(result.results).toEqual([
         { externalId: 'node/1', outcome: 'right_held', until: held.toISOString() },
@@ -399,19 +496,36 @@ describe('DiscoveryService (API)', () => {
     });
 
     it("should give every imported lead the operator's locale (REV-162)", async () => {
-      vi.mocked(getDiscoveryJob).mockResolvedValue(completedJob([candidate('1'), candidate('2')]) as any);
-      await DiscoveryService.importCandidates(scope, 'disc-9', { externalIds: ['node/1', 'node/2'], operatorLocale: 'ru' });
-      for (const call of vi.mocked(LeadService.createLead).mock.calls) expect(call[0]).toMatchObject({ operatorLocale: 'ru' });
+      vi.mocked(getDiscoveryJob).mockResolvedValue(
+        completedJob([candidate('1'), candidate('2')]) as any,
+      );
+      await DiscoveryService.importCandidates(scope, 'disc-9', {
+        externalIds: ['node/1', 'node/2'],
+        operatorLocale: 'ru',
+      });
+      for (const call of vi.mocked(LeadService.createLead).mock.calls)
+        expect(call[0]).toMatchObject({ operatorLocale: 'ru' });
       expect(LeadService.createLead).toHaveBeenCalledTimes(2);
     });
 
     it("should add the leads to the caller's studio, and report a site the studio already has as existing (REV-208)", async () => {
-      vi.mocked(getDiscoveryJob).mockResolvedValue(completedJob([candidate('1'), candidate('2')]) as any);
+      vi.mocked(getDiscoveryJob).mockResolvedValue(
+        completedJob([candidate('1'), candidate('2')]) as any,
+      );
       vi.mocked(LeadService.createLead)
-        .mockRejectedValueOnce(new AppError(409, 'LEAD_ALREADY_EXISTS', 'exists', { leadId: 'old-lead' }))
-        .mockResolvedValueOnce({ lead: { _id: { toString: () => 'new-lead' } }, auditId: 'a', jobId: 'j' } as any);
-      const result = await DiscoveryService.importCandidates(scope, 'disc-9', { externalIds: ['node/1', 'node/2'] });
-      for (const call of vi.mocked(LeadService.createLead).mock.calls) expect(call[1]).toMatchObject({ tenantId: TENANT });
+        .mockRejectedValueOnce(
+          new AppError(409, 'LEAD_ALREADY_EXISTS', 'exists', { leadId: 'old-lead' }),
+        )
+        .mockResolvedValueOnce({
+          lead: { _id: { toString: () => 'new-lead' } },
+          auditId: 'a',
+          jobId: 'j',
+        } as any);
+      const result = await DiscoveryService.importCandidates(scope, 'disc-9', {
+        externalIds: ['node/1', 'node/2'],
+      });
+      for (const call of vi.mocked(LeadService.createLead).mock.calls)
+        expect(call[1]).toMatchObject({ tenantId: TENANT });
       expect(result.results).toEqual([
         { externalId: 'node/1', outcome: 'existing_lead', leadId: 'old-lead' },
         { externalId: 'node/2', outcome: 'imported', leadId: 'new-lead' },
@@ -426,7 +540,9 @@ describe('DiscoveryService (API)', () => {
         ]) as any,
       );
 
-      const result = await DiscoveryService.importCandidates(scope, 'disc-9', { externalIds: ['node/1', 'node/2'] });
+      const result = await DiscoveryService.importCandidates(scope, 'disc-9', {
+        externalIds: ['node/1', 'node/2'],
+      });
 
       expect(LeadService.createLead).toHaveBeenNthCalledWith(
         1,
@@ -438,13 +554,23 @@ describe('DiscoveryService (API)', () => {
           city: 'Vilnius',
           contactPhone: '+370 600',
         },
-        { tags: ['discovered', 'source:osm'], source: 'osm', externalId: 'osm:node/1', tenantId: TENANT },
+        {
+          tags: ['discovered', 'source:osm'],
+          source: 'osm',
+          externalId: 'osm:node/1',
+          tenantId: TENANT,
+        },
       );
       // No listed email: guessed address, tagged for replacement after the audit; job location as city
       expect(LeadService.createLead).toHaveBeenNthCalledWith(
         2,
         expect.objectContaining({ contactEmail: 'info@clinic-2.lt', city: 'Vilnius, Lithuania' }),
-        { tags: ['discovered', 'source:osm', 'email-guessed'], source: 'osm', externalId: 'osm:node/2', tenantId: TENANT },
+        {
+          tags: ['discovered', 'source:osm', 'email-guessed'],
+          source: 'osm',
+          externalId: 'osm:node/2',
+          tenantId: TENANT,
+        },
       );
       expect(result).toEqual({
         imported: 2,
@@ -487,10 +613,16 @@ describe('DiscoveryService (API)', () => {
         { _id: 'added-by-phone', phoneE164: '+37060000006' },
       ]);
       vi.mocked(getDiscoveryJob).mockResolvedValue(
-        completedJob([candidate('5'), candidate('6', { phone: '00370 600 00006' }), candidate('7')]) as any,
+        completedJob([
+          candidate('5'),
+          candidate('6', { phone: '00370 600 00006' }),
+          candidate('7'),
+        ]) as any,
       );
 
-      const result = await DiscoveryService.importCandidates(scope, 'disc-9', { externalIds: ['node/5', 'node/6', 'node/7'] });
+      const result = await DiscoveryService.importCandidates(scope, 'disc-9', {
+        externalIds: ['node/5', 'node/6', 'node/7'],
+      });
 
       expect(LeadService.createLead).toHaveBeenCalledTimes(1);
       expect(result.results).toEqual([
@@ -502,10 +634,14 @@ describe('DiscoveryService (API)', () => {
 
     it('should record failures and keep importing the rest', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
-      vi.mocked(getDiscoveryJob).mockResolvedValue(completedJob([candidate('1'), candidate('2')]) as any);
+      vi.mocked(getDiscoveryJob).mockResolvedValue(
+        completedJob([candidate('1'), candidate('2')]) as any,
+      );
       vi.mocked(LeadService.createLead).mockRejectedValueOnce(new Error('validation failed'));
 
-      const result = await DiscoveryService.importCandidates(scope, 'disc-9', { externalIds: ['node/1', 'node/2'] });
+      const result = await DiscoveryService.importCandidates(scope, 'disc-9', {
+        externalIds: ['node/1', 'node/2'],
+      });
 
       expect(result.imported).toBe(1);
       expect(result.results.map((r) => r.outcome)).toEqual(['failed', 'imported']);
@@ -513,12 +649,22 @@ describe('DiscoveryService (API)', () => {
 
     it('should stop creating leads once the audit queue is down, and name the lead it failed (REV-202)', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
-      vi.mocked(getDiscoveryJob).mockResolvedValue(completedJob([candidate('1'), candidate('2'), candidate('3')]) as any);
+      vi.mocked(getDiscoveryJob).mockResolvedValue(
+        completedJob([candidate('1'), candidate('2'), candidate('3')]) as any,
+      );
       vi.mocked(LeadService.createLead)
-        .mockResolvedValueOnce({ lead: { _id: { toString: () => 'L1' } }, auditId: 'a', jobId: 'j' } as any)
-        .mockRejectedValueOnce(new AppError(503, 'AUDIT_QUEUE_UNAVAILABLE', 'queue down', { leadId: 'L2' }));
+        .mockResolvedValueOnce({
+          lead: { _id: { toString: () => 'L1' } },
+          auditId: 'a',
+          jobId: 'j',
+        } as any)
+        .mockRejectedValueOnce(
+          new AppError(503, 'AUDIT_QUEUE_UNAVAILABLE', 'queue down', { leadId: 'L2' }),
+        );
 
-      const result = await DiscoveryService.importCandidates(scope, 'disc-9', { externalIds: ['node/1', 'node/2', 'node/3'] });
+      const result = await DiscoveryService.importCandidates(scope, 'disc-9', {
+        externalIds: ['node/1', 'node/2', 'node/3'],
+      });
 
       expect(result.imported).toBe(1);
       expect(result.results).toEqual([
@@ -531,13 +677,17 @@ describe('DiscoveryService (API)', () => {
 
     it('should throw 404 for an unknown job and 409 for an unfinished one', async () => {
       vi.mocked(getDiscoveryJob).mockResolvedValue(undefined);
-      const missing = await DiscoveryService.importCandidates(scope, 'x', { externalIds: ['node/1'] }).catch((e) => e);
+      const missing = await DiscoveryService.importCandidates(scope, 'x', {
+        externalIds: ['node/1'],
+      }).catch((e) => e);
       expect(missing).toBeInstanceOf(AppError);
       expect(missing.statusCode).toBe(404);
       expect(missing.code).toBe('DISCOVERY_JOB_NOT_FOUND');
 
       vi.mocked(getDiscoveryJob).mockResolvedValue(completedJob([candidate('1')], 'active') as any);
-      const running = await DiscoveryService.importCandidates(scope, 'x', { externalIds: ['node/1'] }).catch((e) => e);
+      const running = await DiscoveryService.importCandidates(scope, 'x', {
+        externalIds: ['node/1'],
+      }).catch((e) => e);
       expect(running.statusCode).toBe(409);
       expect(running.code).toBe('DISCOVERY_JOB_NOT_COMPLETED');
       expect(LeadService.createLead).not.toHaveBeenCalled();
@@ -548,8 +698,13 @@ describe('DiscoveryService (API)', () => {
         ...completedJob([]),
         returnvalue: { found: 1, created: 1, leadIds: ['x'] },
       } as any);
-      const result = await DiscoveryService.importCandidates(scope, 'disc-9', { externalIds: ['node/1'] });
-      expect(result).toEqual({ imported: 0, results: [{ externalId: 'node/1', outcome: 'not_found' }] });
+      const result = await DiscoveryService.importCandidates(scope, 'disc-9', {
+        externalIds: ['node/1'],
+      });
+      expect(result).toEqual({
+        imported: 0,
+        results: [{ externalId: 'node/1', outcome: 'not_found' }],
+      });
     });
   });
 });

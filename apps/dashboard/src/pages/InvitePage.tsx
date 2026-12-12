@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Box, Button, Card, CircularProgress, Link as MuiLink, Stack, TextField, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CircularProgress,
+  Link as MuiLink,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { RegisterSchema } from '@revamp/validation';
@@ -10,7 +20,10 @@ import { ROUTES } from '../routes/paths.js';
 import { useAuthStore } from '../store/useAuthStore.js';
 
 type Mode = 'register' | 'login';
-type Preview = { state: 'loading' } | { state: 'ready'; data: IInvitationPreview } | { state: 'error'; message: string };
+type Preview =
+  | { state: 'loading' }
+  | { state: 'ready'; data: IInvitationPreview }
+  | { state: 'error'; message: string };
 
 const KNOWN = [
   'INVITATION_NOT_FOUND',
@@ -39,7 +52,9 @@ export const InvitePage: React.FC = () => {
 
   const messageOf = (e: unknown): string => {
     if (!(e instanceof ApiError)) return t('invite.errors.network');
-    return (KNOWN as readonly string[]).includes(e.code ?? '') ? t(`invite.errors.${e.code as (typeof KNOWN)[number]}`) : t('invite.errors.generic');
+    return (KNOWN as readonly string[]).includes(e.code ?? '')
+      ? t(`invite.errors.${e.code as (typeof KNOWN)[number]}`)
+      : t('invite.errors.generic');
   };
 
   useEffect(() => {
@@ -89,7 +104,11 @@ export const InvitePage: React.FC = () => {
         ...(name.trim() ? { name } : {}),
       });
       if (!parsed.success) {
-        setError(parsed.error.issues[0]?.path[0] === 'password' ? t('invite.errors.passwordShort') : t('invite.errors.generic'));
+        setError(
+          parsed.error.issues[0]?.path[0] === 'password'
+            ? t('invite.errors.passwordShort')
+            : t('invite.errors.generic'),
+        );
         return;
       }
       void run(async () => {
@@ -112,7 +131,15 @@ export const InvitePage: React.FC = () => {
   };
 
   const shell = (children: React.ReactNode) => (
-    <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', p: 2, backgroundColor: 'background.default' }}>
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'grid',
+        placeItems: 'center',
+        p: 2,
+        backgroundColor: 'background.default',
+      }}
+    >
       <Card component="main" sx={{ width: '100%', maxWidth: 420, p: 3.5 }}>
         <Stack spacing={2}>{children}</Stack>
       </Card>
@@ -148,10 +175,18 @@ export const InvitePage: React.FC = () => {
         <Typography variant="h5" component="h1">
           {t('invite.title')}
         </Typography>
-        <Typography variant="body2">{t('invite.body', { studio: invited.organizationName, role: t(`team.roles.${invited.role}`) })}</Typography>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography variant="body2">
+          {t('invite.body', {
+            studio: invited.organizationName,
+            role: t(`team.roles.${invited.role}`),
+          })}
+        </Typography>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {t('invite.forEmail', { email: invited.email })}
         </Typography>
       </Box>
@@ -165,14 +200,22 @@ export const InvitePage: React.FC = () => {
       <>
         {header}
         {sameAddress ? (
-          <Button variant="contained" disabled={busy} onClick={join} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}>
+          <Button
+            variant="contained"
+            disabled={busy}
+            onClick={join}
+            startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}
+          >
             {busy ? t('invite.joining') : t('invite.join', { studio: invited.organizationName })}
           </Button>
         ) : (
           <>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {t('invite.signedInAs', { email: session.user.email, invited: invited.email })}
             </Typography>
             <Button variant="outlined" onClick={signOut}>
@@ -189,8 +232,22 @@ export const InvitePage: React.FC = () => {
     <>
       {header}
       <Stack component="form" spacing={2} onSubmit={submit(invited)} noValidate>
-        <TextField name="email" type="email" label={t('auth.email')} value={invited.email} slotProps={{ input: { readOnly: true } }} />
-        {registering && <TextField name="name" label={t('auth.yourName')} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />}
+        <TextField
+          name="email"
+          type="email"
+          label={t('auth.email')}
+          value={invited.email}
+          slotProps={{ input: { readOnly: true } }}
+        />
+        {registering && (
+          <TextField
+            name="name"
+            label={t('auth.yourName')}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoComplete="name"
+          />
+        )}
         <TextField
           name="password"
           type="password"
@@ -202,8 +259,15 @@ export const InvitePage: React.FC = () => {
           required
           autoFocus
         />
-        <Button type="submit" variant="contained" disabled={busy} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}>
-          {busy ? t(registering ? 'auth.registering' : 'auth.signingIn') : t(registering ? 'auth.register' : 'auth.signIn')}
+        <Button
+          type="submit"
+          variant="contained"
+          disabled={busy}
+          startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}
+        >
+          {busy
+            ? t(registering ? 'auth.registering' : 'auth.signingIn')
+            : t(registering ? 'auth.register' : 'auth.signIn')}
         </Button>
       </Stack>
       <Button

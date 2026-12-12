@@ -21,7 +21,11 @@ import {
 const at = (createdAt: string, id = createdAt) => ({ id, createdAt });
 
 describe('review queue order (REV-79)', () => {
-  const leads = [at('2026-09-27T10:00:00Z', 'mid'), at('2026-09-25T10:00:00Z', 'old'), at('2026-09-27T12:00:00Z', 'new')];
+  const leads = [
+    at('2026-09-27T10:00:00Z', 'mid'),
+    at('2026-09-25T10:00:00Z', 'old'),
+    at('2026-09-27T12:00:00Z', 'new'),
+  ];
 
   it('lists Needs you oldest first', () => {
     expect(sortQueue(leads, 'needs_you').map((l) => l.id)).toEqual(['old', 'mid', 'new']);
@@ -41,7 +45,8 @@ describe('review queue order (REV-79)', () => {
   it('opens on Needs you and accepts only real buckets', () => {
     expect(DEFAULT_QUEUE_BUCKET).toBe('needs_you');
     expect(isLeadBucket('outreach')).toBe(true);
-    for (const value of ['ALL', 'NEEDS_APPROVAL', '', null, undefined]) expect(isLeadBucket(value)).toBe(false);
+    for (const value of ['ALL', 'NEEDS_APPROVAL', '', null, undefined])
+      expect(isLeadBucket(value)).toBe(false);
   });
 });
 
@@ -84,7 +89,11 @@ describe('queue selection (REV-79)', () => {
       const kept = keepSelectedLead(shown, all, 'b', ['a', 'b', 'c'], null, 'needs_you');
       expect(ids(kept)).toEqual(['a', 'b', 'c']);
       expect(resolveSelection(ids(kept), 'b', ['a', 'b', 'c'])).toBe('b');
-      expect(ids(keepSelectedLead(shown, all, 'b', ['c', 'b', 'a'], null, 'in_progress'))).toEqual(['c', 'b', 'a']);
+      expect(ids(keepSelectedLead(shown, all, 'b', ['c', 'b', 'a'], null, 'in_progress'))).toEqual([
+        'c',
+        'b',
+        'a',
+      ]);
     });
 
     it('returns the list untouched when the selected lead is still in it', () => {
@@ -176,14 +185,25 @@ describe('review queue quick filters (REV-80)', () => {
   });
 
   it('keeps the picked statuses in their original order', () => {
-    expect(ids(filterQueue(leads, { statuses: ['AUDIT_FAILED'], scoreBands: [] }))).toEqual(['b', 'e']);
-    expect(ids(filterQueue(leads, { statuses: ['AUDIT_FAILED', 'NEEDS_APPROVAL'], scoreBands: [] }))).toEqual(ids(leads));
+    expect(ids(filterQueue(leads, { statuses: ['AUDIT_FAILED'], scoreBands: [] }))).toEqual([
+      'b',
+      'e',
+    ]);
+    expect(
+      ids(filterQueue(leads, { statuses: ['AUDIT_FAILED', 'NEEDS_APPROVAL'], scoreBands: [] })),
+    ).toEqual(ids(leads));
   });
 
   it('keeps only scored leads in the picked bands once a band is picked', () => {
     expect(ids(filterQueue(leads, { statuses: [], scoreBands: ['low'] }))).toEqual(['a']);
-    expect(ids(filterQueue(leads, { statuses: [], scoreBands: ['medium', 'high'] }))).toEqual(['c', 'd', 'e']);
-    expect(ids(filterQueue(leads, { statuses: [], scoreBands: ['low', 'medium', 'high'] }))).not.toContain('b');
+    expect(ids(filterQueue(leads, { statuses: [], scoreBands: ['medium', 'high'] }))).toEqual([
+      'c',
+      'd',
+      'e',
+    ]);
+    expect(
+      ids(filterQueue(leads, { statuses: [], scoreBands: ['low', 'medium', 'high'] })),
+    ).not.toContain('b');
   });
 
   it('combines status and score filters', () => {
@@ -201,11 +221,13 @@ describe('review queue quick filters (REV-80)', () => {
   });
 
   it('keeps a picked status on offer at 0 and lists an unknown status last', () => {
-    expect(queueStatusOptions([lead('x', 'FUTURE_STATUS'), lead('y', 'SENT')], ['OPENED'])).toEqual([
-      { value: 'SENT', count: 1 },
-      { value: 'OPENED', count: 0 },
-      { value: 'FUTURE_STATUS', count: 1 },
-    ]);
+    expect(queueStatusOptions([lead('x', 'FUTURE_STATUS'), lead('y', 'SENT')], ['OPENED'])).toEqual(
+      [
+        { value: 'SENT', count: 1 },
+        { value: 'OPENED', count: 0 },
+        { value: 'FUTURE_STATUS', count: 1 },
+      ],
+    );
   });
 
   it('counts the leads in every score band', () => {

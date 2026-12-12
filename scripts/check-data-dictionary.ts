@@ -17,7 +17,8 @@ const DEFAULT_FILE = '../Revamp-docs/database-expertise.md';
 
 function main(): void {
   const file = path.resolve(process.argv[2] ?? DEFAULT_FILE);
-  if (!fs.existsSync(file)) throw new Error(`${file} not found (pass the dictionary file as the first argument)`);
+  if (!fs.existsSync(file))
+    throw new Error(`${file} not found (pass the dictionary file as the first argument)`);
   const paths = modelFieldPaths();
   const total = Object.values(paths).reduce((sum, list) => sum + list.length, 0);
   const missing = undocumentedFields(fs.readFileSync(file, 'utf8'), paths);
@@ -25,7 +26,9 @@ function main(): void {
     console.log(`[Dictionary] All ${total} model fields are documented in ${file}`);
     return;
   }
-  console.error(`[Dictionary] ${missing.length} of ${total} model fields are not documented in ${file}:`);
+  console.error(
+    `[Dictionary] ${missing.length} of ${total} model fields are not documented in ${file}:`,
+  );
   for (const field of missing) console.error(`  - ${field}`);
   process.exit(1);
 }

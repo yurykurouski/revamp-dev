@@ -24,8 +24,8 @@ export class ScoringService {
   static readonly WEIGHTS = {
     DESIGN: 0.35,
     PERFORMANCE: 0.25,
-    ACCESSIBILITY: 0.20,
-    STANDARDS: 0.20,
+    ACCESSIBILITY: 0.2,
+    STANDARDS: 0.2,
   } as const;
 
   /**
@@ -47,8 +47,10 @@ export class ScoringService {
   static calculateCompositeScore(inputs: ScoreInputs): IAuditScores {
     const scores: IAuditScores = { total: 0 };
     if (inputs.designScore !== undefined) scores.design = clampScore(inputs.designScore);
-    if (inputs.performanceScore !== undefined) scores.performance = clampScore(inputs.performanceScore);
-    if (inputs.accessibilityScore !== undefined) scores.accessibility = clampScore(inputs.accessibilityScore);
+    if (inputs.performanceScore !== undefined)
+      scores.performance = clampScore(inputs.performanceScore);
+    if (inputs.accessibilityScore !== undefined)
+      scores.accessibility = clampScore(inputs.accessibilityScore);
     if (inputs.standardsScore !== undefined) scores.standards = clampScore(inputs.standardsScore);
 
     const weighted: Array<[number | undefined, number]> = [
@@ -64,7 +66,8 @@ export class ScoringService {
       sum += weight * score;
       weights += weight;
     }
-    if (weights === 0) throw new Error('No part of the audit could be measured, so the site has no score');
+    if (weights === 0)
+      throw new Error('No part of the audit could be measured, so the site has no score');
 
     scores.total = clampScore(sum / weights);
     return scores;

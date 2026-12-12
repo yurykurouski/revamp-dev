@@ -64,10 +64,20 @@ describe('AuditWorker (@revamp/workers)', () => {
     createAuditWorker();
     const failedHandler = mockWorkerInstance.on.mock.calls.find((c) => c[0] === 'failed')?.[1];
     expect(failedHandler).toBeTypeOf('function');
-    vi.mocked(Lead.findOneAndUpdate).mockReturnValue({ exec: vi.fn().mockResolvedValue({}) } as any);
-    vi.mocked(Audit.findOneAndUpdate).mockReturnValue({ exec: vi.fn().mockResolvedValue({}) } as any);
+    vi.mocked(Lead.findOneAndUpdate).mockReturnValue({
+      exec: vi.fn().mockResolvedValue({}),
+    } as any);
+    vi.mocked(Audit.findOneAndUpdate).mockReturnValue({
+      exec: vi.fn().mockResolvedValue({}),
+    } as any);
     vi.mocked(Lead.exists).mockResolvedValue({ _id: 'lead-9' } as any);
-    failedHandler({ id: 'j1', data: { tenantId: TENANT, leadId: 'lead-9', url: 'https://a.example', niche: 'other' } }, new Error('job stalled more than allowable limit'));
+    failedHandler(
+      {
+        id: 'j1',
+        data: { tenantId: TENANT, leadId: 'lead-9', url: 'https://a.example', niche: 'other' },
+      },
+      new Error('job stalled more than allowable limit'),
+    );
     await vi.waitFor(() =>
       expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
         { _id: 'lead-9', status: 'AUDITING', tenantId: TENANT },
@@ -76,28 +86,40 @@ describe('AuditWorker (@revamp/workers)', () => {
     );
   });
 
-  describe('the job\'s studio (REV-210)', () => {
+  describe("the job's studio (REV-210)", () => {
     const run = (data: Record<string, unknown>) => {
       createAuditWorker();
-      return capturedProcessor!({ id: 'job-t', data: { leadId: 'lead-t', url: 'https://t.example', niche: 'dental', ...data } });
+      return capturedProcessor!({
+        id: 'job-t',
+        data: { leadId: 'lead-t', url: 'https://t.example', niche: 'dental', ...data },
+      });
     };
 
-    it.each([[undefined], ['not-an-id']])('refuses a job whose tenantId is %j before touching any record', async (tenantId) => {
-      await expect(run({ tenantId })).rejects.toThrow(/no valid tenantId/);
-      expect(Lead.findOneAndUpdate).not.toHaveBeenCalled();
-      expect(Audit.findOneAndUpdate).not.toHaveBeenCalled();
-      expect(browserService.captureFullAudit).not.toHaveBeenCalled();
-    });
+    it.each([[undefined], ['not-an-id']])(
+      'refuses a job whose tenantId is %j before touching any record',
+      async (tenantId) => {
+        await expect(run({ tenantId })).rejects.toThrow(/no valid tenantId/);
+        expect(Lead.findOneAndUpdate).not.toHaveBeenCalled();
+        expect(Audit.findOneAndUpdate).not.toHaveBeenCalled();
+        expect(browserService.captureFullAudit).not.toHaveBeenCalled();
+      },
+    );
 
-    it("refuses a lead of another studio without failing its audit or changing its status", async () => {
-      vi.mocked(Lead.findOneAndUpdate).mockReturnValue({ exec: vi.fn().mockResolvedValue(null) } as any);
+    it('refuses a lead of another studio without failing its audit or changing its status', async () => {
+      vi.mocked(Lead.findOneAndUpdate).mockReturnValue({
+        exec: vi.fn().mockResolvedValue(null),
+      } as any);
       vi.mocked(Lead.exists).mockResolvedValue({ _id: 'lead-t' } as any);
-      await expect(run({ tenantId: TENANT })).rejects.toThrow(/does not belong to the job's studio/);
+      await expect(run({ tenantId: TENANT })).rejects.toThrow(
+        /does not belong to the job's studio/,
+      );
       expect(Audit.findOneAndUpdate).not.toHaveBeenCalled();
       expect(browserService.captureFullAudit).not.toHaveBeenCalled();
       // The only write tried was the studio-filtered claim, which matched nothing
       expect(vi.mocked(Lead.findOneAndUpdate).mock.calls).toHaveLength(1);
-      expect(vi.mocked(Lead.findOneAndUpdate).mock.calls[0]![0]).toMatchObject({ tenantId: TENANT_ID });
+      expect(vi.mocked(Lead.findOneAndUpdate).mock.calls[0]![0]).toMatchObject({
+        tenantId: TENANT_ID,
+      });
     });
   });
 
@@ -114,7 +136,8 @@ describe('AuditWorker (@revamp/workers)', () => {
     const mockJob = {
       id: 'job-456',
       data: {
-        tenantId: TENANT, leadId: 'lead-123',
+        tenantId: TENANT,
+        leadId: 'lead-123',
         url: 'https://test-dental.com',
         niche: 'dental',
       },
@@ -122,7 +145,9 @@ describe('AuditWorker (@revamp/workers)', () => {
 
     const mockAuditExec = vi.fn().mockResolvedValue({});
     // The lead carries its studio, which the events the worker writes copy (REV-209)
-    const mockLeadExec = vi.fn().mockResolvedValue({ contactEmail: 'owner@test-dental.com', tenantId: 'studio-9' });
+    const mockLeadExec = vi
+      .fn()
+      .mockResolvedValue({ contactEmail: 'owner@test-dental.com', tenantId: 'studio-9' });
 
     vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({
       exec: mockAuditExec,
@@ -167,7 +192,14 @@ describe('AuditWorker (@revamp/workers)', () => {
       vitalsResult: {
         lcpSeconds: 2.1,
         webVitals: { lcp: 2100, cls: 0.03 },
-        standards: { https: true, viewport: true, title: true, favicon: true, structuredData: true, openGraph: true },
+        standards: {
+          https: true,
+          viewport: true,
+          title: true,
+          favicon: true,
+          structuredData: true,
+          openGraph: true,
+        },
         performanceScore: 90,
         standardsScore: 100,
         errors: [],
@@ -194,10 +226,16 @@ describe('AuditWorker (@revamp/workers)', () => {
       .mockResolvedValueOnce(Buffer.from('webp-desktop-full'))
       .mockResolvedValueOnce(Buffer.from('webp-mobile-full'));
     vi.mocked(storageService.uploadScreenshot)
-      .mockResolvedValueOnce('http://localhost:9000/revamp-assets/screenshots/lead-123/desktop.webp')
+      .mockResolvedValueOnce(
+        'http://localhost:9000/revamp-assets/screenshots/lead-123/desktop.webp',
+      )
       .mockResolvedValueOnce('http://localhost:9000/revamp-assets/screenshots/lead-123/mobile.webp')
-      .mockResolvedValueOnce('http://localhost:9000/revamp-assets/screenshots/lead-123/desktop-full.webp')
-      .mockResolvedValueOnce('http://localhost:9000/revamp-assets/screenshots/lead-123/mobile-full.webp');
+      .mockResolvedValueOnce(
+        'http://localhost:9000/revamp-assets/screenshots/lead-123/desktop-full.webp',
+      )
+      .mockResolvedValueOnce(
+        'http://localhost:9000/revamp-assets/screenshots/lead-123/mobile-full.webp',
+      );
 
     vi.mocked(designCritiqueService.analyzeDesign).mockResolvedValue({
       critique: {
@@ -241,14 +279,28 @@ describe('AuditWorker (@revamp/workers)', () => {
     expect(browserService.captureFullAudit).toHaveBeenCalledWith('https://test-dental.com');
     expect(ImageService.compressToWebp).toHaveBeenCalledTimes(2);
     // Full-page captures keep native width (REV-21)
-    expect(ImageService.compressFullPageToWebp).toHaveBeenCalledWith(Buffer.from('raw-desktop-full-png'), {
-      maxWidth: 1440,
-    });
-    expect(ImageService.compressFullPageToWebp).toHaveBeenCalledWith(Buffer.from('raw-mobile-full-png'), {
-      maxWidth: 750,
-    });
-    expect(storageService.uploadScreenshot).toHaveBeenCalledWith('lead-123', 'desktop-full', Buffer.from('webp-desktop-full'));
-    expect(storageService.uploadScreenshot).toHaveBeenCalledWith('lead-123', 'mobile-full', Buffer.from('webp-mobile-full'));
+    expect(ImageService.compressFullPageToWebp).toHaveBeenCalledWith(
+      Buffer.from('raw-desktop-full-png'),
+      {
+        maxWidth: 1440,
+      },
+    );
+    expect(ImageService.compressFullPageToWebp).toHaveBeenCalledWith(
+      Buffer.from('raw-mobile-full-png'),
+      {
+        maxWidth: 750,
+      },
+    );
+    expect(storageService.uploadScreenshot).toHaveBeenCalledWith(
+      'lead-123',
+      'desktop-full',
+      Buffer.from('webp-desktop-full'),
+    );
+    expect(storageService.uploadScreenshot).toHaveBeenCalledWith(
+      'lead-123',
+      'mobile-full',
+      Buffer.from('webp-mobile-full'),
+    );
 
     // Vision LLM must still receive the above-the-fold shots, not the tall full-page ones
     expect(designCritiqueService.analyzeDesign).toHaveBeenCalledWith(
@@ -288,7 +340,8 @@ describe('AuditWorker (@revamp/workers)', () => {
       { leadId: 'lead-123' },
       expect.objectContaining({
         status: 'COMPLETED',
-        desktopScreenshotUrl: 'http://localhost:9000/revamp-assets/screenshots/lead-123/desktop.webp',
+        desktopScreenshotUrl:
+          'http://localhost:9000/revamp-assets/screenshots/lead-123/desktop.webp',
         mobileScreenshotUrl: 'http://localhost:9000/revamp-assets/screenshots/lead-123/mobile.webp',
         screenshotUrls: {
           desktopOriginal: 'http://localhost:9000/revamp-assets/screenshots/lead-123/desktop.webp',
@@ -310,14 +363,24 @@ describe('AuditWorker (@revamp/workers)', () => {
         },
         webVitals: { lcp: 2100, cls: 0.03 },
         // Each standards check and every axe violation are stored with the audit (REV-102)
-        standardsChecks: { https: true, viewport: true, title: true, favicon: true, structuredData: true, openGraph: true },
+        standardsChecks: {
+          https: true,
+          viewport: true,
+          title: true,
+          favicon: true,
+          structuredData: true,
+          openGraph: true,
+        },
         axeViolations: [
           expect.objectContaining({ id: 'image-alt', impact: 'critical', nodeCount: 1 }),
         ],
         // Everything was measured, so no measurement errors (REV-100)
         measurementErrors: [],
         // The home page HTML was read: the dated-site verdict is stored and no stale error kept (REV-114)
-        siteEra: expect.objectContaining({ dated: true, signs: expect.arrayContaining(['table_layout', 'no_viewport']) }),
+        siteEra: expect.objectContaining({
+          dated: true,
+          signs: expect.arrayContaining(['table_layout', 'no_viewport']),
+        }),
         $unset: { siteEraError: '' },
         designCritique: expect.objectContaining({
           visualHierarchyRating: 70,
@@ -336,7 +399,9 @@ describe('AuditWorker (@revamp/workers)', () => {
           address: '123 Test St',
           socialLinks: [{ platform: 'telegram', url: 'https://t.me/test' }],
         }),
-        extractedContent: expect.objectContaining({ serviceItems: [{ title: 'General Dentistry' }] }),
+        extractedContent: expect.objectContaining({
+          serviceItems: [{ title: 'General Dentistry' }],
+        }),
         // REV-38: no complexity signals were collected, so the class is unknown
         siteComplexity: { class: 'UNKNOWN', reasons: ['signals_unavailable'] },
       }),
@@ -346,7 +411,8 @@ describe('AuditWorker (@revamp/workers)', () => {
     // Lead score and status update
     expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'lead-123', status: 'AUDITING', tenantId: TENANT_ID },
-      expect.objectContaining({ status: 'AUDITED',
+      expect.objectContaining({
+        status: 'AUDITED',
         totalScore: 85,
         contactPhone: '+1 555-1234',
         siteComplexity: 'UNKNOWN',
@@ -354,12 +420,22 @@ describe('AuditWorker (@revamp/workers)', () => {
       }),
     );
     // The street address is not written into the lead's city (REV-23)
-    expect(vi.mocked(Lead.findOneAndUpdate).mock.calls.some((c) => (c[1] as Record<string, unknown>)?.['city'])).toBe(false);
+    expect(
+      vi
+        .mocked(Lead.findOneAndUpdate)
+        .mock.calls.some((c) => (c[1] as Record<string, unknown>)?.['city']),
+    ).toBe(false);
     // A lead with an operator-supplied email keeps it (REV-26)
-    expect(vi.mocked(Lead.findOneAndUpdate).mock.calls.some((c) => (c[1] as Record<string, unknown>)?.['contactEmail'])).toBe(false);
+    expect(
+      vi
+        .mocked(Lead.findOneAndUpdate)
+        .mock.calls.some((c) => (c[1] as Record<string, unknown>)?.['contactEmail']),
+    ).toBe(false);
 
     // The AI generation job carries the job's studio on (REV-210)
-    expect(addAiGenerationJob).toHaveBeenCalledWith(expect.objectContaining({ leadId: 'lead-123', tenantId: TENANT }));
+    expect(addAiGenerationJob).toHaveBeenCalledWith(
+      expect.objectContaining({ leadId: 'lead-123', tenantId: TENANT }),
+    );
 
     // Analytics token usage event logging
     expect(AnalyticsEvent.create).toHaveBeenCalledWith(
@@ -396,9 +472,13 @@ describe('AuditWorker (@revamp/workers)', () => {
     createAuditWorker();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }) } as any);
+    vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({
+      exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }),
+    } as any);
     vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({
-      exec: vi.fn().mockResolvedValue({ businessName: 'Broken Page', contactEmail: 'a@b.lt', tags: [] }),
+      exec: vi
+        .fn()
+        .mockResolvedValue({ businessName: 'Broken Page', contactEmail: 'a@b.lt', tags: [] }),
     } as any);
     vi.mocked(storageService.ensureBucket).mockResolvedValue(undefined);
     vi.mocked(browserService.captureFullAudit).mockResolvedValue({
@@ -408,7 +488,12 @@ describe('AuditWorker (@revamp/workers)', () => {
       desktopFullBuffer: Buffer.from('df'),
       mobileFullBuffer: Buffer.from('mf'),
       a11yResult: {
-        errors: [{ measurement: 'accessibility', message: 'Target page, context or browser has been closed' }],
+        errors: [
+          {
+            measurement: 'accessibility',
+            message: 'Target page, context or browser has been closed',
+          },
+        ],
       },
       vitalsResult: {
         webVitals: {},
@@ -417,7 +502,12 @@ describe('AuditWorker (@revamp/workers)', () => {
           { measurement: 'standards', message: 'Execution context was destroyed' },
         ],
       },
-      rawBrandData: { colors: ['rgb(79, 70, 229)'], fontFamilies: [], socialLinks: [], services: [] },
+      rawBrandData: {
+        colors: ['rgb(79, 70, 229)'],
+        fontFamilies: [],
+        socialLinks: [],
+        services: [],
+      },
     } as any);
     vi.mocked(ImageService.compressToWebp).mockResolvedValue(Buffer.from('webp'));
     vi.mocked(ImageService.compressFullPageToWebp).mockResolvedValue(Buffer.from('webp-full'));
@@ -440,7 +530,10 @@ describe('AuditWorker (@revamp/workers)', () => {
       attempts: 1,
     } as any);
 
-    const result = await capturedProcessor!({ id: 'job-partial', data: { tenantId: TENANT, leadId: 'lead-partial', url: 'https://broken.lt', niche: 'other' } });
+    const result = await capturedProcessor!({
+      id: 'job-partial',
+      data: { tenantId: TENANT, leadId: 'lead-partial', url: 'https://broken.lt', niche: 'other' },
+    });
 
     // The design critique gets no stand-in metrics either
     expect(designCritiqueService.analyzeDesign).toHaveBeenCalledWith(
@@ -481,7 +574,14 @@ describe('AuditWorker (@revamp/workers)', () => {
       { _id: 'lead-partial', status: 'AUDITING', tenantId: TENANT_ID },
       expect.objectContaining({ status: 'AUDITED', totalScore: 65 }),
     );
-    expect(result).toEqual(expect.objectContaining({ success: true, totalScore: 65, a11yScore: undefined, lcp: undefined }));
+    expect(result).toEqual(
+      expect.objectContaining({
+        success: true,
+        totalScore: 65,
+        a11yScore: undefined,
+        lcp: undefined,
+      }),
+    );
     expect(warn).toHaveBeenCalledWith(
       '[AuditWorker] accessibility not measured for lead lead-partial: Target page, context or browser has been closed',
     );
@@ -490,9 +590,13 @@ describe('AuditWorker (@revamp/workers)', () => {
 
   describe('templated design critique (REV-101)', () => {
     const mockCapture = (measured: boolean) => {
-      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }) } as any);
+      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({
+        exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }),
+      } as any);
       vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({
-        exec: vi.fn().mockResolvedValue({ businessName: 'Fallback Clinic', contactEmail: 'a@b.lt', tags: [] }),
+        exec: vi
+          .fn()
+          .mockResolvedValue({ businessName: 'Fallback Clinic', contactEmail: 'a@b.lt', tags: [] }),
       } as any);
       vi.mocked(storageService.ensureBucket).mockResolvedValue(undefined);
       vi.mocked(browserService.captureFullAudit).mockResolvedValue({
@@ -502,10 +606,26 @@ describe('AuditWorker (@revamp/workers)', () => {
         desktopFullBuffer: Buffer.from('df'),
         mobileFullBuffer: Buffer.from('mf'),
         a11yResult: measured
-          ? { a11yScore: 60, summary: { violationsCount: 4, contrastIssuesCount: 0, missingAltCount: 0, criticalViolations: [] }, violations: [], errors: [] }
+          ? {
+              a11yScore: 60,
+              summary: {
+                violationsCount: 4,
+                contrastIssuesCount: 0,
+                missingAltCount: 0,
+                criticalViolations: [],
+              },
+              violations: [],
+              errors: [],
+            }
           : { errors: [{ measurement: 'accessibility', message: 'axe failed' }] },
         vitalsResult: measured
-          ? { lcpSeconds: 3.2, webVitals: { lcp: 3200 }, performanceScore: 40, standardsScore: 100, errors: [] }
+          ? {
+              lcpSeconds: 3.2,
+              webVitals: { lcp: 3200 },
+              performanceScore: 40,
+              standardsScore: 100,
+              errors: [],
+            }
           : {
               webVitals: {},
               errors: [
@@ -513,11 +633,18 @@ describe('AuditWorker (@revamp/workers)', () => {
                 { measurement: 'standards', message: 'vitals failed' },
               ],
             },
-        rawBrandData: { colors: ['rgb(79, 70, 229)'], fontFamilies: [], socialLinks: [], services: [] },
+        rawBrandData: {
+          colors: ['rgb(79, 70, 229)'],
+          fontFamilies: [],
+          socialLinks: [],
+          services: [],
+        },
       } as any);
       vi.mocked(ImageService.compressToWebp).mockResolvedValue(Buffer.from('webp'));
       vi.mocked(ImageService.compressFullPageToWebp).mockResolvedValue(Buffer.from('webp-full'));
-      vi.mocked(storageService.uploadScreenshot).mockResolvedValue('http://localhost:9000/shot.webp');
+      vi.mocked(storageService.uploadScreenshot).mockResolvedValue(
+        'http://localhost:9000/shot.webp',
+      );
       vi.mocked(designCritiqueService.analyzeDesign).mockResolvedValue({
         critique: {
           visualHierarchyRating: 85,
@@ -532,7 +659,8 @@ describe('AuditWorker (@revamp/workers)', () => {
           quickWins: ['W1', 'W2', 'W3'],
         },
         aiFallbackUsed: true,
-        fallbackReason: 'The Vision model (anthropic) gave no valid critique in 3 attempts (last error: overloaded). The critique shown is a template and is not scored',
+        fallbackReason:
+          'The Vision model (anthropic) gave no valid critique in 3 attempts (last error: overloaded). The critique shown is a template and is not scored',
         modelUsed: 'anthropic-fallback',
         attempts: 3,
       } as any);
@@ -543,16 +671,27 @@ describe('AuditWorker (@revamp/workers)', () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       mockCapture(true);
 
-      const result = await capturedProcessor!({ id: 'job-fb', data: { tenantId: TENANT, leadId: 'lead-fb', url: 'https://fb.lt', niche: 'dental' } });
+      const result = await capturedProcessor!({
+        id: 'job-fb',
+        data: { tenantId: TENANT, leadId: 'lead-fb', url: 'https://fb.lt', niche: 'dental' },
+      });
 
       const completed = vi
         .mocked(Audit.findOneAndUpdate)
         .mock.calls.map((call) => call[1] as Record<string, any>)
         .find((update) => update.status === 'COMPLETED')!;
       // (0.25*40 + 0.20*60 + 0.20*100) / 0.65 = 42 / 0.65 = 64.6 -> 65; the template's 85 is not counted
-      expect(completed.scores).toEqual({ total: 65, performance: 40, accessibility: 60, standards: 100 });
+      expect(completed.scores).toEqual({
+        total: 65,
+        performance: 40,
+        accessibility: 60,
+        standards: 100,
+      });
       expect(completed.measurementErrors).toEqual([
-        { measurement: 'design', message: expect.stringContaining('gave no valid critique in 3 attempts') },
+        {
+          measurement: 'design',
+          message: expect.stringContaining('gave no valid critique in 3 attempts'),
+        },
       ]);
       // The template is still saved so the operator can read it, marked by the design measurement error
       expect(completed.designCritique.criticalFlaws).toHaveLength(3);
@@ -571,10 +710,15 @@ describe('AuditWorker (@revamp/workers)', () => {
       mockCapture(false);
 
       await expect(
-        capturedProcessor!({ id: 'job-none', data: { tenantId: TENANT, leadId: 'lead-none', url: 'https://none.lt', niche: 'other' } }),
+        capturedProcessor!({
+          id: 'job-none',
+          data: { tenantId: TENANT, leadId: 'lead-none', url: 'https://none.lt', niche: 'other' },
+        }),
       ).rejects.toThrow('No part of the audit could be measured');
 
-      const updates = vi.mocked(Audit.findOneAndUpdate).mock.calls.map((call) => call[1] as Record<string, any>);
+      const updates = vi
+        .mocked(Audit.findOneAndUpdate)
+        .mock.calls.map((call) => call[1] as Record<string, any>);
       expect(updates.some((update) => update.status === 'COMPLETED')).toBe(false);
       expect(updates).toContainEqual(expect.objectContaining({ status: 'FAILED' }));
       expect(Lead.findOneAndUpdate).not.toHaveBeenCalledWith(
@@ -587,7 +731,9 @@ describe('AuditWorker (@revamp/workers)', () => {
   it('should replace a guessed email on discovered leads with the email found on the site (REV-26)', async () => {
     createAuditWorker();
 
-    vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }) } as any);
+    vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({
+      exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }),
+    } as any);
     vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({
       exec: vi.fn().mockResolvedValue({
         businessName: 'Found Clinic',
@@ -604,14 +750,26 @@ describe('AuditWorker (@revamp/workers)', () => {
       mobileFullBuffer: Buffer.from('mf'),
       a11yResult: {
         a11yScore: 80,
-        summary: { violationsCount: 0, contrastIssuesCount: 0, missingAltCount: 0, criticalViolations: [] },
+        summary: {
+          violationsCount: 0,
+          contrastIssuesCount: 0,
+          missingAltCount: 0,
+          criticalViolations: [],
+        },
         violations: [],
         errors: [],
       },
       vitalsResult: {
         lcpSeconds: 2,
         webVitals: { lcp: 2000, cls: 0.01 },
-        standards: { https: true, viewport: true, title: true, favicon: true, structuredData: true, openGraph: true },
+        standards: {
+          https: true,
+          viewport: true,
+          title: true,
+          favicon: true,
+          structuredData: true,
+          openGraph: true,
+        },
         performanceScore: 90,
         standardsScore: 100,
         errors: [],
@@ -645,11 +803,20 @@ describe('AuditWorker (@revamp/workers)', () => {
       attempts: 1,
     } as any);
 
-    await capturedProcessor!({ id: 'job-disc', data: { tenantId: TENANT, leadId: 'lead-disc', url: 'https://found-clinic.lt', niche: 'dental' } });
+    await capturedProcessor!({
+      id: 'job-disc',
+      data: {
+        tenantId: TENANT,
+        leadId: 'lead-disc',
+        url: 'https://found-clinic.lt',
+        niche: 'dental',
+      },
+    });
 
     expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'lead-disc', status: 'AUDITING', tenantId: TENANT_ID },
-      expect.objectContaining({ status: 'AUDITED',
+      expect.objectContaining({
+        status: 'AUDITED',
         contactEmail: 'reception@found-clinic.lt',
         $pull: { tags: 'email-guessed' },
       }),
@@ -659,7 +826,9 @@ describe('AuditWorker (@revamp/workers)', () => {
   it('should fill in the email found on the site for a lead created without one (REV-45)', async () => {
     createAuditWorker();
 
-    vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }) } as any);
+    vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({
+      exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }),
+    } as any);
     vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({
       exec: vi.fn().mockResolvedValue({
         businessName: 'Found Clinic',
@@ -675,14 +844,26 @@ describe('AuditWorker (@revamp/workers)', () => {
       mobileFullBuffer: Buffer.from('mf'),
       a11yResult: {
         a11yScore: 80,
-        summary: { violationsCount: 0, contrastIssuesCount: 0, missingAltCount: 0, criticalViolations: [] },
+        summary: {
+          violationsCount: 0,
+          contrastIssuesCount: 0,
+          missingAltCount: 0,
+          criticalViolations: [],
+        },
         violations: [],
         errors: [],
       },
       vitalsResult: {
         lcpSeconds: 2,
         webVitals: { lcp: 2000, cls: 0.01 },
-        standards: { https: true, viewport: true, title: true, favicon: true, structuredData: true, openGraph: true },
+        standards: {
+          https: true,
+          viewport: true,
+          title: true,
+          favicon: true,
+          structuredData: true,
+          openGraph: true,
+        },
         performanceScore: 90,
         standardsScore: 100,
         errors: [],
@@ -716,24 +897,36 @@ describe('AuditWorker (@revamp/workers)', () => {
       attempts: 1,
     } as any);
 
-    await capturedProcessor!({ id: 'job-disc', data: { tenantId: TENANT, leadId: 'lead-disc', url: 'https://found-clinic.lt', niche: 'dental' } });
+    await capturedProcessor!({
+      id: 'job-disc',
+      data: {
+        tenantId: TENANT,
+        leadId: 'lead-disc',
+        url: 'https://found-clinic.lt',
+        niche: 'dental',
+      },
+    });
 
     expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'lead-disc', status: 'AUDITING', tenantId: TENANT_ID },
       expect.objectContaining({ status: 'AUDITED', contactEmail: 'reception@found-clinic.lt' }),
     );
-    const audited = vi.mocked(Lead.findOneAndUpdate).mock.calls.find(
-      (c) => (c[1] as Record<string, unknown>)?.['status'] === 'AUDITED',
-    );
+    const audited = vi
+      .mocked(Lead.findOneAndUpdate)
+      .mock.calls.find((c) => (c[1] as Record<string, unknown>)?.['status'] === 'AUDITED');
     expect(audited?.[1]).not.toHaveProperty('$pull');
   });
 
   it('should classify site complexity and flag one-page brochure sites on the audit and the lead (REV-38)', async () => {
     createAuditWorker();
 
-    vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }) } as any);
+    vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({
+      exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }),
+    } as any);
     vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({
-      exec: vi.fn().mockResolvedValue({ businessName: 'Brochure Dental', contactPhone: '+48 1', tags: [] }),
+      exec: vi
+        .fn()
+        .mockResolvedValue({ businessName: 'Brochure Dental', contactPhone: '+48 1', tags: [] }),
     } as any);
     vi.mocked(storageService.ensureBucket).mockResolvedValue(undefined);
     vi.mocked(browserService.captureFullAudit).mockResolvedValue({
@@ -744,19 +937,36 @@ describe('AuditWorker (@revamp/workers)', () => {
       mobileFullBuffer: Buffer.from('mf'),
       a11yResult: {
         a11yScore: 80,
-        summary: { violationsCount: 0, contrastIssuesCount: 0, missingAltCount: 0, criticalViolations: [] },
+        summary: {
+          violationsCount: 0,
+          contrastIssuesCount: 0,
+          missingAltCount: 0,
+          criticalViolations: [],
+        },
         violations: [],
         errors: [],
       },
       vitalsResult: {
         lcpSeconds: 2,
         webVitals: { lcp: 2000, cls: 0.01 },
-        standards: { https: true, viewport: true, title: true, favicon: true, structuredData: true, openGraph: true },
+        standards: {
+          https: true,
+          viewport: true,
+          title: true,
+          favicon: true,
+          structuredData: true,
+          openGraph: true,
+        },
         performanceScore: 90,
         standardsScore: 100,
         errors: [],
       },
-      rawBrandData: { colors: ['rgb(79, 70, 229)'], fontFamilies: ['Inter'], socialLinks: [], services: [] },
+      rawBrandData: {
+        colors: ['rgb(79, 70, 229)'],
+        fontFamilies: ['Inter'],
+        socialLinks: [],
+        services: [],
+      },
       complexitySignals: {
         pageUrl: 'https://brochure-dental.pl/',
         links: [
@@ -798,7 +1008,12 @@ describe('AuditWorker (@revamp/workers)', () => {
 
     const result = await capturedProcessor!({
       id: 'job-brochure',
-      data: { tenantId: TENANT, leadId: 'lead-brochure', url: 'https://brochure-dental.pl', niche: 'dental' },
+      data: {
+        tenantId: TENANT,
+        leadId: 'lead-brochure',
+        url: 'https://brochure-dental.pl',
+        niche: 'dental',
+      },
     });
 
     expect(Audit.findOneAndUpdate).toHaveBeenCalledWith(
@@ -807,14 +1022,19 @@ describe('AuditWorker (@revamp/workers)', () => {
         status: 'COMPLETED',
         siteComplexity: expect.objectContaining({
           class: 'ONE_PAGE_BROCHURE',
-          signals: expect.objectContaining({ internalPageCount: 0, sectionCount: 6, pageHeight: 5200 }),
+          signals: expect.objectContaining({
+            internalPageCount: 0,
+            sectionCount: 6,
+            pageHeight: 5200,
+          }),
         }),
       }),
       { new: true, sort: { createdAt: -1 } },
     );
     expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'lead-brochure', status: 'AUDITING', tenantId: TENANT_ID },
-      expect.objectContaining({ status: 'AUDITED',
+      expect.objectContaining({
+        status: 'AUDITED',
         siteComplexity: 'ONE_PAGE_BROCHURE',
         onePageBrochure: true,
       }),
@@ -829,7 +1049,8 @@ describe('AuditWorker (@revamp/workers)', () => {
     const mockJob = {
       id: 'job-err',
       data: {
-        tenantId: TENANT, leadId: 'lead-err',
+        tenantId: TENANT,
+        leadId: 'lead-err',
         url: 'https://invalid-site.xyz',
         niche: 'other',
       },
@@ -867,13 +1088,22 @@ describe('AuditWorker (@revamp/workers)', () => {
   describe('failed audits (REV-44)', () => {
     const failingJob = (error: Error, attemptsMade: number, attempts = 3) => {
       createAuditWorker();
-      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({}) } as any);
-            vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({}) } as any);
+      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({
+        exec: vi.fn().mockResolvedValue({}),
+      } as any);
+      vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({
+        exec: vi.fn().mockResolvedValue({}),
+      } as any);
       vi.mocked(storageService.ensureBucket).mockResolvedValue(undefined);
       vi.mocked(browserService.captureFullAudit).mockRejectedValue(error);
       return {
         id: 'job-fail',
-        data: { tenantId: TENANT, leadId: 'lead-fail', url: 'https://broken.example', niche: 'dental' },
+        data: {
+          tenantId: TENANT,
+          leadId: 'lead-fail',
+          url: 'https://broken.example',
+          niche: 'dental',
+        },
         attemptsMade,
         opts: { attempts },
       };
@@ -919,7 +1149,9 @@ describe('AuditWorker (@revamp/workers)', () => {
 
     it('fails a permanent navigation error at once, without retries, and strips ANSI codes', async () => {
       const job = failingJob(
-        new Error('page.goto: net::ERR_NAME_NOT_RESOLVED at https://ekomyj.com/\nCall log:\n\x1B[2m  - navigating to "https://ekomyj.com/"\x1B[22m'),
+        new Error(
+          'page.goto: net::ERR_NAME_NOT_RESOLVED at https://ekomyj.com/\nCall log:\n\x1B[2m  - navigating to "https://ekomyj.com/"\x1B[22m',
+        ),
         0,
       );
 
@@ -938,39 +1170,62 @@ describe('AuditWorker (@revamp/workers)', () => {
   describe('lead status guards (REV-62)', () => {
     it('skips a lead that is no longer queued, without crawling it', async () => {
       createAuditWorker();
-      vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue(null) } as any);
-      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({}) } as any);
+      vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({
+        exec: vi.fn().mockResolvedValue(null),
+      } as any);
+      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({
+        exec: vi.fn().mockResolvedValue({}),
+      } as any);
 
-      const result = await capturedProcessor!({ id: 'job-x', data: { tenantId: TENANT, leadId: 'lead-x', url: 'https://x.example', niche: 'dental' } });
+      const result = await capturedProcessor!({
+        id: 'job-x',
+        data: { tenantId: TENANT, leadId: 'lead-x', url: 'https://x.example', niche: 'dental' },
+      });
 
       expect(result).toMatchObject({ success: false, skipped: true, leadId: 'lead-x' });
       expect(browserService.captureFullAudit).not.toHaveBeenCalled();
       // Only an audit still waiting or running is failed: a stray job never overwrites a COMPLETED one (REV-202)
       expect(Audit.findOneAndUpdate).toHaveBeenCalledWith(
         { leadId: 'lead-x', status: { $in: ['QUEUED', 'PROCESSING'] } },
-        { status: 'FAILED', errorMessage: expect.stringContaining('no longer waiting for an audit') },
+        {
+          status: 'FAILED',
+          errorMessage: expect.stringContaining('no longer waiting for an audit'),
+        },
         { sort: { createdAt: -1 } },
       );
     });
 
     it('leaves a lead failed because its job could not be queued alone when that job arrives late (REV-202)', async () => {
       createAuditWorker();
-      vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue(null) } as any);
-      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({}) } as any);
+      vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({
+        exec: vi.fn().mockResolvedValue(null),
+      } as any);
+      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({
+        exec: vi.fn().mockResolvedValue({}),
+      } as any);
 
-      const result = await capturedProcessor!({ id: 'job-late', data: { tenantId: TENANT, leadId: 'lead-late', url: 'https://x.example', niche: 'dental' } });
+      const result = await capturedProcessor!({
+        id: 'job-late',
+        data: { tenantId: TENANT, leadId: 'lead-late', url: 'https://x.example', niche: 'dental' },
+      });
 
       expect(result).toMatchObject({ success: false, skipped: true });
-      const filter = vi.mocked(Lead.findOneAndUpdate).mock.calls[0]![0] as { status: { $in: string[] } };
+      const filter = vi.mocked(Lead.findOneAndUpdate).mock.calls[0]![0] as {
+        status: { $in: string[] };
+      };
       expect(filter.status.$in).not.toContain('AUDIT_FAILED');
       expect(browserService.captureFullAudit).not.toHaveBeenCalled();
     });
 
     it('does not mark AUDITED or start generation for a lead rejected during the audit', async () => {
       createAuditWorker();
-      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }) } as any);
+      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({
+        exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }),
+      } as any);
       vi.spyOn(Lead, 'findOneAndUpdate')
-        .mockReturnValueOnce({ exec: vi.fn().mockResolvedValue({ businessName: 'Found Clinic', tags: [] }) } as any)
+        .mockReturnValueOnce({
+          exec: vi.fn().mockResolvedValue({ businessName: 'Found Clinic', tags: [] }),
+        } as any)
         .mockReturnValueOnce({ exec: vi.fn().mockResolvedValue(null) } as any);
       vi.mocked(storageService.ensureBucket).mockResolvedValue(undefined);
       vi.mocked(browserService.captureFullAudit).mockResolvedValue({
@@ -981,14 +1236,26 @@ describe('AuditWorker (@revamp/workers)', () => {
         mobileFullBuffer: Buffer.from('mf'),
         a11yResult: {
           a11yScore: 80,
-          summary: { violationsCount: 0, contrastIssuesCount: 0, missingAltCount: 0, criticalViolations: [] },
+          summary: {
+            violationsCount: 0,
+            contrastIssuesCount: 0,
+            missingAltCount: 0,
+            criticalViolations: [],
+          },
           violations: [],
           errors: [],
         },
         vitalsResult: {
           lcpSeconds: 2,
           webVitals: { lcp: 2000, cls: 0.01 },
-          standards: { https: true, viewport: true, title: true, favicon: true, structuredData: true, openGraph: true },
+          standards: {
+            https: true,
+            viewport: true,
+            title: true,
+            favicon: true,
+            structuredData: true,
+            openGraph: true,
+          },
           performanceScore: 90,
           standardsScore: 100,
           errors: [],
@@ -1003,7 +1270,9 @@ describe('AuditWorker (@revamp/workers)', () => {
       } as any);
       vi.mocked(ImageService.compressToWebp).mockResolvedValue(Buffer.from('webp'));
       vi.mocked(ImageService.compressFullPageToWebp).mockResolvedValue(Buffer.from('webp-full'));
-      vi.mocked(storageService.uploadScreenshot).mockResolvedValue('http://localhost:9000/shot.webp');
+      vi.mocked(storageService.uploadScreenshot).mockResolvedValue(
+        'http://localhost:9000/shot.webp',
+      );
       vi.mocked(designCritiqueService.analyzeDesign).mockResolvedValue({
         critique: {
           visualHierarchyRating: 60,
@@ -1022,8 +1291,15 @@ describe('AuditWorker (@revamp/workers)', () => {
         attempts: 1,
       } as any);
 
-
-      const result = await capturedProcessor!({ id: 'job-disc', data: { tenantId: TENANT, leadId: 'lead-disc', url: 'https://found-clinic.lt', niche: 'dental' } });
+      const result = await capturedProcessor!({
+        id: 'job-disc',
+        data: {
+          tenantId: TENANT,
+          leadId: 'lead-disc',
+          url: 'https://found-clinic.lt',
+          niche: 'dental',
+        },
+      });
 
       expect(result.success).toBe(true);
       expect(Lead.findOneAndUpdate).toHaveBeenLastCalledWith(
@@ -1035,11 +1311,20 @@ describe('AuditWorker (@revamp/workers)', () => {
   });
 
   describe('the dated-site facts, and no section grouping (REV-141)', () => {
-    const runJob = async (eraFacts: unknown, homeHtml = '<html><body><p>Gabinet</p></body></html>') => {
+    const runJob = async (
+      eraFacts: unknown,
+      homeHtml = '<html><body><p>Gabinet</p></body></html>',
+    ) => {
       createAuditWorker();
       vi.spyOn(console, 'warn').mockImplementation(() => {});
-      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }) } as any);
-      vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({ exec: vi.fn().mockResolvedValue({ businessName: 'Gabinet', contactEmail: 'a@b.pl', tags: [] }) } as any);
+      vi.spyOn(Audit, 'findOneAndUpdate').mockReturnValue({
+        exec: vi.fn().mockResolvedValue({ _id: 'audit-1' }),
+      } as any);
+      vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({
+        exec: vi
+          .fn()
+          .mockResolvedValue({ businessName: 'Gabinet', contactEmail: 'a@b.pl', tags: [] }),
+      } as any);
       vi.mocked(storageService.ensureBucket).mockResolvedValue(undefined);
       vi.mocked(browserService.captureFullAudit).mockResolvedValue({
         desktopBuffer: Buffer.from('d'),
@@ -1050,18 +1335,35 @@ describe('AuditWorker (@revamp/workers)', () => {
         mobileFullBuffer: Buffer.from('mf'),
         a11yResult: { a11yScore: 90, errors: [] },
         vitalsResult: { webVitals: {}, errors: [], performanceScore: 80, standardsScore: 70 },
-        rawBrandData: { colors: ['rgb(79, 70, 229)'], fontFamilies: [], socialLinks: [], services: [] },
+        rawBrandData: {
+          colors: ['rgb(79, 70, 229)'],
+          fontFamilies: [],
+          socialLinks: [],
+          services: [],
+        },
       } as any);
       vi.mocked(ImageService.compressToWebp).mockResolvedValue(Buffer.from('webp'));
       vi.mocked(ImageService.compressFullPageToWebp).mockResolvedValue(Buffer.from('webp-full'));
-      vi.mocked(storageService.uploadScreenshot).mockResolvedValue('http://localhost:9000/shot.webp');
+      vi.mocked(storageService.uploadScreenshot).mockResolvedValue(
+        'http://localhost:9000/shot.webp',
+      );
       vi.mocked(designCritiqueService.analyzeDesign).mockResolvedValue({
-        critique: { visualHierarchyRating: 60, mobileFriendlinessRating: 70, primaryCtaFound: true, datedDesignFactors: [], criticalFlaws: [], quickWins: [] },
+        critique: {
+          visualHierarchyRating: 60,
+          mobileFriendlinessRating: 70,
+          primaryCtaFound: true,
+          datedDesignFactors: [],
+          criticalFlaws: [],
+          quickWins: [],
+        },
         aiFallbackUsed: false,
         modelUsed: 'test-model',
         attempts: 1,
       } as any);
-      await capturedProcessor!({ id: 'job-era', data: { tenantId: TENANT, leadId: 'lead-era', url: 'https://example.com', niche: 'dental' } });
+      await capturedProcessor!({
+        id: 'job-era',
+        data: { tenantId: TENANT, leadId: 'lead-era', url: 'https://example.com', niche: 'dental' },
+      });
       return vi
         .mocked(Audit.findOneAndUpdate)
         .mock.calls.map((call) => call[1] as Record<string, any>)
@@ -1069,20 +1371,36 @@ describe('AuditWorker (@revamp/workers)', () => {
     };
 
     it('makes no section grouping call and stores no sections or layout', async () => {
-      const completed = await runJob({ raw: { contentWidth: 1440, fullBleedShare: 1, bodyFont: 'Inter' } });
-      for (const key of ['siteSections', 'siteSectionsError', 'siteSectionsErrorReason', 'siteLayout', 'siteLayoutError']) {
+      const completed = await runJob({
+        raw: { contentWidth: 1440, fullBleedShare: 1, bodyFont: 'Inter' },
+      });
+      for (const key of [
+        'siteSections',
+        'siteSectionsError',
+        'siteSectionsErrorReason',
+        'siteLayout',
+        'siteLayoutError',
+      ]) {
         expect(completed, key).not.toHaveProperty(key);
         expect(completed.$unset ?? {}, key).not.toHaveProperty(key);
       }
       expect(ImageService.tilesForVision).not.toHaveBeenCalled();
-      expect(completed.measurementErrors.map((e: { measurement: string }) => e.measurement)).not.toContain('sections');
-      const stages = vi.mocked(AnalyticsEvent.create).mock.calls.map((call) => (call[0] as any).metadata?.stage);
+      expect(
+        completed.measurementErrors.map((e: { measurement: string }) => e.measurement),
+      ).not.toContain('sections');
+      const stages = vi
+        .mocked(AnalyticsEvent.create)
+        .mock.calls.map((call) => (call[0] as any).metadata?.stage);
       expect(stages).not.toContain('audit_section_grouping');
     });
 
     it('stores siteEra from the era facts', async () => {
-      const completed = await runJob({ raw: { contentWidth: 900, fullBleedShare: 0, bodyFont: '"Times New Roman", serif' } });
-      expect(completed.siteEra.signs).toEqual(expect.arrayContaining(['narrow_fixed', 'default_font', 'no_viewport']));
+      const completed = await runJob({
+        raw: { contentWidth: 900, fullBleedShare: 0, bodyFont: '"Times New Roman", serif' },
+      });
+      expect(completed.siteEra.signs).toEqual(
+        expect.arrayContaining(['narrow_fixed', 'default_font', 'no_viewport']),
+      );
       expect(completed.siteEra.contentWidth).toBe(900);
     });
 

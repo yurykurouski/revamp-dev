@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { getPaymentGateway, stripeGateway } from '../stripe-gateway.js';
 
 const WHSEC = 'whsec_gateway_spec';
-const payload = JSON.stringify({ id: 'evt_1', object: 'event', type: 'payment_intent.succeeded', data: { object: { id: 'pi_1' } } });
+const payload = JSON.stringify({
+  id: 'evt_1',
+  object: 'event',
+  type: 'payment_intent.succeeded',
+  data: { object: { id: 'pi_1' } },
+});
 
 describe('stripeGateway (REV-234)', () => {
   it('verifies the signature of the raw body', () => {
@@ -16,13 +21,20 @@ describe('stripeGateway (REV-234)', () => {
     const gateway = stripeGateway('sk_test_dummy', WHSEC);
     const header = Stripe.webhooks.generateTestHeaderString({ payload, secret: WHSEC });
     expect(() => gateway.constructEvent(Buffer.from(payload), 't=1,v1=00')).toThrow();
-    expect(() => gateway.constructEvent(Buffer.from(payload), Stripe.webhooks.generateTestHeaderString({ payload, secret: 'whsec_x' }))).toThrow();
+    expect(() =>
+      gateway.constructEvent(
+        Buffer.from(payload),
+        Stripe.webhooks.generateTestHeaderString({ payload, secret: 'whsec_x' }),
+      ),
+    ).toThrow();
     expect(() => gateway.constructEvent(Buffer.from(payload + ' '), header)).toThrow();
   });
 
   it('answers 503 PAYMENTS_NOT_CONFIGURED when there is no webhook secret', () => {
     const gateway = stripeGateway('sk_test_dummy', undefined);
-    expect(() => gateway.constructEvent(Buffer.from(payload), 't=1,v1=00')).toThrowError(expect.objectContaining({ statusCode: 503, code: 'PAYMENTS_NOT_CONFIGURED' }));
+    expect(() => gateway.constructEvent(Buffer.from(payload), 't=1,v1=00')).toThrowError(
+      expect.objectContaining({ statusCode: 503, code: 'PAYMENTS_NOT_CONFIGURED' }),
+    );
   });
 });
 

@@ -21,7 +21,12 @@ import { useLeadsQuery } from '../hooks/useLeads.js';
 import { KanbanBoard } from '../components/KanbanBoard.js';
 import { LeadsDataGrid } from '../components/LeadsDataGrid.js';
 import { ComplexityFilter } from '../utils/siteComplexity.js';
-import { BucketFilter, LEAD_BUCKETS, countLeadsByBucket, matchesBucket } from '../utils/leadStages.js';
+import {
+  BucketFilter,
+  LEAD_BUCKETS,
+  countLeadsByBucket,
+  matchesBucket,
+} from '../utils/leadStages.js';
 import { NICHES, NICHE_EMOJI } from '../i18n/niches.js';
 
 const BUCKET_FILTERS: readonly BucketFilter[] = ['ALL', ...LEAD_BUCKETS];
@@ -54,7 +59,11 @@ export const AllLeadsPage: React.FC = () => {
     [allLeads, selectedBucket],
   );
 
-  const filtered = searchQuery || selectedBucket !== 'ALL' || selectedNiche !== 'ALL' || selectedComplexity !== 'ALL';
+  const filtered =
+    searchQuery ||
+    selectedBucket !== 'ALL' ||
+    selectedNiche !== 'ALL' ||
+    selectedComplexity !== 'ALL';
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -62,9 +71,12 @@ export const AllLeadsPage: React.FC = () => {
         <Typography variant="h5" component="h1">
           {t('allLeads.title')}
         </Typography>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {t('allLeads.subtitle')}
         </Typography>
       </Box>
@@ -81,7 +93,10 @@ export const AllLeadsPage: React.FC = () => {
           {BUCKET_FILTERS.map((bucket) => (
             <ToggleButton key={bucket} value={bucket} sx={{ px: 1.5, gap: 0.75 }}>
               {t(`buckets.${bucket}`)}
-              <Box component="span" sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
+              <Box
+                component="span"
+                sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
+              >
                 {bucketCounts[bucket]}
               </Box>
             </ToggleButton>

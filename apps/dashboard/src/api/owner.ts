@@ -24,12 +24,16 @@ import { API_BASE_URL, jsonInit, loggedFetch, readDataOrThrow } from './http.js'
 export const ownerWithdrawalApi = {
   /** What the link's page shows: the domain and whether there is a consent to take back */
   async lookup(token: string): Promise<IOwnerWithdrawalView> {
-    return readDataOrThrow<IOwnerWithdrawalView>(await loggedFetch(`${API_BASE_URL}/public/withdrawals/lookup`, jsonInit('POST', { token })));
+    return readDataOrThrow<IOwnerWithdrawalView>(
+      await loggedFetch(`${API_BASE_URL}/public/withdrawals/lookup`, jsonInit('POST', { token })),
+    );
   },
 
   /** Takes the consent back; a repeat answers the same */
   async withdraw(token: string): Promise<IOwnerWithdrawalView> {
-    return readDataOrThrow<IOwnerWithdrawalView>(await loggedFetch(`${API_BASE_URL}/public/withdrawals`, jsonInit('POST', { token })));
+    return readDataOrThrow<IOwnerWithdrawalView>(
+      await loggedFetch(`${API_BASE_URL}/public/withdrawals`, jsonInit('POST', { token })),
+    );
   },
 };
 
@@ -49,18 +53,24 @@ function viewTokenOrThrow(viewToken: string): string {
 export const ownerCheckApi = {
   /** The Turnstile site key; `503 CAPTCHA_NOT_CONFIGURED` when the check is closed */
   async captcha(): Promise<IOwnerCaptchaConfig> {
-    return readDataOrThrow<IOwnerCaptchaConfig>(await loggedFetch(`${API_BASE_URL}/public/captcha`));
+    return readDataOrThrow<IOwnerCaptchaConfig>(
+      await loggedFetch(`${API_BASE_URL}/public/captcha`),
+    );
   },
 
   /** Starts a check; the answer carries the view token once */
   async create(body: CreateOwnerCheck): Promise<IOwnerCheckCreated> {
     const parsed = CreateOwnerCheckSchema.safeParse(body);
     if (!parsed.success) throw invalid('check');
-    return readDataOrThrow<IOwnerCheckCreated>(await loggedFetch(`${API_BASE_URL}/public/checks`, jsonInit('POST', parsed.data)));
+    return readDataOrThrow<IOwnerCheckCreated>(
+      await loggedFetch(`${API_BASE_URL}/public/checks`, jsonInit('POST', parsed.data)),
+    );
   },
 
   async view(viewToken: string): Promise<IOwnerCheckView> {
-    return readDataOrThrow<IOwnerCheckView>(await loggedFetch(`${API_BASE_URL}/public/checks/${viewTokenOrThrow(viewToken)}`));
+    return readDataOrThrow<IOwnerCheckView>(
+      await loggedFetch(`${API_BASE_URL}/public/checks/${viewTokenOrThrow(viewToken)}`),
+    );
   },
 
   /** Records the confirmation message (simulated: not delivered) */
@@ -68,11 +78,21 @@ export const ownerCheckApi = {
     const token = viewTokenOrThrow(viewToken);
     const parsed = CreateOwnerConfirmationSchema.safeParse({ email });
     if (!parsed.success) throw invalid('address');
-    return readDataOrThrow<IOwnerConfirmationRecorded>(await loggedFetch(`${API_BASE_URL}/public/checks/${token}/confirmations`, jsonInit('POST', parsed.data)));
+    return readDataOrThrow<IOwnerConfirmationRecorded>(
+      await loggedFetch(
+        `${API_BASE_URL}/public/checks/${token}/confirmations`,
+        jsonInit('POST', parsed.data),
+      ),
+    );
   },
 
   async retryPreview(viewToken: string): Promise<IOwnerPreviewView> {
-    return readDataOrThrow<IOwnerPreviewView>(await loggedFetch(`${API_BASE_URL}/public/checks/${viewTokenOrThrow(viewToken)}/preview/retry`, jsonInit('POST')));
+    return readDataOrThrow<IOwnerPreviewView>(
+      await loggedFetch(
+        `${API_BASE_URL}/public/checks/${viewTokenOrThrow(viewToken)}/preview/retry`,
+        jsonInit('POST'),
+      ),
+    );
   },
 
   /** Consent to the shown text version; the answer is the new view */
@@ -80,13 +100,20 @@ export const ownerCheckApi = {
     const token = viewTokenOrThrow(viewToken);
     const parsed = OwnerConsentSchema.safeParse({ accepted: true, textVersion });
     if (!parsed.success) throw invalid('consent');
-    return readDataOrThrow<IOwnerCheckView>(await loggedFetch(`${API_BASE_URL}/public/checks/${token}/consent`, jsonInit('POST', parsed.data)));
+    return readDataOrThrow<IOwnerCheckView>(
+      await loggedFetch(
+        `${API_BASE_URL}/public/checks/${token}/consent`,
+        jsonInit('POST', parsed.data),
+      ),
+    );
   },
 
   /** The emailed link's token; it works once */
   async confirm(token: string): Promise<{ status: 'CONFIRMED' }> {
     const parsed = ConfirmOwnerAddressSchema.safeParse({ token });
     if (!parsed.success) throw invalid('confirmation token');
-    return readDataOrThrow<{ status: 'CONFIRMED' }>(await loggedFetch(`${API_BASE_URL}/public/confirm`, jsonInit('POST', parsed.data)));
+    return readDataOrThrow<{ status: 'CONFIRMED' }>(
+      await loggedFetch(`${API_BASE_URL}/public/confirm`, jsonInit('POST', parsed.data)),
+    );
   },
 };

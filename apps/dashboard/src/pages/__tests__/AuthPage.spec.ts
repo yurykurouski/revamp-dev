@@ -24,14 +24,19 @@ const session: IAuthSession = {
   role: 'owner',
 };
 
-const Where: React.FC = () => React.createElement('div', { 'data-testid': 'where' }, useLocation().pathname);
+const Where: React.FC = () =>
+  React.createElement('div', { 'data-testid': 'where' }, useLocation().pathname);
 
 describe('AuthPage (REV-206)', () => {
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     useAuthStore.setState({ session: null });
     useLanguageStore.getState().setLanguage('en');
     container = document.createElement('div');
@@ -49,7 +54,10 @@ describe('AuthPage (REV-206)', () => {
 
   const flush = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 
-  const mount = async (mode: 'login' | 'register', entry: string | { pathname: string; state?: unknown } = '/login') => {
+  const mount = async (
+    mode: 'login' | 'register',
+    entry: string | { pathname: string; state?: unknown } = '/login',
+  ) => {
     await act(async () => {
       root.render(
         React.createElement(
@@ -61,8 +69,14 @@ describe('AuthPage (REV-206)', () => {
             React.createElement(
               Routes,
               null,
-              React.createElement(Route, { path: '/login', element: React.createElement(AuthPage, { mode: 'login' }) }),
-              React.createElement(Route, { path: '/register', element: React.createElement(AuthPage, { mode: 'register' }) }),
+              React.createElement(Route, {
+                path: '/login',
+                element: React.createElement(AuthPage, { mode: 'login' }),
+              }),
+              React.createElement(Route, {
+                path: '/register',
+                element: React.createElement(AuthPage, { mode: 'register' }),
+              }),
               React.createElement(Route, { path: '*', element: React.createElement(Where) }),
             ),
           ),
@@ -73,7 +87,8 @@ describe('AuthPage (REV-206)', () => {
     expect(mode).toBeTruthy();
   };
 
-  const field = (name: string) => document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  const field = (name: string) =>
+    document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
   const type = async (name: string, value: string) => {
     const el = field(name);
     expect(el, name).not.toBeNull();
@@ -84,7 +99,9 @@ describe('AuthPage (REV-206)', () => {
   };
   const submit = async () => {
     await act(async () => {
-      document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      document
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     await flush();
   };
@@ -107,7 +124,10 @@ describe('AuthPage (REV-206)', () => {
     await type('email', '  Owner@Studio.Test ');
     await type('password', 'correct horse battery');
     await submit();
-    expect(login).toHaveBeenCalledWith({ email: 'owner@studio.test', password: 'correct horse battery' });
+    expect(login).toHaveBeenCalledWith({
+      email: 'owner@studio.test',
+      password: 'correct horse battery',
+    });
     expect(useAuthStore.getState().session).toEqual(session);
     expect(where()).toBe('/');
   });
@@ -163,7 +183,9 @@ describe('AuthPage (REV-206)', () => {
 
   it('login: disables the button while the request runs, so a double click sends one request', async () => {
     let finish: (s: IAuthSession) => void = () => undefined;
-    const login = vi.spyOn(authApi, 'login').mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const login = vi
+      .spyOn(authApi, 'login')
+      .mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await mount('login');
     await type('email', 'owner@studio.test');
     await type('password', 'x');
@@ -177,7 +199,8 @@ describe('AuthPage (REV-206)', () => {
   it('register: shows the studio name, optional name and a password hint', async () => {
     await mount('register', '/register');
     expect(document.querySelector('h1')!.textContent).toBe(en.auth.registerTitle);
-    for (const name of ['email', 'password', 'organizationName', 'name']) expect(field(name), name).not.toBeNull();
+    for (const name of ['email', 'password', 'organizationName', 'name'])
+      expect(field(name), name).not.toBeNull();
     expect(document.body.textContent).toContain(en.auth.passwordHint);
     expect(document.querySelector('a[href="/login"]')?.textContent).toBe(en.auth.goSignIn);
   });
@@ -215,7 +238,12 @@ describe('AuthPage (REV-206)', () => {
   ])('register: rejects %s before calling the API', async (_label, override, message) => {
     const register = vi.spyOn(authApi, 'register');
     await mount('register', '/register');
-    const values = { email: 'owner@studio.test', password: 'correct horse battery', organizationName: 'Pixel', ...override };
+    const values = {
+      email: 'owner@studio.test',
+      password: 'correct horse battery',
+      organizationName: 'Pixel',
+      ...override,
+    };
     for (const [name, value] of Object.entries(values)) await type(name, value);
     await submit();
     expect(register).not.toHaveBeenCalled();
@@ -232,16 +260,19 @@ describe('AuthPage (REV-206)', () => {
     expect(alert()).toBe(en.auth.errors.EMAIL_TAKEN);
   });
 
-  it.each(['REGISTRATION_CLOSED', 'RATE_LIMITED', 'AUTH_UNAVAILABLE'] as const)('register: shows its own text for %s (REV-211)', async (code) => {
-    vi.spyOn(authApi, 'register').mockRejectedValue(new ApiError('x', 403, code));
-    await mount('register', '/register');
-    await type('email', 'owner@studio.test');
-    await type('password', 'correct horse battery');
-    await type('organizationName', 'Pixel');
-    await submit();
-    expect(alert()).toBe(en.auth.errors[code]);
-    expect(alert()).not.toBe(en.auth.errors.generic);
-  });
+  it.each(['REGISTRATION_CLOSED', 'RATE_LIMITED', 'AUTH_UNAVAILABLE'] as const)(
+    'register: shows its own text for %s (REV-211)',
+    async (code) => {
+      vi.spyOn(authApi, 'register').mockRejectedValue(new ApiError('x', 403, code));
+      await mount('register', '/register');
+      await type('email', 'owner@studio.test');
+      await type('password', 'correct horse battery');
+      await type('organizationName', 'Pixel');
+      await submit();
+      expect(alert()).toBe(en.auth.errors[code]);
+      expect(alert()).not.toBe(en.auth.errors.generic);
+    },
+  );
 
   it('login: shows the rate limit text for RATE_LIMITED (REV-211)', async () => {
     vi.spyOn(authApi, 'login').mockRejectedValue(new ApiError('x', 429, 'RATE_LIMITED'));

@@ -12,15 +12,18 @@ export const MVP_PAGE_CHANGE_WAIT_MS = 420_000;
 /** How long the API waits for palette and fonts or a restore: a publish, with no model call */
 export const MVP_PAGE_PUBLISH_WAIT_MS = 120_000;
 
-export const mvpPageQueue = new Queue<IMvpPageJobData, IMvpPageJobResult, string>(QUEUE_NAMES.MVP_PAGE, {
-  connection: redisConnection,
-  defaultJobOptions: {
-    // The operator is waiting for the answer, so a failure is reported instead of retried
-    attempts: 1,
-    removeOnComplete: { count: 100 },
-    removeOnFail: { count: 100 },
+export const mvpPageQueue = new Queue<IMvpPageJobData, IMvpPageJobResult, string>(
+  QUEUE_NAMES.MVP_PAGE,
+  {
+    connection: redisConnection,
+    defaultJobOptions: {
+      // The operator is waiting for the answer, so a failure is reported instead of retried
+      attempts: 1,
+      removeOnComplete: { count: 100 },
+      removeOnFail: { count: 100 },
+    },
   },
-});
+);
 
 let queueEvents: QueueEvents | null = null;
 const getQueueEvents = (): QueueEvents => {
@@ -46,7 +49,10 @@ export type MvpPageOutcome =
  * carries the moment the API stops waiting; the worker starts publishing only with time left before it, but a publish
  * that overruns its reserve may still go live, which the timeout reports as `running`.
  */
-export async function runMvpPageJob(data: Omit<IMvpPageJobData, 'deadline'>, timeoutMs: number): Promise<MvpPageOutcome> {
+export async function runMvpPageJob(
+  data: Omit<IMvpPageJobData, 'deadline'>,
+  timeoutMs: number,
+): Promise<MvpPageOutcome> {
   const events = getQueueEvents();
   await events.waitUntilReady();
   const job = await mvpPageQueue.add(data.action, { ...data, deadline: Date.now() + timeoutMs });

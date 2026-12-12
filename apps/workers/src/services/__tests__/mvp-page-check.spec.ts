@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { checkMvpPage } from '../mvp-page-check.js';
 import { BRIEF, VALID } from './fixtures/page-gen/page.js';
 
-
-
-const codes = (html: string, brief = BRIEF) => checkMvpPage(html, brief).problems.map((p) => p.code);
+const codes = (html: string, brief = BRIEF) =>
+  checkMvpPage(html, brief).problems.map((p) => p.code);
 const swap = (from: string, to: string) => {
   expect(VALID).toContain(from);
   return VALID.replace(from, to);
@@ -47,22 +46,34 @@ describe('checkMvpPage (REV-136)', () => {
       ['a javascript: link', inBody('<a href=" javascript:alert(1)">x</a>')],
       ['a form', inBody('<form><input></form>')],
       ['an iframe', inBody('<iframe src="https://x.com"></iframe>')],
-      ['a meta refresh', swap('<meta charset="UTF-8">', '<meta charset="UTF-8"><meta http-equiv="Refresh" content="0;url=https://x.com">')],
+      [
+        'a meta refresh',
+        swap(
+          '<meta charset="UTF-8">',
+          '<meta charset="UTF-8"><meta http-equiv="Refresh" content="0;url=https://x.com">',
+        ),
+      ],
     ])('rejects %s', (_name, html) => {
       expect(codes(html)).toEqual(['page:script']);
     });
   });
 
   it('page:external rejects a stylesheet from another host', () => {
-    expect(codes(swap('<style>', '<link rel="stylesheet" href="https://cdn.example.com/x.css"><style>'))).toEqual(['page:external']);
+    expect(
+      codes(swap('<style>', '<link rel="stylesheet" href="https://cdn.example.com/x.css"><style>')),
+    ).toEqual(['page:external']);
   });
 
   it('rejects a video as an element the page may not have', () => {
-    expect(codes(inBody('<video src="https://falco-dent.pl/a.mp4"></video>'))).toEqual(['page:script']);
+    expect(codes(inBody('<video src="https://falco-dent.pl/a.mp4"></video>'))).toEqual([
+      'page:script',
+    ]);
   });
 
-  it('page:image rejects an image that is not the site\'s', () => {
-    expect(codes(inBody('<img src="https://images.unsplash.com/x.jpg" alt="">'))).toEqual(['page:image']);
+  it("page:image rejects an image that is not the site's", () => {
+    expect(codes(inBody('<img src="https://images.unsplash.com/x.jpg" alt="">'))).toEqual([
+      'page:image',
+    ]);
   });
 
   it('page:image rejects an unlisted srcset entry', () => {
@@ -74,15 +85,26 @@ describe('checkMvpPage (REV-136)', () => {
   });
 
   it('page:css rejects @import in a style block', () => {
-    expect(codes(swap('<style>', '<style>@import url(https://x.com/a.css);'))).toEqual(['page:css']);
+    expect(codes(swap('<style>', '<style>@import url(https://x.com/a.css);'))).toEqual([
+      'page:css',
+    ]);
   });
 
   it('page:css rejects an unlisted url() in a style attribute', () => {
-    expect(codes(inBody('<div style="background:url(https://x.com/a.jpg)"></div>'))).toEqual(['page:css']);
+    expect(codes(inBody('<div style="background:url(https://x.com/a.jpg)"></div>'))).toEqual([
+      'page:css',
+    ]);
   });
 
   it('page:theme rejects a theme value MvpThemeSchema refuses (REV-200)', () => {
-    expect(codes(swap('--rv-font-body: Inter, sans-serif;', `--rv-font-body: ${'Inter, '.repeat(40)}sans-serif;`))).toEqual(['page:theme']);
+    expect(
+      codes(
+        swap(
+          '--rv-font-body: Inter, sans-serif;',
+          `--rv-font-body: ${'Inter, '.repeat(40)}sans-serif;`,
+        ),
+      ),
+    ).toEqual(['page:theme']);
   });
 
   it('page:theme rejects a :root without the body font', () => {
@@ -126,7 +148,9 @@ describe('checkMvpPage (REV-136)', () => {
   });
 
   it('page:h1 rejects a page without an h1', () => {
-    expect(codes(swap('<h1>Twój uśmiech, nasza pasja</h1>', '<h2>Twój uśmiech, nasza pasja</h2>'))).toEqual(['page:h1']);
+    expect(
+      codes(swap('<h1>Twój uśmiech, nasza pasja</h1>', '<h2>Twój uśmiech, nasza pasja</h2>')),
+    ).toEqual(['page:h1']);
   });
 
   it('page:lang rejects a page in another language than the brief', () => {
@@ -141,12 +165,21 @@ describe('checkMvpPage (REV-136)', () => {
 
   describe('review regressions: parser differences and hidden script', () => {
     it.each([
-      ['a noscript whose attribute closes it in a browser', '<noscript><p title="</noscript><img src=x onerror=alert(1)>"></p></noscript>'],
-      ['declarative shadow DOM', '<template shadowrootmode="open"><img src=x onerror=alert(1)></template>'],
+      [
+        'a noscript whose attribute closes it in a browser',
+        '<noscript><p title="</noscript><img src=x onerror=alert(1)>"></p></noscript>',
+      ],
+      [
+        'declarative shadow DOM',
+        '<template shadowrootmode="open"><img src=x onerror=alert(1)></template>',
+      ],
       ['a template', '<template><p>x</p></template>'],
       ['xmp', '<xmp><img src=x onerror=alert(1)></xmp>'],
       ['math', '<math><mi>x</mi></math>'],
-      ['an svg animate that sets a javascript: href', '<svg><a><animate attributeName="href" values="#a;javascript:alert(1)"/><text>x</text></a></svg>'],
+      [
+        'an svg animate that sets a javascript: href',
+        '<svg><a><animate attributeName="href" values="#a;javascript:alert(1)"/><text>x</text></a></svg>',
+      ],
       ['an svg foreignObject', '<svg><foreignObject><p>x</p></foreignObject></svg>'],
       ['an input', '<input type="image" src="https://falco-dent.pl/a.jpg">'],
       ['a meta http-equiv', '<meta http-equiv="set-cookie" content="a=b">'],
@@ -165,21 +198,39 @@ describe('checkMvpPage (REV-136)', () => {
     });
 
     it('accepts ordinary links: anchors, https and relative paths', () => {
-      expect(codes(inBody('<a href="#uslugi">a</a><a href="https://facebook.com/falco">b</a><a href="/kontakt">c</a>'))).toEqual([]);
+      expect(
+        codes(
+          inBody(
+            '<a href="#uslugi">a</a><a href="https://facebook.com/falco">b</a><a href="/kontakt">c</a>',
+          ),
+        ),
+      ).toEqual([]);
     });
 
     it.each([
-      ['an svg feImage', '<svg><filter id="f"><feImage href="https://evil.example/x.png"/></filter></svg>'],
-      ['a table background attribute', '<table background="https://evil.example/x.png"><tr><td>x</td></tr></table>'],
+      [
+        'an svg feImage',
+        '<svg><filter id="f"><feImage href="https://evil.example/x.png"/></filter></svg>',
+      ],
+      [
+        'a table background attribute',
+        '<table background="https://evil.example/x.png"><tr><td>x</td></tr></table>',
+      ],
       ['a body-level ping', '<a href="#a" ping="https://evil.example/p">x</a>'],
-      ['an svg fill pointing outside', '<svg><rect width="1" height="1" fill="url(https://evil.example/x.svg#p)"/></svg>'],
+      [
+        'an svg fill pointing outside',
+        '<svg><rect width="1" height="1" fill="url(https://evil.example/x.svg#p)"/></svg>',
+      ],
       ['an svg use pointing outside', '<svg><use href="https://evil.example/s.svg#i"/></svg>'],
     ])('rejects %s', (_name, html) => {
-      expect(codes(inBody(html)).some((c) => ['page:script', 'page:external', 'page:image'].includes(c))).toBe(true);
+      expect(
+        codes(inBody(html)).some((c) => ['page:script', 'page:external', 'page:image'].includes(c)),
+      ).toBe(true);
     });
 
     it('accepts a safe inline svg icon with a gradient and an internal reference', () => {
-      const svg = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient></defs><path d="M0 0h24v24H0z" fill="url(#g)" stroke="currentColor" stroke-width="2"/><use href="#g"/></svg>';
+      const svg =
+        '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient></defs><path d="M0 0h24v24H0z" fill="url(#g)" stroke="currentColor" stroke-width="2"/><use href="#g"/></svg>';
       expect(codes(inBody(svg))).toEqual([]);
     });
 
@@ -218,7 +269,10 @@ describe('checkMvpPage (REV-136)', () => {
   });
 
   it('reports every problem on a page that has several', () => {
-    const html = swap('<html lang="pl">', '<html lang="en">').replace('<p>{{address}}</p>', '<p>{{address}}</p><script></script>');
+    const html = swap('<html lang="pl">', '<html lang="en">').replace(
+      '<p>{{address}}</p>',
+      '<p>{{address}}</p><script></script>',
+    );
     expect(new Set(codes(html))).toEqual(new Set(['page:lang', 'page:script']));
     expect(checkMvpPage(html, BRIEF).ok).toBe(false);
     expect(checkMvpPage(html, BRIEF).theme).toBeUndefined();

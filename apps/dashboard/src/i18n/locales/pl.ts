@@ -27,7 +27,8 @@ export const pl: Translation = {
     errors: {
       INVALID_CREDENTIALS: 'Nieprawidłowy e-mail lub hasło.',
       EMAIL_TAKEN: 'Konto z tym adresem e-mail już istnieje.',
-      REGISTRATION_CLOSED: 'Rejestracja tylko na zaproszenie. Poproś właściciela studia o link z zaproszeniem.',
+      REGISTRATION_CLOSED:
+        'Rejestracja tylko na zaproszenie. Poproś właściciela studia o link z zaproszeniem.',
       RATE_LIMITED: 'Zbyt wiele prób. Spróbuj ponownie za kilka minut.',
       AUTH_UNAVAILABLE: 'Logowanie jest chwilowo niedostępne. Spróbuj za chwilę.',
       email: 'Podaj poprawny adres e-mail.',
@@ -57,7 +58,8 @@ export const pl: Translation = {
     createInvitation: 'Utwórz zaproszenie',
     creating: 'Tworzenie…',
     linkTitle: 'Link z zaproszeniem',
-    linkHint: 'Wyślij ten link zaproszonej osobie. Pokazuje się tylko raz, działa raz i wygasa po 7 dniach.',
+    linkHint:
+      'Wyślij ten link zaproszonej osobie. Pokazuje się tylko raz, działa raz i wygasa po 7 dniach.',
     copy: 'Kopiuj',
     copied: 'Skopiowano',
     pending: 'Oczekujące zaproszenia',
@@ -99,8 +101,14 @@ export const pl: Translation = {
   },
   ownerCheck: {
     title: 'Sprawdź swoją stronę',
-    intro: 'Zobacz, jak Twoja strona wypada pod względem szybkości, dostępności i standardów webowych. Za darmo, bez konta.',
-    fields: { url: 'Twoja strona', urlHint: 'Na przykład example.com', niche: 'Rodzaj działalności', city: 'Miasto' },
+    intro:
+      'Zobacz, jak Twoja strona wypada pod względem szybkości, dostępności i standardów webowych. Za darmo, bez konta.',
+    fields: {
+      url: 'Twoja strona',
+      urlHint: 'Na przykład example.com',
+      niche: 'Rodzaj działalności',
+      city: 'Miasto',
+    },
     submit: 'Sprawdź moją stronę',
     submitting: 'Uruchamiamy sprawdzanie…',
     loading: 'Ładowanie…',
@@ -120,7 +128,8 @@ export const pl: Translation = {
       invalid: 'Ten link jest nieprawidłowy.',
       expired: 'Zgłoszenie wygasło lub link jest nieprawidłowy. Rozpocznij nowe sprawdzenie.',
       newCheck: 'Rozpocznij nowe sprawdzenie',
-      auditing: 'Sprawdzamy Twoją stronę. To potrwa kilka minut. Możesz zostawić tę stronę otwartą.',
+      auditing:
+        'Sprawdzamy Twoją stronę. To potrwa kilka minut. Możesz zostawić tę stronę otwartą.',
       auditFailed: 'Nie udało się dokończyć sprawdzania strony {{domain}}.',
       stalled: 'Nadal czekasz? Sprawdź ponownie.',
       checkAgain: 'Sprawdź ponownie',
@@ -146,9 +155,11 @@ export const pl: Translation = {
     },
     waiting: {
       title: 'Potwierdź adres',
-      recorded: 'Zapisaliśmy wiadomość z potwierdzeniem do {{email}}. Otwórz jej link przed {{date}}.',
+      recorded:
+        'Zapisaliśmy wiadomość z potwierdzeniem do {{email}}. Otwórz jej link przed {{date}}.',
       simulated: 'Symulacja – niedostarczone',
-      simulatedExplain: 'W tej wersji demo wysyłka e-maili jest symulowana: wiadomość nie jest dostarczana.',
+      simulatedExplain:
+        'W tej wersji demo wysyłka e-maili jest symulowana: wiadomość nie jest dostarczana.',
       expired: 'Link wygasł. Wyślij nowy.',
       again: 'Użyj innego adresu lub wyślij ponownie',
     },
@@ -165,7 +176,8 @@ export const pl: Translation = {
     },
     consent: {
       title: 'Chcesz, żeby studio się z Tobą skontaktowało?',
-      textLabel: 'Tekst, na który się zgadzasz (wersja {{version}}), zapisany dokładnie tak, jak jest pokazany:',
+      textLabel:
+        'Tekst, na który się zgadzasz (wersja {{version}}), zapisany dokładnie tak, jak jest pokazany:',
       tick: 'Przeczytałem(-am) powyższy tekst i się z nim zgadzam.',
       agree: 'Zgadzam się',
       agreeing: 'Zapisywanie…',
@@ -173,11 +185,14 @@ export const pl: Translation = {
     },
     consented: {
       title: 'Zgoda zapisana',
-      neutral: 'Twoja zgoda jest zapisana. Skontaktować się z Tobą może najwyżej jedno studio internetowe, tylko pod adresem {{email}}. Przedstawi się w pierwszym e-mailu.',
-      neutralNoEmail: 'Twoja zgoda jest zapisana. Skontaktować się z Tobą może najwyżej jedno studio internetowe, tylko pod potwierdzonym przez Ciebie adresem. Przedstawi się w pierwszym e-mailu.',
+      neutral:
+        'Twoja zgoda jest zapisana. Skontaktować się z Tobą może najwyżej jedno studio internetowe, tylko pod adresem {{email}}. Przedstawi się w pierwszym e-mailu.',
+      neutralNoEmail:
+        'Twoja zgoda jest zapisana. Skontaktować się z Tobą może najwyżej jedno studio internetowe, tylko pod potwierdzonym przez Ciebie adresem. Przedstawi się w pierwszym e-mailu.',
       on: 'Zgodę wyraziłeś(-aś) {{date}}.',
       storedLabel: 'Tekst, na który się zgodziłeś(-aś) (wersja {{version}}):',
-      withdrawHint: 'Aby wycofać zgodę, otwórz link wycofania w wiadomości z potwierdzeniem wysłanej na {{email}}.',
+      withdrawHint:
+        'Aby wycofać zgodę, otwórz link wycofania w wiadomości z potwierdzeniem wysłanej na {{email}}.',
     },
     withdrawn: {
       noDate: 'Wycofałeś(-aś) zgodę. Żadne studio nie skontaktuje się z Tobą przez Revamp.',
@@ -188,7 +203,8 @@ export const pl: Translation = {
       done: 'Twój adres jest potwierdzony.',
       goBack: 'Wróć na stronę, na której rozpocząłeś(-aś) sprawdzanie, aby zobaczyć prototyp.',
       openRequest: 'Otwórz zgłoszenie',
-      invalid: 'Ten link jest nieprawidłowy. Mógł wygasnąć lub zostać już użyty. Wyślij nowy ze strony zgłoszenia.',
+      invalid:
+        'Ten link jest nieprawidłowy. Mógł wygasnąć lub zostać już użyty. Wyślij nowy ze strony zgłoszenia.',
     },
     errors: {
       network: 'Nie udało się połączyć z serwerem.',
@@ -455,7 +471,8 @@ export const pl: Translation = {
   regenerate: {
     action: 'Wygeneruj MVP ponownie',
     confirmTitle: 'Wygenerować MVP ponownie?',
-    confirmBody: 'Dla {{name}} powstanie nowa wersja MVP, która zastąpi obecną pod tym samym linkiem podglądu. Lead wróci do weryfikacji; żaden e-mail nie zostanie wysłany.',
+    confirmBody:
+      'Dla {{name}} powstanie nowa wersja MVP, która zastąpi obecną pod tym samym linkiem podglądu. Lead wróci do weryfikacji; żaden e-mail nie zostanie wysłany.',
     confirm: 'Wygeneruj ponownie',
     cancel: 'Anuluj',
     failed: 'Nie udało się rozpocząć ponownego generowania: {{message}}',
@@ -465,14 +482,16 @@ export const pl: Translation = {
     retry: 'Ponów audyt',
     reject: 'Odrzuć leada',
     rejectTitle: 'Odrzucić tego leada?',
-    rejectBody: 'Nie udało się przeprowadzić audytu strony {{name}}. Lead zostanie zarchiwizowany jako REJECTED i żadna wiadomość nie zostanie wysłana.',
+    rejectBody:
+      'Nie udało się przeprowadzić audytu strony {{name}}. Lead zostanie zarchiwizowany jako REJECTED i żadna wiadomość nie zostanie wysłana.',
     confirmReject: 'Odrzuć',
     cancel: 'Anuluj',
     failed: 'Nie udało się zaktualizować leada: {{message}}',
   },
   generate: {
     confirmTitle: 'Wygenerować MVP?',
-    confirmBody: 'Na podstawie audytu powstanie landing MVP dla {{name}}. Potem czeka na Twoją weryfikację; żaden e-mail nie zostanie wysłany.',
+    confirmBody:
+      'Na podstawie audytu powstanie landing MVP dla {{name}}. Potem czeka na Twoją weryfikację; żaden e-mail nie zostanie wysłany.',
     confirm: 'Wygeneruj',
     failed: 'Nie udało się rozpocząć generowania: {{message}}',
   },
@@ -488,7 +507,8 @@ export const pl: Translation = {
     },
   },
   mvpPage: {
-    previousGenerator: 'To MVP powstało w poprzednim generatorze. Wygeneruj je ponownie, aby zmieniać je tutaj.',
+    previousGenerator:
+      'To MVP powstało w poprzednim generatorze. Wygeneruj je ponownie, aby zmieniać je tutaj.',
     colors: {
       title: 'Kolory',
       roles: {
@@ -553,7 +573,8 @@ export const pl: Translation = {
     serverDefault: 'Domyślny na serwerze ({{name}})',
     serverDefaultUnknown: 'Domyślny na serwerze',
     local: 'Lokalnie',
-    workersOffline: 'Workery nie zgłosiły, których dostawców mogą użyć, więc zostanie użyty domyślny.',
+    workersOffline:
+      'Workery nie zgłosiły, których dostawców mogą użyć, więc zostanie użyty domyślny.',
     deterministic: 'Tekst deterministyczny (bez LLM)',
     generatedBy: 'Tekst napisał: {{name}}',
     requested: 'wybrano: {{name}}',
@@ -570,11 +591,14 @@ export const pl: Translation = {
     expired: 'Prawo wygasło',
     optedOut: 'Firma zrezygnowała z wiadomości',
     optedOutShort: 'Rezygnacja',
-    approveBlocked: 'Prawo Twojego studia do kontaktu z tą firmą wygasło, więc nie można zatwierdzić wysyłki.',
-    approveBlockedOptedOut: 'Ta firma poprosiła, by się z nią nie kontaktować, więc nie można zatwierdzić wysyłki.',
+    approveBlocked:
+      'Prawo Twojego studia do kontaktu z tą firmą wygasło, więc nie można zatwierdzić wysyłki.',
+    approveBlockedOptedOut:
+      'Ta firma poprosiła, by się z nią nie kontaktować, więc nie można zatwierdzić wysyłki.',
     column: 'Prawo do kontaktu',
     ownerConsented: 'Właściciel wyraził zgodę',
-    ownerConsentedTooltip: 'Właściciel tej firmy poprosił o kontakt pod adresem {{email}} dnia {{date}}.',
+    ownerConsentedTooltip:
+      'Właściciel tej firmy poprosił o kontakt pod adresem {{email}} dnia {{date}}.',
   },
   refusals: {
     heldNoDate: 'Ta firma jest zarezerwowana przez inne studio.',
@@ -586,7 +610,8 @@ export const pl: Translation = {
     rightRequiredNoDate: 'Twoje studio nie ma aktywnego prawa do kontaktu z tą firmą.',
   },
   outreachError: {
-    CONTACT_RIGHT_EXPIRED: 'Prawo do kontaktu z tą firmą wygasło przed wysłaniem wiadomości. Nic nie wysłano.',
+    CONTACT_RIGHT_EXPIRED:
+      'Prawo do kontaktu z tą firmą wygasło przed wysłaniem wiadomości. Nic nie wysłano.',
     CONTACT_OPTED_OUT: 'Adres odbiorcy poprosił, by do niego nie pisać. Nic nie wysłano.',
     at: 'Wrócono do przeglądu {{date}}.',
   },
@@ -657,7 +682,8 @@ export const pl: Translation = {
       skipped: 'Nie zaimportowano',
       failed: 'Błędy',
     },
-    importNextHint: 'Zaimportowane leady czekają w kolejce przeglądu w zakładce „W toku”, dopóki trwają ich audyty.',
+    importNextHint:
+      'Zaimportowane leady czekają w kolejce przeglądu w zakładce „W toku”, dopóki trwają ich audyty.',
     backgroundReady: 'Wyszukiwanie w tle zakończone · nowe firmy: {{count}}',
     backgroundReview: 'Przejrzyj',
     backgroundNothingNew: 'Wyszukiwanie w tle zakończone: brak nowych firm do importu.',
@@ -665,7 +691,8 @@ export const pl: Translation = {
     backgroundDetails: 'Szczegóły',
     backgroundDismiss: 'Zamknij',
     searchSummary: '{{what}} · {{location}} · {{provider}}',
-    runningHint: 'Trwa wyszukiwanie na mapie i import firm. Możesz zamknąć to okno — wyszukiwanie będzie kontynuowane.',
+    runningHint:
+      'Trwa wyszukiwanie na mapie i import firm. Możesz zamknąć to okno — wyszukiwanie będzie kontynuowane.',
     states: {
       queued: 'W kolejce',
       running: 'Wyszukiwanie',
@@ -687,20 +714,31 @@ export const pl: Translation = {
       invalid: 'Nieprawidłowa',
     },
     assessment: {
-      verdict: { good: 'Dobry kandydat', maybe: 'Być może', poor: 'Słaby kandydat', failed: 'Nie udało się ocenić' },
+      verdict: {
+        good: 'Dobry kandydat',
+        maybe: 'Być może',
+        poor: 'Słaby kandydat',
+        failed: 'Nie udało się ocenić',
+      },
       filterLabel: 'Ocena strony',
       all: 'Wszystkie',
       sortBest: 'Najlepsi najpierw',
       simple: 'Prosta strona',
       noSigns: 'Brak oznak do przeprojektowania',
       hint: 'Każdą stronę główną sprawdzono jednym szybkim zapytaniem. Ocena jedynie pomaga w wyborze.',
-      scoring: 'Punkty: brak HTTPS, zły certyfikat, brak wersji mobilnej, układ tabelowy lub ramkowy i Flash dają 2, pozostałe oznaki 1.',
+      scoring:
+        'Punkty: brak HTTPS, zły certyfikat, brak wersji mobilnej, układ tabelowy lub ramkowy i Flash dają 2, pozostałe oznaki 1.',
       verdictReason: {
-        simple_with_signs: 'Dlaczego: prosta strona, oznaki do przeprojektowania dają {{score}} pkt, więc jednostronicowe MVP to realna oferta.',
-        simple_few_signs: 'Dlaczego: prosta strona, ale oznaki do przeprojektowania dają tylko {{score}} z {{needed}} pkt potrzebnych dobremu kandydatowi.',
-        simple_no_signs: 'Dlaczego: prosta strona bez oznak do przeprojektowania. Wygląda już nowocześnie, więc trudno sprzedać redesign.',
-        complex_with_signs: 'Dlaczego: przestarzała (oznaki dają {{score}} pkt), ale zbyt duża lub złożona na jednostronicowe MVP.',
-        complex_few_signs: 'Dlaczego: zbyt duża lub złożona na jednostronicowe MVP, a oznaki do przeprojektowania dają tylko {{score}} z {{needed}} pkt potrzebnych złożonej stronie.',
+        simple_with_signs:
+          'Dlaczego: prosta strona, oznaki do przeprojektowania dają {{score}} pkt, więc jednostronicowe MVP to realna oferta.',
+        simple_few_signs:
+          'Dlaczego: prosta strona, ale oznaki do przeprojektowania dają tylko {{score}} z {{needed}} pkt potrzebnych dobremu kandydatowi.',
+        simple_no_signs:
+          'Dlaczego: prosta strona bez oznak do przeprojektowania. Wygląda już nowocześnie, więc trudno sprzedać redesign.',
+        complex_with_signs:
+          'Dlaczego: przestarzała (oznaki dają {{score}} pkt), ale zbyt duża lub złożona na jednostronicowe MVP.',
+        complex_few_signs:
+          'Dlaczego: zbyt duża lub złożona na jednostronicowe MVP, a oznaki do przeprojektowania dają tylko {{score}} z {{needed}} pkt potrzebnych złożonej stronie.',
       },
       complexitySign: {
         many_pages: 'Wiele podstron ({{count}})',
@@ -741,18 +779,24 @@ export const pl: Translation = {
     showSkipped: 'Pokaż pominięte ({{skipped}})',
     existingSummary: 'Już w Twoich leadach: {{existing}}',
     openLead: 'Otwórz lead',
-    searchExhausted: 'W tym obszarze nie ma więcej firm: nowych {{new}} z {{limit}} żądanych. Spróbuj pobliskiego obszaru lub innego słowa kluczowego.',
-    searchCapped: 'Wyszukiwanie zatrzymało się na limicie zapytań: nowych {{new}} z {{limit}} żądanych. Spróbuj słowa kluczowego lub pobliskiego obszaru.',
+    searchExhausted:
+      'W tym obszarze nie ma więcej firm: nowych {{new}} z {{limit}} żądanych. Spróbuj pobliskiego obszaru lub innego słowa kluczowego.',
+    searchCapped:
+      'Wyszukiwanie zatrzymało się na limicie zapytań: nowych {{new}} z {{limit}} żądanych. Spróbuj słowa kluczowego lub pobliskiego obszaru.',
     selectAll: 'Zaznacz wszystkie nowe',
     import: 'Importuj zaznaczone ({{selected}})',
     importing: 'Importowanie...',
-    reviewHint: 'Wybierz firmy do zaimportowania jako leady. Audyty ruszą po imporcie, a przed jakąkolwiek wysyłką każdy lead czeka na Twoją akceptację.',
-    nothingNewHint: 'Nie ma nic nowego do importu: wszystkie znalezione firmy są już w leadach lub nie mają własnej strony. Spróbuj innego obszaru lub słowa kluczowego.',
+    reviewHint:
+      'Wybierz firmy do zaimportowania jako leady. Audyty ruszą po imporcie, a przed jakąkolwiek wysyłką każdy lead czeka na Twoją akceptację.',
+    nothingNewHint:
+      'Nie ma nic nowego do importu: wszystkie znalezione firmy są już w leadach lub nie mają własnej strony. Spróbuj innego obszaru lub słowa kluczowego.',
     importDone: 'Zaimportowano: {{imported}}. Ich audyty ruszyły.',
     importSkipped: 'Nie zaimportowano: {{skipped}} (już w leadach lub niedostępne).',
-    importUnavailable: 'Nie zaimportowano: {{count}} (zarezerwowane przez inne studio lub zrezygnowały z wiadomości).',
+    importUnavailable:
+      'Nie zaimportowano: {{count}} (zarezerwowane przez inne studio lub zrezygnowały z wiadomości).',
     importFailedCount: 'Błędy: {{failed}}.',
-    legacyResult: 'To wyszukiwanie odbyło się przed wprowadzeniem przeglądu, więc firmy zaimportowano automatycznie.',
+    legacyResult:
+      'To wyszukiwanie odbyło się przed wprowadzeniem przeglądu, więc firmy zaimportowano automatycznie.',
     errors: {
       location: 'Podaj miasto lub obszar (co najmniej 2 znaki)',
       keyword: 'Dla niszy „inne” wymagane jest słowo kluczowe',
@@ -761,7 +805,8 @@ export const pl: Translation = {
       submitFailed: 'Nie udało się uruchomić wyszukiwania',
       statusFailed: 'Nie udało się wczytać statusu wyszukiwania',
       importFailed: 'Nie udało się zaimportować wybranych firm',
-      geoDenied: 'Odmówiono dostępu do lokalizacji. Zezwól na niego w ustawieniach witryny w przeglądarce lub wpisz miasto.',
+      geoDenied:
+        'Odmówiono dostępu do lokalizacji. Zezwól na niego w ustawieniach witryny w przeglądarce lub wpisz miasto.',
       geoUnavailable: 'Twoja lokalizacja jest teraz niedostępna. Wpisz miasto ręcznie.',
       geoTimeout: 'Wykrywanie lokalizacji trwało zbyt długo. Spróbuj ponownie lub wpisz miasto.',
       geoUnsupported: 'Ta przeglądarka nie potrafi wykryć lokalizacji. Wpisz miasto ręcznie.',
@@ -781,13 +826,15 @@ export const pl: Translation = {
     metricHint: {
       lcp: 'Czas, po którym na telefonie (375px) wyświetla się największy element pierwszego ekranu. Dobrze: do 2,5 s.',
       a11y: 'Reguły WCAG 2.1 A/AA łamane przez stronę, wykryte przez axe-core w wersji mobilnej. Liczone są reguły, nie elementy; najlepiej 0.',
-      mobile: 'Ocena wersji mobilnej ze zrzutów ekranu wystawiona przez model Vision: czytelność i widoczne wezwanie do działania. Im wyżej, tym lepiej.',
+      mobile:
+        'Ocena wersji mobilnej ze zrzutów ekranu wystawiona przez model Vision: czytelność i widoczne wezwanie do działania. Im wyżej, tym lepiej.',
     },
     measurementErrors: 'Nie zmierzono. Ocena łączna uwzględnia tylko zmierzone części:',
     measurement: {
       performance: 'Wydajność (LCP, CLS)',
       accessibility: 'Dostępność (axe)',
-      standards: 'Standardy sieciowe i SEO (HTTPS, viewport, title, opis, h1, favicon, Schema.org, OpenGraph)',
+      standards:
+        'Standardy sieciowe i SEO (HTTPS, viewport, title, opis, h1, favicon, Schema.org, OpenGraph)',
       design: 'Ocena projektu (model Vision)',
     },
     fullPage: 'Zrzut całej strony · przewiń, aby zobaczyć całość',
@@ -797,7 +844,8 @@ export const pl: Translation = {
     noScreenshot: 'Ten audyt nie ma zrzutu ekranu oryginalnej strony.',
     auditLoadError: 'Nie udało się wczytać audytu: {{error}}',
     criticalFlaws: '3 krytyczne problemy (Design Critique Agent)',
-    critiqueFallback: 'Szablon, a nie ocena modelu Vision: ogólne wskazówki dla tej branży. Oceny projektu nie wliczają się do wyniku.',
+    critiqueFallback:
+      'Szablon, a nie ocena modelu Vision: ogólne wskazówki dla tej branży. Oceny projektu nie wliczają się do wyniku.',
     impact: 'Wpływ:',
     fix: 'Rozwiązanie:',
     quickWins: 'Szybkie usprawnienia w nowym prototypie',
@@ -810,11 +858,15 @@ export const pl: Translation = {
     building: 'Prototyp jest budowany...',
     iframeTitle: 'Interaktywny podgląd MVP w piaskownicy',
     generatingTitle: 'Generowanie i wdrażanie interaktywnego MVP...',
-    generatingBody: 'Model AI projektuje stronę; potem jest sprawdzana, dopracowywana i przesyłana do odizolowanego magazynu MinIO.',
-    regenerating: 'Ponowne generowanie: obecna wersja pozostaje widoczna, dopóki nowa nie będzie gotowa',
+    generatingBody:
+      'Model AI projektuje stronę; potem jest sprawdzana, dopracowywana i przesyłana do odizolowanego magazynu MinIO.',
+    regenerating:
+      'Ponowne generowanie: obecna wersja pozostaje widoczna, dopóki nowa nie będzie gotowa',
     regeneratingTitle: 'AI przebudowuje MVP…',
-    regeneratingBody: 'Przepisujemy teksty i ponownie publikujemy stronę. Nowa wersja pojawi się tutaj, gdy tylko będzie gotowa.',
-    hitlNotice: '🔒 Tryb human-in-the-loop: wysyłka jest zablokowana do wyraźnego zatwierdzenia przez operatora',
+    regeneratingBody:
+      'Przepisujemy teksty i ponownie publikujemy stronę. Nowa wersja pojawi się tutaj, gdy tylko będzie gotowa.',
+    hitlNotice:
+      '🔒 Tryb human-in-the-loop: wysyłka jest zablokowana do wyraźnego zatwierdzenia przez operatora',
   },
   review: {
     close: 'Zamknij lead',
@@ -846,9 +898,12 @@ export const pl: Translation = {
       UNKNOWN: 'Nieoceniona',
     },
     hints: {
-      ONE_PAGE_BROCHURE: 'Jednostronicowa wizytówka: MVP może ją w całości zastąpić. Takie leady są pokazywane jako pierwsze.',
-      SMALL_MULTI_PAGE: 'Kilka podstron, rezerwacja online lub wyszukiwarka: część strony może nie zmieścić się w jednostronicowym MVP.',
-      COMPLEX: 'Sklep, konta klientów, aplikacja webowa lub wiele podstron: trudno ją zastąpić jednostronicowym MVP.',
+      ONE_PAGE_BROCHURE:
+        'Jednostronicowa wizytówka: MVP może ją w całości zastąpić. Takie leady są pokazywane jako pierwsze.',
+      SMALL_MULTI_PAGE:
+        'Kilka podstron, rezerwacja online lub wyszukiwarka: część strony może nie zmieścić się w jednostronicowym MVP.',
+      COMPLEX:
+        'Sklep, konta klientów, aplikacja webowa lub wiele podstron: trudno ją zastąpić jednostronicowym MVP.',
       UNKNOWN: 'Audyt nie zdołał ocenić złożoności tej strony.',
     },
   },
@@ -859,7 +914,8 @@ export const pl: Translation = {
     notChecked: 'Jeszcze nie sprawdzono. Kontrola uruchamia się przy generowaniu MVP.',
     unverified: 'Nie udało się sprawdzić tego MVP',
     unverifiedBody: 'Przed zatwierdzeniem porównaj dane kontaktowe ręcznie.',
-    criticalWarning: 'Kluczowe dane firmy brakują, są zmienione lub nie pochodzą z oryginalnej strony: {{fields}}',
+    criticalWarning:
+      'Kluczowe dane firmy brakują, są zmienione lub nie pochodzą z oryginalnej strony: {{fields}}',
     allCriticalPresent: 'Wszystkie kluczowe dane firmy z oryginalnej strony są w MVP',
     kanbanChip: 'Braki w danych',
     kanbanTooltip: 'Brakujące lub zmienione: {{fields}}',
@@ -868,7 +924,8 @@ export const pl: Translation = {
     mvp: 'MVP',
     status: 'Status',
     confirmTitle: 'Zatwierdzić mimo braków w danych?',
-    confirmBody: 'W MVP brakuje kluczowych danych z oryginalnej strony albo są one zmienione lub wymyślone: {{fields}}. Sprawdź podgląd przed wysłaniem go właścicielowi firmy.',
+    confirmBody:
+      'W MVP brakuje kluczowych danych z oryginalnej strony albo są one zmienione lub wymyślone: {{fields}}. Sprawdź podgląd przed wysłaniem go właścicielowi firmy.',
     confirmApprove: 'Zatwierdź mimo to',
     cancel: 'Anuluj',
     judgedByColumn: 'Ocenił',
@@ -919,9 +976,11 @@ export const pl: Translation = {
     failed: 'Nie spełnia',
     unknown: 'Nie sprawdzono',
     notMeasured: 'Standardy oryginalnej strony nie zostały zmierzone.',
-    olderAudit: 'Ten audyt powstał przed testami opisu meta i nagłówka h1, więc jego wynik nie jest porównywany z wynikiem MVP.',
+    olderAudit:
+      'Ten audyt powstał przed testami opisu meta i nagłówka h1, więc jego wynik nie jest porównywany z wynikiem MVP.',
     noMvp: 'MVP jest sprawdzane tymi samymi regułami po publikacji.',
-    httpsNote: 'Znak HTTPS przy MVP oznacza, że strona nie ładuje niczego przez zwykłe HTTP; czy działa przez HTTPS, zależy od miejsca wdrożenia.',
+    httpsNote:
+      'Znak HTTPS przy MVP oznacza, że strona nie ładuje niczego przez zwykłe HTTP; czy działa przez HTTPS, zależy od miejsca wdrożenia.',
     hostingDependent: 'Gotowe na HTTPS; czy działa przez HTTPS, zależy od miejsca wdrożenia',
     fixed: 'MVP naprawia: {{checks}}',
     regressed: 'MVP nie spełnia tego, co spełniał oryginał: {{checks}}',
@@ -936,14 +995,18 @@ export const pl: Translation = {
       openGraph: 'Tagi OpenGraph',
     },
     hints: {
-      https: 'Strona działa przez bezpieczne połączenie. Przeglądarki ostrzegają przed zwykłym HTTP, a wyszukiwarki preferują HTTPS.',
+      https:
+        'Strona działa przez bezpieczne połączenie. Przeglądarki ostrzegają przed zwykłym HTTP, a wyszukiwarki preferują HTTPS.',
       viewport: 'Dopasowanie do telefonów. Bez niego strona otwiera się na telefonie pomniejszona.',
       title: 'Tekst linku w wynikach wyszukiwania i karty przeglądarki.',
-      metaDescription: 'Fragment pod wynikiem wyszukiwania. Bez niego wyszukiwarka wybiera tekst ze strony.',
+      metaDescription:
+        'Fragment pod wynikiem wyszukiwania. Bez niego wyszukiwarka wybiera tekst ze strony.',
       singleH1: 'Jeden główny nagłówek mówi wyszukiwarkom, o czym jest strona.',
       favicon: 'Ikona w kartach przeglądarki, zakładkach i niektórych wynikach wyszukiwania.',
-      structuredData: 'Nazwa firmy, telefon i adres w formie, którą wyszukiwarki czytają do map i rozszerzonych wyników.',
-      openGraph: 'Tytuł, tekst i obraz widoczne po udostępnieniu linku w komunikatorach i mediach społecznościowych.',
+      structuredData:
+        'Nazwa firmy, telefon i adres w formie, którą wyszukiwarki czytają do map i rozszerzonych wyników.',
+      openGraph:
+        'Tytuł, tekst i obraz widoczne po udostępnieniu linku w komunikatorach i mediach społecznościowych.',
     },
   },
   mvpChanges: {
@@ -982,7 +1045,8 @@ export const pl: Translation = {
   },
   mvpLoad: {
     failed: 'Nie udało się wczytać prototypu: {{message}}',
-    detailsFailed: 'Nie udało się wczytać danych prototypu (wersje, oznaczenia, podsumowanie zmian): {{message}}',
+    detailsFailed:
+      'Nie udało się wczytać danych prototypu (wersje, oznaczenia, podsumowanie zmian): {{message}}',
     unreachable: 'serwer jest niedostępny',
     retry: 'Ponów',
   },
@@ -997,7 +1061,8 @@ export const pl: Translation = {
     label: 'Opisz zmianę',
     placeholder: 'Np. opinie nad usługami, nagłówki szeryfowe, ciemny hero, zaokrąglone przyciski',
     hint: '{{count}}/{{max}} · Enter — zastosuj, Shift+Enter — nowa linia',
-    grounding: 'AI przeredagowuje i restylizuje to, co już jest na stronie; nigdy nie dodaje faktów ani kontaktów.',
+    grounding:
+      'AI przeredagowuje i restylizuje to, co już jest na stronie; nigdy nie dodaje faktów ani kontaktów.',
     apply: 'Zastosuj',
     applying: 'Stosowanie…',
     failed: 'Nie udało się zastosować zmiany: {{message}}',
@@ -1014,13 +1079,17 @@ export const pl: Translation = {
       criticalFlaws: 'Problemy',
     },
     defaultRejectReason: 'Niedopasowana branża / strona nieaktywna',
-    approvedSimulated: 'Lead zatwierdzony i przeniesiony do SCHEDULED. E-mail zostanie zapisany w skrzynce nadawczej jako symulowany, bez dostarczenia.',
+    approvedSimulated:
+      'Lead zatwierdzony i przeniesiony do SCHEDULED. E-mail zostanie zapisany w skrzynce nadawczej jako symulowany, bez dostarczenia.',
     actionFailed: 'Akcja nie powiodła się: {{error}}',
-    approveUnavailable: 'Wysyłkę można zatwierdzić, gdy MVP będzie gotowe do przeglądu. Obecny status: {{status}}.',
-    outreachClosed: 'Wysyłka dla tego leada została już zatwierdzona lub zamknięta (status: {{status}}). Nie można jej już zatwierdzić ani odrzucić.',
+    approveUnavailable:
+      'Wysyłkę można zatwierdzić, gdy MVP będzie gotowe do przeglądu. Obecny status: {{status}}.',
+    outreachClosed:
+      'Wysyłka dla tego leada została już zatwierdzona lub zamknięta (status: {{status}}). Nie można jej już zatwierdzić ani odrzucić.',
     testSimulated: 'Testowy e-mail na {{email}} zasymulowany – niedostarczony.',
     sender: {
-      notConfigured: 'To studio nie ma jeszcze nadawcy, więc wysyłki nie można zatwierdzić ani przetestować.',
+      notConfigured:
+        'To studio nie ma jeszcze nadawcy, więc wysyłki nie można zatwierdzić ani przetestować.',
       askOwner: 'Poproś właściciela studia o ustawienie nadawcy w Ustawieniach.',
       openSettings: 'Ustaw nadawcę w Ustawieniach',
     },
@@ -1032,7 +1101,8 @@ export const pl: Translation = {
       to: 'Do',
       subject: 'Temat',
       sentAt: 'Zapisano',
-      missing: 'Dla tego leada nie zapisano e-maila (wysłano go, zanim pojawiła się skrzynka nadawcza).',
+      missing:
+        'Dla tego leada nie zapisano e-maila (wysłano go, zanim pojawiła się skrzynka nadawcza).',
       loadFailed: 'Nie udało się wczytać e-maila: {{error}}',
       close: 'Zamknij',
       frame: 'Podgląd symulowanego e-maila',
@@ -1057,12 +1127,14 @@ export const pl: Translation = {
     sendTestToMe: 'Wyślij test do siebie',
     approve: 'Zatwierdź i wyślij (HITL)',
     testDialogTitle: 'Wyślij testowy e-mail',
-    testDialogBody: 'E-mail jest symulowany, a nie dostarczany: powstaje od nadawcy Twojego studia dokładnie tak, jak zostałby wysłany, i nic nie opuszcza platformy.',
+    testDialogBody:
+      'E-mail jest symulowany, a nie dostarczany: powstaje od nadawcy Twojego studia dokładnie tak, jak zostałby wysłany, i nic nie opuszcza platformy.',
     recipient: 'E-mail odbiorcy',
     cancel: 'Anuluj',
     sendTest: 'Wyślij test',
     rejectDialogTitle: 'Odrzuć leada',
-    rejectDialogBody: 'Podaj powód. Lead zostanie zarchiwizowany jako REJECTED i żadna wiadomość nie zostanie wysłana.',
+    rejectDialogBody:
+      'Podaj powód. Lead zostanie zarchiwizowany jako REJECTED i żadna wiadomość nie zostanie wysłana.',
     rejectReason: 'Powód odrzucenia',
     confirmReject: 'Potwierdź odrzucenie',
   },
@@ -1070,7 +1142,8 @@ export const pl: Translation = {
     generic: 'Coś poszło nie tak. Spróbuj ponownie.',
     rateLimitedShortly: 'Zbyt wiele żądań. Spróbuj za chwilę.',
     LOT_NOT_AVAILABLE: 'Ten lot nie jest już dostępny.',
-    RIGHTS_LIMIT_REACHED: 'Twoje studio ma już maksymalną liczbę praw do kontaktu. Poczekaj, aż jedno wygaśnie.',
+    RIGHTS_LIMIT_REACHED:
+      'Twoje studio ma już maksymalną liczbę praw do kontaktu. Poczekaj, aż jedno wygaśnie.',
     PAYMENTS_NOT_CONFIGURED: 'Płatności na platformie nie są jeszcze skonfigurowane.',
     PAYMENT_PROVIDER_ERROR: 'Operator płatności nie odpowiedział. Spróbuj za chwilę.',
     RATE_LIMITED: 'Zbyt wiele żądań. Spróbuj za {{seconds}} s.',
@@ -1080,7 +1153,8 @@ export const pl: Translation = {
     RESERVATION_NOT_PENDING: 'Ta rezerwacja już się zakończyła.',
     SCAN_ALREADY_ACTIVE: 'Skan tej niszy i miasta jest już w kolejce lub trwa.',
     RELEASE_TIME_NOT_ALLOWED: 'Ta godzina nie jest terminem publikacji.',
-    LOT_NOT_ELIGIBLE: 'Firmy nie można zaoferować: zrezygnowała z kontaktu, jest przypisana do studia lub ma okres karencji.',
+    LOT_NOT_ELIGIBLE:
+      'Firmy nie można zaoferować: zrezygnowała z kontaktu, jest przypisana do studia lub ma okres karencji.',
     LOT_ALREADY_LIVE: 'Ten lot jest już otwarty.',
     NO_COMPLETED_PLATFORM_AUDIT: 'Firma nie ma jeszcze zakończonego audytu.',
     LOT_NOT_PRICEABLE: 'Audyt nie pozwala ustalić ceny tego lotu.',
@@ -1147,7 +1221,8 @@ export const pl: Translation = {
     emptyInterests: 'Żaden lot na tej stronie nie pasuje do Twoich zainteresowań.',
     loading: 'Ładowanie lotów',
     retry: 'Spróbuj ponownie',
-    readOnly: 'Twoja rola pozwala przeglądać rynek, ale nie kupować lotów ani zmieniać zainteresowań.',
+    readOnly:
+      'Twoja rola pozwala przeglądać rynek, ale nie kupować lotów ani zmieniać zainteresowań.',
     pages: 'Strony',
     pageNumber: 'Strona {{page}}',
     previousPage: 'Poprzednia strona',
@@ -1189,7 +1264,8 @@ export const pl: Translation = {
         blocked: 'Strona zablokowała nasze sprawdzenie; płatność została zwrócona.',
         verification_failed: 'Nie udało się sprawdzić strony; płatność została zwrócona.',
       },
-      timeout: 'Sprawdzanie trwa. Możesz zamknąć to okno; lead pojawi się w zakładce Wszystkie leady po zakończeniu sprawdzania.',
+      timeout:
+        'Sprawdzanie trwa. Możesz zamknąć to okno; lead pojawi się w zakładce Wszystkie leady po zakończeniu sprawdzania.',
     },
   },
   admin: {
@@ -1242,7 +1318,8 @@ export const pl: Translation = {
       },
     },
     outbox: {
-      simulatedNote: 'E-maile platformy są symulowane: są tu zapisywane i nigdy nie są dostarczane.',
+      simulatedNote:
+        'E-maile platformy są symulowane: są tu zapisywane i nigdy nie są dostarczane.',
       empty: 'Nie zapisano jeszcze żadnego e-maila platformy.',
       date: 'Zapisano',
       to: 'Do',
@@ -1257,21 +1334,25 @@ export const pl: Translation = {
       kinds: { OWNER_CONFIRMATION: 'Potwierdzenie adresu właściciela' },
     },
     simulation: {
-      intro: 'Syntetyczny model: studia kupują loty według trzech zasad wyceny. To nie są dane rynkowe, nic nie jest zapisywane.',
+      intro:
+        'Syntetyczny model: studia kupują loty według trzech zasad wyceny. To nie są dane rynkowe, nic nie jest zapisywane.',
       seed: 'Seed',
       lots: 'Loty',
       studios: 'Studia',
       releases: 'Terminy publikacji',
       run: 'Uruchom symulację',
       running: 'Trwa liczenie…',
-      invalid: 'Sprawdź wartości: seed od 0 do {{seedMax}}, lotów od {{lotsMin}} do {{lotsMax}}, studiów od {{studiosMin}} do {{studiosMax}}, terminów publikacji od {{releasesMin}} do {{releasesMax}}.',
+      invalid:
+        'Sprawdź wartości: seed od 0 do {{seedMax}}, lotów od {{lotsMin}} do {{lotsMax}}, studiów od {{studiosMin}} do {{studiosMax}}, terminów publikacji od {{releasesMin}} do {{releasesMax}}.',
       assumptions: 'Założenia',
       summary: 'Podsumowanie',
-      scenario: 'Rozrzut wartości {{value}}, szum oceny {{mask}}, limit praw: {{limit}}, budżet na termin: {{budget}}',
+      scenario:
+        'Rozrzut wartości {{value}}, szum oceny {{mask}}, limit praw: {{limit}}, budżet na termin: {{budget}}',
       thin: 'Cienki wynik: mało sprzedaży lub jeden kupujący',
       noLimit: 'bez limitu',
       capBound: 'Udział tur zakupowych przerwanych limitem praw',
-      cutOff: 'Loty opublikowane zbyt późno na pełny okres oferowania nie wchodzą do niesprzedanych: {{count}}.',
+      cutOff:
+        'Loty opublikowane zbyt późno na pełny okres oferowania nie wchodzą do niesprzedanych: {{count}}.',
       rule: 'Zasada',
       revenue: 'Przychód',
       sold: 'Sprzedane',
@@ -1286,7 +1367,8 @@ export const pl: Translation = {
         flat: 'Stała cena',
         declining: 'Spadająca cena',
       },
-      cliNote: 'Raport w formacie Markdown tworzy wiersz poleceń: npm run simulate:market --workspace=@revamp/api.',
+      cliNote:
+        'Raport w formacie Markdown tworzy wiersz poleceń: npm run simulate:market --workspace=@revamp/api.',
       englishNote: 'Założenia i podsumowanie są napisane przez serwer po angielsku.',
     },
     lots: {

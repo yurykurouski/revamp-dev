@@ -51,7 +51,10 @@ describe('Prototype step layout (REV-96)', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({ defaultProvider: 'claude', providers: [] } as never);
+    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({
+      defaultProvider: 'claude',
+      providers: [],
+    } as never);
   });
 
   afterEach(() => {
@@ -98,7 +101,9 @@ describe('Prototype step layout (REV-96)', () => {
     const summary = container.querySelector('section[aria-labelledby="mvp-changes-title"]');
     expect(summary).not.toBeNull();
     expect(stage().contains(summary)).toBe(false);
-    expect(stage().compareDocumentPosition(summary!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      stage().compareDocumentPosition(summary!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(window.getComputedStyle(card()).overflowY).toBe('auto');
   });
 

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { acceptRequestId, configureLogging, createLogger, resolveLogFormat, type LogLevel } from '../src/observability/logging.js';
+import {
+  acceptRequestId,
+  configureLogging,
+  createLogger,
+  resolveLogFormat,
+  type LogLevel,
+} from '../src/observability/logging.js';
 
 describe('resolveLogFormat (REV-220)', () => {
   it('uses JSON in production and text elsewhere unless LOG_FORMAT says otherwise', () => {
@@ -23,19 +29,39 @@ describe('createLogger (REV-220)', () => {
     const { lines, write } = capture();
     createLogger({ service: 'api', write, now }).info('Server started', { port: 4000 });
     expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0]!.line)).toEqual({ port: 4000, time: '2026-11-23T10:00:00.000Z', level: 'info', service: 'api', msg: 'Server started' });
+    expect(JSON.parse(lines[0]!.line)).toEqual({
+      port: 4000,
+      time: '2026-11-23T10:00:00.000Z',
+      level: 'info',
+      service: 'api',
+      msg: 'Server started',
+    });
   });
 
   it('moves a bracketed prefix into the component field', () => {
     const { lines, write } = capture();
     createLogger({ service: 'workers', write, now }).warn('[Redis Connection Error]: down');
-    expect(JSON.parse(lines[0]!.line)).toMatchObject({ level: 'warn', component: 'Redis Connection Error', msg: 'down' });
+    expect(JSON.parse(lines[0]!.line)).toMatchObject({
+      level: 'warn',
+      component: 'Redis Connection Error',
+      msg: 'down',
+    });
   });
 
   it('does not let a caller overwrite the reserved fields', () => {
     const { lines, write } = capture();
-    createLogger({ service: 'api', write, now }).info('hello', { level: 'fatal', service: 'evil', msg: 'forged', time: 'never' });
-    expect(JSON.parse(lines[0]!.line)).toMatchObject({ level: 'info', service: 'api', msg: 'hello', time: '2026-11-23T10:00:00.000Z' });
+    createLogger({ service: 'api', write, now }).info('hello', {
+      level: 'fatal',
+      service: 'evil',
+      msg: 'forged',
+      time: 'never',
+    });
+    expect(JSON.parse(lines[0]!.line)).toMatchObject({
+      level: 'info',
+      service: 'api',
+      msg: 'hello',
+      time: '2026-11-23T10:00:00.000Z',
+    });
   });
 
   it('keeps a message on one line even when it contains quotes and newlines', () => {
@@ -53,7 +79,13 @@ describe('createLogger (REV-220)', () => {
 });
 
 describe('configureLogging (REV-220)', () => {
-  const saved = { log: console.log, info: console.info, debug: console.debug, warn: console.warn, error: console.error };
+  const saved = {
+    log: console.log,
+    info: console.info,
+    debug: console.debug,
+    warn: console.warn,
+    error: console.error,
+  };
   afterEach(() => {
     Object.assign(console, saved);
     delete (console as unknown as Record<symbol, unknown>)[Symbol.for('revamp.logging.configured')];
@@ -62,12 +94,19 @@ describe('configureLogging (REV-220)', () => {
 
   it('routes console calls through the JSON writer with the right levels', () => {
     const out: Array<{ level: LogLevel; line: string }> = [];
-    configureLogging('workers', { format: 'json', write: (level, line) => out.push({ level, line }) });
+    configureLogging('workers', {
+      format: 'json',
+      write: (level, line) => out.push({ level, line }),
+    });
     console.log('[Workers] ready %d', 3);
     console.warn('careful');
     console.error('failed', new Error('boom').message);
     expect(out.map((o) => o.level)).toEqual(['info', 'warn', 'error']);
-    expect(JSON.parse(out[0]!.line)).toMatchObject({ service: 'workers', component: 'Workers', msg: 'ready 3' });
+    expect(JSON.parse(out[0]!.line)).toMatchObject({
+      service: 'workers',
+      component: 'Workers',
+      msg: 'ready 3',
+    });
     expect(JSON.parse(out[2]!.line).msg).toBe('failed boom');
   });
 

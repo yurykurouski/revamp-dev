@@ -15,10 +15,14 @@ import { MvpLoadError, mvpLoadErrorMessage } from '../leadReview/MvpLoadError.js
 
 describe('mvpLoadErrorMessage (REV-243)', () => {
   it('returns the API message of an ApiError', () => {
-    expect(mvpLoadErrorMessage(new ApiError('Storage is down', 500, 'INTERNAL'), i18n.t)).toBe('Storage is down');
+    expect(mvpLoadErrorMessage(new ApiError('Storage is down', 500, 'INTERNAL'), i18n.t)).toBe(
+      'Storage is down',
+    );
   });
   it('never shows a raw network error', () => {
-    expect(mvpLoadErrorMessage(new TypeError('Failed to fetch'), i18n.t)).toBe(en.mvpLoad.unreachable);
+    expect(mvpLoadErrorMessage(new TypeError('Failed to fetch'), i18n.t)).toBe(
+      en.mvpLoad.unreachable,
+    );
   });
 });
 
@@ -35,7 +39,11 @@ describe('MvpLoadError (REV-243)', () => {
     container.remove();
   });
 
-  const render = (props: { retrying?: boolean; variant?: 'blocking' | 'details'; onRetry?: () => void }) => {
+  const render = (props: {
+    retrying?: boolean;
+    variant?: 'blocking' | 'details';
+    onRetry?: () => void;
+  }) => {
     act(() => {
       root.render(
         React.createElement(
@@ -71,9 +79,9 @@ describe('MvpLoadError (REV-243)', () => {
 
   it('maps the variant to the severity', () => {
     render({ variant: 'blocking' });
-    expect(alert().className).toContain('MuiAlert-colorError');  // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
+    expect(alert().className).toContain('MuiAlert-colorError'); // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
     render({ variant: 'details' });
-    expect(alert().className).toContain('MuiAlert-colorWarning');  // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
+    expect(alert().className).toContain('MuiAlert-colorWarning'); // v9: Alert severity class is MuiAlert-color<Severity> (was standard<Severity>)
   });
 
   it('uses the details text for the details variant', () => {

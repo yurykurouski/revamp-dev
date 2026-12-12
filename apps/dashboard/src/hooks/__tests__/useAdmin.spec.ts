@@ -4,11 +4,25 @@
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { QueryClient, QueryClientProvider, QueryObserver, environmentManager } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+  environmentManager,
+} from '@tanstack/react-query';
 import type { IPlatformScan, Serialized } from '@revamp/shared-types';
 import { adminApi } from '../../api/client.js';
 import { LOTS_QUERY_KEY } from '../useMarket.js';
-import { ADMIN_LOTS_QUERY_KEY, ADMIN_SCANS_QUERY_KEY, SCAN_POLL_MS, hasActiveScan, scansQueryOptions, useOpenLot, useStartScan, useWithdrawLot } from '../useAdmin.js';
+import {
+  ADMIN_LOTS_QUERY_KEY,
+  ADMIN_SCANS_QUERY_KEY,
+  SCAN_POLL_MS,
+  hasActiveScan,
+  scansQueryOptions,
+  useOpenLot,
+  useStartScan,
+  useWithdrawLot,
+} from '../useAdmin.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -102,7 +116,13 @@ describe('admin mutations (REV-238)', () => {
   };
   const mount = () =>
     act(async () => {
-      root.render(React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(Probe)));
+      root.render(
+        React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(Probe),
+        ),
+      );
     });
   const invalidated = () => {
     const spy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue();
@@ -132,6 +152,8 @@ describe('admin mutations (REV-238)', () => {
     await act(async () => {
       await withdraw.mutateAsync('l1');
     });
-    expect(keys().filter((k) => JSON.stringify(k) === JSON.stringify(ADMIN_LOTS_QUERY_KEY))).toHaveLength(2);
+    expect(
+      keys().filter((k) => JSON.stringify(k) === JSON.stringify(ADMIN_LOTS_QUERY_KEY)),
+    ).toHaveLength(2);
   });
 });

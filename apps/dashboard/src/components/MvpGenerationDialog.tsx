@@ -1,5 +1,12 @@
 import React from 'react';
-import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+} from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { LlmProviderId } from '@revamp/shared-types';
 import { LlmModelSelect } from './LlmModelSelect.js';
@@ -40,7 +47,13 @@ export const MvpGenerationDialog: React.FC<MvpGenerationDialogProps> = ({
 
   return (
     // Kanban cards open the inspector on click; keep clicks inside the dialog from reaching them
-    <Dialog open={open} onClose={onClose} onClick={(event) => event.stopPropagation()} maxWidth="xs" fullWidth>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      onClick={(event) => event.stopPropagation()}
+      maxWidth="xs"
+      fullWidth
+    >
       <DialogTitle sx={{ fontWeight: 700 }}>{title}</DialogTitle>
       <DialogContent>
         <DialogContentText sx={{ mb: 2 }}>{body}</DialogContentText>
@@ -50,7 +63,11 @@ export const MvpGenerationDialog: React.FC<MvpGenerationDialogProps> = ({
         <Button onClick={onClose} color="inherit">
           {t('regenerate.cancel')}
         </Button>
-        <Button onClick={() => onConfirm(effectiveLlmChoice(choice, data))} variant="contained" startIcon={confirmIcon}>
+        <Button
+          onClick={() => onConfirm(effectiveLlmChoice(choice, data))}
+          variant="contained"
+          startIcon={confirmIcon}
+        >
           {confirmLabel}
         </Button>
       </DialogActions>

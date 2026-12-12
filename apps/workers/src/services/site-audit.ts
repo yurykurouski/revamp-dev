@@ -19,7 +19,11 @@ export interface MeasureSiteInput {
   /** Names the owner in log lines, e.g. `lead 5f..` */
   logLabel: string;
   /** Records one model call's token usage; each caller writes its own event */
-  recordTokens: (stage: string, model: string | undefined, usage: LlmUsage | undefined) => Promise<void>;
+  recordTokens: (
+    stage: string,
+    model: string | undefined,
+    usage: LlmUsage | undefined,
+  ) => Promise<void>;
 }
 
 export interface MeasureSiteResult {
@@ -54,7 +58,9 @@ export async function measureSite(input: MeasureSiteInput): Promise<MeasureSiteR
   await storageService.ensureBucket();
 
   // 3. Capture screenshots, perform Axe-core WCAG audit, collect Vitals, and extract raw Brand DNA
-  console.log(`[AuditWorker] Running Playwright crawl, a11y audit, vitals, and brand extraction for ${url}...`);
+  console.log(
+    `[AuditWorker] Running Playwright crawl, a11y audit, vitals, and brand extraction for ${url}...`,
+  );
   const {
     desktopBuffer,
     mobileBuffer,
@@ -84,7 +90,12 @@ export async function measureSite(input: MeasureSiteInput): Promise<MeasureSiteR
 
   // 5. Upload WebP images to S3 / MinIO
   console.log(`[AuditWorker] Uploading WebP screenshots to object storage for ${logLabel}...`);
-  const [desktopScreenshotUrl, mobileScreenshotUrl, desktopFullScreenshotUrl, mobileFullScreenshotUrl] = await Promise.all([
+  const [
+    desktopScreenshotUrl,
+    mobileScreenshotUrl,
+    desktopFullScreenshotUrl,
+    mobileFullScreenshotUrl,
+  ] = await Promise.all([
     storageService.uploadScreenshot(storageOwnerId, 'desktop', desktopWebp),
     storageService.uploadScreenshot(storageOwnerId, 'mobile', mobileWebp),
     storageService.uploadScreenshot(storageOwnerId, 'desktop-full', desktopFullWebp),
@@ -93,7 +104,10 @@ export async function measureSite(input: MeasureSiteInput): Promise<MeasureSiteR
 
   // 6. Brand DNA Extraction (REV-10: K-Means palette, logo/monogram, factual contacts)
   console.log(`[AuditWorker] Extracting Brand DNA & clustering palette for ${logLabel}...`);
-  const brandResult = BrandExtractorService.processBrandData(rawBrandData, businessName || 'Business');
+  const brandResult = BrandExtractorService.processBrandData(
+    rawBrandData,
+    businessName || 'Business',
+  );
 
   // 7. Vision LLM critique (DesignCritiqueAgent, REV-9)
   console.log(`[AuditWorker] Running Vision UX/UI analysis for ${logLabel}...`);
@@ -106,7 +120,8 @@ export async function measureSite(input: MeasureSiteInput): Promise<MeasureSiteR
     originalUrl: url,
   });
 
-  if (eraFacts.error) console.warn(`[AuditWorker] Era facts not read for ${logLabel}: ${eraFacts.error}`);
+  if (eraFacts.error)
+    console.warn(`[AuditWorker] Era facts not read for ${logLabel}: ${eraFacts.error}`);
   // Whether the original site looks dated (REV-114); deterministic, and never fails the audit
   let siteEra: ReturnType<typeof readSiteEra> | undefined;
   let siteEraError: string | undefined;
@@ -126,13 +141,20 @@ export async function measureSite(input: MeasureSiteInput): Promise<MeasureSiteR
   } else {
     siteEraError = 'home page HTML not read';
   }
-  if (siteEraError) console.warn(`[AuditWorker] Site era not read for ${logLabel}: ${siteEraError}`);
+  if (siteEraError)
+    console.warn(`[AuditWorker] Site era not read for ${logLabel}: ${siteEraError}`);
 
-  await input.recordTokens('audit_vision_critique', critiqueResult.modelUsed, critiqueResult.tokenUsage);
+  await input.recordTokens(
+    'audit_vision_critique',
+    critiqueResult.modelUsed,
+    critiqueResult.tokenUsage,
+  );
 
   // 8. Calculate Composite Scores (Formula: 0.35 Design + 0.25 Perf + 0.20 A11y + 0.20 Standards)
   // A templated fallback critique is not a measurement, so its ratings are not scored (REV-101)
-  const designScore = critiqueResult.aiFallbackUsed ? undefined : ScoringService.calculateDesignScore(critiqueResult.critique);
+  const designScore = critiqueResult.aiFallbackUsed
+    ? undefined
+    : ScoringService.calculateDesignScore(critiqueResult.critique);
   const scores = ScoringService.calculateCompositeScore({
     designScore,
     performanceScore: vitalsResult.performanceScore,
@@ -145,11 +167,15 @@ export async function measureSite(input: MeasureSiteInput): Promise<MeasureSiteR
   if (critiqueResult.aiFallbackUsed) {
     measurementErrors.push({
       measurement: 'design',
-      message: critiqueResult.fallbackReason ?? 'The Vision model gave no critique; the critique shown is a template',
+      message:
+        critiqueResult.fallbackReason ??
+        'The Vision model gave no critique; the critique shown is a template',
     });
   }
   for (const failure of measurementErrors) {
-    console.warn(`[AuditWorker] ${failure.measurement} not measured for ${logLabel}: ${failure.message}`);
+    console.warn(
+      `[AuditWorker] ${failure.measurement} not measured for ${logLabel}: ${failure.message}`,
+    );
   }
   const measuredFields: Record<string, unknown> = {
     a11yScore: a11yResult.a11yScore,
@@ -166,7 +192,9 @@ export async function measureSite(input: MeasureSiteInput): Promise<MeasureSiteR
 
   // 9. The update of the COMPLETED audit with full metrics, critique and brand tokens
   const update: Record<string, unknown> = {
-    ...(unmeasured.length > 0 ? { $unset: Object.fromEntries(unmeasured.map((key) => [key, ''])) } : {}),
+    ...(unmeasured.length > 0
+      ? { $unset: Object.fromEntries(unmeasured.map((key) => [key, ''])) }
+      : {}),
     status: 'COMPLETED',
     completedAt: new Date(),
     desktopScreenshotUrl,
@@ -177,7 +205,9 @@ export async function measureSite(input: MeasureSiteInput): Promise<MeasureSiteR
       desktopFull: desktopFullScreenshotUrl,
       mobileFull: mobileFullScreenshotUrl,
     },
-    ...Object.fromEntries(Object.entries(measuredFields).filter(([, value]) => value !== undefined)),
+    ...Object.fromEntries(
+      Object.entries(measuredFields).filter(([, value]) => value !== undefined),
+    ),
     scores,
     webVitals: vitalsResult.webVitals,
     measurementErrors,

@@ -81,11 +81,14 @@ export function detectLlmCapabilities(
     if (option.devOnly && inputs.nodeEnv === 'production') {
       reason = 'dev_only';
     } else if (option.id === 'claude-cli') {
-      if (!findExecutable(inputs.claudeCliPath, inputs.pathEnv, inputs.isExecutable)) reason = 'cli_not_found';
+      if (!findExecutable(inputs.claudeCliPath, inputs.pathEnv, inputs.isExecutable))
+        reason = 'cli_not_found';
     } else if (!keys[option.id]) {
       reason = 'missing_api_key';
     }
-    return reason ? { id: option.id, available: false, reason } : { id: option.id, available: true };
+    return reason
+      ? { id: option.id, available: false, reason }
+      : { id: option.id, available: true };
   });
 
   const defaultProvider = resolveDefaultProvider({
@@ -109,7 +112,12 @@ export async function publishLlmCapabilities(
   redis: RedisSetter,
   capabilities: ILlmCapabilities = detectLlmCapabilities(),
 ): Promise<void> {
-  await redis.set(LLM_CAPABILITIES_REDIS_KEY, JSON.stringify(capabilities), 'EX', LLM_CAPABILITIES_TTL_SECONDS);
+  await redis.set(
+    LLM_CAPABILITIES_REDIS_KEY,
+    JSON.stringify(capabilities),
+    'EX',
+    LLM_CAPABILITIES_TTL_SECONDS,
+  );
 }
 
 /**

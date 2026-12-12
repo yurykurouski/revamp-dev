@@ -1,20 +1,49 @@
-import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
-import { ConfirmOwnerAddressSchema, CreateOwnerCheckSchema, CreateOwnerConfirmationSchema, OwnerConsentSchema, OwnerViewTokenParamsSchema, OwnerWithdrawalTokenSchema, type CreateOwnerCheck, type OwnerConsent, type OwnerWithdrawalToken } from '@revamp/validation';
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
+import {
+  ConfirmOwnerAddressSchema,
+  CreateOwnerCheckSchema,
+  CreateOwnerConfirmationSchema,
+  OwnerConsentSchema,
+  OwnerViewTokenParamsSchema,
+  OwnerWithdrawalTokenSchema,
+  type CreateOwnerCheck,
+  type OwnerConsent,
+  type OwnerWithdrawalToken,
+} from '@revamp/validation';
 import { hashOwnerToken } from '@revamp/db';
 import { env } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
-import { createKeyedRateLimiter, redisRateLimitStore, type RateLimitStore } from '../middlewares/rateLimit.js';
+import {
+  createKeyedRateLimiter,
+  redisRateLimitStore,
+  type RateLimitStore,
+} from '../middlewares/rateLimit.js';
 import { validateBody, validateParams } from '../middlewares/validate.js';
 import { redisConnection } from '../queues/connection.js';
 import { verifyTurnstile } from '../services/captcha.js';
 import { rateLimitIpKey } from '../services/ip-address.js';
-import { addressRateKey, confirmOwnerAddressByToken, requestOwnerConfirmation } from '../services/owner-confirmation.service.js';
+import {
+  addressRateKey,
+  confirmOwnerAddressByToken,
+  requestOwnerConfirmation,
+} from '../services/owner-confirmation.service.js';
 import { consentToOwnerCheck, type OwnerConsentDeps } from '../services/owner-consent.service.js';
 import { retryOwnerPreviewByToken } from '../services/owner-preview.service.js';
 import type { addOwnerPreviewJob } from '../queues/owner-preview.queue.js';
 import type { addPartialRefundJob } from '../queues/lot-reservation.queue.js';
 import { lookupOwnerWithdrawal, withdrawByToken } from '../services/owner-withdrawal.service.js';
-import { createOwnerCheck, domainOfUrl, getOwnerCheck, type HostLookup } from '../services/owner-check.service.js';
+import {
+  createOwnerCheck,
+  domainOfUrl,
+  getOwnerCheck,
+  type HostLookup,
+} from '../services/owner-check.service.js';
 
 export interface PublicRoutesDeps {
   /** The limiters' store; Redis at runtime */
@@ -43,9 +72,14 @@ export interface PublicRoutesDeps {
 
 /** Runs an Express middleware as a promise: it resolves on `next()` and rejects on `next(error)` */
 const runMiddleware = (middleware: RequestHandler, req: Request, res: Response): Promise<void> =>
-  new Promise((resolve, reject) => middleware(req, res, (error?: unknown) => (error ? reject(error) : resolve())));
+  new Promise((resolve, reject) =>
+    middleware(req, res, (error?: unknown) => (error ? reject(error) : resolve())),
+  );
 
-const UNAVAILABLE = { code: 'CHECKS_UNAVAILABLE', message: 'Checks are temporarily unavailable' } as const;
+const UNAVAILABLE = {
+  code: 'CHECKS_UNAVAILABLE',
+  message: 'Checks are temporarily unavailable',
+} as const;
 
 /**
  * REV-254: the public owner check, mounted without `requireAuth` at `/public`. Nothing here answers whether a studio
@@ -108,8 +142,13 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
       unavailable: UNAVAILABLE,
       now: deps.now,
     });
-  const requestConfirmLimiter = confirmLimiter('owner-confirm-req', (req) => `req:${hashOwnerToken(String(req.params['viewToken']))}`);
-  const addressConfirmLimiter = confirmLimiter('owner-confirm-addr', (req) => addressRateKey((req.body as { email: string }).email));
+  const requestConfirmLimiter = confirmLimiter(
+    'owner-confirm-req',
+    (req) => `req:${hashOwnerToken(String(req.params['viewToken']))}`,
+  );
+  const addressConfirmLimiter = confirmLimiter('owner-confirm-addr', (req) =>
+    addressRateKey((req.body as { email: string }).email),
+  );
 
   router.post(
     '/checks',
@@ -120,10 +159,9 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
     },
     domainLimiter,
     (req: Request, res: Response, next: NextFunction): void => {
-      createOwnerCheck(req.body as CreateOwnerCheck, req.ip ?? 'unknown', { lookup: deps.lookup }).then(
-        (data) => void res.status(201).json({ success: true, data }),
-        next,
-      );
+      createOwnerCheck(req.body as CreateOwnerCheck, req.ip ?? 'unknown', {
+        lookup: deps.lookup,
+      }).then((data) => void res.status(201).json({ success: true, data }), next);
     },
   );
 
@@ -132,16 +170,22 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
   router.get('/captcha', viewLimiter, (_req: Request, res: Response, next: NextFunction): void => {
     const siteKey = 'captchaSiteKey' in deps ? deps.captchaSiteKey : env.TURNSTILE_SITE_KEY;
     const secret = 'captchaSecret' in deps ? deps.captchaSecret : env.TURNSTILE_SECRET_KEY;
-    if (!siteKey || !secret) return next(new AppError(503, 'CAPTCHA_NOT_CONFIGURED', 'Checks are not available'));
+    if (!siteKey || !secret)
+      return next(new AppError(503, 'CAPTCHA_NOT_CONFIGURED', 'Checks are not available'));
     res.status(200).json({ success: true, data: { siteKey } });
   });
 
-  router.get('/checks/:viewToken', validateParams(OwnerViewTokenParamsSchema), viewLimiter, (req: Request, res: Response, next: NextFunction): void => {
-    getOwnerCheck(String(req.params['viewToken'])).then(
-      (data) => void res.status(200).json({ success: true, data }),
-      next,
-    );
-  });
+  router.get(
+    '/checks/:viewToken',
+    validateParams(OwnerViewTokenParamsSchema),
+    viewLimiter,
+    (req: Request, res: Response, next: NextFunction): void => {
+      getOwnerCheck(String(req.params['viewToken'])).then(
+        (data) => void res.status(200).json({ success: true, data }),
+        next,
+      );
+    },
+  );
 
   router.post(
     '/checks/:viewToken/confirmations',
@@ -155,10 +199,11 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
         await runMiddleware(requestConfirmLimiter, req, res);
         await runMiddleware(addressConfirmLimiter, req, res);
       };
-      requestOwnerConfirmation(String(req.params['viewToken']), req.body as { email: string }, limits).then(
-        (data) => void res.status(201).json({ success: true, data }),
-        next,
-      );
+      requestOwnerConfirmation(
+        String(req.params['viewToken']),
+        req.body as { email: string },
+        limits,
+      ).then((data) => void res.status(201).json({ success: true, data }), next);
     },
   );
 
@@ -168,10 +213,9 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
     validateParams(OwnerViewTokenParamsSchema),
     ipLimiter,
     (req: Request, res: Response, next: NextFunction): void => {
-      retryOwnerPreviewByToken(String(req.params['viewToken']), { enqueue: deps.enqueuePreview }).then(
-        (data) => void res.status(202).json({ success: true, data }),
-        next,
-      );
+      retryOwnerPreviewByToken(String(req.params['viewToken']), {
+        enqueue: deps.enqueuePreview,
+      }).then((data) => void res.status(202).json({ success: true, data }), next);
     },
   );
 
@@ -183,34 +227,49 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
     validateBody(OwnerConsentSchema),
     ipLimiter,
     (req: Request, res: Response, next: NextFunction): void => {
-      consentToOwnerCheck(String(req.params['viewToken']), req.body as OwnerConsent, req.ip ?? 'unknown', deps.consentDeps).then(
+      consentToOwnerCheck(
+        String(req.params['viewToken']),
+        req.body as OwnerConsent,
+        req.ip ?? 'unknown',
+        deps.consentDeps,
+      ).then((data) => void res.status(200).json({ success: true, data }), next);
+    },
+  );
+
+  // REV-258: the owner takes the consent back. Only the token of the emailed link is the credential (never the view token). The answers never say whether a right ended, a refund was written or a lot was withdrawn
+  router.post(
+    '/withdrawals/lookup',
+    validateBody(OwnerWithdrawalTokenSchema),
+    withdrawLimiter,
+    (req: Request, res: Response, next: NextFunction): void => {
+      lookupOwnerWithdrawal((req.body as OwnerWithdrawalToken).token).then(
         (data) => void res.status(200).json({ success: true, data }),
         next,
       );
     },
   );
 
-  // REV-258: the owner takes the consent back. Only the token of the emailed link is the credential (never the view token). The answers never say whether a right ended, a refund was written or a lot was withdrawn
-  router.post('/withdrawals/lookup', validateBody(OwnerWithdrawalTokenSchema), withdrawLimiter, (req: Request, res: Response, next: NextFunction): void => {
-    lookupOwnerWithdrawal((req.body as OwnerWithdrawalToken).token).then(
-      (data) => void res.status(200).json({ success: true, data }),
-      next,
-    );
-  });
+  router.post(
+    '/withdrawals',
+    validateBody(OwnerWithdrawalTokenSchema),
+    withdrawLimiter,
+    (req: Request, res: Response, next: NextFunction): void => {
+      withdrawByToken((req.body as OwnerWithdrawalToken).token, {
+        enqueue: deps.enqueuePartialRefund,
+      }).then((data) => void res.status(200).json({ success: true, data }), next);
+    },
+  );
 
-  router.post('/withdrawals', validateBody(OwnerWithdrawalTokenSchema), withdrawLimiter, (req: Request, res: Response, next: NextFunction): void => {
-    withdrawByToken((req.body as OwnerWithdrawalToken).token, { enqueue: deps.enqueuePartialRefund }).then(
-      (data) => void res.status(200).json({ success: true, data }),
-      next,
-    );
-  });
-
-  router.post('/confirm', validateBody(ConfirmOwnerAddressSchema), viewLimiter, (req: Request, res: Response, next: NextFunction): void => {
-    confirmOwnerAddressByToken((req.body as { token: string }).token, { enqueue: deps.enqueuePreview }).then(
-      (data) => void res.status(200).json({ success: true, data }),
-      next,
-    );
-  });
+  router.post(
+    '/confirm',
+    validateBody(ConfirmOwnerAddressSchema),
+    viewLimiter,
+    (req: Request, res: Response, next: NextFunction): void => {
+      confirmOwnerAddressByToken((req.body as { token: string }).token, {
+        enqueue: deps.enqueuePreview,
+      }).then((data) => void res.status(200).json({ success: true, data }), next);
+    },
+  );
 
   return router;
 }

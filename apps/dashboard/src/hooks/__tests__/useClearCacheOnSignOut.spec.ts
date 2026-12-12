@@ -23,7 +23,11 @@ describe('useClearCacheOnSignOut (REV-206)', () => {
   let client: QueryClient;
 
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     useAuthStore.setState({ session });
     client = new QueryClient();
     client.setQueryData(['leads'], [{ id: 'l1' }]);

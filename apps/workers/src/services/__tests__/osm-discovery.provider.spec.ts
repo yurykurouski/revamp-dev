@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { OsmDiscoveryProvider, escapeOverpassRegex, nextCursor } from '../osm-discovery.provider.js';
+import {
+  OsmDiscoveryProvider,
+  escapeOverpassRegex,
+  nextCursor,
+} from '../osm-discovery.provider.js';
 
 const jsonResponse = (body: unknown, status = 200) =>
   ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
@@ -108,7 +112,9 @@ describe('OsmDiscoveryProvider', () => {
       filter: '(area.a)',
     });
 
-    fetchFn.mockResolvedValueOnce(jsonResponse([{ osm_type: 'node', osm_id: 7, lat: '52.2', lon: '21.0' }]));
+    fetchFn.mockResolvedValueOnce(
+      jsonResponse([{ osm_type: 'node', osm_id: 7, lat: '52.2', lon: '21.0' }]),
+    );
     expect(await provider.resolveLocation('Village')).toEqual({
       setup: '',
       filter: '(around:5000,52.2,21.0)',
@@ -119,7 +125,9 @@ describe('OsmDiscoveryProvider', () => {
   it('should throw when the location cannot be found or has no geometry', async () => {
     const fetchFn = vi.fn().mockResolvedValueOnce(jsonResponse([]));
     const provider = new OsmDiscoveryProvider({ ...config, fetchFn });
-    await expect(provider.resolveLocation('Atlantis')).rejects.toThrow('Location not found: Atlantis');
+    await expect(provider.resolveLocation('Atlantis')).rejects.toThrow(
+      'Location not found: Atlantis',
+    );
 
     fetchFn.mockResolvedValueOnce(jsonResponse([{ osm_type: 'node' }]));
     await expect(provider.resolveLocation('Nowhere')).rejects.toThrow('no usable geometry');
@@ -128,16 +136,16 @@ describe('OsmDiscoveryProvider', () => {
   it('should surface HTTP errors from Nominatim and Overpass', async () => {
     const fetchFn = vi.fn().mockResolvedValueOnce(jsonResponse({}, 503));
     const provider = new OsmDiscoveryProvider({ ...config, fetchFn });
-    await expect(provider.search({ niche: 'dental', location: 'Vilnius', maxResults: 10 })).rejects.toThrow(
-      'Nominatim request failed with HTTP 503',
-    );
+    await expect(
+      provider.search({ niche: 'dental', location: 'Vilnius', maxResults: 10 }),
+    ).rejects.toThrow('Nominatim request failed with HTTP 503');
 
     fetchFn
       .mockResolvedValueOnce(jsonResponse([{ osm_type: 'relation', osm_id: 1 }]))
       .mockResolvedValueOnce(jsonResponse({}, 429));
-    await expect(provider.search({ niche: 'dental', location: 'Vilnius', maxResults: 10 })).rejects.toThrow(
-      'Overpass request failed with HTTP 429',
-    );
+    await expect(
+      provider.search({ niche: 'dental', location: 'Vilnius', maxResults: 10 }),
+    ).rejects.toThrow('Overpass request failed with HTTP 429');
   });
 
   it('should throw when Overpass answers 200 with a timeout remark instead of silently returning nothing', async () => {
@@ -151,9 +159,9 @@ describe('OsmDiscoveryProvider', () => {
         }),
       );
     const provider = new OsmDiscoveryProvider({ ...config, fetchFn });
-    await expect(provider.search({ niche: 'dental', location: 'Vilnius', maxResults: 10 })).rejects.toThrow(
-      'Overpass query failed: runtime error: Query timed out',
-    );
+    await expect(
+      provider.search({ niche: 'dental', location: 'Vilnius', maxResults: 10 }),
+    ).rejects.toThrow('Overpass query failed: runtime error: Query timed out');
   });
 
   it('should return an empty list when Overpass has no elements', async () => {
@@ -162,7 +170,9 @@ describe('OsmDiscoveryProvider', () => {
       .mockResolvedValueOnce(jsonResponse([{ osm_type: 'relation', osm_id: 1 }]))
       .mockResolvedValueOnce(jsonResponse({}));
     const provider = new OsmDiscoveryProvider({ ...config, fetchFn });
-    expect(await provider.search({ niche: 'fitness', location: 'Vilnius', maxResults: 10 })).toEqual({
+    expect(
+      await provider.search({ niche: 'fitness', location: 'Vilnius', maxResults: 10 }),
+    ).toEqual({
       businesses: [],
       nextCursor: undefined,
     });
@@ -182,7 +192,11 @@ describe('OsmDiscoveryProvider', () => {
   });
 
   describe('paging (REV-35)', () => {
-    const element = (id: number) => ({ type: 'node', id, tags: { name: `Place ${id}`, website: `https://p${id}.lt` } });
+    const element = (id: number) => ({
+      type: 'node',
+      id,
+      tags: { name: `Place ${id}`, website: `https://p${id}.lt` },
+    });
 
     it('should ask for twice as many results when a request came back full, resolving the location once', async () => {
       const fetchFn = vi
@@ -203,14 +217,20 @@ describe('OsmDiscoveryProvider', () => {
 
       // One Nominatim lookup, then two Overpass queries with a growing output limit
       expect(fetchFn).toHaveBeenCalledTimes(3);
-      expect(new URLSearchParams(fetchFn.mock.calls[1][1].body).get('data')).toContain('out center tags 2;');
-      expect(new URLSearchParams(fetchFn.mock.calls[2][1].body).get('data')).toContain('out center tags 4;');
+      expect(new URLSearchParams(fetchFn.mock.calls[1][1].body).get('data')).toContain(
+        'out center tags 2;',
+      );
+      expect(new URLSearchParams(fetchFn.mock.calls[2][1].body).get('data')).toContain(
+        'out center tags 4;',
+      );
     });
 
     it('should widen the circle around a point location until the maximum radius', async () => {
       const fetchFn = vi
         .fn()
-        .mockResolvedValueOnce(jsonResponse([{ osm_type: 'node', osm_id: 7, lat: '52.2', lon: '21.0' }]))
+        .mockResolvedValueOnce(
+          jsonResponse([{ osm_type: 'node', osm_id: 7, lat: '52.2', lon: '21.0' }]),
+        )
         .mockResolvedValue(jsonResponse({ elements: [element(1)] }));
       const provider = new OsmDiscoveryProvider({ ...config, fetchFn });
       const params = { niche: 'dental' as const, location: 'Village', maxResults: 10 };
@@ -236,8 +256,13 @@ describe('OsmDiscoveryProvider', () => {
       const provider = new OsmDiscoveryProvider({ ...config, fetchFn });
       const params = { niche: 'dental' as const, location: 'Vilnius', maxResults: 10 };
 
-      await expect(provider.search(params)).rejects.toThrow('Nominatim request failed with HTTP 503');
-      await expect(provider.search(params)).resolves.toEqual({ businesses: [], nextCursor: undefined });
+      await expect(provider.search(params)).rejects.toThrow(
+        'Nominatim request failed with HTTP 503',
+      );
+      await expect(provider.search(params)).resolves.toEqual({
+        businesses: [],
+        nextCursor: undefined,
+      });
     });
 
     it('should reject a malformed cursor', async () => {
@@ -249,7 +274,10 @@ describe('OsmDiscoveryProvider', () => {
 
     it('nextCursor should stop growing the output limit at 2000 and end complete area results', () => {
       const area = { setup: 'area(id:1)->.a;\n', filter: '(area.a)' };
-      expect(JSON.parse(nextCursor({ out: 1500, radius: 5000 }, 1500, area)!)).toEqual({ out: 2000, radius: 5000 });
+      expect(JSON.parse(nextCursor({ out: 1500, radius: 5000 }, 1500, area)!)).toEqual({
+        out: 2000,
+        radius: 5000,
+      });
       expect(nextCursor({ out: 2000, radius: 5000 }, 2000, area)).toBeUndefined();
       expect(nextCursor({ out: 100, radius: 5000 }, 40, area)).toBeUndefined();
     });
@@ -266,7 +294,9 @@ describe('OsmDiscoveryProvider', () => {
       const statements = query.split('\n').filter((line) => line.trim().startsWith('nwr'));
       expect(statements).toHaveLength(2);
       for (const statement of statements) {
-        expect(statement).toMatch(/^ {2}nwr\[[^\]]+\]\(area\.a\)\["name"\]\[~"\^\(website\|contact:website\|url\)\$"~"\."\];$/);
+        expect(statement).toMatch(
+          /^ {2}nwr\[[^\]]+\]\(area\.a\)\["name"\]\[~"\^\(website\|contact:website\|url\)\$"~"\."\];$/,
+        );
       }
     });
 
@@ -286,7 +316,9 @@ describe('OsmDiscoveryProvider', () => {
       );
       const statements = query.split('\n').filter((line) => line.trim().startsWith('nwr'));
       expect(statements).toHaveLength(6);
-      expect(statements[0]).toContain('nwr["shop"](area.a)["name"~"Bakery \\"Best\\" \\(24/7\\)",i]');
+      expect(statements[0]).toContain(
+        'nwr["shop"](area.a)["name"~"Bakery \\"Best\\" \\(24/7\\)",i]',
+      );
       // No unindexed regex-over-keys filters
       expect(query).not.toContain('[~"^(shop');
     });

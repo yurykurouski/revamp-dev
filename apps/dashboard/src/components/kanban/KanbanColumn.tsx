@@ -45,19 +45,18 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({ id, icon, leads }) =
         }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Box sx={{ color: `stage.${id}`, display: 'flex', alignItems: 'center' }}>
-            {icon}
-          </Box>
-          <Typography variant="subtitle2">
-            {t(`kanban.columns.${id}`)}
-          </Typography>
+          <Box sx={{ color: `stage.${id}`, display: 'flex', alignItems: 'center' }}>{icon}</Box>
+          <Typography variant="subtitle2">{t(`kanban.columns.${id}`)}</Typography>
         </Box>
         <Chip
           label={leads.length}
           size="small"
           sx={(theme) => ({
             minWidth: 28,
-            backgroundColor: alpha(theme.palette.stage[id], theme.palette.mode === 'dark' ? 0.14 : 0.1),
+            backgroundColor: alpha(
+              theme.palette.stage[id],
+              theme.palette.mode === 'dark' ? 0.14 : 0.1,
+            ),
             color: theme.palette.stage[id],
           })}
         />

@@ -1,8 +1,14 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
-import { IEmailCampaign, EmailCampaignStatus, EMAIL_DELIVERY_MODES, IOutboxMessage } from '@revamp/shared-types';
+import {
+  IEmailCampaign,
+  EmailCampaignStatus,
+  EMAIL_DELIVERY_MODES,
+  IOutboxMessage,
+} from '@revamp/shared-types';
 
 export interface IEmailCampaignDocument
-  extends Omit<
+  extends
+    Omit<
       IEmailCampaign,
       | '_id'
       | 'leadId'

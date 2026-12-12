@@ -12,7 +12,12 @@ export interface IMembershipDocument extends Document {
 const MembershipSchema = new Schema<IMembershipDocument>(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true, index: true },
+    organizationId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Organization',
+      required: true,
+      index: true,
+    },
     role: { type: String, enum: [...ORGANIZATION_ROLES], required: true },
   },
   { timestamps: true },

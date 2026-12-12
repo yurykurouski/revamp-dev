@@ -1,5 +1,10 @@
 import { IDiscoveredBusiness, NicheType } from '@revamp/shared-types';
-import type { DiscoveryPage, DiscoveryProviderClient, DiscoverySearchParams, FetchFn } from './discovery.service.js';
+import type {
+  DiscoveryPage,
+  DiscoveryProviderClient,
+  DiscoverySearchParams,
+  FetchFn,
+} from './discovery.service.js';
 
 const PLACES_SEARCH_URL = 'https://places.googleapis.com/v1/places:searchText';
 // Google caps Text Search at 20 results per page, and stops returning page tokens after 60 in total
@@ -88,7 +93,9 @@ export class GooglePlacesProvider implements DiscoveryProviderClient {
     });
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
-      throw new Error(`Google Places request failed with HTTP ${res.status}: ${detail.slice(0, 200)}`);
+      throw new Error(
+        `Google Places request failed with HTTP ${res.status}: ${detail.slice(0, 200)}`,
+      );
     }
     const body = (await res.json()) as GoogleSearchResponse;
     const businesses = (body.places ?? [])

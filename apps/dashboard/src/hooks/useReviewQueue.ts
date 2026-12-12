@@ -5,7 +5,12 @@ import { useLeadsQuery } from './useLeads.js';
 import { useOpenLead } from './useOpenLead.js';
 import { useShortcuts } from './useShortcuts.js';
 import type { ReviewDecision } from '../components/leadReview/LeadReview.js';
-import { countLeadsByBucket, leadBucket, matchesBucket, type LeadBucket } from '../utils/leadStages.js';
+import {
+  countLeadsByBucket,
+  leadBucket,
+  matchesBucket,
+  type LeadBucket,
+} from '../utils/leadStages.js';
 import {
   activeFilterCount,
   DEFAULT_QUEUE_BUCKET,
@@ -39,29 +44,51 @@ export function useReviewQueue() {
   const requestedLead = searchParams.get('lead');
   const bucketParam = searchParams.get('bucket');
   // A link to a lead without a bucket opens the bucket the lead is in
-  const linkedLeadBucket = requestedLead ? leadBucket(allLeads.find((l) => l.id === requestedLead)?.status ?? '') : undefined;
-  const bucket: LeadBucket = isLeadBucket(bucketParam) ? bucketParam : (linkedLeadBucket ?? DEFAULT_QUEUE_BUCKET);
+  const linkedLeadBucket = requestedLead
+    ? leadBucket(allLeads.find((l) => l.id === requestedLead)?.status ?? '')
+    : undefined;
+  const bucket: LeadBucket = isLeadBucket(bucketParam)
+    ? bucketParam
+    : (linkedLeadBucket ?? DEFAULT_QUEUE_BUCKET);
 
   // The list as last shown, to find the lead that followed one that just left it
   const shownIds = useRef<string[]>([]);
   // The lead the operator approved or rejected: it may leave the list, unlike one a worker moved on
   const [decidedId, setDecidedId] = useState<string | null>(null);
   const sortedBucketLeads = useMemo(
-    () => sortQueue(allLeads.filter((lead) => matchesBucket(lead.status, bucket)), bucket),
+    () =>
+      sortQueue(
+        allLeads.filter((lead) => matchesBucket(lead.status, bucket)),
+        bucket,
+      ),
     [allLeads, bucket],
   );
   // The selected lead stays in its bucket's list while a worker moves it elsewhere (REV-86)
-  const bucketLeads = keepSelectedLead(sortedBucketLeads, allLeads, requestedLead, shownIds.current, decidedId, bucket);
+  const bucketLeads = keepSelectedLead(
+    sortedBucketLeads,
+    allLeads,
+    requestedLead,
+    shownIds.current,
+    decidedId,
+    bucket,
+  );
 
   // Filters belong to the bucket they were set in: a new bucket, by tab or by URL, starts unfiltered
-  const [filterState, setFilterState] = useState<{ bucket: LeadBucket; filters: QueueFilters }>({ bucket, filters: NO_QUEUE_FILTERS });
+  const [filterState, setFilterState] = useState<{ bucket: LeadBucket; filters: QueueFilters }>({
+    bucket,
+    filters: NO_QUEUE_FILTERS,
+  });
   if (filterState.bucket !== bucket) setFilterState({ bucket, filters: NO_QUEUE_FILTERS });
   const filters = filterState.bucket === bucket ? filterState.filters : NO_QUEUE_FILTERS;
   const filtering = activeFilterCount(filters) > 0;
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const updateFilters = (next: Partial<QueueFilters>) => setFilterState({ bucket, filters: { ...filters, ...next } });
+  const updateFilters = (next: Partial<QueueFilters>) =>
+    setFilterState({ bucket, filters: { ...filters, ...next } });
 
-  const statusOptions = useMemo(() => queueStatusOptions(bucketLeads, filters.statuses), [bucketLeads, filters.statuses]);
+  const statusOptions = useMemo(
+    () => queueStatusOptions(bucketLeads, filters.statuses),
+    [bucketLeads, filters.statuses],
+  );
   const bandOptions = useMemo(() => scoreBandOptions(bucketLeads), [bucketLeads]);
   const leads = useMemo(() => filterQueue(bucketLeads, filters), [bucketLeads, filters]);
   const ids = useMemo(() => leads.map((lead) => lead.id), [leads]);
@@ -91,7 +118,8 @@ export function useReviewQueue() {
   // Keep the URL on the bucket and lead actually shown, so a reload and Back return to them. The bucket
   // is pinned too: otherwise an approved lead would take the page along to its new bucket.
   useEffect(() => {
-    if (data && (selectedId !== requestedLead || bucketParam !== bucket)) setQuery({ bucket, lead: selectedId });
+    if (data && (selectedId !== requestedLead || bucketParam !== bucket))
+      setQuery({ bucket, lead: selectedId });
   }, [data, selectedId, requestedLead, bucketParam, bucket, setQuery]);
 
   const listRef = useRef<HTMLDivElement>(null);

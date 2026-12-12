@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import type { ICompletenessCheck, IMvpCompletenessReport, IMvpCompletenessSummary } from '@revamp/shared-types';
+import type {
+  ICompletenessCheck,
+  IMvpCompletenessReport,
+  IMvpCompletenessSummary,
+} from '@revamp/shared-types';
 import {
   COMPLETENESS_STATUS_COLOR,
   approvalNeedsConfirmation,
@@ -8,7 +12,10 @@ import {
   sortCompletenessChecks,
 } from '../completeness.js';
 
-const report = (checks: ICompletenessCheck[], status: 'verified' | 'unverified' = 'verified'): IMvpCompletenessReport => ({
+const report = (
+  checks: ICompletenessCheck[],
+  status: 'verified' | 'unverified' = 'verified',
+): IMvpCompletenessReport => ({
   status,
   score: 70,
   hasCriticalIssues: false,
@@ -36,7 +43,11 @@ describe('MVP completeness in the dashboard (REV-36)', () => {
   });
 
   it('does not ask for confirmation for an unverified report or when there is no report', () => {
-    expect(approvalNeedsConfirmation(report([{ field: 'phone', tier: 'critical', status: 'missing' }], 'unverified'))).toBe(false);
+    expect(
+      approvalNeedsConfirmation(
+        report([{ field: 'phone', tier: 'critical', status: 'missing' }], 'unverified'),
+      ),
+    ).toBe(false);
     expect(approvalNeedsConfirmation(undefined, undefined)).toBe(false);
     expect(approvalNeedsConfirmation(null, null)).toBe(false);
   });
@@ -54,7 +65,11 @@ describe('MVP completeness in the dashboard (REV-36)', () => {
   });
 
   it('prefers the full report over the summary', () => {
-    const summary: IMvpCompletenessSummary = { status: 'verified', hasCriticalIssues: true, criticalIssues: ['email'] };
+    const summary: IMvpCompletenessSummary = {
+      status: 'verified',
+      hasCriticalIssues: true,
+      criticalIssues: ['email'],
+    };
     const fresh = report([{ field: 'email', tier: 'critical', status: 'present' }]);
     expect(approvalNeedsConfirmation(fresh, summary)).toBe(false);
   });
@@ -105,15 +120,21 @@ describe('MVP completeness in the dashboard (REV-36)', () => {
 
   describe('completenessMethodInfo (REV-37)', () => {
     it('reports an LLM-judged report with its model', () => {
-      expect(completenessMethodInfo({ ...report([]), method: 'llm', model: 'claude-cli:sonnet' })).toEqual({
+      expect(
+        completenessMethodInfo({ ...report([]), method: 'llm', model: 'claude-cli:sonnet' }),
+      ).toEqual({
         method: 'llm',
         model: 'claude-cli:sonnet',
       });
     });
 
     it('reports a code-only report, with the LLM error when it fell back', () => {
-      expect(completenessMethodInfo({ ...report([]), method: 'deterministic' })).toEqual({ method: 'deterministic' });
-      expect(completenessMethodInfo({ ...report([]), method: 'deterministic', llmError: 'timed out' })).toEqual({
+      expect(completenessMethodInfo({ ...report([]), method: 'deterministic' })).toEqual({
+        method: 'deterministic',
+      });
+      expect(
+        completenessMethodInfo({ ...report([]), method: 'deterministic', llmError: 'timed out' }),
+      ).toEqual({
         method: 'deterministic',
         fallbackError: 'timed out',
       });

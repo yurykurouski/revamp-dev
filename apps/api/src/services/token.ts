@@ -12,10 +12,14 @@ export interface SessionClaims {
 }
 
 export function signSessionToken(claims: SessionClaims): string {
-  return jwt.sign({ sub: claims.userId, org: claims.organizationId, role: claims.role }, env.JWT_SECRET, {
-    algorithm: 'HS256',
-    expiresIn: SESSION_TTL_SECONDS,
-  });
+  return jwt.sign(
+    { sub: claims.userId, org: claims.organizationId, role: claims.role },
+    env.JWT_SECRET,
+    {
+      algorithm: 'HS256',
+      expiresIn: SESSION_TTL_SECONDS,
+    },
+  );
 }
 
 /** The claims of a valid, unexpired token signed with our secret, otherwise null; never throws */

@@ -4,7 +4,8 @@ import { env } from '../config/env.js';
 // REV-234: the workers only cancel a PaymentIntent (the expiry of an unpaid reservation). Creating and refunding payments
 // is the API's job. Never log the key.
 
-export type StripeCancelResult = 'canceled' | 'already_succeeded' | 'already_canceled' | 'not_configured';
+export type StripeCancelResult =
+  'canceled' | 'already_succeeded' | 'already_canceled' | 'not_configured';
 
 /**
  * Cancels the PaymentIntent unless it is already paid (`already_succeeded`: the webhook refunds it) or canceled.
@@ -17,7 +18,11 @@ export async function cancelStripePaymentIntent(
   if (!secretKey) return 'not_configured';
   const stripe = new Stripe(secretKey);
   const settled = (status: string): StripeCancelResult | null =>
-    status === 'succeeded' ? 'already_succeeded' : status === 'canceled' ? 'already_canceled' : null;
+    status === 'succeeded'
+      ? 'already_succeeded'
+      : status === 'canceled'
+        ? 'already_canceled'
+        : null;
   const before = settled((await stripe.paymentIntents.retrieve(paymentIntentId)).status);
   if (before) return before;
   try {

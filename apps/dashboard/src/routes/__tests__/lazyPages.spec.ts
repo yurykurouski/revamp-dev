@@ -7,7 +7,14 @@ import { createRoot, Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import '../../i18n/index.js';
 import { IconRail } from '../../components/IconRail.js';
-import { RAIL_PAGE_LOADERS, loadOwnerCheckPage, loadOwnerConfirmPage, loadOwnerRequestPage, loadOwnerWithdrawPage, preloadRailPage } from '../lazyPages.js';
+import {
+  RAIL_PAGE_LOADERS,
+  loadOwnerCheckPage,
+  loadOwnerConfirmPage,
+  loadOwnerRequestPage,
+  loadOwnerWithdrawPage,
+  preloadRailPage,
+} from '../lazyPages.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -39,9 +46,20 @@ describe('preloading lazy rail pages (REV-248)', () => {
   });
 
   it('the public owner pages are lazy and are not rail pages (REV-259)', () => {
-    for (const loader of [loadOwnerCheckPage, loadOwnerRequestPage, loadOwnerConfirmPage, loadOwnerWithdrawPage]) expect(typeof loader).toBe('function');
+    for (const loader of [
+      loadOwnerCheckPage,
+      loadOwnerRequestPage,
+      loadOwnerConfirmPage,
+      loadOwnerWithdrawPage,
+    ])
+      expect(typeof loader).toBe('function');
     for (const loader of Object.values(RAIL_PAGE_LOADERS)) {
-      expect([loadOwnerCheckPage, loadOwnerRequestPage, loadOwnerConfirmPage, loadOwnerWithdrawPage]).not.toContain(loader);
+      expect([
+        loadOwnerCheckPage,
+        loadOwnerRequestPage,
+        loadOwnerConfirmPage,
+        loadOwnerWithdrawPage,
+      ]).not.toContain(loader);
     }
   });
 
@@ -67,7 +85,14 @@ describe('preloading lazy rail pages (REV-248)', () => {
           React.createElement(
             MemoryRouter,
             null,
-            React.createElement(IconRail, { activePage: 'queue', needsYouCount: 0, discovery: 'idle', onOpenDiscovery: () => {}, onOpenShortcuts: () => {}, onSignOut: () => {} }),
+            React.createElement(IconRail, {
+              activePage: 'queue',
+              needsYouCount: 0,
+              discovery: 'idle',
+              onOpenDiscovery: () => {},
+              onOpenShortcuts: () => {},
+              onSignOut: () => {},
+            }),
           ),
         );
       });

@@ -12,13 +12,19 @@ describe('README › Containers', () => {
   const section = readme.slice(start, end);
 
   const keysOf = (file: string): string[] =>
-    [...fs.readFileSync(path.join(rootDir, file), 'utf-8').matchAll(/^[#\s]*([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1] ?? '');
+    [
+      ...fs.readFileSync(path.join(rootDir, file), 'utf-8').matchAll(/^[#\s]*([A-Z][A-Z0-9_]+)=/gm),
+    ].map((m) => m[1] ?? '');
 
   it('names the Chainguard MinIO image and a troubleshooting row for a failed pull (REV-244)', () => {
-    const row = section.split('\n').find((line) => line.includes('`minio-volume`') && line.startsWith('|')) ?? '';
+    const row =
+      section.split('\n').find((line) => line.includes('`minio-volume`') && line.startsWith('|')) ??
+      '';
     expect(row).toContain('cgr.dev/chainguard/minio');
     expect(row).not.toMatch(/official/i);
-    const readmeRows = readme.split('\n').filter((line) => line.startsWith('|') && line.includes('unauthorized'));
+    const readmeRows = readme
+      .split('\n')
+      .filter((line) => line.startsWith('|') && line.includes('unauthorized'));
     expect(readmeRows.length).toBeGreaterThan(0);
   });
 
@@ -45,7 +51,9 @@ describe('README › Containers', () => {
     const lib = fs.readFileSync(path.join(rootDir, 'scripts/lib/docker-scan.mjs'), 'utf-8');
     const tag = /TRIVY_IMAGE = 'aquasec\/trivy:([\d.]+)'/.exec(lib)?.[1];
     expect(tag).toBeDefined();
-    expect(readme).toMatch(new RegExp(`\\| \`aquasec/trivy\` .*\\| \`${tag}\` \\| \`sha256:[0-9a-f]{64}\``));
+    expect(readme).toMatch(
+      new RegExp(`\\| \`aquasec/trivy\` .*\\| \`${tag}\` \\| \`sha256:[0-9a-f]{64}\``),
+    );
   });
 
   it('has the section before CI/CD', () => {
@@ -53,12 +61,15 @@ describe('README › Containers', () => {
     expect(end).toBeGreaterThan(start);
   });
 
-  it.each(['.env.example', '.env.production.example'])('documents every variable of %s in the environment table', (file) => {
-    const keys = [...new Set(keysOf(file))];
-    expect(keys.length).toBeGreaterThan(10);
-    const missing = keys.filter((key) => !section.includes(`\`${key}\``));
-    expect(missing, `variables missing from the README table: ${missing.join(', ')}`).toEqual([]);
-  });
+  it.each(['.env.example', '.env.production.example'])(
+    'documents every variable of %s in the environment table',
+    (file) => {
+      const keys = [...new Set(keysOf(file))];
+      expect(keys.length).toBeGreaterThan(10);
+      const missing = keys.filter((key) => !section.includes(`\`${key}\``));
+      expect(missing, `variables missing from the README table: ${missing.join(', ')}`).toEqual([]);
+    },
+  );
 
   it('documents every variable the full stack requires from .env', () => {
     const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.full.yml'), 'utf-8');
@@ -78,14 +89,26 @@ describe('README › Containers', () => {
 
   it('has the diagram, the image table, the resource requirements and the caching strategy', () => {
     expect(section).toContain('```mermaid');
-    for (const heading of ['### Architecture', '### Images', '### Resource requirements', '### Layer caching and clean-up', '### Environment variables']) {
+    for (const heading of [
+      '### Architecture',
+      '### Images',
+      '### Resource requirements',
+      '### Layer caching and clean-up',
+      '### Environment variables',
+    ]) {
       expect(section).toContain(heading);
     }
   });
 
   it('documents the shared base image, its flavors, the variables and the measured build times (REV-266)', () => {
     expect(section).not.toContain('There is no shared custom base image');
-    for (const text of ['revamp-node-base', 'docker/base/Dockerfile', 'npm run docker:base', 'npm run docker:build', 'npm run docker:prune']) {
+    for (const text of [
+      'revamp-node-base',
+      'docker/base/Dockerfile',
+      'npm run docker:base',
+      'npm run docker:build',
+      'npm run docker:prune',
+    ]) {
       expect(section, text).toContain(text);
     }
     for (const name of ['REVAMP_BASE_HASH', 'REVAMP_BASE_ALPINE', 'REVAMP_BASE_BOOKWORM']) {
@@ -98,15 +121,25 @@ describe('README › Containers', () => {
   it('quotes the outdated 22 Nov image sizes only as old figures (REV-266)', () => {
     for (const figure of ['958 MB', '192 MB', '57.6 MB']) {
       // the Metrics table (REV-265) holds the old figure as its measured "Size before" column
-      for (const line of readme.split('\n').filter((l) => l.includes(figure) && !l.startsWith('| revamp-'))) {
-        expect(line, `${figure} must only appear as an old figure`).toContain('the figures of 22 Nov were');
+      for (const line of readme
+        .split('\n')
+        .filter((l) => l.includes(figure) && !l.startsWith('| revamp-'))) {
+        expect(line, `${figure} must only appear as an old figure`).toContain(
+          'the figures of 22 Nov were',
+        );
       }
     }
     const images = readme.split('\n').find((l) => l.startsWith('**Images (REV-217)')) ?? '';
     // REV-265: the figures of the Images paragraph are the "Size after" column of the measured Metrics table
-    const metrics = section.slice(section.indexOf('#### Metrics (REV-265)'), section.indexOf('#### Runtime restrictions and shutdown'));
+    const metrics = section.slice(
+      section.indexOf('#### Metrics (REV-265)'),
+      section.indexOf('#### Runtime restrictions and shutdown'),
+    );
     for (const image of ['revamp-api', 'revamp-workers', 'revamp-dashboard']) {
-      const after = (metrics.split('\n').find((l) => l.startsWith(`| ${image} |`)) ?? '').split('|')[3]?.trim() ?? '';
+      const after =
+        (metrics.split('\n').find((l) => l.startsWith(`| ${image} |`)) ?? '')
+          .split('|')[3]
+          ?.trim() ?? '';
       expect(after, `size after of ${image}`).toMatch(/^\d+(\.\d+)? (MB|GB)$/);
       expect(images, `${image}: ${after}`).toContain(after);
     }
@@ -120,12 +153,35 @@ describe('README › Containers', () => {
 
   it('compares the dev, test and prod environments and names the test stack and the shared file (REV-268)', () => {
     expect(section).not.toContain('There is no separate test file');
-    for (const text of ['docker-compose.test.yml', 'npm run stack:test', 'docker/compose/data-services.yml', '### Environments: dev, test, prod']) {
+    for (const text of [
+      'docker-compose.test.yml',
+      'npm run stack:test',
+      'docker/compose/data-services.yml',
+      '### Environments: dev, test, prod',
+    ]) {
       expect(section, text).toContain(text);
     }
-    const header = section.split('\n').find((line) => line.startsWith('|') && /\bdev\b/.test(line) && /\btest\b/.test(line) && /\bprod\b/.test(line)) ?? '';
+    const header =
+      section
+        .split('\n')
+        .find(
+          (line) =>
+            line.startsWith('|') &&
+            /\bdev\b/.test(line) &&
+            /\btest\b/.test(line) &&
+            /\bprod\b/.test(line),
+        ) ?? '';
     expect(header, 'a table whose header row names dev, test and prod').not.toBe('');
-    for (const row of ['Compose files', 'Project', 'Start', 'Published ports', 'Volumes', 'Secrets', 'LLM keys', 'Images']) {
+    for (const row of [
+      'Compose files',
+      'Project',
+      'Start',
+      'Published ports',
+      'Volumes',
+      'Secrets',
+      'LLM keys',
+      'Images',
+    ]) {
       expect(section, row).toContain(`| ${row}`);
     }
   });
@@ -136,7 +192,9 @@ describe('README › Containers', () => {
   });
 
   it('has the clean-up script it documents', () => {
-    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as { scripts: Record<string, string> };
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as {
+      scripts: Record<string, string>;
+    };
     expect(pkg.scripts['docker:prune']).toBe('node scripts/docker-images.mjs prune');
     expect(pkg.scripts['docker:base']).toBe('node scripts/docker-images.mjs base');
     expect(pkg.scripts['docker:build']).toBe('node scripts/docker-images.mjs build');
@@ -150,24 +208,48 @@ describe('README › Hardening, shutdown and image versions (REV-270)', () => {
   const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf-8');
 
   it('has the restrictions table, the shutdown deadline and the bump procedure', () => {
-    for (const text of ['Runs as / why', 'WORKERS_SHUTDOWN_TIMEOUT_MS', 'Image versions and bumping', 'no-new-privileges', 'Stop grace period']) {
+    for (const text of [
+      'Runs as / why',
+      'WORKERS_SHUTDOWN_TIMEOUT_MS',
+      'Image versions and bumping',
+      'no-new-privileges',
+      'Stop grace period',
+    ]) {
       expect(readme, text).toContain(text);
     }
   });
 
   it('names every third-party image of the compose files and Dockerfiles with its pinned tag and a digest', () => {
-    const files = ['docker-compose.full.yml', 'docker-compose.prod.yml', 'docker/compose/data-services.yml', 'apps/dashboard/Dockerfile', 'apps/api/Dockerfile', 'apps/workers/Dockerfile', 'docker/base/Dockerfile', 'docker/loki/Dockerfile'];
+    const files = [
+      'docker-compose.full.yml',
+      'docker-compose.prod.yml',
+      'docker/compose/data-services.yml',
+      'apps/dashboard/Dockerfile',
+      'apps/api/Dockerfile',
+      'apps/workers/Dockerfile',
+      'docker/base/Dockerfile',
+      'docker/loki/Dockerfile',
+    ];
     const refs = new Set<string>();
     for (const file of files) {
       const text = fs.readFileSync(path.join(rootDir, file), 'utf-8');
       for (const match of text.matchAll(/^\s*image:\s*(\S+)/gm)) refs.add(match[1] ?? '');
-      for (const match of text.matchAll(/^FROM\s+(\S+)(?:\s+AS\s+\S+)?/gim)) refs.add(match[1] ?? '');
+      for (const match of text.matchAll(/^FROM\s+(\S+)(?:\s+AS\s+\S+)?/gim))
+        refs.add(match[1] ?? '');
       for (const match of text.matchAll(/NODE_IMAGE[:=]\s*(\S+)/g)) refs.add(match[1] ?? '');
     }
-    const third = [...refs].filter((ref) => /^[\w./-]+[:@]/.test(ref) && !/^(revamp-|ghcr\.io\/yurykurouski|\$\{)/.test(ref) && ref !== 'base' && !ref.includes('${'));
+    const third = [...refs].filter(
+      (ref) =>
+        /^[\w./-]+[:@]/.test(ref) &&
+        !/^(revamp-|ghcr\.io\/yurykurouski|\$\{)/.test(ref) &&
+        ref !== 'base' &&
+        !ref.includes('${'),
+    );
     expect(third.length).toBeGreaterThan(5);
     for (const ref of third) {
-      const [name, tag] = ref.includes('@') ? [ref.split('@')[0] ?? '', ref.split('@')[1] ?? ''] : (ref.split(':') as [string, string]);
+      const [name, tag] = ref.includes('@')
+        ? [ref.split('@')[0] ?? '', ref.split('@')[1] ?? '']
+        : (ref.split(':') as [string, string]);
       expect(readme, ref).toContain(ref.includes('@') ? tag : `\`${tag}\``);
       expect(readme, `${name} row`).toContain(name.replace(/^library\//, ''));
     }
@@ -185,18 +267,27 @@ describe('README › Monitoring profile (REV-269)', () => {
       expect(readme, `${service} row`).toContain(`| \`${service}\` (\`monitoring\``);
       expect(readme, `${service} restrictions row`).toMatch(new RegExp(`\\| \`${service}\` \\| `));
     }
-    for (const name of ['STACK_GRAFANA_PORT', 'STACK_GRAFANA_ADMIN_PASSWORD']) expect(readme).toContain(`\`${name}\``);
+    for (const name of ['STACK_GRAFANA_PORT', 'STACK_GRAFANA_ADMIN_PASSWORD'])
+      expect(readme).toContain(`\`${name}\``);
   });
 
   it('shows the three LogQL examples, a PromQL query and why production stays without the profile', () => {
-    for (const query of ['{service="api"}', '{service="api", level="error"}', '{component="audit"}', 'container_memory_working_set_bytes', 'Production does not run this profile']) {
+    for (const query of [
+      '{service="api"}',
+      '{service="api", level="error"}',
+      '{component="audit"}',
+      'container_memory_working_set_bytes',
+      'Production does not run this profile',
+    ]) {
       expect(readme, query).toContain(query);
     }
   });
 
   it('warns against mounting docker.sock anywhere but the proxy, in the README and the root AGENTS.md', () => {
     expect(readme).toContain('Only `docker-socket-proxy` mounts `/var/run/docker.sock`');
-    expect(fs.readFileSync(path.join(rootDir, 'AGENTS.md'), 'utf-8')).toContain('never mount `/var/run/docker.sock` in any other service');
+    expect(fs.readFileSync(path.join(rootDir, 'AGENTS.md'), 'utf-8')).toContain(
+      'never mount `/var/run/docker.sock` in any other service',
+    );
   });
 });
 
@@ -223,7 +314,10 @@ describe('README › Container details and metrics (REV-265)', () => {
   };
 
   /** The `interval` and `start_period` in effect: the compose healthcheck, else the Dockerfile's HEALTHCHECK. None: no healthcheck. */
-  const healthOf = (service: string, block: string): { interval?: string; startPeriod?: string } | null => {
+  const healthOf = (
+    service: string,
+    block: string,
+  ): { interval?: string; startPeriod?: string } | null => {
     const lines = block.split('\n');
     const at = lines.findIndex((line) => /^\s+healthcheck:\s*$/.test(line));
     let interval: string | undefined;
@@ -249,7 +343,9 @@ describe('README › Container details and metrics (REV-265)', () => {
     }
     // A service that extends the shared data services has its test there
     if (!any && /extends:/.test(block) && /service:\s*(redis|minio|mongo)\b/.test(block)) {
-      const shared = blocks('docker/compose/data-services.yml')[/service:\s*([a-z-]+)/.exec(block)?.[1] ?? ''] ?? '';
+      const shared =
+        blocks('docker/compose/data-services.yml')[/service:\s*([a-z-]+)/.exec(block)?.[1] ?? ''] ??
+        '';
       if (/^\s+healthcheck:/m.test(shared)) any = true;
     }
     return any ? { interval, startPeriod } : null;
@@ -257,7 +353,12 @@ describe('README › Container details and metrics (REV-265)', () => {
 
   const table = (() => {
     const lines = section.split('\n');
-    const headerAt = lines.findIndex((line) => line.startsWith('|') && line.includes('| Key environment |') && line.includes('| Healthcheck'));
+    const headerAt = lines.findIndex(
+      (line) =>
+        line.startsWith('|') &&
+        line.includes('| Key environment |') &&
+        line.includes('| Healthcheck'),
+    );
     const header = (lines[headerAt] ?? '').split('|').map((cell) => cell.trim());
     const rows: string[][] = [];
     for (const line of lines.slice(headerAt + 2)) {
@@ -289,18 +390,22 @@ describe('README › Container details and metrics (REV-265)', () => {
         expect(services.length).toBeGreaterThan(8);
       });
 
-      it.each(services)('%s has a row with environment and healthcheck cells that match the compose file', (name, block) => {
-        const healthcheck = cell(name, 'Healthcheck');
-        expect(healthcheck, `a README row for \`${name}\``).toBeTruthy();
-        expect(cell(name, 'Key environment'), `${name}: key environment`).toBeTruthy();
-        const health = healthOf(name, block);
-        if (!health) {
-          expect(healthcheck, `${name} has no healthcheck`).toContain('one-shot');
-          return;
-        }
-        if (health.interval) expect(healthcheck, `${name}: interval`).toContain(health.interval);
-        if (health.startPeriod) expect(healthcheck, `${name}: start period`).toContain(health.startPeriod);
-      });
+      it.each(services)(
+        '%s has a row with environment and healthcheck cells that match the compose file',
+        (name, block) => {
+          const healthcheck = cell(name, 'Healthcheck');
+          expect(healthcheck, `a README row for \`${name}\``).toBeTruthy();
+          expect(cell(name, 'Key environment'), `${name}: key environment`).toBeTruthy();
+          const health = healthOf(name, block);
+          if (!health) {
+            expect(healthcheck, `${name} has no healthcheck`).toContain('one-shot');
+            return;
+          }
+          if (health.interval) expect(healthcheck, `${name}: interval`).toContain(health.interval);
+          if (health.startPeriod)
+            expect(healthcheck, `${name}: start period`).toContain(health.startPeriod);
+        },
+      );
     });
   }
 
@@ -312,7 +417,10 @@ describe('README › Container details and metrics (REV-265)', () => {
   });
 
   describe('metrics', () => {
-    const metrics = section.slice(section.indexOf('#### Metrics (REV-265)'), section.indexOf('#### Runtime restrictions and shutdown'));
+    const metrics = section.slice(
+      section.indexOf('#### Metrics (REV-265)'),
+      section.indexOf('#### Runtime restrictions and shutdown'),
+    );
 
     it('has a dated, reproducible metrics subsection', () => {
       expect(section.indexOf('#### Metrics (REV-265)')).toBeGreaterThan(-1);
@@ -323,11 +431,14 @@ describe('README › Container details and metrics (REV-265)', () => {
       expect(metrics).toContain('Audit:');
     });
 
-    it.each(['revamp-api', 'revamp-workers', 'revamp-dashboard'])('has measured figures for %s', (image) => {
-      const row = metrics.split('\n').find((line) => line.startsWith(`| ${image} |`)) ?? '';
-      expect(row, `a metrics row for ${image}`).not.toBe('');
-      expect(row.match(/\d+(\.\d+)? (s|MB|GB)/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
-    });
+    it.each(['revamp-api', 'revamp-workers', 'revamp-dashboard'])(
+      'has measured figures for %s',
+      (image) => {
+        const row = metrics.split('\n').find((line) => line.startsWith(`| ${image} |`)) ?? '';
+        expect(row, `a metrics row for ${image}`).not.toBe('');
+        expect(row.match(/\d+(\.\d+)? (s|MB|GB)/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+      },
+    );
 
     it('does not say the figures were not measured', () => {
       expect(readme).not.toContain('has not been measured');
@@ -335,7 +446,9 @@ describe('README › Container details and metrics (REV-265)', () => {
   });
 
   it('adds the script to package.json and to the Scripts table', () => {
-    expect(JSON.parse(read('package.json')).scripts['stack:metrics']).toBe('node scripts/stack-metrics.mjs');
+    expect(JSON.parse(read('package.json')).scripts['stack:metrics']).toBe(
+      'node scripts/stack-metrics.mjs',
+    );
     expect(readme).toContain('| `npm run stack:metrics` |');
   });
 });
@@ -444,7 +557,10 @@ describe('README › Criterion traceability (REV-264)', () => {
     expect(rows.length, 'no traceability table in the Containers section').toBeGreaterThan(0);
     expect(rows[0]?.criterion).toBe('Dockerfile per service');
     for (const item of CONTAINER_RUBRIC_ITEMS) {
-      expect(rows.filter((row) => row.criterion === item), item).toHaveLength(1);
+      expect(
+        rows.filter((row) => row.criterion === item),
+        item,
+      ).toHaveLength(1);
     }
     expect(rows.map((row) => row.criterion)).toEqual(CONTAINER_RUBRIC_ITEMS);
   });
@@ -481,6 +597,8 @@ describe('README › Criterion traceability (REV-264)', () => {
   });
 
   it('declares the metrics port of the workers image', () => {
-    expect(fs.readFileSync(path.join(rootDir, 'apps/workers/Dockerfile'), 'utf-8')).toContain('EXPOSE 9101');
+    expect(fs.readFileSync(path.join(rootDir, 'apps/workers/Dockerfile'), 'utf-8')).toContain(
+      'EXPOSE 9101',
+    );
   });
 });

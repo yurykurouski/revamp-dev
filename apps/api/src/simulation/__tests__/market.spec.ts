@@ -165,7 +165,16 @@ describe('contact rights expire and the cap is counted (REV-239)', () => {
   });
 
   it('with hold 3 the second right is not free at slot 2 but is at slot 3', () => {
-    const r = runMarket(one({ releases: 4, orders: [[0], [0], [0], [0]], auditPricesCents: [2000, 2000, 2000, 2000], maxListedReleases: 4 }), { kind: 'audit' }, S);
+    const r = runMarket(
+      one({
+        releases: 4,
+        orders: [[0], [0], [0], [0]],
+        auditPricesCents: [2000, 2000, 2000, 2000],
+        maxListedReleases: 4,
+      }),
+      { kind: 'audit' },
+      S,
+    );
     expect(r.purchases.map((p) => p.slot)).toEqual([0, 3]);
   });
 
@@ -186,7 +195,20 @@ describe('contact rights expire and the cap is counted (REV-239)', () => {
     expect(r.wantTurns).toBe(2);
     expect(r.capCutTurns).toBe(1);
     expect(metricsOf(r, 3, 2).capBoundShare).toBe(0.5);
-    expect(metricsOf({ purchases: [], unsoldLots: 3, observedLots: 3, listingCutOff: 0, wantTurns: 0, capCutTurns: 0 }, 3, 2).capBoundShare).toBe(0);
+    expect(
+      metricsOf(
+        {
+          purchases: [],
+          unsoldLots: 3,
+          observedLots: 3,
+          listingCutOff: 0,
+          wantTurns: 0,
+          capCutTurns: 0,
+        },
+        3,
+        2,
+      ).capBoundShare,
+    ).toBe(0);
   });
 });
 

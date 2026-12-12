@@ -29,7 +29,9 @@ export function isDiscoveryFinished(status?: Pick<IDiscoveryJobStatus, 'state'> 
 }
 
 /** Poll interval for react-query: keep polling until the job has finished */
-export function discoveryRefetchInterval(status?: Pick<IDiscoveryJobStatus, 'state'> | null): number | false {
+export function discoveryRefetchInterval(
+  status?: Pick<IDiscoveryJobStatus, 'state'> | null,
+): number | false {
   return isDiscoveryFinished(status) ? false : DISCOVERY_POLL_INTERVAL_MS;
 }
 
@@ -81,7 +83,9 @@ export const DEFAULT_DISCOVERY_FORM: DiscoveryFormValues = {
 };
 
 /** Refills the form from a search's parameters, so "Change search" starts from what was asked */
-export function discoveryFormFromParams(params: IDiscoveryJobStatus['params']): DiscoveryFormValues {
+export function discoveryFormFromParams(
+  params: IDiscoveryJobStatus['params'],
+): DiscoveryFormValues {
   return {
     provider: params.provider,
     niche: params.niche,
@@ -93,7 +97,9 @@ export function discoveryFormFromParams(params: IDiscoveryJobStatus['params']): 
 
 /** Domains of the businesses a search offered and checked, whether or not they were imported (REV-107) */
 export function checkedDomains(candidates: IDiscoveryCandidate[]): string[] {
-  return candidates.flatMap((c) => (c.domain && (c.status === 'new' || c.assessment) ? [c.domain] : []));
+  return candidates.flatMap((c) =>
+    c.domain && (c.status === 'new' || c.assessment) ? [c.domain] : [],
+  );
 }
 
 /**
@@ -103,14 +109,18 @@ export function checkedDomains(candidates: IDiscoveryCandidate[]): string[] {
  * that filled its limit may have left businesses out even when the provider ran out, since OSM
  * returns a whole area in one request.
  */
-export function searchAgainInput(status: Pick<IDiscoveryJobStatus, 'params' | 'result'>): StartDiscoveryInput | null {
+export function searchAgainInput(
+  status: Pick<IDiscoveryJobStatus, 'params' | 'result'>,
+): StartDiscoveryInput | null {
   const { params, result } = status;
   if (!result || !Array.isArray(result.candidates)) return null;
   const checked = checkedDomains(result.candidates);
   if (checked.length === 0) return null;
   if (result.exhausted && (result.counts?.new ?? checked.length) < params.limit) return null;
   // The oldest drop out first when the chain grows past the cap
-  const excludeDomains = [...new Set([...(params.excludeDomains ?? []), ...checked])].slice(-DISCOVERY_MAX_EXCLUDED_DOMAINS);
+  const excludeDomains = [...new Set([...(params.excludeDomains ?? []), ...checked])].slice(
+    -DISCOVERY_MAX_EXCLUDED_DOMAINS,
+  );
   const { provider, niche, location, keyword, limit } = params;
   return { provider, niche, location, keyword, limit, excludeDomains };
 }
@@ -127,7 +137,12 @@ export interface DiscoveryIndicatorInput {
   resultsSeen: boolean;
 }
 
-export function discoveryIndicator({ activeJobId, status, isError, resultsSeen }: DiscoveryIndicatorInput): DiscoveryIndicator {
+export function discoveryIndicator({
+  activeJobId,
+  status,
+  isError,
+  resultsSeen,
+}: DiscoveryIndicatorInput): DiscoveryIndicator {
   if (!activeJobId) return 'idle';
   if (isError) return resultsSeen ? 'idle' : 'failed';
   // Status not loaded yet counts as queued
@@ -140,7 +155,8 @@ export function discoveryIndicator({ activeJobId, status, isError, resultsSeen }
 export type DiscoveryFinishAction = 'none' | 'notifyReady' | 'notifyEmpty' | 'notifyFailed';
 
 export interface DiscoveryFinishInput extends DiscoveryIndicatorInput {
-  status?: (Pick<IDiscoveryJobStatus, 'state'> & Partial<Pick<IDiscoveryJobStatus, 'result'>>) | null;
+  status?:
+    (Pick<IDiscoveryJobStatus, 'state'> & Partial<Pick<IDiscoveryJobStatus, 'result'>>) | null;
   /** The discovery drawer is open, so the operator watches the job finish there */
   isOpen: boolean;
   /** The job whose finish was already announced */
@@ -181,7 +197,8 @@ export type DiscoveryFormErrorKey =
 /** Validates the form with the API's schema and maps the first issue to a translation key */
 export function validateDiscoveryForm(
   input: StartDiscoveryInput,
-): { success: true; data: StartDiscoveryDto } | { success: false; errorKey: DiscoveryFormErrorKey } {
+):
+  { success: true; data: StartDiscoveryDto } | { success: false; errorKey: DiscoveryFormErrorKey } {
   const parsed = StartDiscoverySchema.safeParse(input);
   if (parsed.success) return { success: true, data: parsed.data };
 
@@ -220,20 +237,28 @@ const GEO_ERROR_KEYS: Record<number, LocationDetectErrorKey> = {
  */
 export async function detectLocation(
   lang: string | undefined,
-  geolocation: Pick<Geolocation, 'getCurrentPosition'> | undefined = globalThis.navigator?.geolocation,
+  geolocation: Pick<Geolocation, 'getCurrentPosition'> | undefined = globalThis.navigator
+    ?.geolocation,
 ): Promise<string> {
   if (!geolocation) throw new LocationDetectError('discovery.errors.geoUnsupported');
 
   const position = await new Promise<GeolocationPosition>((resolve, reject) => {
     geolocation.getCurrentPosition(
       resolve,
-      (error) => reject(new LocationDetectError(GEO_ERROR_KEYS[error.code] ?? 'discovery.errors.geoUnavailable')),
+      (error) =>
+        reject(
+          new LocationDetectError(GEO_ERROR_KEYS[error.code] ?? 'discovery.errors.geoUnavailable'),
+        ),
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 10 * 60_000 },
     );
   });
 
   try {
-    const place = await apiClient.reverseGeocode(position.coords.latitude, position.coords.longitude, lang);
+    const place = await apiClient.reverseGeocode(
+      position.coords.latitude,
+      position.coords.longitude,
+      lang,
+    );
     return place.location;
   } catch {
     throw new LocationDetectError('discovery.errors.geoLookupFailed');
@@ -241,7 +266,9 @@ export async function detectLocation(
 }
 
 /** Candidate counts per status, in display order */
-export function countCandidates(candidates: IDiscoveryCandidate[]): Record<DiscoveryCandidateStatus, number> {
+export function countCandidates(
+  candidates: IDiscoveryCandidate[],
+): Record<DiscoveryCandidateStatus, number> {
   return countCandidatesByStatus(candidates);
 }
 
@@ -253,7 +280,10 @@ export interface CandidateVisibility {
 }
 
 /** Rows for the review table: new businesses always, the rest only when their toggle is on */
-export function visibleCandidates(candidates: IDiscoveryCandidate[], visibility: CandidateVisibility): IDiscoveryCandidate[] {
+export function visibleCandidates(
+  candidates: IDiscoveryCandidate[],
+  visibility: CandidateVisibility,
+): IDiscoveryCandidate[] {
   return candidates.filter((c) => {
     if (c.status === 'new') return true;
     if (c.status === 'existing_lead') return visibility.showExisting;
@@ -272,7 +302,8 @@ export function discoverySearchOutcome(
   result: Pick<IDiscoveryJobResult, 'counts' | 'exhausted'>,
   limit: number,
 ): DiscoverySearchOutcome {
-  if (!result.counts || result.exhausted === undefined || result.counts.new >= limit) return 'filled';
+  if (!result.counts || result.exhausted === undefined || result.counts.new >= limit)
+    return 'filled';
   return result.exhausted ? 'exhausted' : 'capped';
 }
 
@@ -283,17 +314,32 @@ export function importableIds(candidates: IDiscoveryCandidate[]): string[] {
 }
 
 /** Drops selected ids that are no longer importable (e.g. imported since the last poll) */
-export function pruneSelection(selected: ReadonlySet<string>, candidates: IDiscoveryCandidate[]): Set<string> {
+export function pruneSelection(
+  selected: ReadonlySet<string>,
+  candidates: IDiscoveryCandidate[],
+): Set<string> {
   const importable = new Set(importableIds(candidates));
   return new Set([...selected].filter((id) => importable.has(id)));
 }
 
 /** Import outcome for the operator: how many were imported and how many were not */
-export function summarizeImport(result: IDiscoveryImportResult): { imported: number; skipped: number; failed: number; unavailable: number } {
+export function summarizeImport(result: IDiscoveryImportResult): {
+  imported: number;
+  skipped: number;
+  failed: number;
+  unavailable: number;
+} {
   const failed = result.results.filter((r) => r.outcome === 'failed').length;
   // Refused because of the contact right (REV-225): counted apart from the other skips
-  const unavailable = result.results.filter((r) => r.outcome === 'right_held' || r.outcome === 'cooldown' || r.outcome === 'opted_out').length;
-  return { imported: result.imported, failed, unavailable, skipped: result.results.length - result.imported - failed - unavailable };
+  const unavailable = result.results.filter(
+    (r) => r.outcome === 'right_held' || r.outcome === 'cooldown' || r.outcome === 'opted_out',
+  ).length;
+  return {
+    imported: result.imported,
+    failed,
+    unavailable,
+    skipped: result.results.length - result.imported - failed - unavailable,
+  };
 }
 
 export const useStartDiscoveryMutation = () =>
@@ -310,13 +356,15 @@ export const discoveryStatusQueryOptions = (jobId: string | null) =>
     refetchInterval: (q) => discoveryRefetchInterval(q.state.data),
   });
 
-export const useDiscoveryStatusQuery = (jobId: string | null) => useQuery(discoveryStatusQueryOptions(jobId));
+export const useDiscoveryStatusQuery = (jobId: string | null) =>
+  useQuery(discoveryStatusQueryOptions(jobId));
 
 export const useImportDiscoveryMutation = (jobId: string | null) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (externalIds: string[]) => apiClient.importDiscoveryCandidates(jobId as string, externalIds),
+    mutationFn: (externalIds: string[]) =>
+      apiClient.importDiscoveryCandidates(jobId as string, externalIds),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY });
       // Imported rows come back as existing_lead
@@ -335,7 +383,12 @@ export const useDiscoveryIndicator = (): { indicator: DiscoveryIndicator; newCou
   // Shares the drawer's query, so the job keeps polling while the drawer is closed and stops once it finishes
   const status = useDiscoveryStatusQuery(activeJobId);
   return {
-    indicator: discoveryIndicator({ activeJobId, status: status.data, isError: status.isError, resultsSeen }),
+    indicator: discoveryIndicator({
+      activeJobId,
+      status: status.data,
+      isError: status.isError,
+      resultsSeen,
+    }),
     newCount: newCandidateCount(status.data?.result),
   };
 };

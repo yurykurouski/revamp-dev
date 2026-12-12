@@ -18,7 +18,15 @@ interface OwnerConfirmationWaitingProps {
  * A confirmation message was recorded (REV-259). Delivery is simulated (REV-221): the page says so and never claims
  * the message arrived. A resend, or another address, is the same form again.
  */
-export const OwnerConfirmationWaiting: React.FC<OwnerConfirmationWaitingProps> = ({ email, expiresAt, domain, siteEmail, busy, error, onSubmit }) => {
+export const OwnerConfirmationWaiting: React.FC<OwnerConfirmationWaitingProps> = ({
+  email,
+  expiresAt,
+  domain,
+  siteEmail,
+  busy,
+  error,
+  onSubmit,
+}) => {
   const { t, i18n } = useTranslation();
   const [again, setAgain] = useState(false);
   const language = isAppLanguage(i18n.language) ? i18n.language : 'en';
@@ -29,7 +37,9 @@ export const OwnerConfirmationWaiting: React.FC<OwnerConfirmationWaitingProps> =
       <Typography variant="subtitle1" component="h2">
         {t('ownerCheck.waiting.title')}
       </Typography>
-      <Typography variant="body2">{t('ownerCheck.waiting.recorded', { email, date: formatDateTime(expiresAt, language) })}</Typography>
+      <Typography variant="body2">
+        {t('ownerCheck.waiting.recorded', { email, date: formatDateTime(expiresAt, language) })}
+      </Typography>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
         <Chip size="small" color="warning" label={t('ownerCheck.waiting.simulated')} />
         <Typography variant="caption" sx={{ color: 'text.secondary' }}>
@@ -38,9 +48,19 @@ export const OwnerConfirmationWaiting: React.FC<OwnerConfirmationWaitingProps> =
       </Stack>
       {expired && <Alert severity="warning">{t('ownerCheck.waiting.expired')}</Alert>}
       {again || expired ? (
-        <OwnerAddressForm domain={domain} siteEmail={siteEmail} busy={busy} error={error} onSubmit={onSubmit} />
+        <OwnerAddressForm
+          domain={domain}
+          siteEmail={siteEmail}
+          busy={busy}
+          error={error}
+          onSubmit={onSubmit}
+        />
       ) : (
-        <Button variant="text" sx={{ alignSelf: 'flex-start', ml: -1 }} onClick={() => setAgain(true)}>
+        <Button
+          variant="text"
+          sx={{ alignSelf: 'flex-start', ml: -1 }}
+          onClick={() => setAgain(true)}
+        >
           {t('ownerCheck.waiting.again')}
         </Button>
       )}

@@ -25,17 +25,22 @@ const lead: ILeadItem = {
   createdAt: new Date().toISOString(),
 };
 
-
 /** The email step as the review wires it: the draft is shared by the editor and the action bar */
-const EmailStep: React.FC<Omit<React.ComponentProps<typeof ReviewActionBar>, 'step' | 'onBack' | 'onNext' | 'getDraft'>> = (
-  props,
-) => {
+const EmailStep: React.FC<
+  Omit<React.ComponentProps<typeof ReviewActionBar>, 'step' | 'onBack' | 'onNext' | 'getDraft'>
+> = (props) => {
   const draft = useEmailDraft(props.lead);
   return React.createElement(
     React.Fragment,
     null,
     React.createElement(EmailDraftEditor, { lead: props.lead, draft }),
-    React.createElement(ReviewActionBar, { ...props, step: 'email', onBack: () => {}, onNext: () => {}, getDraft: draft.rendered }),
+    React.createElement(ReviewActionBar, {
+      ...props,
+      step: 'email',
+      onBack: () => {},
+      onNext: () => {},
+      getDraft: draft.rendered,
+    }),
   );
 };
 
@@ -55,7 +60,10 @@ describe('lead review test send (REV-60, REV-77)', () => {
     document.body.innerHTML = '';
   });
 
-  const mount = (onSendTest: (email: string, draft: IEmailDraft) => Promise<void>, isActionLoading = false) =>
+  const mount = (
+    onSendTest: (email: string, draft: IEmailDraft) => Promise<void>,
+    isActionLoading = false,
+  ) =>
     act(async () => {
       root.render(
         React.createElement(EmailStep, {
@@ -70,7 +78,8 @@ describe('lead review test send (REV-60, REV-77)', () => {
 
   const button = (label: string) =>
     [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
-  const submit = () => document.body.querySelector<HTMLButtonElement>('[data-testid="send-test-submit"]');
+  const submit = () =>
+    document.body.querySelector<HTMLButtonElement>('[data-testid="send-test-submit"]');
   const page = () => document.body.textContent ?? '';
 
   const openAndSend = async () => {

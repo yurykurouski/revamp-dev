@@ -9,12 +9,26 @@ const read = (name: string) => readFileSync(join(API_DIR, name), 'utf8');
 const areaFiles = files.filter((name) => name !== 'http.ts' && name !== 'client.ts');
 
 /** Source without comments, so a comment that mentions `fetch(` does not count */
-const code = (name: string) => read(name).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const code = (name: string) =>
+  read(name)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
 
 describe('api layer boundaries (REV-246)', () => {
   it('finds the modules it is meant to check', () => {
     expect(areaFiles).toEqual(
-      expect.arrayContaining(['admin.ts', 'audit.ts', 'auth.ts', 'discovery.ts', 'leads.ts', 'market.ts', 'mvp.ts', 'outreach.ts', 'sender.ts', 'team.ts']),
+      expect.arrayContaining([
+        'admin.ts',
+        'audit.ts',
+        'auth.ts',
+        'discovery.ts',
+        'leads.ts',
+        'market.ts',
+        'mvp.ts',
+        'outreach.ts',
+        'sender.ts',
+        'team.ts',
+      ]),
     );
   });
 

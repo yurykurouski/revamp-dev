@@ -132,7 +132,9 @@ describe('Validation Schemas (@revamp/validation)', () => {
     });
 
     it('should accept forceRegenerate and reject non-boolean values (REV-31)', () => {
-      expect(GenerateMvpSchema.parse({ auditId: 'a', forceRegenerate: true }).forceRegenerate).toBe(true);
+      expect(GenerateMvpSchema.parse({ auditId: 'a', forceRegenerate: true }).forceRegenerate).toBe(
+        true,
+      );
       expect(() => GenerateMvpSchema.parse({ auditId: 'a', forceRegenerate: 'true' })).toThrow();
     });
 
@@ -146,14 +148,19 @@ describe('Validation Schemas (@revamp/validation)', () => {
         ['claude-cli', 'opus'],
         ['claude-cli', 'haiku'],
       ])('accepts %s with its model %s', (provider, model) => {
-        expect(GenerateMvpSchema.parse({ auditId: 'a', provider, model })).toMatchObject({ provider, model });
+        expect(GenerateMvpSchema.parse({ auditId: 'a', provider, model })).toMatchObject({
+          provider,
+          model,
+        });
       });
 
       it('keeps both fields optional, and a provider may come without a model', () => {
         const parsed = GenerateMvpSchema.parse({ auditId: 'a' });
         expect(parsed.provider).toBeUndefined();
         expect(parsed.model).toBeUndefined();
-        expect(GenerateMvpSchema.parse({ auditId: 'a', provider: 'openai' }).provider).toBe('openai');
+        expect(GenerateMvpSchema.parse({ auditId: 'a', provider: 'openai' }).provider).toBe(
+          'openai',
+        );
       });
 
       it('rejects an unknown provider', () => {
@@ -163,7 +170,9 @@ describe('Validation Schemas (@revamp/validation)', () => {
 
       it('rejects the removed mock provider (REV-45)', () => {
         expect(GenerateMvpSchema.safeParse({ auditId: 'a', provider: 'mock' }).success).toBe(false);
-        expect(GenerateMvpSchema.safeParse({ auditId: 'a', provider: 'mock', model: 'mock' }).success).toBe(false);
+        expect(
+          GenerateMvpSchema.safeParse({ auditId: 'a', provider: 'mock', model: 'mock' }).success,
+        ).toBe(false);
       });
 
       it.each([
@@ -180,8 +189,16 @@ describe('Validation Schemas (@revamp/validation)', () => {
 
       it('rejects a model without a provider, and an empty or over-long model', () => {
         expect(GenerateMvpSchema.safeParse({ auditId: 'a', model: 'sonnet' }).success).toBe(false);
-        expect(GenerateMvpSchema.safeParse({ auditId: 'a', provider: 'claude-cli', model: '' }).success).toBe(false);
-        expect(GenerateMvpSchema.safeParse({ auditId: 'a', provider: 'claude-cli', model: 'x'.repeat(101) }).success).toBe(false);
+        expect(
+          GenerateMvpSchema.safeParse({ auditId: 'a', provider: 'claude-cli', model: '' }).success,
+        ).toBe(false);
+        expect(
+          GenerateMvpSchema.safeParse({
+            auditId: 'a',
+            provider: 'claude-cli',
+            model: 'x'.repeat(101),
+          }).success,
+        ).toBe(false);
       });
     });
   });
@@ -193,7 +210,13 @@ describe('Validation Schemas (@revamp/validation)', () => {
       hasCriticalIssues: true,
       checkedAt: new Date('2026-09-26T10:00:00Z'),
       checks: [
-        { field: 'phone', tier: 'critical', status: 'altered', originalValue: '+48 22 555 12 34', mvpValue: '+48 22 999' },
+        {
+          field: 'phone',
+          tier: 'critical',
+          status: 'altered',
+          originalValue: '+48 22 555 12 34',
+          mvpValue: '+48 22 999',
+        },
         { field: 'services', tier: 'important', status: 'present' },
         { field: 'rating', tier: 'informational', status: 'not_in_source' },
       ],
@@ -201,7 +224,12 @@ describe('Validation Schemas (@revamp/validation)', () => {
 
     it('accepts a valid report, with checkedAt as a Date or an ISO string', () => {
       expect(MvpCompletenessReportSchema.safeParse(validReport).success).toBe(true);
-      expect(MvpCompletenessReportSchema.safeParse({ ...validReport, checkedAt: '2026-09-26T10:00:00.000Z' }).success).toBe(true);
+      expect(
+        MvpCompletenessReportSchema.safeParse({
+          ...validReport,
+          checkedAt: '2026-09-26T10:00:00.000Z',
+        }).success,
+      ).toBe(true);
     });
 
     it('accepts an unverified report without a score', () => {
@@ -216,10 +244,18 @@ describe('Validation Schemas (@revamp/validation)', () => {
     });
 
     it('rejects a score outside 0..100', () => {
-      expect(MvpCompletenessReportSchema.safeParse({ ...validReport, score: 101 }).success).toBe(false);
-      expect(MvpCompletenessReportSchema.safeParse({ ...validReport, score: -1 }).success).toBe(false);
-      expect(MvpCompletenessReportSchema.safeParse({ ...validReport, score: 0 }).success).toBe(true);
-      expect(MvpCompletenessReportSchema.safeParse({ ...validReport, score: 100 }).success).toBe(true);
+      expect(MvpCompletenessReportSchema.safeParse({ ...validReport, score: 101 }).success).toBe(
+        false,
+      );
+      expect(MvpCompletenessReportSchema.safeParse({ ...validReport, score: -1 }).success).toBe(
+        false,
+      );
+      expect(MvpCompletenessReportSchema.safeParse({ ...validReport, score: 0 }).success).toBe(
+        true,
+      );
+      expect(MvpCompletenessReportSchema.safeParse({ ...validReport, score: 100 }).success).toBe(
+        true,
+      );
     });
 
     it('rejects unknown fields, tiers and statuses, and over-long values', () => {
@@ -227,14 +263,26 @@ describe('Validation Schemas (@revamp/validation)', () => {
       expect(CompletenessCheckSchema.safeParse(check).success).toBe(true);
       expect(CompletenessCheckSchema.safeParse({ ...check, field: 'fax' }).success).toBe(false);
       expect(CompletenessCheckSchema.safeParse({ ...check, tier: 'urgent' }).success).toBe(false);
-      expect(CompletenessCheckSchema.safeParse({ ...check, status: 'unknown' }).success).toBe(false);
-      expect(CompletenessCheckSchema.safeParse({ ...check, mvpValue: 'x'.repeat(501) }).success).toBe(false);
-      expect(CompletenessCheckSchema.safeParse({ ...check, mvpValue: 'x'.repeat(500) }).success).toBe(true);
+      expect(CompletenessCheckSchema.safeParse({ ...check, status: 'unknown' }).success).toBe(
+        false,
+      );
+      expect(
+        CompletenessCheckSchema.safeParse({ ...check, mvpValue: 'x'.repeat(501) }).success,
+      ).toBe(false);
+      expect(
+        CompletenessCheckSchema.safeParse({ ...check, mvpValue: 'x'.repeat(500) }).success,
+      ).toBe(true);
     });
 
     it('rejects a report with a missing status or too many checks', () => {
-      expect(MvpCompletenessReportSchema.safeParse({ ...validReport, status: undefined }).success).toBe(false);
-      const checks = Array.from({ length: 51 }, () => ({ field: 'phone', tier: 'critical', status: 'present' }));
+      expect(
+        MvpCompletenessReportSchema.safeParse({ ...validReport, status: undefined }).success,
+      ).toBe(false);
+      const checks = Array.from({ length: 51 }, () => ({
+        field: 'phone',
+        tier: 'critical',
+        status: 'present',
+      }));
       expect(MvpCompletenessReportSchema.safeParse({ ...validReport, checks }).success).toBe(false);
     });
 
@@ -269,8 +317,17 @@ describe('Validation Schemas (@revamp/validation)', () => {
     it('accepts verdicts with quotes, per-item results and made-up contact data', () => {
       const result = CompletenessJudgeOutputSchema.safeParse({
         fields: [
-          { field: 'phone', status: 'present', mvpQuote: '+48 22 555 12 34', reason: 'same number' },
-          { field: 'services', status: 'missing', items: [{ value: 'Implants', found: true, mvpQuote: 'Implantology' }] },
+          {
+            field: 'phone',
+            status: 'present',
+            mvpQuote: '+48 22 555 12 34',
+            reason: 'same number',
+          },
+          {
+            field: 'services',
+            status: 'missing',
+            items: [{ value: 'Implants', found: true, mvpQuote: 'Implantology' }],
+          },
         ],
         unsourced: [{ field: 'email', mvpQuote: 'x@y.pl' }],
       });
@@ -280,8 +337,13 @@ describe('Validation Schemas (@revamp/validation)', () => {
     it('defaults the made-up list and drops entries without a quote', () => {
       expect(CompletenessJudgeOutputSchema.parse({ fields: [] }).unsourced).toEqual([]);
       expect(
-        CompletenessJudgeOutputSchema.parse({ fields: [], unsourced: [{ field: 'phone', mvpQuote: ' ' }, { field: 'phone', mvpQuote: null }] })
-          .unsourced,
+        CompletenessJudgeOutputSchema.parse({
+          fields: [],
+          unsourced: [
+            { field: 'phone', mvpQuote: ' ' },
+            { field: 'phone', mvpQuote: null },
+          ],
+        }).unsourced,
       ).toEqual([]);
     });
 
@@ -293,13 +355,19 @@ describe('Validation Schemas (@revamp/validation)', () => {
     });
 
     it('rejects unknown fields and statuses, not_in_source verdicts and over-long quotes', () => {
-      const parse = (field: object) => CompletenessJudgeOutputSchema.safeParse({ fields: [field] }).success;
+      const parse = (field: object) =>
+        CompletenessJudgeOutputSchema.safeParse({ fields: [field] }).success;
       expect(parse({ field: 'fax', status: 'present' })).toBe(false);
       expect(parse({ field: 'phone', status: 'unsourced' })).toBe(false);
       expect(parse({ field: 'phone', status: 'not_in_source' })).toBe(false);
       expect(parse({ field: 'phone', status: 'present', mvpQuote: 'x'.repeat(301) })).toBe(false);
       expect(parse({ field: 'phone', status: 'present', mvpQuote: 'x'.repeat(300) })).toBe(true);
-      expect(CompletenessJudgeOutputSchema.safeParse({ fields: [], unsourced: [{ field: 'website', mvpQuote: 'x' }] }).success).toBe(false);
+      expect(
+        CompletenessJudgeOutputSchema.safeParse({
+          fields: [],
+          unsourced: [{ field: 'website', mvpQuote: 'x' }],
+        }).success,
+      ).toBe(false);
     });
 
     it('rejects a report without a fields list', () => {
@@ -317,7 +385,11 @@ describe('Validation Schemas (@revamp/validation)', () => {
 
     it('should parse valid ISO schedule datetime', () => {
       const now = new Date().toISOString();
-      const parsed = ApproveOutreachSchema.parse({ ...draft, scheduleTime: now, approvedBy: 'admin' });
+      const parsed = ApproveOutreachSchema.parse({
+        ...draft,
+        scheduleTime: now,
+        approvedBy: 'admin',
+      });
       expect(parsed.scheduleTime).toBe(now);
       expect(parsed.approvedBy).toBe('admin');
     });
@@ -330,15 +402,27 @@ describe('Validation Schemas (@revamp/validation)', () => {
       expect(ApproveOutreachSchema.safeParse({}).success).toBe(false);
       expect(ApproveOutreachSchema.safeParse({ subject: 'A subject' }).success).toBe(false);
       expect(ApproveOutreachSchema.safeParse({ body: 'Hello there' }).success).toBe(false);
-      expect(ApproveOutreachSchema.safeParse({ subject: '   ', body: 'Hello there' }).success).toBe(false);
-      expect(ApproveOutreachSchema.safeParse({ subject: 'A subject', body: ' \n ' }).success).toBe(false);
+      expect(ApproveOutreachSchema.safeParse({ subject: '   ', body: 'Hello there' }).success).toBe(
+        false,
+      );
+      expect(ApproveOutreachSchema.safeParse({ subject: 'A subject', body: ' \n ' }).success).toBe(
+        false,
+      );
     });
 
     it('should bound the approved draft like the test send', () => {
-      expect(ApproveOutreachSchema.safeParse({ ...draft, subject: 'x'.repeat(300) }).success).toBe(true);
-      expect(ApproveOutreachSchema.safeParse({ ...draft, subject: 'x'.repeat(301) }).success).toBe(false);
-      expect(ApproveOutreachSchema.safeParse({ ...draft, body: 'x'.repeat(20001) }).success).toBe(false);
-      expect(ApproveOutreachSchema.safeParse({ ...draft, preheader: 'x'.repeat(301) }).success).toBe(false);
+      expect(ApproveOutreachSchema.safeParse({ ...draft, subject: 'x'.repeat(300) }).success).toBe(
+        true,
+      );
+      expect(ApproveOutreachSchema.safeParse({ ...draft, subject: 'x'.repeat(301) }).success).toBe(
+        false,
+      );
+      expect(ApproveOutreachSchema.safeParse({ ...draft, body: 'x'.repeat(20001) }).success).toBe(
+        false,
+      );
+      expect(
+        ApproveOutreachSchema.safeParse({ ...draft, preheader: 'x'.repeat(301) }).success,
+      ).toBe(false);
     });
 
     it('should parse valid reject reason and reject too short reason', () => {
@@ -350,7 +434,11 @@ describe('Validation Schemas (@revamp/validation)', () => {
   });
 
   describe('TestEmailOutreachSchema', () => {
-    const draft = { subject: 'A new site for Dr Smile', preheader: 'A prototype', body: 'Hello,\nSee the demo.' };
+    const draft = {
+      subject: 'A new site for Dr Smile',
+      preheader: 'A prototype',
+      body: 'Hello,\nSee the demo.',
+    };
 
     it('should validate the test address together with the draft (REV-60)', () => {
       const parsed = TestEmailOutreachSchema.parse({ testEmail: 'dev@revamp.io', ...draft });
@@ -358,24 +446,52 @@ describe('Validation Schemas (@revamp/validation)', () => {
     });
 
     it('should accept a draft without a preheader', () => {
-      const parsed = TestEmailOutreachSchema.parse({ testEmail: 'dev@revamp.io', subject: draft.subject, body: draft.body });
+      const parsed = TestEmailOutreachSchema.parse({
+        testEmail: 'dev@revamp.io',
+        subject: draft.subject,
+        body: draft.body,
+      });
       expect(parsed.preheader).toBeUndefined();
     });
 
     it('should reject invalid test email', () => {
-      expect(() => TestEmailOutreachSchema.parse({ testEmail: 'not-an-email', ...draft })).toThrow();
+      expect(() =>
+        TestEmailOutreachSchema.parse({ testEmail: 'not-an-email', ...draft }),
+      ).toThrow();
     });
 
     it('should reject a test send without the draft subject or body', () => {
       expect(() => TestEmailOutreachSchema.parse({ testEmail: 'dev@revamp.io' })).toThrow();
-      expect(() => TestEmailOutreachSchema.parse({ testEmail: 'dev@revamp.io', ...draft, subject: '   ' })).toThrow();
-      expect(() => TestEmailOutreachSchema.parse({ testEmail: 'dev@revamp.io', ...draft, body: '' })).toThrow();
+      expect(() =>
+        TestEmailOutreachSchema.parse({ testEmail: 'dev@revamp.io', ...draft, subject: '   ' }),
+      ).toThrow();
+      expect(() =>
+        TestEmailOutreachSchema.parse({ testEmail: 'dev@revamp.io', ...draft, body: '' }),
+      ).toThrow();
     });
 
     it('should enforce the subject and body length limits', () => {
-      expect(TestEmailOutreachSchema.parse({ testEmail: 'dev@revamp.io', ...draft, subject: 'a'.repeat(300) }).subject).toHaveLength(300);
-      expect(() => TestEmailOutreachSchema.parse({ testEmail: 'dev@revamp.io', ...draft, subject: 'a'.repeat(301) })).toThrow();
-      expect(() => TestEmailOutreachSchema.parse({ testEmail: 'dev@revamp.io', ...draft, body: 'a'.repeat(20001) })).toThrow();
+      expect(
+        TestEmailOutreachSchema.parse({
+          testEmail: 'dev@revamp.io',
+          ...draft,
+          subject: 'a'.repeat(300),
+        }).subject,
+      ).toHaveLength(300);
+      expect(() =>
+        TestEmailOutreachSchema.parse({
+          testEmail: 'dev@revamp.io',
+          ...draft,
+          subject: 'a'.repeat(301),
+        }),
+      ).toThrow();
+      expect(() =>
+        TestEmailOutreachSchema.parse({
+          testEmail: 'dev@revamp.io',
+          ...draft,
+          body: 'a'.repeat(20001),
+        }),
+      ).toThrow();
     });
   });
 
@@ -387,7 +503,11 @@ describe('Validation Schemas (@revamp/validation)', () => {
         primaryCtaFound: true,
         datedDesignFactors: ['Table-based layout', 'Cluttered sidebar'],
         criticalFlaws: [
-          { title: 'No mobile CTA', impact: 'High bounce rate', recommendation: 'Add sticky button' },
+          {
+            title: 'No mobile CTA',
+            impact: 'High bounce rate',
+            recommendation: 'Add sticky button',
+          },
           { title: 'Low contrast', impact: 'Unreadable text', recommendation: 'Use darker font' },
           { title: 'Slow LCP', impact: 'Slow initial view', recommendation: 'Compress hero image' },
         ],
@@ -406,9 +526,7 @@ describe('Validation Schemas (@revamp/validation)', () => {
         mobileFriendlinessRating: 80,
         primaryCtaFound: true,
         datedDesignFactors: [],
-        criticalFlaws: [
-          { title: 'Single flaw', impact: 'Moderate', recommendation: 'Fix it' },
-        ],
+        criticalFlaws: [{ title: 'Single flaw', impact: 'Moderate', recommendation: 'Fix it' }],
         quickWins: ['Win 1', 'Win 2', 'Win 3'],
       };
 
@@ -417,7 +535,13 @@ describe('Validation Schemas (@revamp/validation)', () => {
 
     it('should reject MVP content with more than 3 trust signals or no services', () => {
       const base = {
-        hero: { badge: 'b', headline: 'h', subheadline: 's', primaryCtaText: 'p', secondaryCtaText: 'c' },
+        hero: {
+          badge: 'b',
+          headline: 'h',
+          subheadline: 's',
+          primaryCtaText: 'p',
+          secondaryCtaText: 'c',
+        },
         offerNotice: '',
       };
       const signal = { metric: '1', label: 'x' };
@@ -429,7 +553,9 @@ describe('Validation Schemas (@revamp/validation)', () => {
           trustSignals: [signal, signal, signal, signal],
         }),
       ).toThrow();
-      expect(() => MvpContentOutputSchema.parse({ ...base, services: [], trustSignals: [] })).toThrow();
+      expect(() =>
+        MvpContentOutputSchema.parse({ ...base, services: [], trustSignals: [] }),
+      ).toThrow();
     });
 
     it('should validate EmailDraftOutputSchema', () => {
@@ -557,10 +683,15 @@ describe('Validation Schemas (@revamp/validation)', () => {
     });
 
     it('should accept the real_estate niche for discovery and new leads (REV-106)', () => {
-      expect(StartDiscoverySchema.safeParse({ niche: 'real_estate', location: 'Vilnius' }).success).toBe(true);
       expect(
-        CreateLeadSchema.safeParse({ businessName: 'Home Realty', originalUrl: 'https://home.lt', niche: 'real_estate' })
-          .success,
+        StartDiscoverySchema.safeParse({ niche: 'real_estate', location: 'Vilnius' }).success,
+      ).toBe(true);
+      expect(
+        CreateLeadSchema.safeParse({
+          businessName: 'Home Realty',
+          originalUrl: 'https://home.lt',
+          niche: 'real_estate',
+        }).success,
       ).toBe(true);
     });
 
@@ -571,22 +702,36 @@ describe('Validation Schemas (@revamp/validation)', () => {
         excludeDomains: ['Clinic.lt ', 'clinic.lt', 'xn--80ak6aa92e.com', 'a.b.co.uk'],
       });
       expect(result.excludeDomains).toEqual(['clinic.lt', 'xn--80ak6aa92e.com', 'a.b.co.uk']);
-      expect(StartDiscoverySchema.parse({ niche: 'dental', location: 'Vilnius' }).excludeDomains).toBeUndefined();
+      expect(
+        StartDiscoverySchema.parse({ niche: 'dental', location: 'Vilnius' }).excludeDomains,
+      ).toBeUndefined();
     });
 
     it('should reject malformed domains to skip and more than the maximum', () => {
       for (const bad of ['localhost', 'https://clinic.lt', 'clinic.lt/path', 'a b.lt', '']) {
-        expect(StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Vilnius', excludeDomains: [bad] }).success).toBe(
-          false,
-        );
+        expect(
+          StartDiscoverySchema.safeParse({
+            niche: 'dental',
+            location: 'Vilnius',
+            excludeDomains: [bad],
+          }).success,
+        ).toBe(false);
       }
       const domains = (n: number) => Array.from({ length: n }, (_, i) => `site-${i}.lt`);
-      expect(StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', excludeDomains: domains(1000) }).success).toBe(
-        true,
-      );
-      expect(StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', excludeDomains: domains(1001) }).success).toBe(
-        false,
-      );
+      expect(
+        StartDiscoverySchema.safeParse({
+          niche: 'dental',
+          location: 'Riga',
+          excludeDomains: domains(1000),
+        }).success,
+      ).toBe(true);
+      expect(
+        StartDiscoverySchema.safeParse({
+          niche: 'dental',
+          location: 'Riga',
+          excludeDomains: domains(1001),
+        }).success,
+      ).toBe(false);
     });
 
     it('should coerce a numeric string limit and trim location', () => {
@@ -601,16 +746,31 @@ describe('Validation Schemas (@revamp/validation)', () => {
     });
 
     it('should enforce limit boundaries 1..100', () => {
-      expect(StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', limit: 1 }).success).toBe(true);
-      expect(StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', limit: 100 }).success).toBe(true);
-      expect(StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', limit: 0 }).success).toBe(false);
-      expect(StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', limit: 101 }).success).toBe(false);
-      expect(StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', limit: 2.5 }).success).toBe(false);
+      expect(
+        StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', limit: 1 }).success,
+      ).toBe(true);
+      expect(
+        StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', limit: 100 }).success,
+      ).toBe(true);
+      expect(
+        StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', limit: 0 }).success,
+      ).toBe(false);
+      expect(
+        StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', limit: 101 }).success,
+      ).toBe(false);
+      expect(
+        StartDiscoverySchema.safeParse({ niche: 'dental', location: 'Riga', limit: 2.5 }).success,
+      ).toBe(false);
     });
 
     it('should reject unknown providers and too-short locations', () => {
-      expect(StartDiscoverySchema.safeParse({ provider: 'bing', niche: 'dental', location: 'Riga' }).success).toBe(false);
-      expect(StartDiscoverySchema.safeParse({ niche: 'dental', location: 'R' }).success).toBe(false);
+      expect(
+        StartDiscoverySchema.safeParse({ provider: 'bing', niche: 'dental', location: 'Riga' })
+          .success,
+      ).toBe(false);
+      expect(StartDiscoverySchema.safeParse({ niche: 'dental', location: 'R' }).success).toBe(
+        false,
+      );
       expect(StartDiscoverySchema.safeParse({ niche: 'dental' }).success).toBe(false);
     });
 
@@ -620,7 +780,9 @@ describe('Validation Schemas (@revamp/validation)', () => {
       if (!missing.success) {
         expect(missing.error.issues[0]?.path).toEqual(['keyword']);
       }
-      expect(StartDiscoverySchema.safeParse({ location: 'Minsk', keyword: 'bakery' }).success).toBe(true);
+      expect(StartDiscoverySchema.safeParse({ location: 'Minsk', keyword: 'bakery' }).success).toBe(
+        true,
+      );
     });
   });
 
@@ -644,9 +806,15 @@ describe('Validation Schemas (@revamp/validation)', () => {
     });
 
     it('should reject non-http websites, bad emails, long phones, and out-of-range coordinates', () => {
-      expect(DiscoveredBusinessSchema.safeParse({ ...base, website: 'javascript:alert(1)' }).success).toBe(false);
-      expect(DiscoveredBusinessSchema.safeParse({ ...base, email: 'not-an-email' }).success).toBe(false);
-      expect(DiscoveredBusinessSchema.safeParse({ ...base, phone: '1'.repeat(31) }).success).toBe(false);
+      expect(
+        DiscoveredBusinessSchema.safeParse({ ...base, website: 'javascript:alert(1)' }).success,
+      ).toBe(false);
+      expect(DiscoveredBusinessSchema.safeParse({ ...base, email: 'not-an-email' }).success).toBe(
+        false,
+      );
+      expect(DiscoveredBusinessSchema.safeParse({ ...base, phone: '1'.repeat(31) }).success).toBe(
+        false,
+      );
       expect(DiscoveredBusinessSchema.safeParse({ ...base, lat: 91 }).success).toBe(false);
       expect(DiscoveredBusinessSchema.safeParse({ ...base, name: 'A' }).success).toBe(false);
     });
@@ -669,32 +837,61 @@ describe('Validation Schemas (@revamp/validation)', () => {
       copyrightYear: 2014,
       assessedAt: '2026-09-28T10:00:00.000Z',
     };
-    const failed = { outcome: 'failed', failure: 'timeout', assessedAt: '2026-09-28T10:00:00.000Z' };
+    const failed = {
+      outcome: 'failed',
+      failure: 'timeout',
+      assessedAt: '2026-09-28T10:00:00.000Z',
+    };
 
     it('should accept an assessed site and a failed check', () => {
       expect(SiteAssessmentSchema.safeParse(assessed).success).toBe(true);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, copyrightYear: undefined, badSigns: [] }).success).toBe(true);
+      expect(
+        SiteAssessmentSchema.safeParse({ ...assessed, copyrightYear: undefined, badSigns: [] })
+          .success,
+      ).toBe(true);
       expect(SiteAssessmentSchema.safeParse(failed).success).toBe(true);
-      expect(SiteAssessmentSchema.safeParse({ ...failed, failure: 'http_error', httpStatus: 503 }).success).toBe(true);
+      expect(
+        SiteAssessmentSchema.safeParse({ ...failed, failure: 'http_error', httpStatus: 503 })
+          .success,
+      ).toBe(true);
     });
 
     it('should reject unknown verdicts, signs and failures, and duplicate signs', () => {
       expect(SiteAssessmentSchema.safeParse({ ...assessed, verdict: 'great' }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, verdictReason: 'looks_bad' }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, badSigns: ['ugly'] }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, badSigns: ['no_https', 'no_https'] }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, complexitySigns: ['huge'] }).success).toBe(false);
+      expect(
+        SiteAssessmentSchema.safeParse({ ...assessed, verdictReason: 'looks_bad' }).success,
+      ).toBe(false);
+      expect(SiteAssessmentSchema.safeParse({ ...assessed, badSigns: ['ugly'] }).success).toBe(
+        false,
+      );
+      expect(
+        SiteAssessmentSchema.safeParse({ ...assessed, badSigns: ['no_https', 'no_https'] }).success,
+      ).toBe(false);
+      expect(
+        SiteAssessmentSchema.safeParse({ ...assessed, complexitySigns: ['huge'] }).success,
+      ).toBe(false);
       expect(SiteAssessmentSchema.safeParse({ ...failed, failure: 'nope' }).success).toBe(false);
       expect(SiteAssessmentSchema.safeParse({ ...assessed, outcome: 'maybe' }).success).toBe(false);
     });
 
     it('should never accept a failed check without its reason, or a verdict without its evidence', () => {
-      expect(SiteAssessmentSchema.safeParse({ outcome: 'failed', assessedAt: failed.assessedAt }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, badSigns: undefined }).success).toBe(false);
+      expect(
+        SiteAssessmentSchema.safeParse({ outcome: 'failed', assessedAt: failed.assessedAt })
+          .success,
+      ).toBe(false);
+      expect(SiteAssessmentSchema.safeParse({ ...assessed, badSigns: undefined }).success).toBe(
+        false,
+      );
       // The verdict always carries its argument
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, verdictReason: undefined }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, signScore: undefined }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, assessedAt: 'yesterday' }).success).toBe(false);
+      expect(
+        SiteAssessmentSchema.safeParse({ ...assessed, verdictReason: undefined }).success,
+      ).toBe(false);
+      expect(SiteAssessmentSchema.safeParse({ ...assessed, signScore: undefined }).success).toBe(
+        false,
+      );
+      expect(SiteAssessmentSchema.safeParse({ ...assessed, assessedAt: 'yesterday' }).success).toBe(
+        false,
+      );
     });
 
     it('should enforce the numeric and URL bounds', () => {
@@ -702,24 +899,49 @@ describe('Validation Schemas (@revamp/validation)', () => {
       expect(SiteAssessmentSchema.safeParse({ ...assessed, httpStatus: 600 }).success).toBe(false);
       expect(SiteAssessmentSchema.safeParse({ ...assessed, responseMs: -1 }).success).toBe(false);
       expect(SiteAssessmentSchema.safeParse({ ...assessed, signScore: -1 }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, signScoreNeeded: 0 }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, verdict: 'poor', verdictReason: 'complex_few_signs', signScore: 1, signScoreNeeded: 3 }).success).toBe(true);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, internalPages: 1.5 }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, copyrightYear: 1989 }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, copyrightYear: 2101 }).success).toBe(false);
-      expect(SiteAssessmentSchema.safeParse({ ...assessed, finalUrl: 'ftp://clinic.lt/' }).success).toBe(false);
+      expect(SiteAssessmentSchema.safeParse({ ...assessed, signScoreNeeded: 0 }).success).toBe(
+        false,
+      );
+      expect(
+        SiteAssessmentSchema.safeParse({
+          ...assessed,
+          verdict: 'poor',
+          verdictReason: 'complex_few_signs',
+          signScore: 1,
+          signScoreNeeded: 3,
+        }).success,
+      ).toBe(true);
+      expect(SiteAssessmentSchema.safeParse({ ...assessed, internalPages: 1.5 }).success).toBe(
+        false,
+      );
+      expect(SiteAssessmentSchema.safeParse({ ...assessed, copyrightYear: 1989 }).success).toBe(
+        false,
+      );
+      expect(SiteAssessmentSchema.safeParse({ ...assessed, copyrightYear: 2101 }).success).toBe(
+        false,
+      );
+      expect(
+        SiteAssessmentSchema.safeParse({ ...assessed, finalUrl: 'ftp://clinic.lt/' }).success,
+      ).toBe(false);
     });
   });
 
   describe('ReverseGeocodeQuerySchema', () => {
     it('should coerce query-string coordinates and accept a language tag', () => {
-      expect(ReverseGeocodeQuerySchema.parse({ lat: '54.6872', lng: '25.2797', lang: 'be' })).toEqual({
+      expect(
+        ReverseGeocodeQuerySchema.parse({ lat: '54.6872', lng: '25.2797', lang: 'be' }),
+      ).toEqual({
         lat: 54.6872,
         lng: 25.2797,
         lang: 'be',
       });
-      expect(ReverseGeocodeQuerySchema.parse({ lat: '-90', lng: '180' })).toEqual({ lat: -90, lng: 180 });
-      expect(ReverseGeocodeQuerySchema.safeParse({ lat: 1, lng: 2, lang: 'pt-BR' }).success).toBe(true);
+      expect(ReverseGeocodeQuerySchema.parse({ lat: '-90', lng: '180' })).toEqual({
+        lat: -90,
+        lng: 180,
+      });
+      expect(ReverseGeocodeQuerySchema.safeParse({ lat: 1, lng: 2, lang: 'pt-BR' }).success).toBe(
+        true,
+      );
     });
 
     it('should reject out-of-range, missing, empty, and non-numeric coordinates', () => {
@@ -731,8 +953,12 @@ describe('Validation Schemas (@revamp/validation)', () => {
     });
 
     it('should reject malformed language tags', () => {
-      expect(ReverseGeocodeQuerySchema.safeParse({ lat: 1, lng: 2, lang: 'english!' }).success).toBe(false);
-      expect(ReverseGeocodeQuerySchema.safeParse({ lat: 1, lng: 2, lang: 'e' }).success).toBe(false);
+      expect(
+        ReverseGeocodeQuerySchema.safeParse({ lat: 1, lng: 2, lang: 'english!' }).success,
+      ).toBe(false);
+      expect(ReverseGeocodeQuerySchema.safeParse({ lat: 1, lng: 2, lang: 'e' }).success).toBe(
+        false,
+      );
     });
   });
 
@@ -740,16 +966,22 @@ describe('Validation Schemas (@revamp/validation)', () => {
     it('should accept 1 to 100 unique ids', () => {
       expect(ImportDiscoverySchema.safeParse({ externalIds: ['node/1'] }).success).toBe(true);
       expect(
-        ImportDiscoverySchema.safeParse({ externalIds: Array.from({ length: 100 }, (_, i) => `node/${i}`) }).success,
+        ImportDiscoverySchema.safeParse({
+          externalIds: Array.from({ length: 100 }, (_, i) => `node/${i}`),
+        }).success,
       ).toBe(true);
     });
 
     it('should reject empty, oversized, duplicate, and blank-id selections', () => {
       expect(ImportDiscoverySchema.safeParse({ externalIds: [] }).success).toBe(false);
       expect(
-        ImportDiscoverySchema.safeParse({ externalIds: Array.from({ length: 101 }, (_, i) => `node/${i}`) }).success,
+        ImportDiscoverySchema.safeParse({
+          externalIds: Array.from({ length: 101 }, (_, i) => `node/${i}`),
+        }).success,
       ).toBe(false);
-      expect(ImportDiscoverySchema.safeParse({ externalIds: ['node/1', 'node/1'] }).success).toBe(false);
+      expect(ImportDiscoverySchema.safeParse({ externalIds: ['node/1', 'node/1'] }).success).toBe(
+        false,
+      );
       expect(ImportDiscoverySchema.safeParse({ externalIds: [''] }).success).toBe(false);
       expect(ImportDiscoverySchema.safeParse({}).success).toBe(false);
     });
@@ -758,12 +990,17 @@ describe('Validation Schemas (@revamp/validation)', () => {
 
 describe('operatorLocale (REV-162)', () => {
   it('accepts the five dashboard languages only', () => {
-    for (const locale of ['en', 'ru', 'be', 'pl', 'lt']) expect(OperatorLocaleSchema.safeParse(locale).success).toBe(true);
-    for (const locale of ['de', 'PL', '']) expect(OperatorLocaleSchema.safeParse(locale).success).toBe(false);
+    for (const locale of ['en', 'ru', 'be', 'pl', 'lt'])
+      expect(OperatorLocaleSchema.safeParse(locale).success).toBe(true);
+    for (const locale of ['de', 'PL', ''])
+      expect(OperatorLocaleSchema.safeParse(locale).success).toBe(false);
   });
 
   const payloads = {
-    CreateLeadSchema: [CreateLeadSchema, { businessName: 'Falco', originalUrl: 'https://falco-dent.pl' }],
+    CreateLeadSchema: [
+      CreateLeadSchema,
+      { businessName: 'Falco', originalUrl: 'https://falco-dent.pl' },
+    ],
     ImportDiscoverySchema: [ImportDiscoverySchema, { externalIds: ['node/1'] }],
     GenerateMvpSchema: [GenerateMvpSchema, { auditId: 'a1' }],
     EditMvpSchema: [EditMvpSchema, { instruction: 'Make the header darker' }],
@@ -773,7 +1010,9 @@ describe('operatorLocale (REV-162)', () => {
     it(`${name} takes an optional, valid operatorLocale`, () => {
       expect(schema.safeParse(payload).success).toBe(true);
       const parsed = schema.safeParse({ ...payload, operatorLocale: 'pl' });
-      expect(parsed.success && (parsed.data as { operatorLocale?: string }).operatorLocale).toBe('pl');
+      expect(parsed.success && (parsed.data as { operatorLocale?: string }).operatorLocale).toBe(
+        'pl',
+      );
       expect(schema.safeParse({ ...payload, operatorLocale: 'de' }).success).toBe(false);
     });
   }

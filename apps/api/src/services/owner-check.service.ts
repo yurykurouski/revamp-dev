@@ -1,7 +1,18 @@
 import { createHmac } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns/promises';
-import { syncOwnerRequestWithAudit, createOwnerRequest, findOwnerRequestByViewToken } from '@revamp/db';
-import { OWNER_CONSENT_TEXT_VERSION, renderOwnerConsentText, type IOwnerAuditSummary, type IOwnerCheckCreated, type IOwnerCheckView, type OwnerRequestStatus } from '@revamp/shared-types';
+import {
+  syncOwnerRequestWithAudit,
+  createOwnerRequest,
+  findOwnerRequestByViewToken,
+} from '@revamp/db';
+import {
+  OWNER_CONSENT_TEXT_VERSION,
+  renderOwnerConsentText,
+  type IOwnerAuditSummary,
+  type IOwnerCheckCreated,
+  type IOwnerCheckView,
+  type OwnerRequestStatus,
+} from '@revamp/shared-types';
 import {
   OWNER_PREVIEW_REQUEST_STATUSES,
   OWNER_REQUEST_EXPIRABLE,
@@ -29,7 +40,8 @@ export type HostLookup = (host: string) => Promise<Array<{ address: string; fami
 const resolveHost: HostLookup = (host) => dnsLookup(host, { all: true });
 
 /** The secret the requester IP is hashed under, derived from JWT_SECRET so it needs no setting of its own */
-export const ipHashKey = (): string => createHmac('sha256', env.JWT_SECRET).update('owner-ip-hash').digest('hex');
+export const ipHashKey = (): string =>
+  createHmac('sha256', env.JWT_SECRET).update('owner-ip-hash').digest('hex');
 
 /**
  * The domain of a URL as the platform keys businesses (`normalizeDomain`), or undefined when it is not a public site
@@ -50,7 +62,8 @@ type AuditRecord = Awaited<ReturnType<typeof findAudit>>;
 const findAudit = (request: IOwnerRequestDocument) => Audit.findById(request.auditId).lean().exec();
 
 function auditSummary(audit: AuditRecord): IOwnerAuditSummary {
-  if (!audit) return { status: 'FAILED', measurementErrors: [], errorMessage: OWNER_AUDIT_FAILED_MESSAGE };
+  if (!audit)
+    return { status: 'FAILED', measurementErrors: [], errorMessage: OWNER_AUDIT_FAILED_MESSAGE };
   const done = audit.status === 'COMPLETED';
   return {
     status: audit.status,
@@ -64,7 +77,13 @@ function auditSummary(audit: AuditRecord): IOwnerAuditSummary {
 }
 
 /** The statuses with a finished audit, in which the owner may pick an address (REV-255) */
-const WITH_CONTACT_OPTIONS: readonly OwnerRequestStatus[] = ['AUDITED', 'CONFIRMATION_SENT', 'CONFIRMED', 'CONSENTED', 'WITHDRAWN'];
+const WITH_CONTACT_OPTIONS: readonly OwnerRequestStatus[] = [
+  'AUDITED',
+  'CONFIRMATION_SENT',
+  'CONFIRMED',
+  'CONSENTED',
+  'WITHDRAWN',
+];
 
 async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> {
   const audit = await findAudit(request);
@@ -77,21 +96,33 @@ async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> 
     city: request.city,
     expiresAt: request.expiresAt.toISOString(),
     audit: auditSummary(audit),
-    ...(WITH_CONTACT_OPTIONS.includes(request.status) ? { contactOptions: { ...(siteEmail ? { siteEmail } : {}), domain: request.domain } } : {}),
+    ...(WITH_CONTACT_OPTIONS.includes(request.status)
+      ? { contactOptions: { ...(siteEmail ? { siteEmail } : {}), domain: request.domain } }
+      : {}),
     ...(confirmation
       ? {
           confirmation: {
             email: confirmation.email,
             expiresAt: confirmation.expiresAt.toISOString(),
-            ...(confirmation.confirmedAt ? { confirmedAt: confirmation.confirmedAt.toISOString() } : {}),
+            ...(confirmation.confirmedAt
+              ? { confirmedAt: confirmation.confirmedAt.toISOString() }
+              : {}),
           },
         }
       : {}),
-    ...(request.preview && OWNER_PREVIEW_REQUEST_STATUSES.includes(request.status) ? { preview: ownerPreviewView(request.preview) } : {}),
+    ...(request.preview && OWNER_PREVIEW_REQUEST_STATUSES.includes(request.status)
+      ? { preview: ownerPreviewView(request.preview) }
+      : {}),
     // REV-257: the offer only while CONFIRMED, with the exact text that is stored on consent; the consent from then on.
     // Never a placement, lot, right or studio: the answer is the same whatever the consent did
     ...(request.status === 'CONFIRMED' && confirmation
-      ? { canConsent: true, consentOffer: { textVersion: OWNER_CONSENT_TEXT_VERSION, text: renderOwnerConsentText(OWNER_CONSENT_TEXT_VERSION, confirmation.email) } }
+      ? {
+          canConsent: true,
+          consentOffer: {
+            textVersion: OWNER_CONSENT_TEXT_VERSION,
+            text: renderOwnerConsentText(OWNER_CONSENT_TEXT_VERSION, confirmation.email),
+          },
+        }
       : {}),
     ...(request.consent && (request.status === 'CONSENTED' || request.status === 'WITHDRAWN')
       ? {
@@ -100,7 +131,9 @@ async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> 
             textVersion: request.consent.textVersion,
             email: request.consent.email,
             text: request.consent.text,
-            ...(request.consent.withdrawnAt ? { withdrawnAt: request.consent.withdrawnAt.toISOString() } : {}),
+            ...(request.consent.withdrawnAt
+              ? { withdrawnAt: request.consent.withdrawnAt.toISOString() }
+              : {}),
           },
         }
       : {}),
@@ -109,7 +142,8 @@ async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> 
   };
 }
 
-const invalidSite = (message = 'The URL is not valid') => new AppError(400, 'VALIDATION_ERROR', message);
+const invalidSite = (message = 'The URL is not valid') =>
+  new AppError(400, 'VALIDATION_ERROR', message);
 
 /**
  * What the owner may point the audit at: the origin of an http or https URL, on port 80 or 443 (or none), without user
@@ -117,7 +151,10 @@ const invalidSite = (message = 'The URL is not valid') => new AppError(400, 'VAL
  * The origin (scheme and host, no path, query or port) is what is stored as the business's URL, so a crafted URL cannot
  * be planted in the catalog.
  */
-export async function ownerSiteOrigin(rawUrl: string, lookup: HostLookup = resolveHost): Promise<{ origin: string; domain: string }> {
+export async function ownerSiteOrigin(
+  rawUrl: string,
+  lookup: HostLookup = resolveHost,
+): Promise<{ origin: string; domain: string }> {
   const domain = domainOfUrl(rawUrl);
   let url: URL;
   try {
@@ -125,7 +162,13 @@ export async function ownerSiteOrigin(rawUrl: string, lookup: HostLookup = resol
   } catch {
     throw invalidSite();
   }
-  if (!domain || (url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password || !['', '80', '443'].includes(url.port)) {
+  if (
+    !domain ||
+    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+    url.username ||
+    url.password ||
+    !['', '80', '443'].includes(url.port)
+  ) {
     throw invalidSite();
   }
   let addresses: Array<{ address: string }>;
@@ -140,14 +183,23 @@ export async function ownerSiteOrigin(rawUrl: string, lookup: HostLookup = resol
 }
 
 /** Starts or reuses the shared platform audit and records the owner's request; the raw view token is returned once */
-export async function createOwnerCheck(dto: CreateOwnerCheck, requesterIp: string, deps: { lookup?: HostLookup } = {}): Promise<IOwnerCheckCreated> {
+export async function createOwnerCheck(
+  dto: CreateOwnerCheck,
+  requesterIp: string,
+  deps: { lookup?: HostLookup } = {},
+): Promise<IOwnerCheckCreated> {
   const { origin, domain } = await ownerSiteOrigin(dto.url, deps.lookup);
   // Only an audit an earlier owner check used is reused (never a studio's lead audit or an admin or scan audit); when
   // the queue is down this throws 503 before any request is written, without the audit id the error carries
-  const audit = await requestPlatformAudit({ url: origin, businessName: domain, niche: dto.niche, city: dto.city }, AUDIT_ENQUEUE_TIMEOUT_MS, {
-    reuseCompleted: 'owner-checks',
-  }).catch((error: unknown) => {
-    if (error instanceof AppError && error.statusCode === 503) throw new AppError(503, error.code as 'AUDIT_QUEUE_UNAVAILABLE', error.message);
+  const audit = await requestPlatformAudit(
+    { url: origin, businessName: domain, niche: dto.niche, city: dto.city },
+    AUDIT_ENQUEUE_TIMEOUT_MS,
+    {
+      reuseCompleted: 'owner-checks',
+    },
+  ).catch((error: unknown) => {
+    if (error instanceof AppError && error.statusCode === 503)
+      throw new AppError(503, error.code as 'AUDIT_QUEUE_UNAVAILABLE', error.message);
     throw error;
   });
   const { request, viewToken } = await createOwnerRequest({
@@ -169,7 +221,9 @@ export async function createOwnerCheck(dto: CreateOwnerCheck, requesterIp: strin
  * (one answer for both)
  */
 export async function loadOwnerRequest(viewToken: string): Promise<IOwnerRequestDocument> {
-  let request = await findOwnerRequestByViewToken(viewToken, { expirable: OWNER_REQUEST_EXPIRABLE });
+  let request = await findOwnerRequestByViewToken(viewToken, {
+    expirable: OWNER_REQUEST_EXPIRABLE,
+  });
   if (!request) throw new AppError(404, 'OWNER_REQUEST_NOT_FOUND', 'Check not found');
   if (request.status === 'AUDITING') {
     const audit = await Audit.findById(request.auditId, { status: 1 }).lean().exec();

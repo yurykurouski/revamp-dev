@@ -28,7 +28,10 @@ export async function listMembers(auth: SessionClaims): Promise<IOrganizationMem
   return listOrganizationMembers(auth.organizationId);
 }
 
-export async function inviteMember(auth: SessionClaims, dto: CreateInvitationDto): Promise<ICreatedInvitation> {
+export async function inviteMember(
+  auth: SessionClaims,
+  dto: CreateInvitationDto,
+): Promise<ICreatedInvitation> {
   try {
     return await createInvitation({
       organizationId: auth.organizationId,
@@ -41,12 +44,20 @@ export async function inviteMember(auth: SessionClaims, dto: CreateInvitationDto
   }
 }
 
-export async function revokePendingInvitation(auth: SessionClaims, invitationId: string): Promise<void> {
+export async function revokePendingInvitation(
+  auth: SessionClaims,
+  invitationId: string,
+): Promise<void> {
   const revoked = await revokeInvitation({ organizationId: auth.organizationId, invitationId });
-  if (!revoked) throw new AppError(404, 'INVITATION_NOT_FOUND', 'There is no pending invitation with this id');
+  if (!revoked)
+    throw new AppError(404, 'INVITATION_NOT_FOUND', 'There is no pending invitation with this id');
 }
 
-export async function changeRole(auth: SessionClaims, userId: string, dto: ChangeMemberRoleDto): Promise<void> {
+export async function changeRole(
+  auth: SessionClaims,
+  userId: string,
+  dto: ChangeMemberRoleDto,
+): Promise<void> {
   try {
     await changeMemberRole({ organizationId: auth.organizationId, userId, role: dto.role });
   } catch (error) {
@@ -82,7 +93,11 @@ export async function acceptInvitation(auth: SessionClaims, token: string): Prom
   const user = await User.findById(auth.userId).exec();
   if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'The session is no longer valid');
   try {
-    const { organization, membership } = await acceptInvitationAsMember({ token, userId: auth.userId, userEmail: user.email });
+    const { organization, membership } = await acceptInvitationAsMember({
+      token,
+      userId: auth.userId,
+      userEmail: user.email,
+    });
     return toSession({ user, organization, membership });
   } catch (error) {
     return mapOrganizationError(error);
@@ -104,9 +119,14 @@ export async function joinWithPassword(token: string, password: string): Promise
   }
   const user = await User.findOne({ email: invitedEmail }).exec();
   const matches = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
-  if (!user || !matches) throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
+  if (!user || !matches)
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
   try {
-    const { organization, membership } = await acceptInvitationAsMember({ token, userId: user._id, userEmail: user.email });
+    const { organization, membership } = await acceptInvitationAsMember({
+      token,
+      userId: user._id,
+      userEmail: user.email,
+    });
     return toSession({ user, organization, membership });
   } catch (error) {
     return mapOrganizationError(error);

@@ -14,7 +14,8 @@ import { SuppressedAddress } from './models/SuppressedAddress.model.js';
  * address hash. `checkContactRights` lets the API and workers say at startup that it still has to run.
  */
 
-export const MIGRATE_CONTACT_RIGHTS_COMMAND = 'npm run migrate:contact-rights --workspace=@revamp/api';
+export const MIGRATE_CONTACT_RIGHTS_COMMAND =
+  'npm run migrate:contact-rights --workspace=@revamp/api';
 
 export interface ContactRightsMigrationReport {
   /** False for a dry run: nothing was written */
@@ -29,7 +30,10 @@ export interface ContactRightsMigrationReport {
 /** Leads that ended without outreach; `UNSUBSCRIBED` is handled as an opt-out */
 const CLOSED_STATUSES = ['REJECTED', 'AUDIT_FAILED'];
 
-const hasStudioAndBusiness = { tenantId: { $type: 'objectId' }, businessId: { $type: 'objectId' } } as const;
+const hasStudioAndBusiness = {
+  tenantId: { $type: 'objectId' },
+  businessId: { $type: 'objectId' },
+} as const;
 
 interface MigrationLead {
   _id: Types.ObjectId;
@@ -42,7 +46,8 @@ interface MigrationLead {
 }
 
 const byOldest = (a: MigrationLead, b: MigrationLead) =>
-  (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0) || String(a._id).localeCompare(String(b._id));
+  (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0) ||
+  String(a._id).localeCompare(String(b._id));
 
 /** Plans and, with `apply`, runs the migration. Idempotent: a second run finds nothing to do */
 export async function migrateContactRights(options: {
@@ -51,9 +56,20 @@ export async function migrateContactRights(options: {
   now?: Date;
 }): Promise<ContactRightsMigrationReport> {
   const now = options.now ?? new Date();
-  const leads = (await Lead.find(hasStudioAndBusiness, { tenantId: 1, businessId: 1, status: 1, contactEmail: 1, createdAt: 1, updatedAt: 1 }).lean()) as unknown as MigrationLead[];
+  const leads = (await Lead.find(hasStudioAndBusiness, {
+    tenantId: 1,
+    businessId: 1,
+    status: 1,
+    contactEmail: 1,
+    createdAt: 1,
+    updatedAt: 1,
+  }).lean()) as unknown as MigrationLead[];
   const byBusiness = new Map<string, MigrationLead[]>();
-  for (const lead of leads) byBusiness.set(String(lead.businessId), [...(byBusiness.get(String(lead.businessId)) ?? []), lead]);
+  for (const lead of leads)
+    byBusiness.set(String(lead.businessId), [
+      ...(byBusiness.get(String(lead.businessId)) ?? []),
+      lead,
+    ]);
   const businesses = await Business.find(
     { _id: { $in: [...byBusiness.keys()].map((id) => new Types.ObjectId(id)) } },
     { contactHold: 1, optedOutAt: 1 },
@@ -68,18 +84,36 @@ export async function migrateContactRights(options: {
     const group = (byBusiness.get(String(business._id)) ?? []).sort(byOldest);
     const unsubscribed = group.filter((lead) => lead.status === 'UNSUBSCRIBED');
     if (unsubscribed.length > 0) {
-      if (!business.optedOutAt) optOuts.push({ businessId: business._id, at: new Date(Math.min(...unsubscribed.map((lead) => (lead.updatedAt ?? lead.createdAt ?? now).getTime()))) });
-      for (const lead of unsubscribed) if (lead.contactEmail) hashes.add(hashAddress(lead.contactEmail));
+      if (!business.optedOutAt)
+        optOuts.push({
+          businessId: business._id,
+          at: new Date(
+            Math.min(
+              ...unsubscribed.map((lead) => (lead.updatedAt ?? lead.createdAt ?? now).getTime()),
+            ),
+          ),
+        });
+      for (const lead of unsubscribed)
+        if (lead.contactEmail) hashes.add(hashAddress(lead.contactEmail));
     }
     if (business.contactHold || business.optedOutAt || unsubscribed.length > 0) continue;
     // A closed lead (rejected, audit failed) never keeps the right: it would block another studio's live pipeline
     const [kept, ...others] = group.filter((lead) => !CLOSED_STATUSES.includes(lead.status ?? ''));
     if (!kept) continue;
     grants.push({ lead: kept });
-    if (others.length > 0) conflicts.push({ businessId: String(business._id), keptLeadId: String(kept._id), otherLeadIds: others.map((lead) => String(lead._id)) });
+    if (others.length > 0)
+      conflicts.push({
+        businessId: String(business._id),
+        keptLeadId: String(kept._id),
+        otherLeadIds: others.map((lead) => String(lead._id)),
+      });
   }
 
-  const known = new Set((await SuppressedAddress.find({ hash: { $in: [...hashes] } }, { hash: 1 }).lean()).map((a) => a.hash));
+  const known = new Set(
+    (await SuppressedAddress.find({ hash: { $in: [...hashes] } }, { hash: 1 }).lean()).map(
+      (a) => a.hash,
+    ),
+  );
   const missingHashes = [...hashes].filter((hash) => !known.has(hash));
 
   const report: ContactRightsMigrationReport = {
@@ -92,7 +126,10 @@ export async function migrateContactRights(options: {
   if (!options.apply) return report;
 
   for (const { businessId, at } of optOuts) {
-    await Business.updateOne({ _id: businessId, optedOutAt: { $exists: false } }, { $set: { optedOutAt: at } });
+    await Business.updateOne(
+      { _id: businessId, optedOutAt: { $exists: false } },
+      { $set: { optedOutAt: at } },
+    );
   }
   for (const hash of missingHashes) {
     await SuppressedAddress.updateOne({ hash }, { $setOnInsert: { hash } }, { upsert: true });
@@ -117,7 +154,18 @@ export async function checkContactRights(connection: mongoose.Connection): Promi
     .collection('businesses')
     .aggregate<{ count: number }>([
       { $match: { contactHold: { $exists: false }, optedOutAt: { $exists: false } } },
-      { $lookup: { from: 'leads', localField: '_id', foreignField: 'businessId', pipeline: [{ $match: { tenantId: { $type: 'objectId' }, status: { $nin: CLOSED_STATUSES } } }, { $limit: 1 }], as: 'studioLeads' } },
+      {
+        $lookup: {
+          from: 'leads',
+          localField: '_id',
+          foreignField: 'businessId',
+          pipeline: [
+            { $match: { tenantId: { $type: 'objectId' }, status: { $nin: CLOSED_STATUSES } } },
+            { $limit: 1 },
+          ],
+          as: 'studioLeads',
+        },
+      },
       { $match: { studioLeads: { $ne: [] } } },
       { $count: 'count' },
     ])

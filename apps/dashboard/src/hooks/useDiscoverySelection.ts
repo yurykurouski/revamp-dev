@@ -23,7 +23,13 @@ import {
  * and opening an existing lead. Selection and the "show" toggles are local; the assessment filter and
  * sort live in the discovery store (REV-98).
  */
-export function useDiscoverySelection({ jobId, candidates }: { jobId: string; candidates: IDiscoveryJobResult['candidates'] }) {
+export function useDiscoverySelection({
+  jobId,
+  candidates,
+}: {
+  jobId: string;
+  candidates: IDiscoveryJobResult['candidates'];
+}) {
   const { t } = useTranslation();
   const importMutation = useImportDiscoveryMutation(jobId);
   const closeDiscovery = useDiscoveryStore((s) => s.close);
@@ -39,13 +45,18 @@ export function useDiscoverySelection({ jobId, candidates }: { jobId: string; ca
   const assessmentCounts = useMemo(() => countAssessments(candidates), [candidates]);
 
   // New businesses start selected unless rated poor; imported ones drop out as polling marks them existing_lead
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(defaultSelection(candidates)));
+  const [selected, setSelected] = useState<Set<string>>(
+    () => new Set(defaultSelection(candidates)),
+  );
   const [showExisting, setShowExisting] = useState(false);
   const [showSkipped, setShowSkipped] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
 
   const rows = useMemo(() => {
-    const visible = filterByAssessment(visibleCandidates(candidates, { showExisting, showSkipped }), assessmentFilter);
+    const visible = filterByAssessment(
+      visibleCandidates(candidates, { showExisting, showSkipped }),
+      assessmentFilter,
+    );
     return sortBest ? sortByAssessment(visible) : visible;
   }, [candidates, showExisting, showSkipped, assessmentFilter, sortBest]);
 

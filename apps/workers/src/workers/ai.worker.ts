@@ -26,7 +26,15 @@ export const createAiWorker = (): Worker => {
   const worker = new Worker<IAiGenerationJobData>(
     QUEUE_NAMES.AI_GENERATION,
     async (job: Job<IAiGenerationJobData>) => {
-      const { leadId, auditId, forceRegenerate = false, previousStatus, provider, model, operatorLocale } = job.data;
+      const {
+        leadId,
+        auditId,
+        forceRegenerate = false,
+        previousStatus,
+        provider,
+        model,
+        operatorLocale,
+      } = job.data;
       console.log(
         `[AiWorker] Designing the MVP page for leadId: ${leadId}, auditId: ${auditId}` +
           (forceRegenerate ? ' (regenerating)' : '') +
@@ -49,7 +57,10 @@ export const createAiWorker = (): Worker => {
       // 1. Transition Lead status to GENERATING (the API usually did already). A lead that was
       // rejected or moved on since the job was queued is not generated for (REV-62)
       const generating = await Lead.findOneAndUpdate(
-        withTenant(tenant, { _id: leadId, status: { $in: leadStatusesInto('GENERATING', { includeSelf: true }) } }),
+        withTenant(tenant, {
+          _id: leadId,
+          status: { $in: leadStatusesInto('GENERATING', { includeSelf: true }) },
+        }),
         { $set: { status: 'GENERATING' } },
       ).exec();
       if (!generating) {
@@ -65,7 +76,9 @@ export const createAiWorker = (): Worker => {
       const leadData = (lead.toObject ? lead.toObject() : lead) as unknown as ILead;
       const { brief, finish } = pageContext(leadData, auditData);
       const screenshot = await desktopCapture(auditData.screenshotUrls?.desktopFull);
-      const generator = provider ? new MvpPageGenerator({ provider, model }) : defaultPageGenerator();
+      const generator = provider
+        ? new MvpPageGenerator({ provider, model })
+        : defaultPageGenerator();
       // A Regenerate sends the operator's language; the automatic first generation uses the one the lead was added in (REV-162)
       const locale = operatorLocale ?? leadData.operatorLocale;
       const result = await generator.generate({
@@ -79,7 +92,12 @@ export const createAiWorker = (): Worker => {
         console.warn(`[AiWorker] No page for lead ${leadId}: ${result.reason}: ${result.message}`);
         // An unreachable model may answer on the job's next attempt; a missing model or a rejected page will not
         if (result.reason === 'call_failed') throw new Error(result.message);
-        throw new MvpPageUnavailableError({ code: 'MVP_PAGE_UNAVAILABLE', reason: result.reason, message: result.message.slice(0, 300), at: new Date() });
+        throw new MvpPageUnavailableError({
+          code: 'MVP_PAGE_UNAVAILABLE',
+          reason: result.reason,
+          message: result.message.slice(0, 300),
+          at: new Date(),
+        });
       }
 
       // 3. The deploy job finishes, publishes and measures the page and moves the lead to NEEDS_APPROVAL
@@ -106,7 +124,9 @@ export const createAiWorker = (): Worker => {
         },
       });
       const reviewed = result.review ? `, self-review ${result.review.outcome}` : '';
-      console.log(`[AiWorker] Page designed for ${lead.businessName} in ${result.attempts} attempt(s)${reviewed}; deploy job dispatched.`);
+      console.log(
+        `[AiWorker] Page designed for ${lead.businessName} in ${result.attempts} attempt(s)${reviewed}; deploy job dispatched.`,
+      );
 
       return {
         success: true,

@@ -101,7 +101,9 @@ const MAX_LEAD_PAGES = 50;
  * Loads every lead matching the filters by walking the API's pages; the Kanban and the table both
  * need the full set, not the API's default first page of 20 (REV-43)
  */
-export async function fetchAllLeadPages(filters?: LeadListFilters): Promise<{ leads: ILeadItem[]; total: number }> {
+export async function fetchAllLeadPages(
+  filters?: LeadListFilters,
+): Promise<{ leads: ILeadItem[]; total: number }> {
   const leads: ILeadItem[] = [];
   let total = 0;
 
@@ -109,7 +111,8 @@ export async function fetchAllLeadPages(filters?: LeadListFilters): Promise<{ le
     const params = new URLSearchParams({ page: String(page), limit: String(LEADS_PAGE_SIZE) });
     if (filters?.status && filters.status !== 'ALL') params.append('status', filters.status);
     if (filters?.niche && filters.niche !== 'ALL') params.append('niche', filters.niche);
-    if (filters?.complexity && filters.complexity !== 'ALL') params.append('complexity', filters.complexity);
+    if (filters?.complexity && filters.complexity !== 'ALL')
+      params.append('complexity', filters.complexity);
     const search = filters?.search?.trim();
     if (search) params.append('search', search);
 
@@ -135,7 +138,9 @@ export async function fetchAllLeadPages(filters?: LeadListFilters): Promise<{ le
 
 /** Pipeline-wide counts by status, independent of the list filters (REV-43); feeds the rail's Needs-you badge (REV-76) */
 export async function fetchLeadStats(): Promise<ILeadStats> {
-  const res = await authFetch(`${API_BASE_URL}/leads/stats`, { headers: { Accept: 'application/json' } });
+  const res = await authFetch(`${API_BASE_URL}/leads/stats`, {
+    headers: { Accept: 'application/json' },
+  });
   return readDataOrThrow<ILeadStats>(res);
 }
 

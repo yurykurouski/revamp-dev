@@ -8,10 +8,18 @@ import { signSessionToken } from '../../services/token.js';
 
 vi.mock('../../services/membership.service.js', () => ({ findMembershipRole: vi.fn() }));
 
-const claims = { userId: '5eed00000000000000000001', organizationId: '5eed00000000000000000002', role: 'owner' as const };
+const claims = {
+  userId: '5eed00000000000000000001',
+  organizationId: '5eed00000000000000000002',
+  role: 'owner' as const,
+};
 
 /** Runs a middleware and waits for it to call next (the guards are async) */
-const run = async (middleware: RequestHandler, headers: Record<string, string> = {}, extra: Partial<Request> = {}) => {
+const run = async (
+  middleware: RequestHandler,
+  headers: Record<string, string> = {},
+  extra: Partial<Request> = {},
+) => {
   const req = { headers, method: 'GET', path: '/', ...extra } as unknown as Request;
   let next!: ReturnType<typeof vi.fn>;
   await new Promise<void>((resolve) => {
@@ -56,7 +64,9 @@ describe('requireAuth (REV-206, REV-207)', () => {
   });
 
   it('accepts the scheme in any letter case', async () => {
-    const { next } = await run(requireAuth, { authorization: `bearer ${signSessionToken(claims)}` });
+    const { next } = await run(requireAuth, {
+      authorization: `bearer ${signSessionToken(claims)}`,
+    });
     expect(next).toHaveBeenCalledWith();
   });
 
@@ -67,11 +77,14 @@ describe('requireAuth (REV-206, REV-207)', () => {
     expect(req.auth).toBeUndefined();
   });
 
-  it.each<OrganizationRole>(['owner', 'operator', 'viewer'])('takes the role from the database, not the token: %s', async (role) => {
-    vi.mocked(findMembershipRole).mockResolvedValue(role);
-    const { req } = await run(requireAuth, bearer());
-    expect(req.auth?.role).toBe(role);
-  });
+  it.each<OrganizationRole>(['owner', 'operator', 'viewer'])(
+    'takes the role from the database, not the token: %s',
+    async (role) => {
+      vi.mocked(findMembershipRole).mockResolvedValue(role);
+      const { req } = await run(requireAuth, bearer());
+      expect(req.auth?.role).toBe(role);
+    },
+  );
 
   it('passes a database failure on to the error handler instead of hanging or granting access', async () => {
     const failure = new Error('mongo down');
@@ -109,15 +122,23 @@ const forbidden = (next: ReturnType<typeof vi.fn>) => {
 };
 
 const asRole = (role: OrganizationRole | undefined, method: string) =>
-  ({ headers: {}, method, path: '/', auth: role ? { ...claims, role } : undefined }) as unknown as Partial<Request>;
+  ({
+    headers: {},
+    method,
+    path: '/',
+    auth: role ? { ...claims, role } : undefined,
+  }) as unknown as Partial<Request>;
 
 describe('requireWriter (REV-207)', () => {
-  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('lets an owner and an operator %s, and refuses a viewer with 403 FORBIDDEN', async (method) => {
-    for (const role of ['owner', 'operator'] as const) {
-      expect((await run(requireWriter, {}, asRole(role, method))).next).toHaveBeenCalledWith();
-    }
-    forbidden((await run(requireWriter, {}, asRole('viewer', method))).next);
-  });
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+    'lets an owner and an operator %s, and refuses a viewer with 403 FORBIDDEN',
+    async (method) => {
+      for (const role of ['owner', 'operator'] as const) {
+        expect((await run(requireWriter, {}, asRole(role, method))).next).toHaveBeenCalledWith();
+      }
+      forbidden((await run(requireWriter, {}, asRole('viewer', method))).next);
+    },
+  );
 
   it.each(['GET', 'HEAD', 'OPTIONS'])('lets a viewer %s', async (method) => {
     expect((await run(requireWriter, {}, asRole('viewer', method))).next).toHaveBeenCalledWith();

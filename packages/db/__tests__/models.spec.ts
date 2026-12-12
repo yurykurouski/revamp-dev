@@ -11,14 +11,20 @@ import { ContactRight } from '../src/models/ContactRight.model.js';
 import { SuppressedAddress } from '../src/models/SuppressedAddress.model.js';
 
 describe('Mongoose Models (Lead, Audit, EmailCampaign & AnalyticsEvent)', () => {
-
   describe('Lead Model', () => {
     it('accepts a valid outreachError and rejects an unknown code (REV-226)', () => {
       const base = { businessName: 'A', originalUrl: 'https://a.pl', domain: 'a.pl' };
       const error = { code: 'CONTACT_RIGHT_EXPIRED', message: 'Ended', at: new Date() };
       expect(new Lead({ ...base, outreachError: error }).validateSync()).toBeUndefined();
-      expect(new Lead({ ...base, outreachError: { ...error, code: 'CONTACT_OPTED_OUT' } }).validateSync()).toBeUndefined();
-      expect(new Lead({ ...base, outreachError: { ...error, code: 'NOPE' } }).validateSync()).toBeDefined();
+      expect(
+        new Lead({
+          ...base,
+          outreachError: { ...error, code: 'CONTACT_OPTED_OUT' },
+        }).validateSync(),
+      ).toBeUndefined();
+      expect(
+        new Lead({ ...base, outreachError: { ...error, code: 'NOPE' } }).validateSync(),
+      ).toBeDefined();
     });
 
     it('should create valid lead document instance with defaults', () => {
@@ -37,9 +43,15 @@ describe('Mongoose Models (Lead, Audit, EmailCampaign & AnalyticsEvent)', () => 
     });
 
     it('should accept the real_estate niche and reject unknown niches (REV-106)', () => {
-      const base = { businessName: 'Home Realty', originalUrl: 'https://home.example.com', domain: 'home.example.com' };
+      const base = {
+        businessName: 'Home Realty',
+        originalUrl: 'https://home.example.com',
+        domain: 'home.example.com',
+      };
       expect(new Lead({ ...base, niche: 'real_estate' }).validateSync()).toBeUndefined();
-      expect(new Lead({ ...base, niche: 'space_exploration' }).validateSync()?.errors['niche']).toBeDefined();
+      expect(
+        new Lead({ ...base, niche: 'space_exploration' }).validateSync()?.errors['niche'],
+      ).toBeDefined();
     });
 
     it('should fail validation when required fields are missing', () => {
@@ -55,17 +67,33 @@ describe('Mongoose Models (Lead, Audit, EmailCampaign & AnalyticsEvent)', () => 
     });
 
     it('keeps why the generation could not make the rebuild (REV-132)', () => {
-      const generationFailure = { code: 'MVP_REBUILD_UNAVAILABLE', reason: 'grouping:not_configured', at: new Date('2026-10-04T12:00:00Z') };
-      const lead = new Lead({ businessName: 'A', originalUrl: 'https://a.pl', domain: 'a.pl', generationError: 'x', generationFailure });
+      const generationFailure = {
+        code: 'MVP_REBUILD_UNAVAILABLE',
+        reason: 'grouping:not_configured',
+        at: new Date('2026-10-04T12:00:00Z'),
+      };
+      const lead = new Lead({
+        businessName: 'A',
+        originalUrl: 'https://a.pl',
+        domain: 'a.pl',
+        generationError: 'x',
+        generationFailure,
+      });
       expect(lead.toObject().generationFailure).toEqual(generationFailure);
     });
 
     it('keeps the operator locale and refuses one the dashboard has not (REV-162)', () => {
-      const base = { businessName: 'Falco', originalUrl: 'https://falco-dent.pl', domain: 'falco-dent.pl' };
+      const base = {
+        businessName: 'Falco',
+        originalUrl: 'https://falco-dent.pl',
+        domain: 'falco-dent.pl',
+      };
       const lead = new Lead({ ...base, operatorLocale: 'pl' });
       expect(lead.validateSync()).toBeUndefined();
       expect(lead.toObject().operatorLocale).toBe('pl');
-      expect(new Lead({ ...base, operatorLocale: 'de' }).validateSync()?.errors['operatorLocale']).toBeDefined();
+      expect(
+        new Lead({ ...base, operatorLocale: 'de' }).validateSync()?.errors['operatorLocale'],
+      ).toBeDefined();
     });
 
     it('should transform _id to id and remove __v in toJSON', () => {
@@ -114,9 +142,19 @@ describe('Mongoose Models (Lead, Audit, EmailCampaign & AnalyticsEvent)', () => 
     });
 
     it('requires every standards check once the checks are stored (REV-102)', () => {
-      const checks = { https: true, viewport: true, title: true, favicon: false, structuredData: false, openGraph: true };
+      const checks = {
+        https: true,
+        viewport: true,
+        title: true,
+        favicon: false,
+        structuredData: false,
+        openGraph: true,
+      };
       const audit = new Audit({ leadId: new mongoose.Types.ObjectId(), standardsChecks: checks });
-      const partial = new Audit({ leadId: new mongoose.Types.ObjectId(), standardsChecks: { https: true } });
+      const partial = new Audit({
+        leadId: new mongoose.Types.ObjectId(),
+        standardsChecks: { https: true },
+      });
 
       expect(audit.validateSync()).toBeUndefined();
       expect(audit.toObject().standardsChecks).toEqual(checks);
@@ -145,7 +183,9 @@ describe('Mongoose Models (Lead, Audit, EmailCampaign & AnalyticsEvent)', () => 
     it("accepts a 'design' measurement error for a templated critique (REV-101)", () => {
       const audit = new Audit({
         leadId: new mongoose.Types.ObjectId(),
-        measurementErrors: [{ measurement: 'design', message: 'The Vision model gave no valid critique' }],
+        measurementErrors: [
+          { measurement: 'design', message: 'The Vision model gave no valid critique' },
+        ],
       });
       const unknown = new Audit({
         leadId: new mongoose.Types.ObjectId(),
@@ -177,9 +217,7 @@ describe('Mongoose Models (Lead, Audit, EmailCampaign & AnalyticsEvent)', () => 
           ],
         },
         designCritique: {
-          criticalFlaws: [
-            { title: 'No CTA', impact: 'Low conversion', recommendation: 'Add CTA' },
-          ],
+          criticalFlaws: [{ title: 'No CTA', impact: 'Low conversion', recommendation: 'Add CTA' }],
         },
       });
 
@@ -257,21 +295,48 @@ describe('Mongoose Models (Lead, Audit, EmailCampaign & AnalyticsEvent)', () => 
   });
 
   describe('MvpProject Model', () => {
-
     it('keeps the design changes on a version (REV-162)', () => {
-      const changes = [{ change: 'Moved the services up', reason: 'Visitors see the offer first.' }];
+      const changes = [
+        { change: 'Moved the services up', reason: 'Visitors see the offer first.' },
+      ];
       const doc = new MvpProject({
         auditId: new mongoose.Types.ObjectId(),
         leadId: new mongoose.Types.ObjectId(),
         previewSlug: 's',
-        versions: [{ n: 1, kind: 'generate', storagePath: 'v/s/versions/1.html', createdAt: new Date(), changes }],
+        versions: [
+          {
+            n: 1,
+            kind: 'generate',
+            storagePath: 'v/s/versions/1.html',
+            createdAt: new Date(),
+            changes,
+          },
+        ],
       });
       expect(doc.toObject().versions?.[0]?.changes).toEqual(changes);
     });
 
     it('validates a model-designed page without the old copy and palette, and keeps its page fields (REV-138)', () => {
-      const theme = { primary: '#0a5c8a', accent: '#f2a900', bg: '#ffffff', surface: '#f5f7fa', text: '#111111', fontHeading: 'serif', fontBody: 'sans-serif' };
-      const versions = [{ n: 1, kind: 'generate', jobId: '42', provider: 'claude-cli', model: 'sonnet', storagePath: 'v/s/versions/1.html', createdAt: new Date('2026-10-10T10:00:00Z') }];
+      const theme = {
+        primary: '#0a5c8a',
+        accent: '#f2a900',
+        bg: '#ffffff',
+        surface: '#f5f7fa',
+        text: '#111111',
+        fontHeading: 'serif',
+        fontBody: 'sans-serif',
+      };
+      const versions = [
+        {
+          n: 1,
+          kind: 'generate',
+          jobId: '42',
+          provider: 'claude-cli',
+          model: 'sonnet',
+          storagePath: 'v/s/versions/1.html',
+          createdAt: new Date('2026-10-10T10:00:00Z'),
+        },
+      ];
       const grounding = [{ kind: 'number', text: '15', context: 'Ponad 15 lat' }];
       const doc = new MvpProject({
         auditId: new mongoose.Types.ObjectId(),
@@ -296,7 +361,10 @@ describe('Mongoose Models (Lead, Audit, EmailCampaign & AnalyticsEvent)', () => 
   });
   describe('Studio sender and simulated outbox (REV-221)', () => {
     it('Organization accepts a sender and lowercases the address', () => {
-      const org = new Organization({ name: 'Studio', sender: { name: 'Studio A', address: 'Hello@Studio-A.test' } });
+      const org = new Organization({
+        name: 'Studio',
+        sender: { name: 'Studio A', address: 'Hello@Studio-A.test' },
+      });
       expect(org.validateSync()).toBeUndefined();
       expect(org.sender?.address).toBe('hello@studio-a.test');
     });
@@ -315,8 +383,14 @@ describe('Mongoose Models (Lead, Audit, EmailCampaign & AnalyticsEvent)', () => 
     };
 
     it('EmailCampaign accepts deliveryMode SIMULATED and rejects REAL', () => {
-      expect(new EmailCampaign({ ...campaignBase, deliveryMode: 'SIMULATED' }).validateSync()).toBeUndefined();
-      expect(new EmailCampaign({ ...campaignBase, deliveryMode: 'REAL' }).validateSync()?.errors['deliveryMode']).toBeDefined();
+      expect(
+        new EmailCampaign({ ...campaignBase, deliveryMode: 'SIMULATED' }).validateSync(),
+      ).toBeUndefined();
+      expect(
+        new EmailCampaign({ ...campaignBase, deliveryMode: 'REAL' }).validateSync()?.errors[
+          'deliveryMode'
+        ],
+      ).toBeDefined();
     });
 
     it('EmailCampaign outbox.headers round-trips as a Map', () => {
@@ -335,41 +409,78 @@ describe('Mongoose Models (Lead, Audit, EmailCampaign & AnalyticsEvent)', () => 
       });
       expect(campaign.validateSync()).toBeUndefined();
       expect(campaign.outbox?.headers).toBeInstanceOf(Map);
-      expect(campaign.outbox?.headers.get('List-Unsubscribe-Post')).toBe('List-Unsubscribe=One-Click');
-      expect(Object.fromEntries(campaign.outbox!.headers)).toEqual({ 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' });
+      expect(campaign.outbox?.headers.get('List-Unsubscribe-Post')).toBe(
+        'List-Unsubscribe=One-Click',
+      );
+      expect(Object.fromEntries(campaign.outbox!.headers)).toEqual({
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      });
     });
   });
   describe('Contact registry models (REV-224)', () => {
-    const ids = () => ({ tenantId: new mongoose.Types.ObjectId(), businessId: new mongoose.Types.ObjectId(), leadId: new mongoose.Types.ObjectId() });
-    const dates = { grantedAt: new Date('2026-11-01T00:00:00Z'), expiresAt: new Date('2026-11-15T00:00:00Z'), cooldownUntil: new Date('2026-12-15T00:00:00Z') };
+    const ids = () => ({
+      tenantId: new mongoose.Types.ObjectId(),
+      businessId: new mongoose.Types.ObjectId(),
+      leadId: new mongoose.Types.ObjectId(),
+    });
+    const dates = {
+      grantedAt: new Date('2026-11-01T00:00:00Z'),
+      expiresAt: new Date('2026-11-15T00:00:00Z'),
+      cooldownUntil: new Date('2026-12-15T00:00:00Z'),
+    };
 
     it('ContactRight is valid with every required field', () => {
-      expect(new ContactRight({ ...ids(), ...dates, source: 'ADD_LEAD' }).validateSync()).toBeUndefined();
+      expect(
+        new ContactRight({ ...ids(), ...dates, source: 'ADD_LEAD' }).validateSync(),
+      ).toBeUndefined();
     });
 
     it('ContactRight requires studio, business, lead and the three dates', () => {
       const errors = new ContactRight({ source: 'ADD_LEAD' }).validateSync()?.errors ?? {};
-      for (const field of ['tenantId', 'businessId', 'leadId', 'grantedAt', 'expiresAt', 'cooldownUntil']) expect(errors[field]).toBeDefined();
+      for (const field of [
+        'tenantId',
+        'businessId',
+        'leadId',
+        'grantedAt',
+        'expiresAt',
+        'cooldownUntil',
+      ])
+        expect(errors[field]).toBeDefined();
     });
 
     it('ContactRight rejects an unknown source', () => {
-      expect(new ContactRight({ ...ids(), ...dates, source: 'GIFT' }).validateSync()?.errors['source']).toBeDefined();
+      expect(
+        new ContactRight({ ...ids(), ...dates, source: 'GIFT' }).validateSync()?.errors['source'],
+      ).toBeDefined();
     });
 
     it('SuppressedAddress accepts a sha-256 hex and rejects anything else', () => {
       expect(new SuppressedAddress({ hash: 'a'.repeat(64) }).validateSync()).toBeUndefined();
-      expect(new SuppressedAddress({ hash: 'owner@example.com' }).validateSync()?.errors['hash']).toBeDefined();
-      expect(new SuppressedAddress({ hash: 'A'.repeat(64) }).validateSync()?.errors['hash']).toBeDefined();
+      expect(
+        new SuppressedAddress({ hash: 'owner@example.com' }).validateSync()?.errors['hash'],
+      ).toBeDefined();
+      expect(
+        new SuppressedAddress({ hash: 'A'.repeat(64) }).validateSync()?.errors['hash'],
+      ).toBeDefined();
     });
 
     it('Business accepts contactHold and optedOutAt', () => {
-      const hold = { rightId: new mongoose.Types.ObjectId(), tenantId: new mongoose.Types.ObjectId(), expiresAt: dates.expiresAt, cooldownUntil: dates.cooldownUntil };
-      const business = new Business({ domain: 'a.example', originalUrl: 'https://a.example', businessName: 'A', contactHold: hold, optedOutAt: dates.grantedAt });
+      const hold = {
+        rightId: new mongoose.Types.ObjectId(),
+        tenantId: new mongoose.Types.ObjectId(),
+        expiresAt: dates.expiresAt,
+        cooldownUntil: dates.cooldownUntil,
+      };
+      const business = new Business({
+        domain: 'a.example',
+        originalUrl: 'https://a.example',
+        businessName: 'A',
+        contactHold: hold,
+        optedOutAt: dates.grantedAt,
+      });
       expect(business.validateSync()).toBeUndefined();
       expect(business.toObject().contactHold).toEqual(hold);
       expect(business.optedOutAt).toEqual(dates.grantedAt);
     });
   });
 });
-
-

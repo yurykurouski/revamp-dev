@@ -27,7 +27,11 @@ const audit: IAuditDetail = {
 const fullMvp: IMvpProjectDetail = {
   leadId: 'lead-1',
   fullPreviewUrl: 'http://localhost:9000/revamp-demos/v/demo/index.html',
-  performance: { webVitals: { lcp: 1400, cls: 0.02 }, host: 'demo.example', measuredAt: '2026-10-10T12:00:00.000Z' },
+  performance: {
+    webVitals: { lcp: 1400, cls: 0.02 },
+    host: 'demo.example',
+    measuredAt: '2026-10-10T12:00:00.000Z',
+  },
   completenessReport: {
     status: 'verified',
     hasCriticalIssues: true,
@@ -43,7 +47,8 @@ const render = (mvp: IMvpProjectDetail | null, auditDetail: IAuditDetail | null 
   renderToStaticMarkup(React.createElement(MvpChangeSummary, { mvp, audit: auditDetail }));
 
 /** The rendered text without tags, so assertions read like the screen */
-const textOf = (html: string) => html.replace(/<style[^>]*>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, '|');
+const textOf = (html: string) =>
+  html.replace(/<style[^>]*>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, '|');
 
 describe('MvpChangeSummary: measured facts only (REV-140)', () => {
   afterEach(() => {
@@ -63,7 +68,17 @@ describe('MvpChangeSummary: measured facts only (REV-140)', () => {
   });
 
   it('says why the speed was not measured', () => {
-    const text = textOf(render({ ...fullMvp, performance: { webVitals: {}, host: 'demo.example', measuredAt: '2026-10-10T12:00:00.000Z', error: 'navigation timeout' } }));
+    const text = textOf(
+      render({
+        ...fullMvp,
+        performance: {
+          webVitals: {},
+          host: 'demo.example',
+          measuredAt: '2026-10-10T12:00:00.000Z',
+          error: 'navigation timeout',
+        },
+      }),
+    );
     expect(text).toContain('speed was not measured: navigation timeout');
   });
 
@@ -80,14 +95,22 @@ describe('MvpChangeSummary: measured facts only (REV-140)', () => {
   });
 
   it('shows no layout, copy, palette or critique', () => {
-    const text = textOf(render({ ...fullMvp, layout: { variant: 'editorial', reasons: ['rule:professional_niche'] }, provider: 'deterministic' } as IMvpProjectDetail));
+    const text = textOf(
+      render({
+        ...fullMvp,
+        layout: { variant: 'editorial', reasons: ['rule:professional_niche'] },
+        provider: 'deterministic',
+      } as IMvpProjectDetail),
+    );
     expect(text).not.toContain('Add a sticky call button');
     expect(text).not.toContain('Editorial');
     expect(text).not.toContain('Every change, with its reason');
   });
 
   it('says so when nothing was measured', () => {
-    expect(textOf(render({ leadId: 'lead-1', fullPreviewUrl: 'x' }, null))).toContain(en.mvpChanges.empty);
+    expect(textOf(render({ leadId: 'lead-1', fullPreviewUrl: 'x' }, null))).toContain(
+      en.mvpChanges.empty,
+    );
   });
 
   it('follows the interface language', () => {
@@ -96,7 +119,10 @@ describe('MvpChangeSummary: measured facts only (REV-140)', () => {
   });
 
   it('has every string in every language', () => {
-    const keys = (locale: typeof en) => [...Object.keys(locale.mvpChanges), ...Object.keys(locale.mvpChanges.tags)];
+    const keys = (locale: typeof en) => [
+      ...Object.keys(locale.mvpChanges),
+      ...Object.keys(locale.mvpChanges.tags),
+    ];
     for (const locale of [ru, pl, lt, be]) {
       expect(keys(locale)).toEqual(keys(en));
     }
@@ -105,13 +131,26 @@ describe('MvpChangeSummary: measured facts only (REV-140)', () => {
 
 describe('MvpChangeSummary SEO card (REV-118)', () => {
   const standardsChecks = {
-    https: true, viewport: true, title: true, metaDescription: false, singleH1: true, favicon: true, structuredData: false, openGraph: false,
+    https: true,
+    viewport: true,
+    title: true,
+    metaDescription: false,
+    singleH1: true,
+    favicon: true,
+    structuredData: false,
+    openGraph: false,
   };
 
   it('shows the standards score before and after, and the checks the MVP fixed', () => {
     const text = textOf(
       render(
-        { ...fullMvp, standards: { checks: { ...standardsChecks, metaDescription: true, openGraph: true }, score: 90 } },
+        {
+          ...fullMvp,
+          standards: {
+            checks: { ...standardsChecks, metaDescription: true, openGraph: true },
+            score: 90,
+          },
+        },
         { ...audit, standardsChecks },
       ),
     );
@@ -119,7 +158,9 @@ describe('MvpChangeSummary SEO card (REV-118)', () => {
     expect(text).toContain(`|${en.mvpChanges.tags.improved}|`);
     expect(text).toMatch(/\|70\|.*\|90\|/);
     expect(text).toContain(en.mvpChanges.seoScore);
-    expect(text).toContain(`The MVP fixes: ${en.seo.checks.metaDescription}, ${en.seo.checks.openGraph}`);
+    expect(text).toContain(
+      `The MVP fixes: ${en.seo.checks.metaDescription}, ${en.seo.checks.openGraph}`,
+    );
   });
 });
 
@@ -130,7 +171,15 @@ describe("MvpChangeSummary: the page model's design changes (REV-162)", () => {
   ];
   const withChanges = (extra: Partial<IMvpProjectDetail> = {}): IMvpProjectDetail => ({
     ...fullMvp,
-    versions: [{ n: 1, kind: 'generate', storagePath: 'v/demo/versions/1.html', createdAt: '2026-10-11T00:00:00Z', changes }],
+    versions: [
+      {
+        n: 1,
+        kind: 'generate',
+        storagePath: 'v/demo/versions/1.html',
+        createdAt: '2026-10-11T00:00:00Z',
+        changes,
+      },
+    ],
     ...extra,
   });
 
@@ -146,7 +195,9 @@ describe("MvpChangeSummary: the page model's design changes (REV-162)", () => {
       expect(text).toContain(`|${change}|`);
       expect(text).toContain(`|${reason}|`);
     }
-    expect(text.indexOf(en.mvpChanges.design.title)).toBeGreaterThan(text.indexOf(en.mvpChanges.businessData));
+    expect(text.indexOf(en.mvpChanges.design.title)).toBeGreaterThan(
+      text.indexOf(en.mvpChanges.businessData),
+    );
   });
 
   it("shows the palette label only when the operator's colors or fonts are applied", () => {
@@ -171,8 +222,8 @@ describe("MvpChangeSummary: the page model's design changes (REV-162)", () => {
 
   it('labels the block in every language', () => {
     for (const dict of [en, ru, pl, lt, be]) {
-      for (const key of ['title', 'caption', 'controlsApplied'] as const) expect(dict.mvpChanges.design[key].length).toBeGreaterThan(0);
+      for (const key of ['title', 'caption', 'controlsApplied'] as const)
+        expect(dict.mvpChanges.design[key].length).toBeGreaterThan(0);
     }
   });
 });
-

@@ -1,6 +1,17 @@
 import { UnrecoverableError, type Job } from 'bullmq';
-import { DEMO_SEED_TAG, createPlatformAudit, failScan, finishScan, startScan, type IPlatformScanDocument } from '@revamp/db';
-import type { IDiscoveryCandidate, IDiscoveryJobData, IPlatformScanJobData } from '@revamp/shared-types';
+import {
+  DEMO_SEED_TAG,
+  createPlatformAudit,
+  failScan,
+  finishScan,
+  startScan,
+  type IPlatformScanDocument,
+} from '@revamp/db';
+import type {
+  IDiscoveryCandidate,
+  IDiscoveryJobData,
+  IPlatformScanJobData,
+} from '@revamp/shared-types';
 import { sanitizeAuditError, type ScanSettings } from '@revamp/validation';
 import { scanSettings } from '../config/env.js';
 import { Business } from '../models/Business.model.js';
@@ -51,12 +62,18 @@ async function skipReason(domain: string, now: Date): Promise<string | undefined
  * demo-seed business is skipped and counted. The scan creates no lead, right or email. A job whose scan is not QUEUED
  * (a repeated job after DONE) does nothing; a failure fails the scan only on the last attempt, a permanent one at once.
  */
-export async function processPlatformScan(job: Job<IPlatformScanJobData>, deps: PlatformScanDeps = {}) {
+export async function processPlatformScan(
+  job: Job<IPlatformScanJobData>,
+  deps: PlatformScanDeps = {},
+) {
   const now = (deps.now ?? (() => new Date()))();
   const settings = deps.settings ?? scanSettings;
   const { scanId } = job.data;
 
-  const scan: IPlatformScanDocument | null = await startScan(scanId, { now, retry: (job.attemptsStarted ?? 0) > 1 });
+  const scan: IPlatformScanDocument | null = await startScan(scanId, {
+    now,
+    retry: (job.attemptsStarted ?? 0) > 1,
+  });
   if (!scan) {
     console.warn(`[PlatformScan] Scan ${scanId} is missing or not waiting; skipping job ${job.id}`);
     return { success: false, skipped: true, scanId };
@@ -92,7 +109,13 @@ export async function processPlatformScan(job: Job<IPlatformScanJobData>, deps: 
         city: candidate.city ?? scan.city,
       });
       if (queued) {
-        await addPlatformAuditJob({ auditId: String(audit._id), businessId: String(audit.businessId), url: candidate.website!, niche: scan.niche, scanId });
+        await addPlatformAuditJob({
+          auditId: String(audit._id),
+          businessId: String(audit.businessId),
+          url: candidate.website!,
+          niche: scan.niche,
+          scanId,
+        });
         audited += 1;
       } else if (audit.status === 'COMPLETED') {
         // The business was audited before: the audit is reused, never computed again
@@ -104,9 +127,22 @@ export async function processPlatformScan(job: Job<IPlatformScanJobData>, deps: 
       }
     }
 
-    await finishScan(scanId, { found: discovered.found, eligible: chosen.length, audited, skipped }, now);
-    console.log(`[PlatformScan] Scan ${scanId} done: found ${discovered.found}, eligible ${chosen.length}, audits queued ${audited}, skipped ${skipped}`);
-    return { success: true, scanId, found: discovered.found, eligible: chosen.length, audited, skipped };
+    await finishScan(
+      scanId,
+      { found: discovered.found, eligible: chosen.length, audited, skipped },
+      now,
+    );
+    console.log(
+      `[PlatformScan] Scan ${scanId} done: found ${discovered.found}, eligible ${chosen.length}, audits queued ${audited}, skipped ${skipped}`,
+    );
+    return {
+      success: true,
+      scanId,
+      found: discovered.found,
+      eligible: chosen.length,
+      audited,
+      skipped,
+    };
   } catch (error: unknown) {
     const message = sanitizeAuditError(error);
     const permanent = PERMANENT_DISCOVERY_ERRORS.some((pattern) => pattern.test(message));

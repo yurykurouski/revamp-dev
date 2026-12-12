@@ -26,7 +26,8 @@ export function summarize(data, rootDir) {
     if (file === 'total') continue;
     const rel = path.relative(rootDir, file).split(path.sep);
     const name = rel.length >= 2 ? `${rel[0]}/${rel[1]}` : rel[0];
-    const group = groups.get(name) ?? Object.fromEntries(METRICS.map((m) => [m, { covered: 0, total: 0 }]));
+    const group =
+      groups.get(name) ?? Object.fromEntries(METRICS.map((m) => [m, { covered: 0, total: 0 }]));
     for (const m of METRICS) {
       group[m].covered += entry[m].covered;
       group[m].total += entry[m].total;
@@ -35,9 +36,13 @@ export function summarize(data, rootDir) {
   }
   const finish = (name, group) => ({
     name,
-    ...Object.fromEntries(METRICS.map((m) => [m, { ...group[m], pct: pct(group[m].covered, group[m].total) }])),
+    ...Object.fromEntries(
+      METRICS.map((m) => [m, { ...group[m], pct: pct(group[m].covered, group[m].total) }]),
+    ),
   });
-  const workspaces = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([n, g]) => finish(n, g));
+  const workspaces = [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([n, g]) => finish(n, g));
   const total = Object.fromEntries(
     METRICS.map((m) => {
       const covered = data.total?.[m]?.covered ?? workspaces.reduce((s, w) => s + w[m].covered, 0);
@@ -49,7 +54,8 @@ export function summarize(data, rootDir) {
 }
 
 export function renderMarkdown(summary) {
-  const row = (label, e) => `| ${label} | ${METRICS.map((m) => `${e[m].pct.toFixed(1)}%`).join(' | ')} |`;
+  const row = (label, e) =>
+    `| ${label} | ${METRICS.map((m) => `${e[m].pct.toFixed(1)}%`).join(' | ')} |`;
   return [
     '### Test coverage',
     '',

@@ -19,9 +19,9 @@ const place = (id: string, extra: Record<string, unknown> = {}) => ({
 describe('GooglePlacesProvider', () => {
   it('should throw when the API key is missing', async () => {
     const provider = new GooglePlacesProvider({ fetchFn: vi.fn() });
-    await expect(provider.search({ niche: 'dental', location: 'Vilnius', maxResults: 10 })).rejects.toThrow(
-      'GOOGLE_PLACES_API_KEY is not configured',
-    );
+    await expect(
+      provider.search({ niche: 'dental', location: 'Vilnius', maxResults: 10 }),
+    ).rejects.toThrow('GOOGLE_PLACES_API_KEY is not configured');
   });
 
   it('should send a text query with field mask and normalise places', async () => {
@@ -89,7 +89,9 @@ describe('GooglePlacesProvider', () => {
     const provider = new GooglePlacesProvider({ apiKey: 'k', fetchFn });
 
     await provider.search({ niche: 'real_estate', location: 'Vilnius', maxResults: 5 });
-    expect(JSON.parse(fetchFn.mock.calls[0][1].body).textQuery).toBe('real estate agency in Vilnius');
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body).textQuery).toBe(
+      'real estate agency in Vilnius',
+    );
   });
 
   it('should fetch one page per call, passing the cursor as pageToken and returning the next token', async () => {
@@ -98,7 +100,10 @@ describe('GooglePlacesProvider', () => {
         places: Array.from({ length: 20 }, (_, i) => place(`${prefix}${i}`)),
         ...(token ? { nextPageToken: token } : {}),
       });
-    const fetchFn = vi.fn().mockResolvedValueOnce(page('p1-', 't1')).mockResolvedValueOnce(page('p2-'));
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(page('p1-', 't1'))
+      .mockResolvedValueOnce(page('p2-'));
     const provider = new GooglePlacesProvider({ apiKey: 'k', fetchFn });
     const params = { niche: 'restaurant' as const, location: 'Warsaw', maxResults: 300 };
 
@@ -106,7 +111,10 @@ describe('GooglePlacesProvider', () => {
     expect(first.businesses).toHaveLength(20);
     expect(first.nextCursor).toBe('t1');
     // Google's page size tops out at 20 however many results the search wants
-    expect(JSON.parse(fetchFn.mock.calls[0][1].body)).toEqual({ textQuery: 'restaurant in Warsaw', pageSize: 20 });
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body)).toEqual({
+      textQuery: 'restaurant in Warsaw',
+      pageSize: 20,
+    });
 
     const second = await provider.search(params, first.nextCursor);
     expect(JSON.parse(fetchFn.mock.calls[1][1].body).pageToken).toBe('t1');
@@ -117,10 +125,12 @@ describe('GooglePlacesProvider', () => {
   });
 
   it('should surface HTTP errors with the response detail', async () => {
-    const fetchFn = vi.fn().mockResolvedValueOnce(jsonResponse({ error: { message: 'API key not valid' } }, 403));
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ error: { message: 'API key not valid' } }, 403));
     const provider = new GooglePlacesProvider({ apiKey: 'bad', fetchFn });
-    await expect(provider.search({ niche: 'legal', location: 'Vilnius', maxResults: 5 })).rejects.toThrow(
-      /HTTP 403: .*API key not valid/,
-    );
+    await expect(
+      provider.search({ niche: 'legal', location: 'Vilnius', maxResults: 5 }),
+    ).rejects.toThrow(/HTTP 403: .*API key not valid/);
   });
 });

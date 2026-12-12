@@ -12,19 +12,27 @@ import { compareOperations, specOperations } from './openapi-operations.js';
 import { listApiRoutes } from './route-table.js';
 
 // Loading the routes imports the queues; none of them may connect to Redis or Mongo here
-vi.mock('../../services/membership.service.js', async () => (await import('./authed-request.js')).membershipServiceMock());
+vi.mock('../../services/membership.service.js', async () =>
+  (await import('./authed-request.js')).membershipServiceMock(),
+);
 vi.mock('../../services/lead.service.js');
 // The owner-only routes run their handlers in the role table below; none of them may reach a database
 vi.mock('../../services/organization.service.js');
 vi.mock('../../models/Audit.model.js');
-vi.mock('../../data/tenant-scope.js', async () => (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock());
+vi.mock('../../data/tenant-scope.js', async () =>
+  (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock(),
+);
 vi.mock('../../models/Lead.model.js');
 vi.mock('../../models/MvpProject.model.js');
 vi.mock('../../models/EmailCampaign.model.js');
 vi.mock('../../queues/audit.queue.js');
 vi.mock('../../queues/ai.queue.js', () => ({ addAiGenerationJob: vi.fn(), aiGenerationQueue: {} }));
 vi.mock('../../queues/deploy.queue.js', () => ({ deployQueue: {} }));
-vi.mock('../../queues/email.queue.js', () => ({ addEmailDispatchJob: vi.fn(), calculateDispatchDelay: vi.fn(), emailQueue: {} }));
+vi.mock('../../queues/email.queue.js', () => ({
+  addEmailDispatchJob: vi.fn(),
+  calculateDispatchDelay: vi.fn(),
+  emailQueue: {},
+}));
 vi.mock('../../queues/email-test.queue.js', () => ({ sendTestEmailJob: vi.fn() }));
 vi.mock('../../queues/mvp-page.queue.js', () => ({
   runMvpPageJob: vi.fn(),
@@ -119,13 +127,16 @@ describe('every API route needs a token unless it is public (REV-206)', () => {
       const [method, path] = route.split(' ') as [string, string];
       const url = `${env.API_PREFIX}${path.replace(/:\w+/g, 'x1')}`;
       const res = await (request(server) as any)[method.toLowerCase()](url).send({});
-      if (res.status !== 401 || res.body?.error?.code !== 'UNAUTHENTICATED') failures.push(`${route} -> ${res.status}`);
+      if (res.status !== 401 || res.body?.error?.code !== 'UNAUTHENTICATED')
+        failures.push(`${route} -> ${res.status}`);
     }
     expect(failures).toEqual([]);
   });
 
   it('answers 401 to a forged token on a guarded route', async () => {
-    const res = await request(server).get(`${env.API_PREFIX}/leads`).set('Authorization', 'Bearer forged.token.value');
+    const res = await request(server)
+      .get(`${env.API_PREFIX}/leads`)
+      .set('Authorization', 'Bearer forged.token.value');
     expect(res.status).toBe(401);
   });
 
@@ -137,16 +148,22 @@ describe('every API route needs a token unless it is public (REV-206)', () => {
     const READ = new Set(['GET', 'HEAD', 'OPTIONS']);
     // /auth/me and accepting an invitation answer every signed-in role about themselves; the rest of both is public
     const own = (route: string) => /^(GET|POST) \/(auth|invitations)\//.test(route);
-    const rolePath = (route: string) => `${env.API_PREFIX}${route.split(' ')[1]!.replace(/:\w+/g, 'x1')}`;
+    const rolePath = (route: string) =>
+      `${env.API_PREFIX}${route.split(' ')[1]!.replace(/:\w+/g, 'x1')}`;
     /**
      * A guard answers 403 or 401 itself, fast, before any handler: those calls wait for the answer (no timeout, so
      * load cannot turn a guard answer into a pass or a failure). A call that is expected to get through the guard may
      * run a handler that never answers (the models are mocked), so it only waits a moment.
      */
     const call = async (route: string, expectGuardAnswer = false) => {
-      const method = route.split(' ')[0]!.toLowerCase() as 'get' | 'post' | 'put' | 'patch' | 'delete';
+      const method = route.split(' ')[0]!.toLowerCase() as
+        'get' | 'post' | 'put' | 'patch' | 'delete';
       const pending = authedRequest(server)[method](rolePath(route)).send({});
-      if (expectGuardAnswer) return pending.catch((error: { status?: number }) => ({ status: error.status ?? 0, body: {} }));
+      if (expectGuardAnswer)
+        return pending.catch((error: { status?: number }) => ({
+          status: error.status ?? 0,
+          body: {},
+        }));
       return pending
         .timeout({ response: 400, deadline: 400 })
         .catch((error: { status?: number }) => ({ status: error.status ?? 0, body: {} }));
@@ -155,9 +172,12 @@ describe('every API route needs a token unless it is public (REV-206)', () => {
     const gotThrough = (status: number) => status !== 401 && status !== 403;
     // REV-232: `/admin/*` is for the platform admins list, not for a studio role: checked in its own test below
     const adminRoutes = () => routes.filter((r) => r.includes(' /admin/'));
-    const roleRoutes = () => routes.filter((r) => !PUBLIC_ROUTES.includes(r) && !own(r) && !r.includes(' /admin/'));
-    const writeRoutes = () => roleRoutes().filter((r) => !READ.has(r.split(' ')[0]!) && !r.includes(' /organization/'));
-    const readRoutes = () => roleRoutes().filter((r) => READ.has(r.split(' ')[0]!) && !r.includes(' /organization/'));
+    const roleRoutes = () =>
+      routes.filter((r) => !PUBLIC_ROUTES.includes(r) && !own(r) && !r.includes(' /admin/'));
+    const writeRoutes = () =>
+      roleRoutes().filter((r) => !READ.has(r.split(' ')[0]!) && !r.includes(' /organization/'));
+    const readRoutes = () =>
+      roleRoutes().filter((r) => READ.has(r.split(' ')[0]!) && !r.includes(' /organization/'));
     const ownerRoutes = () => roleRoutes().filter((r) => r.includes(' /organization/'));
 
     afterAll(() => setMemberRole('owner'));
@@ -175,7 +195,8 @@ describe('every API route needs a token unless it is public (REV-206)', () => {
       const failures: string[] = [];
       for (const route of writeRoutes()) {
         const res = await call(route, true);
-        if (res.status !== 403 || res.body?.error?.code !== 'FORBIDDEN') failures.push(`${route} -> ${res.status}`);
+        if (res.status !== 403 || res.body?.error?.code !== 'FORBIDDEN')
+          failures.push(`${route} -> ${res.status}`);
       }
       expect(failures).toEqual([]);
     });
@@ -189,14 +210,17 @@ describe('every API route needs a token unless it is public (REV-206)', () => {
       expect(failures).toEqual([]);
     });
 
-    it.each(['operator', 'owner'] as const)('does not refuse any write route to an %s', async (role) => {
-      setMemberRole(role);
-      const failures: string[] = [];
-      for (const route of writeRoutes()) {
-        if (!gotThrough((await call(route)).status)) failures.push(route);
-      }
-      expect(failures).toEqual([]);
-    });
+    it.each(['operator', 'owner'] as const)(
+      'does not refuse any write route to an %s',
+      async (role) => {
+        setMemberRole(role);
+        const failures: string[] = [];
+        for (const route of writeRoutes()) {
+          if (!gotThrough((await call(route)).status)) failures.push(route);
+        }
+        expect(failures).toEqual([]);
+      },
+    );
 
     it('keeps the members and invitations routes to owners: 403 for an operator and a viewer on every one', async () => {
       expect(ownerRoutes().length).toBeGreaterThanOrEqual(5);
@@ -205,12 +229,14 @@ describe('every API route needs a token unless it is public (REV-206)', () => {
         const failures: string[] = [];
         for (const route of ownerRoutes()) {
           const res = await call(route, true);
-          if (res.status !== 403 || res.body?.error?.code !== 'FORBIDDEN') failures.push(`${role} ${route} -> ${res.status}`);
+          if (res.status !== 403 || res.body?.error?.code !== 'FORBIDDEN')
+            failures.push(`${role} ${route} -> ${res.status}`);
         }
         expect(failures).toEqual([]);
       }
       setMemberRole('owner');
-      for (const route of ownerRoutes()) expect(gotThrough((await call(route)).status), route).toBe(true);
+      for (const route of ownerRoutes())
+        expect(gotThrough((await call(route)).status), route).toBe(true);
     });
 
     it('refuses every /admin route to a studio owner who is not a platform admin with 403 FORBIDDEN (REV-232)', async () => {
@@ -220,7 +246,8 @@ describe('every API route needs a token unless it is public (REV-206)', () => {
         const failures: string[] = [];
         for (const route of adminRoutes()) {
           const res = await call(route, true);
-          if (res.status !== 403 || res.body?.error?.code !== 'FORBIDDEN') failures.push(`${role} ${route} -> ${res.status}`);
+          if (res.status !== 403 || res.body?.error?.code !== 'FORBIDDEN')
+            failures.push(`${role} ${route} -> ${res.status}`);
         }
         expect(failures).toEqual([]);
       }

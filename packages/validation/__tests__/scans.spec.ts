@@ -45,7 +45,9 @@ describe('scanSettingsFromEnv (REV-237)', () => {
       failedBackoffHours: 48,
       staleMinutes: 120,
     });
-    expect(scanSettingsFromEnv({ LOT_RELEASE_HOURS_UTC: '', SCAN_PROVIDER: ' ' }).releaseHoursUtc).toEqual([9, 17]);
+    expect(
+      scanSettingsFromEnv({ LOT_RELEASE_HOURS_UTC: '', SCAN_PROVIDER: ' ' }).releaseHoursUtc,
+    ).toEqual([9, 17]);
   });
 
   it.each([
@@ -71,7 +73,15 @@ describe('scanSettingsFromEnv (REV-237)', () => {
   });
 
   it('accepts the bounds', () => {
-    expect(scanSettingsFromEnv({ SCAN_DEMAND_THRESHOLD: '1', SCAN_REPEAT_DAYS: '90', SCAN_MAX_BUSINESSES: '100', LOT_RELEASE_HOURS_UTC: '0,23', LOT_RELEASE_MIN_LEAD_MINUTES: '1440' })).toMatchObject({
+    expect(
+      scanSettingsFromEnv({
+        SCAN_DEMAND_THRESHOLD: '1',
+        SCAN_REPEAT_DAYS: '90',
+        SCAN_MAX_BUSINESSES: '100',
+        LOT_RELEASE_HOURS_UTC: '0,23',
+        LOT_RELEASE_MIN_LEAD_MINUTES: '1440',
+      }),
+    ).toMatchObject({
       demandThreshold: 1,
       repeatDays: 90,
       maxBusinesses: 100,
@@ -98,16 +108,27 @@ describe('SCAN_TRANSITIONS (REV-237)', () => {
 
 describe('scan request schemas (REV-237)', () => {
   it('CreateScanSchema takes a niche and a trimmed city and nothing else', () => {
-    expect(CreateScanSchema.parse({ niche: 'dental', city: ' Vilnius ' })).toEqual({ niche: 'dental', city: 'Vilnius' });
+    expect(CreateScanSchema.parse({ niche: 'dental', city: ' Vilnius ' })).toEqual({
+      niche: 'dental',
+      city: 'Vilnius',
+    });
     expect(CreateScanSchema.safeParse({ niche: 'nope', city: 'Vilnius' }).success).toBe(false);
     expect(CreateScanSchema.safeParse({ niche: 'dental', city: '  ' }).success).toBe(false);
-    expect(CreateScanSchema.safeParse({ niche: 'dental', city: 'x'.repeat(101) }).success).toBe(false);
-    expect(CreateScanSchema.safeParse({ niche: 'dental', city: 'Vilnius', extra: 1 }).success).toBe(false);
+    expect(CreateScanSchema.safeParse({ niche: 'dental', city: 'x'.repeat(101) }).success).toBe(
+      false,
+    );
+    expect(CreateScanSchema.safeParse({ niche: 'dental', city: 'Vilnius', extra: 1 }).success).toBe(
+      false,
+    );
   });
 
   it('AdminScansQuerySchema defaults and bounds', () => {
     expect(AdminScansQuerySchema.parse({})).toEqual({ page: 1, limit: 20 });
-    expect(AdminScansQuerySchema.parse({ status: 'DONE', limit: '100' })).toEqual({ status: 'DONE', page: 1, limit: 100 });
+    expect(AdminScansQuerySchema.parse({ status: 'DONE', limit: '100' })).toEqual({
+      status: 'DONE',
+      page: 1,
+      limit: 100,
+    });
     expect(AdminScansQuerySchema.safeParse({ limit: '101' }).success).toBe(false);
     expect(AdminScansQuerySchema.safeParse({ status: 'NOPE' }).success).toBe(false);
   });

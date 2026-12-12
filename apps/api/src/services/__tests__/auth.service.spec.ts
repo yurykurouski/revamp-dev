@@ -23,12 +23,21 @@ vi.mock('../../models/Membership.model.js', () => ({ Membership: { findOne: vi.f
 
 /** A mongoose query double: awaitable, with the chain calls the service uses */
 const query = <T>(value: T) => {
-  const q: any = { sort: () => q, exec: () => Promise.resolve(value), then: (a: any, b: any) => Promise.resolve(value).then(a, b) };
+  const q: any = {
+    sort: () => q,
+    exec: () => Promise.resolve(value),
+    then: (a: any, b: any) => Promise.resolve(value).then(a, b),
+  };
   return q;
 };
 
 const ids = { user: new Types.ObjectId(), org: new Types.ObjectId() };
-const userDoc = (passwordHash: string) => ({ _id: ids.user, email: 'owner@studio.test', passwordHash, name: 'Ann' });
+const userDoc = (passwordHash: string) => ({
+  _id: ids.user,
+  email: 'owner@studio.test',
+  passwordHash,
+  name: 'Ann',
+});
 const orgDoc = { _id: ids.org, name: 'Pixel Studio' };
 const membershipDoc = { userId: ids.user, organizationId: ids.org, role: 'owner' };
 
@@ -42,22 +51,39 @@ describe('registerUser (REV-206)', () => {
       membership: membershipDoc,
     } as any);
 
-    const session = await registerUser({ email: 'owner@studio.test', password: 'correct horse battery', organizationName: 'Pixel Studio', name: 'Ann' });
+    const session = await registerUser({
+      email: 'owner@studio.test',
+      password: 'correct horse battery',
+      organizationName: 'Pixel Studio',
+      name: 'Ann',
+    });
 
     const input = vi.mocked(createOrganizationWithOwner).mock.calls[0]![0];
     expect(input.passwordHash).toMatch(/^scrypt\$/);
     expect(JSON.stringify(input)).not.toContain('correct horse battery');
-    expect(input).toMatchObject({ email: 'owner@studio.test', organizationName: 'Pixel Studio', name: 'Ann' });
+    expect(input).toMatchObject({
+      email: 'owner@studio.test',
+      organizationName: 'Pixel Studio',
+      name: 'Ann',
+    });
     expect(session.user).toEqual({ id: String(ids.user), email: 'owner@studio.test', name: 'Ann' });
     expect(session.organization).toEqual({ id: String(ids.org), name: 'Pixel Studio' });
     expect(session.role).toBe('owner');
-    expect(verifySessionToken(session.token)).toEqual({ userId: String(ids.user), organizationId: String(ids.org), role: 'owner' });
+    expect(verifySessionToken(session.token)).toEqual({
+      userId: String(ids.user),
+      organizationId: String(ids.org),
+      role: 'owner',
+    });
     expect(JSON.stringify(session)).not.toContain('passwordHash');
   });
 
   it('maps a duplicate email (E11000) to 409 EMAIL_TAKEN', async () => {
-    vi.mocked(createOrganizationWithOwner).mockRejectedValue(Object.assign(new Error('dup key'), { code: 11000 }));
-    await expect(registerUser({ email: 'a@b.co', password: 'correct horse battery', organizationName: 'X' })).rejects.toMatchObject({
+    vi.mocked(createOrganizationWithOwner).mockRejectedValue(
+      Object.assign(new Error('dup key'), { code: 11000 }),
+    );
+    await expect(
+      registerUser({ email: 'a@b.co', password: 'correct horse battery', organizationName: 'X' }),
+    ).rejects.toMatchObject({
       statusCode: 409,
       code: 'EMAIL_TAKEN',
     });
@@ -66,7 +92,9 @@ describe('registerUser (REV-206)', () => {
   it('passes any other failure through unchanged', async () => {
     const boom = new Error('mongo down');
     vi.mocked(createOrganizationWithOwner).mockRejectedValue(boom);
-    await expect(registerUser({ email: 'a@b.co', password: 'correct horse battery', organizationName: 'X' })).rejects.toBe(boom);
+    await expect(
+      registerUser({ email: 'a@b.co', password: 'correct horse battery', organizationName: 'X' }),
+    ).rejects.toBe(boom);
   });
 });
 
@@ -79,7 +107,10 @@ describe('loginUser (REV-206)', () => {
     vi.mocked(Membership.findOne).mockReturnValue(query(membershipDoc) as any);
     vi.mocked(Organization.findById).mockReturnValue(query(orgDoc) as any);
 
-    const session = await loginUser({ email: 'owner@studio.test', password: 'correct horse battery' });
+    const session = await loginUser({
+      email: 'owner@studio.test',
+      password: 'correct horse battery',
+    });
     expect(session.role).toBe('owner');
     expect(verifySessionToken(session.token)?.userId).toBe(String(ids.user));
     expect(User.findOne).toHaveBeenCalledWith({ email: 'owner@studio.test' });
@@ -88,9 +119,13 @@ describe('loginUser (REV-206)', () => {
   it('gives the same 401 INVALID_CREDENTIALS for a wrong password and for an unknown email', async () => {
     const hash = await hashPassword('correct horse battery');
     vi.mocked(User.findOne).mockReturnValueOnce(query(userDoc(hash)) as any);
-    const wrongPassword = await loginUser({ email: 'owner@studio.test', password: 'wrong' }).catch((e) => e);
+    const wrongPassword = await loginUser({ email: 'owner@studio.test', password: 'wrong' }).catch(
+      (e) => e,
+    );
     vi.mocked(User.findOne).mockReturnValueOnce(query(null) as any);
-    const unknownEmail = await loginUser({ email: 'nobody@studio.test', password: 'wrong' }).catch((e) => e);
+    const unknownEmail = await loginUser({ email: 'nobody@studio.test', password: 'wrong' }).catch(
+      (e) => e,
+    );
 
     for (const error of [wrongPassword, unknownEmail]) {
       expect(error).toBeInstanceOf(AppError);
@@ -103,7 +138,9 @@ describe('loginUser (REV-206)', () => {
     const hash = await hashPassword('correct horse battery');
     vi.mocked(User.findOne).mockReturnValue(query(userDoc(hash)) as any);
     vi.mocked(Membership.findOne).mockReturnValue(query(null) as any);
-    await expect(loginUser({ email: 'owner@studio.test', password: 'correct horse battery' })).rejects.toMatchObject({
+    await expect(
+      loginUser({ email: 'owner@studio.test', password: 'correct horse battery' }),
+    ).rejects.toMatchObject({
       statusCode: 401,
       code: 'UNAUTHENTICATED',
     });
@@ -112,7 +149,11 @@ describe('loginUser (REV-206)', () => {
 
 describe('getAuthContext (REV-206)', () => {
   beforeEach(() => vi.clearAllMocks());
-  const claims = { userId: String(ids.user), organizationId: String(ids.org), role: 'owner' as const };
+  const claims = {
+    userId: String(ids.user),
+    organizationId: String(ids.org),
+    role: 'owner' as const,
+  };
 
   it('returns the user, organization and role from the database, without a token', async () => {
     vi.mocked(User.findById).mockReturnValue(query(userDoc('h')) as any);
@@ -124,7 +165,10 @@ describe('getAuthContext (REV-206)', () => {
       organization: { id: String(ids.org), name: 'Pixel Studio' },
       role: 'owner',
     });
-    expect(Membership.findOne).toHaveBeenCalledWith({ userId: claims.userId, organizationId: claims.organizationId });
+    expect(Membership.findOne).toHaveBeenCalledWith({
+      userId: claims.userId,
+      organizationId: claims.organizationId,
+    });
   });
 
   it.each([
@@ -135,13 +179,20 @@ describe('getAuthContext (REV-206)', () => {
     vi.mocked(User.findById).mockReturnValue(query(user) as any);
     vi.mocked(Membership.findOne).mockReturnValue(query(membership) as any);
     vi.mocked(Organization.findById).mockReturnValue(query(org) as any);
-    await expect(getAuthContext(claims)).rejects.toMatchObject({ statusCode: 401, code: 'UNAUTHENTICATED' });
+    await expect(getAuthContext(claims)).rejects.toMatchObject({
+      statusCode: 401,
+      code: 'UNAUTHENTICATED',
+    });
   });
 });
 
 describe('registerUser with an invitation (REV-207)', () => {
   beforeEach(() => vi.clearAllMocks());
-  const dto = { email: 'ann@studio.test', password: 'correct horse battery', invitationToken: 'tok_123' };
+  const dto = {
+    email: 'ann@studio.test',
+    password: 'correct horse battery',
+    invitationToken: 'tok_123',
+  };
 
   it('joins the invited organization with the invited role instead of creating one, and returns a session for it', async () => {
     vi.mocked(registerWithInvitation).mockResolvedValue({
@@ -156,11 +207,19 @@ describe('registerUser with an invitation (REV-207)', () => {
     expect(input.passwordHash).toMatch(/^scrypt\$/);
     expect(JSON.stringify(input)).not.toContain('correct horse battery');
     expect(session.role).toBe('viewer');
-    expect(verifySessionToken(session.token)).toEqual({ userId: String(ids.user), organizationId: String(ids.org), role: 'viewer' });
+    expect(verifySessionToken(session.token)).toEqual({
+      userId: String(ids.user),
+      organizationId: String(ids.org),
+      role: 'viewer',
+    });
   });
 
   it('ignores a studio name that came with the token', async () => {
-    vi.mocked(registerWithInvitation).mockResolvedValue({ user: userDoc('x'), organization: orgDoc, membership: membershipDoc } as any);
+    vi.mocked(registerWithInvitation).mockResolvedValue({
+      user: userDoc('x'),
+      organization: orgDoc,
+      membership: membershipDoc,
+    } as any);
     await registerUser({ ...dto, organizationName: 'Ignored Studio' });
     expect(createOrganizationWithOwner).not.toHaveBeenCalled();
   });
@@ -175,12 +234,16 @@ describe('registerUser with an invitation (REV-207)', () => {
   });
 
   it('maps a taken email (E11000) to 409 EMAIL_TAKEN', async () => {
-    vi.mocked(registerWithInvitation).mockRejectedValue(Object.assign(new Error('dup'), { code: 11000 }));
+    vi.mocked(registerWithInvitation).mockRejectedValue(
+      Object.assign(new Error('dup'), { code: 11000 }),
+    );
     await expect(registerUser(dto)).rejects.toMatchObject({ statusCode: 409, code: 'EMAIL_TAKEN' });
   });
 
   it('refuses a registration with neither a token nor a studio name', async () => {
-    await expect(registerUser({ email: 'a@b.co', password: 'correct horse battery' })).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
+    await expect(
+      registerUser({ email: 'a@b.co', password: 'correct horse battery' }),
+    ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
     expect(createOrganizationWithOwner).not.toHaveBeenCalled();
   });
 });

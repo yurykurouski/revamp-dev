@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import sharp from 'sharp';
-import { comparisonBannerMetrics, comparisonBannerOverlay, ImageService, WEBP_MAX_DIMENSION } from '../image.service.js';
+import {
+  comparisonBannerMetrics,
+  comparisonBannerOverlay,
+  ImageService,
+  WEBP_MAX_DIMENSION,
+} from '../image.service.js';
 
 describe('ImageService', () => {
   it('should compress a raw image buffer into WebP format', async () => {
@@ -164,8 +169,16 @@ describe('ImageService', () => {
 
 describe('ImageService.tilesForVision (REV-113)', () => {
   it('cuts a full-page capture into page-ordered tiles at most maxTiles, scaled to the width', async () => {
-    const png = await sharp({ create: { width: 1440, height: 4000, channels: 3, background: '#fff' } }).png().toBuffer();
-    const tiles = await ImageService.tilesForVision(png, { tileHeight: 1800, maxTiles: 2, width: 1024 });
+    const png = await sharp({
+      create: { width: 1440, height: 4000, channels: 3, background: '#fff' },
+    })
+      .png()
+      .toBuffer();
+    const tiles = await ImageService.tilesForVision(png, {
+      tileHeight: 1800,
+      maxTiles: 2,
+      width: 1024,
+    });
     expect(tiles.map((t) => [t.top, t.bottom])).toEqual([
       [0, 1800],
       [1800, 3600],
@@ -175,7 +188,11 @@ describe('ImageService.tilesForVision (REV-113)', () => {
   });
 
   it('ends the last tile at the bottom of the page', async () => {
-    const png = await sharp({ create: { width: 1440, height: 2000, channels: 3, background: '#fff' } }).png().toBuffer();
+    const png = await sharp({
+      create: { width: 1440, height: 2000, channels: 3, background: '#fff' },
+    })
+      .png()
+      .toBuffer();
     const tiles = await ImageService.tilesForVision(png);
     expect(tiles.map((t) => [t.top, t.bottom])).toEqual([
       [0, 1800],
@@ -184,14 +201,30 @@ describe('ImageService.tilesForVision (REV-113)', () => {
   });
 });
 
-
 describe('ImageService comparison banner: measured values only (REV-126)', () => {
   const screen = (r: number, g: number, b: number) =>
-    sharp({ create: { width: 375, height: 812, channels: 4, background: { r, g, b, alpha: 1 } } }).png().toBuffer();
-  const STAND_INS = ['95/100', 'Slow loading', 'Layout issues', 'LCP &lt;', 'Bento', 'preview.revamp.io', 'not available'];
+    sharp({ create: { width: 375, height: 812, channels: 4, background: { r, g, b, alpha: 1 } } })
+      .png()
+      .toBuffer();
+  const STAND_INS = [
+    '95/100',
+    'Slow loading',
+    'Layout issues',
+    'LCP &lt;',
+    'Bento',
+    'preview.revamp.io',
+    'not available',
+  ];
 
-  it('shows each measured value: the original\'s LCP, a11y issues and standards score, the MVP\'s standards score', () => {
-    const input = { newMvpMobileBuffer: Buffer.from(''), businessName: 'Falco', oldLcpSeconds: 4.24, oldA11yViolationsCount: 12, oldStandardsScore: 50, newStandardsScore: 100 };
+  it("shows each measured value: the original's LCP, a11y issues and standards score, the MVP's standards score", () => {
+    const input = {
+      newMvpMobileBuffer: Buffer.from(''),
+      businessName: 'Falco',
+      oldLcpSeconds: 4.24,
+      oldA11yViolationsCount: 12,
+      oldStandardsScore: 50,
+      newStandardsScore: 100,
+    };
     expect(comparisonBannerMetrics(input)).toEqual({
       before: ['LCP 4.2s • 12 a11y issues', 'SEO & standards 50/100'],
       after: ['SEO & standards 100/100'],
@@ -203,28 +236,59 @@ describe('ImageService comparison banner: measured values only (REV-126)', () =>
   });
 
   it('leaves out every value that was not measured, and shows nothing in its place', () => {
-    const input = { newMvpMobileBuffer: Buffer.from(''), originalMobileBuffer: Buffer.from(''), businessName: 'Falco' };
+    const input = {
+      newMvpMobileBuffer: Buffer.from(''),
+      originalMobileBuffer: Buffer.from(''),
+      businessName: 'Falco',
+    };
     expect(comparisonBannerMetrics(input)).toEqual({ before: [], after: [] });
     const svg = comparisonBannerOverlay(input);
-    for (const text of [...STAND_INS, 'LCP', 'a11y', 'standards', 'Score']) expect(svg).not.toContain(text);
+    for (const text of [...STAND_INS, 'LCP', 'a11y', 'standards', 'Score'])
+      expect(svg).not.toContain(text);
   });
 
   it('keeps a measured zero and counts one issue in the singular', () => {
-    expect(comparisonBannerMetrics({ newMvpMobileBuffer: Buffer.from(''), businessName: 'X', oldA11yViolationsCount: 0, oldStandardsScore: 0, newStandardsScore: 0 })).toEqual({
+    expect(
+      comparisonBannerMetrics({
+        newMvpMobileBuffer: Buffer.from(''),
+        businessName: 'X',
+        oldA11yViolationsCount: 0,
+        oldStandardsScore: 0,
+        newStandardsScore: 0,
+      }),
+    ).toEqual({
       before: ['0 a11y issues', 'SEO & standards 0/100'],
       after: ['SEO & standards 0/100'],
     });
-    expect(comparisonBannerMetrics({ newMvpMobileBuffer: Buffer.from(''), businessName: 'X', oldA11yViolationsCount: 1 }).before).toEqual(['1 a11y issue']);
+    expect(
+      comparisonBannerMetrics({
+        newMvpMobileBuffer: Buffer.from(''),
+        businessName: 'X',
+        oldA11yViolationsCount: 1,
+      }).before,
+    ).toEqual(['1 a11y issue']);
   });
 
   it('says the original screenshot is missing instead of showing the MVP as the original', async () => {
     const mvp = await screen(34, 197, 94);
-    const banner = await ImageService.createComparisonBanner({ newMvpMobileBuffer: mvp, businessName: 'Falco', newStandardsScore: 100 });
-    expect(comparisonBannerOverlay({ newMvpMobileBuffer: mvp, businessName: 'Falco' })).toContain('Original screenshot not available');
+    const banner = await ImageService.createComparisonBanner({
+      newMvpMobileBuffer: mvp,
+      businessName: 'Falco',
+      newStandardsScore: 100,
+    });
+    expect(comparisonBannerOverlay({ newMvpMobileBuffer: mvp, businessName: 'Falco' })).toContain(
+      'Original screenshot not available',
+    );
 
     const { data, info } = await sharp(banner).raw().toBuffer({ resolveWithObject: true });
     expect([info.width, info.height]).toEqual([1200, 630]);
-    const pixel = (x: number, y: number) => Array.from(data.subarray((y * info.width + x) * info.channels, (y * info.width + x) * info.channels + 3));
+    const pixel = (x: number, y: number) =>
+      Array.from(
+        data.subarray(
+          (y * info.width + x) * info.channels,
+          (y * info.width + x) * info.channels + 3,
+        ),
+      );
     // The left screen holds the placeholder's slate, never the MVP's green; the right screen holds the MVP
     const [lr, lg, lb] = pixel(140, 160);
     expect(lg!).toBeLessThan(80);

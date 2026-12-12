@@ -18,7 +18,12 @@ export interface NextReleaseTimesInput {
 }
 
 /** The next `count` instants at minute 0 of a listed UTC hour, each at or after `now + minLeadMinutes`, ascending */
-export function nextReleaseTimes({ now, hoursUtc, count, minLeadMinutes }: NextReleaseTimesInput): Date[] {
+export function nextReleaseTimes({
+  now,
+  hoursUtc,
+  count,
+  minLeadMinutes,
+}: NextReleaseTimesInput): Date[] {
   const hours = [...new Set(hoursUtc)].sort((a, b) => a - b);
   if (hours.length === 0 || count <= 0) return [];
   const earliest = now.getTime() + minLeadMinutes * MINUTE_MS;
@@ -64,15 +69,31 @@ export function releaseSlotsBetween(from: Date, to: Date, hoursUtc: readonly num
  * REV-257: the opening slot of an inbound lot made at `now`: the first slot at or after both `now + minLeadMinutes` and
  * `notBefore` (the end of the business's cooldown). `scanSettingsFromEnv` refuses an empty hour list, so a slot exists.
  */
-export function inboundReleaseAt(i: { now: Date; notBefore?: Date; hoursUtc: readonly number[]; minLeadMinutes: number }): Date {
-  const earliest = Math.max(i.now.getTime() + i.minLeadMinutes * MINUTE_MS, i.notBefore?.getTime() ?? 0);
-  const slot = nextReleaseTimes({ now: new Date(earliest), hoursUtc: i.hoursUtc, count: 1, minLeadMinutes: 0 })[0];
+export function inboundReleaseAt(i: {
+  now: Date;
+  notBefore?: Date;
+  hoursUtc: readonly number[];
+  minLeadMinutes: number;
+}): Date {
+  const earliest = Math.max(
+    i.now.getTime() + i.minLeadMinutes * MINUTE_MS,
+    i.notBefore?.getTime() ?? 0,
+  );
+  const slot = nextReleaseTimes({
+    now: new Date(earliest),
+    hoursUtc: i.hoursUtc,
+    count: 1,
+    minLeadMinutes: 0,
+  })[0];
   if (!slot) throw new Error('No release hours are configured');
   return slot;
 }
 
 /** What `@revamp/db` needs to place an owner's consent; it does not depend on this package, so each app passes it */
-export function inboundPlacementSettings(s: { hoursUtc: readonly number[]; minLeadMinutes: number }) {
+export function inboundPlacementSettings(s: {
+  hoursUtc: readonly number[];
+  minLeadMinutes: number;
+}) {
   return {
     releaseAt: (now: Date, notBefore?: Date): Date => inboundReleaseAt({ now, notBefore, ...s }),
     reopenLeadFrom: INBOUND_GRANT_REOPENABLE,

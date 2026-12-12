@@ -24,7 +24,12 @@ const ASSESSMENT = {
   assessedAt: '2026-09-28T10:00:00.000Z',
 } as const;
 
-const jobData: IDiscoveryJobData = { provider: 'osm', niche: 'dental', location: 'Vilnius', limit: 10 };
+const jobData: IDiscoveryJobData = {
+  provider: 'osm',
+  niche: 'dental',
+  location: 'Vilnius',
+  limit: 10,
+};
 
 const business = (id: string, extra: Partial<IDiscoveredBusiness> = {}): IDiscoveredBusiness => ({
   provider: 'osm',
@@ -43,11 +48,16 @@ const providerReturning = (items: IDiscoveredBusiness[]): DiscoveryProviderClien
 const providerPaging = (pages: IDiscoveredBusiness[][]): DiscoveryProviderClient => ({
   search: vi.fn(async (_params, cursor?: string) => {
     const index = cursor ? Number(cursor) : 0;
-    return { businesses: pages[index] ?? [], nextCursor: index + 1 < pages.length ? String(index + 1) : undefined };
+    return {
+      businesses: pages[index] ?? [],
+      nextCursor: index + 1 < pages.length ? String(index + 1) : undefined,
+    };
   }),
 });
 
-const mockExistingLeads = (leads: Array<{ _id: string; externalId?: string; domain?: string; phoneE164?: string }>) => {
+const mockExistingLeads = (
+  leads: Array<{ _id: string; externalId?: string; domain?: string; phoneE164?: string }>,
+) => {
   vi.spyOn(Lead, 'find').mockReturnValue({
     lean: () => ({ exec: vi.fn().mockResolvedValue(leads) }),
   } as any);
@@ -62,7 +72,10 @@ describe('normalizeWebsite', () => {
       url: 'https://www.clinic.lt/about',
       domain: 'clinic.lt',
     });
-    expect(normalizeWebsite('http://clinic.lt')).toEqual({ url: 'http://clinic.lt/', domain: 'clinic.lt' });
+    expect(normalizeWebsite('http://clinic.lt')).toEqual({
+      url: 'http://clinic.lt/',
+      domain: 'clinic.lt',
+    });
   });
 
   it('should take the first of several semicolon-separated websites', () => {
@@ -90,7 +103,9 @@ describe('createDiscoveryProvider', () => {
   it('should build the provider for each id', () => {
     expect(createDiscoveryProvider('osm')).toBeInstanceOf(OsmDiscoveryProvider);
     expect(createDiscoveryProvider('google')).toBeInstanceOf(GooglePlacesProvider);
-    expect(() => createDiscoveryProvider('bing' as any)).toThrow('Unknown discovery provider: bing');
+    expect(() => createDiscoveryProvider('bing' as any)).toThrow(
+      'Unknown discovery provider: bing',
+    );
   });
 });
 
@@ -120,7 +135,13 @@ describe('runDiscovery', () => {
 
   it('should return normalised new candidates without creating any leads', async () => {
     const provider = providerReturning([
-      business('1', { email: 'Hello@Clinic-1.lt', phone: '+370 600 00000', city: 'Vilnius', lat: 54.6, lng: 25.2 }),
+      business('1', {
+        email: 'Hello@Clinic-1.lt',
+        phone: '+370 600 00000',
+        city: 'Vilnius',
+        lat: 54.6,
+        lng: 25.2,
+      }),
     ]);
 
     const result = await runDiscovery(jobData, provider);
@@ -166,14 +187,22 @@ describe('runDiscovery', () => {
       ]),
     );
     expect(candidates).toEqual([
-      expect.objectContaining({ externalId: 'node/4', status: 'no_website', phone: '+370 1', address: 'Main st 1' }),
+      expect.objectContaining({
+        externalId: 'node/4',
+        status: 'no_website',
+        phone: '+370 1',
+        address: 'Main st 1',
+      }),
       expect.objectContaining({ externalId: 'node/5', status: 'no_website' }),
     ]);
     expect(candidates[0]).not.toHaveProperty('website');
   });
 
   it('should list listings that fail schema validation as invalid', async () => {
-    const { candidates } = await runDiscovery(jobData, providerReturning([business('6', { name: 'X' })]));
+    const { candidates } = await runDiscovery(
+      jobData,
+      providerReturning([business('6', { name: 'X' })]),
+    );
     expect(candidates).toEqual([
       expect.objectContaining({ name: 'X', status: 'invalid', domain: 'clinic-6.lt' }),
     ]);
@@ -181,15 +210,24 @@ describe('runDiscovery', () => {
 
   it("looks for existing leads only among the studio's own, so another studio's lead id is never shown (REV-209)", async () => {
     mockExistingDomains([]);
-    await runDiscovery({ ...jobData, tenantId: '5eed00000000000000000001' }, providerReturning([business('1')]));
-    expect(vi.mocked(Lead.find).mock.calls[0]![0]).toMatchObject({ $and: [{ tenantId: '5eed00000000000000000001' }, expect.anything()] });
+    await runDiscovery(
+      { ...jobData, tenantId: '5eed00000000000000000001' },
+      providerReturning([business('1')]),
+    );
+    expect(vi.mocked(Lead.find).mock.calls[0]![0]).toMatchObject({
+      $and: [{ tenantId: '5eed00000000000000000001' }, expect.anything()],
+    });
   });
 
   it('should mark in-batch duplicates and existing leads, keeping provider order', async () => {
     mockExistingDomains(['clinic-2.lt']);
     const { candidates } = await runDiscovery(
       jobData,
-      providerReturning([business('1'), business('1b', { website: 'https://www.clinic-1.lt/contact' }), business('2')]),
+      providerReturning([
+        business('1'),
+        business('1b', { website: 'https://www.clinic-1.lt/contact' }),
+        business('2'),
+      ]),
     );
 
     // Only `new` candidates are looked up, on every key they have
@@ -223,7 +261,12 @@ describe('runDiscovery', () => {
     const result = await runDiscovery({ ...jobData, limit: 3 }, providerReturning(items));
 
     expect(result.found).toBe(7);
-    expect(result.candidates.map((c) => c.externalId)).toEqual(['node/0', 'node/1', 'node/2', 'node/nosite']);
+    expect(result.candidates.map((c) => c.externalId)).toEqual([
+      'node/0',
+      'node/1',
+      'node/2',
+      'node/nosite',
+    ]);
   });
 
   describe('matching existing leads (REV-35)', () => {
@@ -245,14 +288,21 @@ describe('runDiscovery', () => {
         jobData,
         providerReturning([business('3', { website: 'HTTPS://WWW.Clinic-3.LT.:8443/en' })]),
       );
-      expect(candidates[0]).toMatchObject({ status: 'existing_lead', leadId: 'lead-clinic-3.lt', domain: 'clinic-3.lt' });
+      expect(candidates[0]).toMatchObject({
+        status: 'existing_lead',
+        leadId: 'lead-clinic-3.lt',
+        domain: 'clinic-3.lt',
+      });
     });
 
     it('should match on the E.164 phone when id and domain differ', async () => {
       mockExistingLeads([{ _id: 'lead-p', domain: 'elsewhere.lt', phoneE164: '+37060000000' }]);
       const { candidates } = await runDiscovery(
         jobData,
-        providerReturning([business('4', { phone: '+370 (600) 00-000' }), business('5', { phone: '8 600 00000' })]),
+        providerReturning([
+          business('4', { phone: '+370 (600) 00-000' }),
+          business('5', { phone: '8 600 00000' }),
+        ]),
       );
       expect(candidates.map((c) => [c.externalId, c.status, c.leadId])).toEqual([
         ['node/4', 'existing_lead', 'lead-p'],
@@ -308,10 +358,14 @@ describe('runDiscovery', () => {
         httpStatus: url.includes('clinic-1') ? 503 : undefined,
         assessedAt: '2026-09-28T10:00:00.000Z',
       }));
-      const { candidates } = await runDiscovery(jobData, providerReturning([business('1'), business('2')]), {
-        assess,
-        assessConcurrency: 1,
-      });
+      const { candidates } = await runDiscovery(
+        jobData,
+        providerReturning([business('1'), business('2')]),
+        {
+          assess,
+          assessConcurrency: 1,
+        },
+      );
       expect(assessSite).not.toHaveBeenCalled();
       expect(candidates.map((c) => c.assessment)).toEqual([
         expect.objectContaining({ failure: 'http_error', httpStatus: 503 }),
@@ -323,7 +377,10 @@ describe('runDiscovery', () => {
   describe('filling the limit (REV-35)', () => {
     it('should page further when known leads leave fewer than `limit` new businesses', async () => {
       mockExistingDomains(['clinic-a1.lt', 'clinic-a2.lt']);
-      const provider = providerPaging([[business('a1'), business('a2')], [business('b1'), business('b2')]]);
+      const provider = providerPaging([
+        [business('a1'), business('a2')],
+        [business('b1'), business('b2')],
+      ]);
 
       const result = await runDiscovery({ ...jobData, limit: 2 }, provider);
 
@@ -345,7 +402,9 @@ describe('runDiscovery', () => {
     });
 
     it('should stop at the request cap', async () => {
-      const pages = Array.from({ length: 10 }, (_, i) => [business(`x${i}`, { website: undefined })]);
+      const pages = Array.from({ length: 10 }, (_, i) => [
+        business(`x${i}`, { website: undefined }),
+      ]);
       const provider = providerPaging(pages);
 
       const result = await runDiscovery({ ...jobData, limit: 5 }, provider, { maxRequests: 3 });
@@ -356,7 +415,10 @@ describe('runDiscovery', () => {
     });
 
     it('should report exhaustion when the provider runs out before the limit', async () => {
-      const result = await runDiscovery({ ...jobData, limit: 10 }, providerPaging([[business('1')], [business('2')]]));
+      const result = await runDiscovery(
+        { ...jobData, limit: 10 },
+        providerPaging([[business('1')], [business('2')]]),
+      );
       expect(result).toMatchObject({ requests: 2, exhausted: true });
       expect(result.counts?.new).toBe(2);
     });
@@ -403,7 +465,9 @@ describe('runDiscovery', () => {
         business('2'),
       ]);
 
-      const result = await runDiscovery({ ...jobData, excludeDomains: ['clinic-1.lt'] }, provider, { assess });
+      const result = await runDiscovery({ ...jobData, excludeDomains: ['clinic-1.lt'] }, provider, {
+        assess,
+      });
 
       expect(result.candidates.map((c) => [c.externalId, c.status])).toEqual([['node/2', 'new']]);
       expect(result.skippedChecked).toBe(2);
@@ -428,7 +492,9 @@ describe('runDiscovery', () => {
   });
 
   it('should propagate provider errors', async () => {
-    const provider: DiscoveryProviderClient = { search: vi.fn().mockRejectedValue(new Error('Overpass down')) };
+    const provider: DiscoveryProviderClient = {
+      search: vi.fn().mockRejectedValue(new Error('Overpass down')),
+    };
     await expect(runDiscovery(jobData, provider)).rejects.toThrow('Overpass down');
   });
 });

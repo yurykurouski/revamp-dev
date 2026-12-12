@@ -14,7 +14,10 @@ export const MvpSourceChip: React.FC<{ mvp: IMvpProjectDetail | null | undefined
   if (!summary) return null;
 
   const actual = summary.actual === 'deterministic' ? t('llm.deterministic') : summary.actual;
-  const tooltip = [t('llm.generatedBy', { name: actual }), summary.requested && t('llm.requested', { name: summary.requested })]
+  const tooltip = [
+    t('llm.generatedBy', { name: actual }),
+    summary.requested && t('llm.requested', { name: summary.requested }),
+  ]
     .filter(Boolean)
     .join(' · ');
 

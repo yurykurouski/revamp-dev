@@ -1,7 +1,28 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
-import { ILead, NicheType, LEAD_OUTREACH_ERROR_CODES, LEAD_STATUSES, LeadSource, OPERATOR_LOCALES, SITE_COMPLEXITY_CLASSES } from '@revamp/shared-types';
+import {
+  ILead,
+  NicheType,
+  LEAD_OUTREACH_ERROR_CODES,
+  LEAD_STATUSES,
+  LeadSource,
+  OPERATOR_LOCALES,
+  SITE_COMPLEXITY_CLASSES,
+} from '@revamp/shared-types';
 
-export interface ILeadDocument extends Omit<ILead, '_id' | 'tenantId' | 'businessId' | 'outreachError' | 'ownerRequestId' | 'ownerConsentedAt' | 'createdAt' | 'updatedAt'>, Document {
+export interface ILeadDocument
+  extends
+    Omit<
+      ILead,
+      | '_id'
+      | 'tenantId'
+      | 'businessId'
+      | 'outreachError'
+      | 'ownerRequestId'
+      | 'ownerConsentedAt'
+      | 'createdAt'
+      | 'updatedAt'
+    >,
+    Document {
   /** The `id` virtual (the `_id` as a string); mongoose 9 no longer types it on `Document` */
   id: string;
   /** The studio (organization) this lead belongs to (REV-208); absent on leads made before the split until REV-210 */
@@ -181,7 +202,10 @@ LeadSchema.index({ tenantId: 1, status: 1 });
 // business yet) are not restricted until they are migrated
 LeadSchema.index(
   { tenantId: 1, businessId: 1 },
-  { unique: true, partialFilterExpression: { tenantId: { $type: 'objectId' }, businessId: { $type: 'objectId' } } },
+  {
+    unique: true,
+    partialFilterExpression: { tenantId: { $type: 'objectId' }, businessId: { $type: 'objectId' } },
+  },
 );
 
 export const Lead: Model<ILeadDocument> =

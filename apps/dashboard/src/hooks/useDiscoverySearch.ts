@@ -23,8 +23,16 @@ import {
  * lands on the same step while the search keeps running in the background (REV-40, REV-41).
  */
 export function useDiscoverySearch() {
-  const { isOpen, close: closeDrawer, activeJobId, importResult, setActiveJob, markResultsSeen, backToReview, startNewSearch } =
-    useDiscoveryStore();
+  const {
+    isOpen,
+    close: closeDrawer,
+    activeJobId,
+    importResult,
+    setActiveJob,
+    markResultsSeen,
+    backToReview,
+    startNewSearch,
+  } = useDiscoveryStore();
   const startMutation = useStartDiscoveryMutation();
   const statusQuery = useDiscoveryStatusQuery(activeJobId);
   const { t, i18n } = useTranslation();
@@ -89,7 +97,9 @@ export function useDiscoverySearch() {
     try {
       setField('location', await detectLocation(i18n.language));
     } catch (err: unknown) {
-      setFormError(t(err instanceof LocationDetectError ? err.errorKey : 'discovery.errors.geoLookupFailed'));
+      setFormError(
+        t(err instanceof LocationDetectError ? err.errorKey : 'discovery.errors.geoLookupFailed'),
+      );
     } finally {
       setIsDetecting(false);
     }

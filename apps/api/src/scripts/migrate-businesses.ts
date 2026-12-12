@@ -13,7 +13,9 @@ import { env } from '../config/env.js';
 async function main() {
   const apply = process.argv.includes('--apply');
   await mongoose.connect(env.MONGODB_URI);
-  console.log(`[Migrate] ${redactMongoUri(env.MONGODB_URI)} — ${apply ? 'APPLY' : 'dry run (pass --apply to write)'}`);
+  console.log(
+    `[Migrate] ${redactMongoUri(env.MONGODB_URI)} — ${apply ? 'APPLY' : 'dry run (pass --apply to write)'}`,
+  );
   const report = await migrateBusinesses({ apply });
   console.log(
     `[Migrate] ${report.leadsToLink} lead(s) ${apply ? 'linked' : 'to link'}, ` +

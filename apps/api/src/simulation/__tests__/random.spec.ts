@@ -4,7 +4,9 @@ import { logNormal, mulberry32, normal, pick, shuffle } from '../random.js';
 describe('mulberry32', () => {
   it('gives the pinned sequence for seed 42', () => {
     const rng = mulberry32(42);
-    expect([rng(), rng(), rng()]).toEqual([0.6011037519201636, 0.44829055899754167, 0.8524657934904099]);
+    expect([rng(), rng(), rng()]).toEqual([
+      0.6011037519201636, 0.44829055899754167, 0.8524657934904099,
+    ]);
   });
 
   it('is the same for the same seed and different for another', () => {

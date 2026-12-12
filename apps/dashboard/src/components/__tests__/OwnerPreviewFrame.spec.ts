@@ -25,7 +25,18 @@ describe('OwnerPreviewFrame (REV-259)', () => {
   });
 
   it('is exactly one sandboxed frame without a referrer, titled, with the url as given', () => {
-    act(() => root.render(React.createElement(ThemeProvider, { theme: getTheme('light') }, React.createElement(OwnerPreviewFrame, { url: 'about:blank#owner-preview', domain: 'example.test' }))));
+    act(() =>
+      root.render(
+        React.createElement(
+          ThemeProvider,
+          { theme: getTheme('light') },
+          React.createElement(OwnerPreviewFrame, {
+            url: 'about:blank#owner-preview',
+            domain: 'example.test',
+          }),
+        ),
+      ),
+    );
     const frames = container.querySelectorAll('iframe');
     expect(frames).toHaveLength(1);
     const frame = frames[0]!;

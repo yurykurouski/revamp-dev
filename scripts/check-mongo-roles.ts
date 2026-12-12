@@ -53,8 +53,11 @@ export function outcomeOf(error: unknown): Result {
 export function dangerousActionsHeld(privileges: Privilege[], db: string): string[] {
   const held = new Set<string>();
   for (const { resource, actions } of privileges) {
-    const covers = resource.anyResource === true || ((resource.db === db || resource.db === '') && !resource.collection);
-    if (covers) for (const action of actions) if (DANGEROUS_ACTIONS.includes(action)) held.add(action);
+    const covers =
+      resource.anyResource === true ||
+      ((resource.db === db || resource.db === '') && !resource.collection);
+    if (covers)
+      for (const action of actions) if (DANGEROUS_ACTIONS.includes(action)) held.add(action);
   }
   return [...held].sort();
 }
@@ -81,10 +84,16 @@ export async function checkRoles(env: Record<string, string>): Promise<Check[]> 
     url.password = encodeURIComponent(password);
     return url.toString();
   };
-  const withUser = async (user: string, passwordVar: string, fn: (conn: mongoose.Connection) => Promise<void>) => {
+  const withUser = async (
+    user: string,
+    passwordVar: string,
+    fn: (conn: mongoose.Connection) => Promise<void>,
+  ) => {
     const password = env[passwordVar];
     if (!password) throw new Error(`${passwordVar} is not set in .env`);
-    const conn = await mongoose.createConnection(uriFor(user, password), { serverSelectionTimeoutMS: 5000 }).asPromise();
+    const conn = await mongoose
+      .createConnection(uriFor(user, password), { serverSelectionTimeoutMS: 5000 })
+      .asPromise();
     try {
       await fn(conn);
     } finally {
@@ -98,14 +107,21 @@ export async function checkRoles(env: Record<string, string>): Promise<Check[]> 
 
   await withUser('revamp_app', 'MONGO_APP_PASSWORD', async (conn) => {
     const collection = conn.db!.collection(COLLECTION);
-    record('revamp_app', 'insert + delete', 'allowed', await attempt(async () => {
-      const { insertedId } = await collection.insertOne({ at: new Date() });
-      await collection.deleteOne({ _id: insertedId });
-    }));
+    record(
+      'revamp_app',
+      'insert + delete',
+      'allowed',
+      await attempt(async () => {
+        const { insertedId } = await collection.insertOne({ at: new Date() });
+        await collection.deleteOne({ _id: insertedId });
+      }),
+    );
     const status = await conn.db!.admin().command({ connectionStatus: 1, showPrivileges: true });
     const held = dangerousActionsHeld(status.authInfo?.authenticatedUserPrivileges ?? [], db);
     for (const action of DANGEROUS_ACTIONS) {
-      record('revamp_app', `${action} on ${db} (privileges)`, 'denied', { outcome: held.includes(action) ? 'allowed' : 'denied' });
+      record('revamp_app', `${action} on ${db} (privileges)`, 'denied', {
+        outcome: held.includes(action) ? 'allowed' : 'denied',
+      });
     }
     // MongoDB answers listDatabases for any user, filtered to the databases it holds rights on
     // (authorizedDatabases), so the check is that no other database shows up.
@@ -120,15 +136,25 @@ export async function checkRoles(env: Record<string, string>): Promise<Check[]> 
   await withUser('revamp_read', 'MONGO_READ_PASSWORD', async (conn) => {
     const collection = conn.db!.collection(COLLECTION);
     record('revamp_read', 'find', 'allowed', await attempt(() => collection.findOne({})));
-    record('revamp_read', 'insert', 'denied', await attempt(() => collection.insertOne({ at: new Date() })));
+    record(
+      'revamp_read',
+      'insert',
+      'denied',
+      await attempt(() => collection.insertOne({ at: new Date() })),
+    );
   });
 
   await withUser('revamp_admin', 'MONGO_ADMIN_PASSWORD', async (conn) => {
     const collection = conn.db!.collection(COLLECTION);
-    record('revamp_admin', 'createIndex + dropIndex', 'allowed', await attempt(async () => {
-      const name = await collection.createIndex({ at: 1 });
-      await collection.dropIndex(name);
-    }));
+    record(
+      'revamp_admin',
+      'createIndex + dropIndex',
+      'allowed',
+      await attempt(async () => {
+        const name = await collection.createIndex({ at: 1 });
+        await collection.dropIndex(name);
+      }),
+    );
     await collection.drop().catch(() => undefined);
   });
 
@@ -138,7 +164,16 @@ export async function checkRoles(env: Record<string, string>): Promise<Check[]> 
 async function main() {
   const envFile = process.env.ENV_FILE ?? path.resolve(process.cwd(), '.env');
   const checks = await checkRoles(parseEnv(fs.readFileSync(envFile, 'utf8')));
-  console.table(checks.map(({ user, action, expected, outcome, note }) => ({ user, action, expected, actual: outcome, ok: outcome === expected ? '✓' : '✗', note: note ?? '' })));
+  console.table(
+    checks.map(({ user, action, expected, outcome, note }) => ({
+      user,
+      action,
+      expected,
+      actual: outcome,
+      ok: outcome === expected ? '✓' : '✗',
+      note: note ?? '',
+    })),
+  );
   const failed = checks.filter((c) => c.outcome !== c.expected);
   if (failed.length) {
     console.error(`${failed.length} role check(s) failed.`);

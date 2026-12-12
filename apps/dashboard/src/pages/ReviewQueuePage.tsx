@@ -122,7 +122,11 @@ export const ReviewQueuePage: React.FC = () => {
                 label={counts[b]}
                 size="small"
                 color={b === 'needs_you' && counts[b] > 0 ? 'warning' : 'default'}
-                sx={{ height: 20, fontVariantNumeric: 'tabular-nums', '& .MuiChip-label': { px: 0.75 } }}
+                sx={{
+                  height: 20,
+                  fontVariantNumeric: 'tabular-nums',
+                  '& .MuiChip-label': { px: 0.75 },
+                }}
               />
             }
             label={t(`buckets.${b}`)}
@@ -131,7 +135,14 @@ export const ReviewQueuePage: React.FC = () => {
         ))}
       </Tabs>
 
-      <Box sx={{ flexGrow: 1, minHeight: 0, display: 'flex', flexDirection: { xs: 'column', lg: 'row' } }}>
+      <Box
+        sx={{
+          flexGrow: 1,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: { xs: 'column', lg: 'row' },
+        }}
+      >
         {/* The bucket's leads */}
         <Box
           sx={{
@@ -165,11 +176,13 @@ export const ReviewQueuePage: React.FC = () => {
               data-testid="queue-caption"
               noWrap
               sx={{
-                color: "text.secondary",
-                minWidth: 0
-              }}>
+                color: 'text.secondary',
+                minWidth: 0,
+              }}
+            >
               {t(`queue.listCaption.${bucket}`)}
-              {filtering && ` · ${t('queue.filters.shown', { shown: leads.length, total: bucketLeadsCount })}`}
+              {filtering &&
+                ` · ${t('queue.filters.shown', { shown: leads.length, total: bucketLeadsCount })}`}
             </Typography>
             <Button
               size="small"
@@ -179,9 +192,15 @@ export const ReviewQueuePage: React.FC = () => {
               aria-controls={FILTERS_ID}
               data-testid="queue-filter-toggle"
               onClick={() => setFiltersOpen((open) => !open)}
-              sx={{ flexShrink: 0, color: filtering ? undefined : 'text.secondary', fontWeight: 600 }}
+              sx={{
+                flexShrink: 0,
+                color: filtering ? undefined : 'text.secondary',
+                fontWeight: 600,
+              }}
             >
-              {filtering ? t('queue.filters.buttonActive', { count: activeFilterCount(filters) }) : t('queue.filters.button')}
+              {filtering
+                ? t('queue.filters.buttonActive', { count: activeFilterCount(filters) })
+                : t('queue.filters.button')}
             </Button>
           </Box>
 
@@ -196,7 +215,13 @@ export const ReviewQueuePage: React.FC = () => {
             />
           )}
 
-          <Box ref={listRef} id={LIST_ID} role="tabpanel" aria-labelledby={tabId(bucket)} sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto' }}>
+          <Box
+            ref={listRef}
+            id={LIST_ID}
+            role="tabpanel"
+            aria-labelledby={tabId(bucket)}
+            sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto' }}
+          >
             {isLoading ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
                 <CircularProgress />
@@ -204,13 +229,17 @@ export const ReviewQueuePage: React.FC = () => {
             ) : isError ? (
               <Typography
                 sx={{
-                  color: "error.main",
-                  p: 2.5
-                }}>
+                  color: 'error.main',
+                  p: 2.5,
+                }}
+              >
                 {t('leadsPage.loadFailed')}
               </Typography>
             ) : leads.length === 0 && bucketLeadsCount > 0 ? (
-              <Box data-testid="queue-filtered-empty" sx={{ p: 4, textAlign: 'center', color: 'text.secondary' }}>
+              <Box
+                data-testid="queue-filtered-empty"
+                sx={{ p: 4, textAlign: 'center', color: 'text.secondary' }}
+              >
                 <FilterListIcon sx={{ fontSize: 32, mb: 1 }} />
                 <Typography variant="body2">{t('queue.filters.noMatch')}</Typography>
                 <Button size="small" onClick={() => clearFilters()} sx={{ mt: 1 }}>
@@ -218,7 +247,10 @@ export const ReviewQueuePage: React.FC = () => {
                 </Button>
               </Box>
             ) : leads.length === 0 ? (
-              <Box data-testid="queue-empty" sx={{ p: 4, textAlign: 'center', color: 'text.secondary' }}>
+              <Box
+                data-testid="queue-empty"
+                sx={{ p: 4, textAlign: 'center', color: 'text.secondary' }}
+              >
                 <InboxOutlinedIcon sx={{ fontSize: 32, mb: 1 }} />
                 <Typography variant="body2">{t(`queue.empty.${bucket}`)}</Typography>
               </Box>
@@ -241,20 +273,33 @@ export const ReviewQueuePage: React.FC = () => {
           <Typography
             variant="caption"
             sx={{
-              color: "text.secondary",
+              color: 'text.secondary',
               px: 2.5,
               py: 1.25,
               borderTop: '1px solid',
               borderColor: 'divider',
               flexShrink: 0,
-              display: { xs: 'none', lg: 'block' }
-            }}>
+              display: { xs: 'none', lg: 'block' },
+            }}
+          >
             {t('queue.keyboardHint')}
           </Typography>
         </Box>
 
         {/* The selected lead's review */}
-        <Box component="section" aria-label={t('queue.detailLabel')} sx={{ flexGrow: 1, minWidth: 0, minHeight: { xs: 560, lg: 0 }, p: 2.5, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Box
+          component="section"
+          aria-label={t('queue.detailLabel')}
+          sx={{
+            flexGrow: 1,
+            minWidth: 0,
+            minHeight: { xs: 560, lg: 0 },
+            p: 2.5,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 2,
+          }}
+        >
           {selectedLead ? (
             <QueueDetail lead={selectedLead} onDecision={onDecision} onOpen={openLead} />
           ) : (

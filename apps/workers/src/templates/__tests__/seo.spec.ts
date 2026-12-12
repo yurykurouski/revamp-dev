@@ -8,14 +8,22 @@ describe('seoHeadTags (REV-118)', () => {
         description: 'Stomatologia "estetyczna" & więcej',
         image: 'https://falcodent.pl/og.jpg',
         locale: 'pl_PL',
-        localBusiness: { name: 'Falco-Dent', telephone: '+48 510', sameAs: ['https://facebook.com/falcodent'] },
+        localBusiness: {
+          name: 'Falco-Dent',
+          telephone: '+48 510',
+          sameAs: ['https://facebook.com/falcodent'],
+        },
       },
       'Falco-Dent',
     );
-    expect(html).toContain('<meta name="description" content="Stomatologia &quot;estetyczna&quot; &amp; więcej">');
+    expect(html).toContain(
+      '<meta name="description" content="Stomatologia &quot;estetyczna&quot; &amp; więcej">',
+    );
     expect(html).toContain('<meta property="og:type" content="website">');
     expect(html).toContain('<meta property="og:title" content="Falco-Dent">');
-    expect(html).toContain('<meta property="og:description" content="Stomatologia &quot;estetyczna&quot; &amp; więcej">');
+    expect(html).toContain(
+      '<meta property="og:description" content="Stomatologia &quot;estetyczna&quot; &amp; więcej">',
+    );
     expect(html).toContain('<meta property="og:image" content="https://falcodent.pl/og.jpg">');
     expect(html).toContain('<meta property="og:locale" content="pl_PL">');
     expect(html).toContain('<meta property="og:site_name" content="Falco-Dent">');
@@ -39,13 +47,18 @@ describe('seoHeadTags (REV-118)', () => {
   });
 
   it('takes a description given for the page over the grounded one', () => {
-    expect(seoHeadTags({}, 'X', 'Hero copy')).toContain('<meta name="description" content="Hero copy">');
+    expect(seoHeadTags({}, 'X', 'Hero copy')).toContain(
+      '<meta name="description" content="Hero copy">',
+    );
   });
 });
 
 describe('localBusinessJsonLd (REV-118)', () => {
   it('never lets the text close the script element, and parses back to the same value', () => {
-    const json = localBusinessJsonLd({ name: 'Bad </script><script>alert(1)</script>', sameAs: [] });
+    const json = localBusinessJsonLd({
+      name: 'Bad </script><script>alert(1)</script>',
+      sameAs: [],
+    });
     expect(json).not.toContain('<');
     expect(JSON.parse(json).name).toBe('Bad </script><script>alert(1)</script>');
     expect(JSON.parse(json)).not.toHaveProperty('sameAs');

@@ -16,7 +16,13 @@ import reservationRoutes from './reservation.routes.js';
 import paymentWebhookRoutes from './payment-webhook.routes.js';
 import { createPublicRoutes } from './public.routes.js';
 import { createLotRoutes } from './lot.routes.js';
-import { requireAuth, requireAuthUnless, requireOwner, requirePlatformAdmin, requireWriter } from '../middlewares/requireAuth.js';
+import {
+  requireAuth,
+  requireAuthUnless,
+  requireOwner,
+  requirePlatformAdmin,
+  requireWriter,
+} from '../middlewares/requireAuth.js';
 
 const router = Router();
 

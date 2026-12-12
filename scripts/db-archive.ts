@@ -29,12 +29,19 @@ interface UriParts {
 }
 
 function uriParts(uri: string): UriParts {
-  const match = /^mongodb:\/\/(?:([^:@/]*)(?::([^@/]*))?@)?[^/?]*\/?([^?]*)(?:\?(.*))?$/.exec(uri.trim());
+  const match = /^mongodb:\/\/(?:([^:@/]*)(?::([^@/]*))?@)?[^/?]*\/?([^?]*)(?:\?(.*))?$/.exec(
+    uri.trim(),
+  );
   if (!match) throw new Error('MONGODB_URI is not a mongodb:// URI.');
   const [, user = '', password = '', dbPath = '', query = ''] = match;
   const db = decodeURIComponent(dbPath) || 'revamp';
   const authSource = new URLSearchParams(query).get('authSource');
-  return { user: decodeURIComponent(user), password: decodeURIComponent(password), db, authDb: authSource ?? db };
+  return {
+    user: decodeURIComponent(user),
+    password: decodeURIComponent(password),
+    db,
+    authDb: authSource ?? db,
+  };
 }
 
 // The container side; static text, so no value from the URI is ever interpolated into a command line
@@ -60,7 +67,15 @@ export function archiveCommand(
       : `mongorestore --host localhost --port 27017 "$@" --nsInclude "$RV_DB.*" --archive --gzip${opts.drop ? ' --drop' : ''}`;
   const names = ['RV_USER', 'RV_PASSWORD', 'RV_DB', 'RV_AUTH_DB'];
   return {
-    args: ['exec', '-i', ...names.flatMap((name) => ['-e', name]), opts.container, 'sh', '-c', CONNECT + tool],
+    args: [
+      'exec',
+      '-i',
+      ...names.flatMap((name) => ['-e', name]),
+      opts.container,
+      'sh',
+      '-c',
+      CONNECT + tool,
+    ],
     env: { RV_USER: user, RV_PASSWORD: password, RV_DB: db, RV_AUTH_DB: authDb },
   };
 }
@@ -75,19 +90,27 @@ export function archiveContainer(uri: string, envContainer: string | undefined):
   const first = hostList.split(',')[0] ?? '';
   const port = /:(\d+)$/.exec(first)?.[1] ?? '27017';
   if (port !== '27017') {
-    throw new Error(`MONGODB_URI uses port ${port}, not revamp-mongo's 27017: set MONGO_CONTAINER to the container of that database.`);
+    throw new Error(
+      `MONGODB_URI uses port ${port}, not revamp-mongo's 27017: set MONGO_CONTAINER to the container of that database.`,
+    );
   }
   return 'revamp-mongo';
 }
 
 /** `dump [file]` or `restore <file> [--drop]`; a dump without a file goes to backups/<db>-<UTC timestamp>.archive.gz */
-export function parseArchiveArgs(argv: string[], db: string, now: Date): { mode: ArchiveMode; file: string; drop: boolean } {
+export function parseArchiveArgs(
+  argv: string[],
+  db: string,
+  now: Date,
+): { mode: ArchiveMode; file: string; drop: boolean } {
   const [mode, ...rest] = argv;
-  if (mode !== 'dump' && mode !== 'restore') throw new Error('Usage: db-archive.ts dump [file] | restore <file> [--drop]');
+  if (mode !== 'dump' && mode !== 'restore')
+    throw new Error('Usage: db-archive.ts dump [file] | restore <file> [--drop]');
   const drop = rest.includes('--drop');
   const file = rest.find((arg) => !arg.startsWith('--'));
   if (mode === 'restore') {
-    if (!file) throw new Error('db:restore needs the archive file: npm run db:restore -- <file> [--drop]');
+    if (!file)
+      throw new Error('db:restore needs the archive file: npm run db:restore -- <file> [--drop]');
     return { mode, file, drop };
   }
   const stamp = now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
@@ -96,10 +119,16 @@ export function parseArchiveArgs(argv: string[], db: string, now: Date): { mode:
 
 async function main(): Promise<void> {
   const envFile = process.env.ENV_FILE ?? path.resolve(process.cwd(), '.env');
-  const file: Record<string, string> = fs.existsSync(envFile) ? parseEnv(fs.readFileSync(envFile, 'utf8')) : {};
+  const file: Record<string, string> = fs.existsSync(envFile)
+    ? parseEnv(fs.readFileSync(envFile, 'utf8'))
+    : {};
   const uri = process.env.MONGODB_URI || file['MONGODB_URI'] || '';
   assertLocalSeedTarget(uri, process.env.NODE_ENV || file['NODE_ENV']);
-  const { mode, file: archive, drop } = parseArchiveArgs(process.argv.slice(2), uriParts(uri).db, new Date());
+  const {
+    mode,
+    file: archive,
+    drop,
+  } = parseArchiveArgs(process.argv.slice(2), uriParts(uri).db, new Date());
   const container = archiveContainer(uri, process.env.MONGO_CONTAINER);
   const { args, env } = archiveCommand(mode, { uri, drop, container });
 
@@ -128,7 +157,9 @@ async function main(): Promise<void> {
     throw new Error(`${mode === 'dump' ? 'mongodump' : 'mongorestore'} exited with ${code}`);
   }
   if (partial) fs.renameSync(partial, archive);
-  console.log(`[DB] ${mode === 'dump' ? `Dumped to ${archive}` : `Restored from ${archive}${drop ? ' (collections replaced)' : ''}`}`);
+  console.log(
+    `[DB] ${mode === 'dump' ? `Dumped to ${archive}` : `Restored from ${archive}${drop ? ' (collections replaced)' : ''}`}`,
+  );
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

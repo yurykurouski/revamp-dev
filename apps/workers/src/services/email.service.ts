@@ -1,6 +1,10 @@
 import type { Types } from 'mongoose';
 import { Organization } from '@revamp/db';
-import { renderOutreachMessage, type IOutboxMessage, type IStudioSender } from '@revamp/shared-types';
+import {
+  renderOutreachMessage,
+  type IOutboxMessage,
+  type IStudioSender,
+} from '@revamp/shared-types';
 import { env } from '../config/env.js';
 
 /**
@@ -18,6 +22,8 @@ export async function loadStudioSender(tenant: Types.ObjectId): Promise<IStudioS
 }
 
 /** Renders the message that would have been sent; it does not deliver anything */
-export function simulateDelivery(input: Omit<Parameters<typeof renderOutreachMessage>[0], 'publicApiUrl'>): IOutboxMessage {
+export function simulateDelivery(
+  input: Omit<Parameters<typeof renderOutreachMessage>[0], 'publicApiUrl'>,
+): IOutboxMessage {
   return renderOutreachMessage({ ...input, publicApiUrl: env.PUBLIC_API_URL });
 }

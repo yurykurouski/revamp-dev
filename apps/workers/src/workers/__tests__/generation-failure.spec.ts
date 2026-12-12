@@ -35,7 +35,11 @@ describe('MVP generation failure handling (REV-31)', () => {
   });
 
   it('does nothing while BullMQ still has retries left', async () => {
-    await handleGenerationFailure(job({ leadId: 'lead-1' }, 2), new Error('LLM timeout'), 'content');
+    await handleGenerationFailure(
+      job({ leadId: 'lead-1' }, 2),
+      new Error('LLM timeout'),
+      'content',
+    );
     expect(Lead.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
@@ -48,7 +52,9 @@ describe('MVP generation failure handling (REV-31)', () => {
 
     expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'lead-1', status: 'GENERATING', tenantId: TENANT },
-      { $set: { status: 'NEEDS_APPROVAL', generationError: 'MVP deploy failed: S3 upload refused' } },
+      {
+        $set: { status: 'NEEDS_APPROVAL', generationError: 'MVP deploy failed: S3 upload refused' },
+      },
     );
   });
 
@@ -61,29 +67,66 @@ describe('MVP generation failure handling (REV-31)', () => {
     await handleGenerationFailure(job({ leadId: 'lead-1' }, 1), err, 'deploy');
     expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'lead-1', status: 'GENERATING', tenantId: TENANT },
-      { $set: { status: 'AUDITED', generationError: 'MVP deploy failed: MVP_MODERNIZE_UNAVAILABLE: not_configured' } },
+      {
+        $set: {
+          status: 'AUDITED',
+          generationError: 'MVP deploy failed: MVP_MODERNIZE_UNAVAILABLE: not_configured',
+        },
+      },
     );
-    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('generationFailure left out'));
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('generationFailure left out'),
+    );
   });
 
   it('records a page the model could not make at once, from the ai worker (REV-138)', async () => {
     const at = new Date('2026-10-10T12:00:00Z');
-    const failure = { code: 'MVP_PAGE_UNAVAILABLE', reason: 'invalid_page', message: 'rejected twice', at };
+    const failure = {
+      code: 'MVP_PAGE_UNAVAILABLE',
+      reason: 'invalid_page',
+      message: 'rejected twice',
+      at,
+    };
     const err = Object.assign(new Error('rejected twice'), { name: 'UnrecoverableError', failure });
-    await handleGenerationFailure(job({ leadId: 'lead-1', previousStatus: 'AUDITED' }, 3), err, 'content');
+    await handleGenerationFailure(
+      job({ leadId: 'lead-1', previousStatus: 'AUDITED' }, 3),
+      err,
+      'content',
+    );
     expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'lead-1', status: 'GENERATING', tenantId: TENANT },
-      { $set: { status: 'AUDITED', generationError: 'MVP content failed: rejected twice', generationFailure: failure } },
+      {
+        $set: {
+          status: 'AUDITED',
+          generationError: 'MVP content failed: rejected twice',
+          generationFailure: failure,
+        },
+      },
     );
   });
 
   it('resets the lead at once for the real page error on its first attempt (review, REV-138)', async () => {
-    const failure = { code: 'MVP_PAGE_UNAVAILABLE' as const, reason: 'invalid_page' as const, message: 'rejected twice', at: new Date('2026-10-10T12:00:00Z') };
+    const failure = {
+      code: 'MVP_PAGE_UNAVAILABLE' as const,
+      reason: 'invalid_page' as const,
+      message: 'rejected twice',
+      at: new Date('2026-10-10T12:00:00Z'),
+    };
     // The real bullmq class: its constructor names the error after the subclass
-    await handleGenerationFailure(job({ leadId: 'lead-1', previousStatus: 'AUDITED' }, 1), new MvpPageUnavailableError(failure), 'content');
+    await handleGenerationFailure(
+      job({ leadId: 'lead-1', previousStatus: 'AUDITED' }, 1),
+      new MvpPageUnavailableError(failure),
+      'content',
+    );
     expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'lead-1', status: 'GENERATING', tenantId: TENANT },
-      { $set: { status: 'AUDITED', generationError: 'MVP content failed: rejected twice', generationFailure: failure } },
+      {
+        $set: {
+          status: 'AUDITED',
+          generationError: 'MVP content failed: rejected twice',
+          generationFailure: failure,
+        },
+      },
     );
   });
 
@@ -97,7 +140,11 @@ describe('MVP generation failure handling (REV-31)', () => {
   });
 
   it('returns a failed first generation to AUDITED so it can be retried', async () => {
-    await handleGenerationFailure(job({ leadId: 'lead-1', previousStatus: 'AUDITED' }, 1, 1), new Error('boom'), 'content');
+    await handleGenerationFailure(
+      job({ leadId: 'lead-1', previousStatus: 'AUDITED' }, 1, 1),
+      new Error('boom'),
+      'content',
+    );
 
     expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'lead-1', status: 'GENERATING', tenantId: TENANT },
@@ -106,18 +153,34 @@ describe('MVP generation failure handling (REV-31)', () => {
   });
 
   it('truncates long error messages', async () => {
-    await handleGenerationFailure(job({ leadId: 'lead-1' }, 3), new Error('x'.repeat(1000)), 'content');
-    const update = vi.mocked(Lead.findOneAndUpdate).mock.calls[0]![1] as { $set: { generationError: string } };
+    await handleGenerationFailure(
+      job({ leadId: 'lead-1' }, 3),
+      new Error('x'.repeat(1000)),
+      'content',
+    );
+    const update = vi.mocked(Lead.findOneAndUpdate).mock.calls[0]![1] as {
+      $set: { generationError: string };
+    };
     expect(update.$set.generationError.length).toBe(300);
   });
 
   it('ignores a missing job and never throws when the update fails', async () => {
-    await expect(handleGenerationFailure(undefined, new Error('x'), 'content')).resolves.toBeUndefined();
+    await expect(
+      handleGenerationFailure(undefined, new Error('x'), 'content'),
+    ).resolves.toBeUndefined();
     exec.mockRejectedValueOnce(new Error('Mongo down'));
-    await expect(handleGenerationFailure(job({ leadId: 'lead-1' }, 3), new Error('x'), 'deploy')).resolves.toBeUndefined();
+    await expect(
+      handleGenerationFailure(job({ leadId: 'lead-1' }, 3), new Error('x'), 'deploy'),
+    ).resolves.toBeUndefined();
   });
-  it('resets only a lead of the job\'s own studio, and nothing for a job without a valid studio (REV-210)', async () => {
-    const bare = (tenantId?: string) => ({ id: 'job-1', data: { leadId: 'lead-1', ...(tenantId ? { tenantId } : {}) }, attemptsMade: 3, opts: { attempts: 3 } }) as any;
+  it("resets only a lead of the job's own studio, and nothing for a job without a valid studio (REV-210)", async () => {
+    const bare = (tenantId?: string) =>
+      ({
+        id: 'job-1',
+        data: { leadId: 'lead-1', ...(tenantId ? { tenantId } : {}) },
+        attemptsMade: 3,
+        opts: { attempts: 3 },
+      }) as any;
     await handleGenerationFailure(bare(), new Error('boom'), 'deploy');
     await handleGenerationFailure(bare('not-an-id'), new Error('boom'), 'deploy');
     expect(Lead.findOneAndUpdate).not.toHaveBeenCalled();

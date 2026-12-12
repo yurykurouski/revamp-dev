@@ -36,7 +36,12 @@ export class MxValidator {
     const domain = trimmed.slice(atIndex + 1);
 
     // Basic domain validation (must contain at least one dot, no spaces or special invalid chars)
-    if (!domain.includes('.') || domain.startsWith('.') || domain.endsWith('.') || /\s/.test(domain)) {
+    if (
+      !domain.includes('.') ||
+      domain.startsWith('.') ||
+      domain.endsWith('.') ||
+      /\s/.test(domain)
+    ) {
       return null;
     }
 

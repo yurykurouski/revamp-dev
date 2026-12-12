@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BrowserService, FULL_PAGE_MAX_HEIGHT, REVEAL_ANIMATIONS_CSS, EVALUATE_NAME_SHIM } from '../browser.service.js';
+import {
+  BrowserService,
+  FULL_PAGE_MAX_HEIGHT,
+  REVEAL_ANIMATIONS_CSS,
+  EVALUATE_NAME_SHIM,
+} from '../browser.service.js';
 import { chromium, type Page } from 'playwright';
 import { cookieConsentService } from '../cookie-consent.service.js';
 import { VitalsService, vitalsService } from '../vitals.service.js';
@@ -9,7 +14,12 @@ vi.mock('../axe.service.js', () => ({
   axeService: {
     scanPage: vi.fn().mockResolvedValue({
       a11yScore: 85,
-      summary: { violationsCount: 2, contrastIssuesCount: 1, missingAltCount: 1, criticalViolations: [] },
+      summary: {
+        violationsCount: 2,
+        contrastIssuesCount: 1,
+        missingAltCount: 1,
+        criticalViolations: [],
+      },
       violations: [],
       errors: [],
     }),
@@ -22,7 +32,14 @@ vi.mock('../vitals.service.js', () => ({
     collectVitals: vi.fn().mockResolvedValue({
       lcpSeconds: 1.8,
       webVitals: { lcp: 1800, cls: 0.02 },
-      standards: { https: true, viewport: true, title: true, favicon: true, structuredData: true, openGraph: true },
+      standards: {
+        https: true,
+        viewport: true,
+        title: true,
+        favicon: true,
+        structuredData: true,
+        openGraph: true,
+      },
       performanceScore: 95,
       standardsScore: 100,
       errors: [],
@@ -156,8 +173,17 @@ describe('BrowserService', () => {
   it('captureHtmlScreenshot takes a full-page capture when asked (REV-143)', async () => {
     mockPage.setContent = vi.fn().mockResolvedValue(undefined);
     const service = new BrowserService(20);
-    await service.captureHtmlScreenshot('<html></html>', { width: 1440, height: 900, deviceScaleFactor: 1, fullPage: true });
-    expect(mockBrowser.newContext.mock.calls[0][0]).toMatchObject({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false });
+    await service.captureHtmlScreenshot('<html></html>', {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      fullPage: true,
+    });
+    expect(mockBrowser.newContext.mock.calls[0][0]).toMatchObject({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 1,
+      isMobile: false,
+    });
     expect(mockPage.screenshot).toHaveBeenLastCalledWith({ fullPage: true });
     await service.captureHtmlScreenshot('<html></html>');
     expect(mockPage.screenshot).toHaveBeenLastCalledWith({ fullPage: false });
@@ -226,7 +252,10 @@ describe('BrowserService', () => {
     const result = await service.captureFullAudit('https://consent-test.com');
 
     expect(cookieConsentService.dismiss).toHaveBeenCalledTimes(2);
-    expect(result.cookieConsent).toEqual({ desktop: 'dismissed:cmp:onetrust', mobile: 'not_found' });
+    expect(result.cookieConsent).toEqual({
+      desktop: 'dismissed:cmp:onetrust',
+      mobile: 'not_found',
+    });
 
     const dismissOrder = vi.mocked(cookieConsentService.dismiss).mock.invocationCallOrder;
     const screenshotOrder = mockPage.screenshot.mock.invocationCallOrder;
@@ -241,8 +270,12 @@ describe('BrowserService', () => {
     await service.captureFullAudit('https://consent-order-test.com');
 
     const mobileDismiss = vi.mocked(cookieConsentService.dismiss).mock.invocationCallOrder[1]!;
-    expect(vi.mocked(vitalsService.collectVitals).mock.invocationCallOrder[0]).toBeLessThan(mobileDismiss);
-    expect(vi.mocked(axeService.scanPage).mock.invocationCallOrder[0]).toBeGreaterThan(mobileDismiss);
+    expect(vi.mocked(vitalsService.collectVitals).mock.invocationCallOrder[0]).toBeLessThan(
+      mobileDismiss,
+    );
+    expect(vi.mocked(axeService.scanPage).mock.invocationCallOrder[0]).toBeGreaterThan(
+      mobileDismiss,
+    );
   });
 
   it('should auto-scroll the page to trigger lazy-loaded content before full-page capture', async () => {
@@ -252,7 +285,10 @@ describe('BrowserService', () => {
     const height = await service.autoScroll(mockPage, FULL_PAGE_MAX_HEIGHT.desktop);
 
     expect(height).toBe(3200);
-    expect(mockPage.evaluate).toHaveBeenCalledWith(expect.any(Function), FULL_PAGE_MAX_HEIGHT.desktop);
+    expect(mockPage.evaluate).toHaveBeenCalledWith(
+      expect.any(Function),
+      FULL_PAGE_MAX_HEIGHT.desktop,
+    );
   });
 
   it('should return 0 from autoScroll when page evaluation fails', async () => {
@@ -334,12 +370,22 @@ describe('BrowserService', () => {
 
   it('measures a published page on the audit`s phone and closes its context (REV-119)', async () => {
     const service = new BrowserService(20);
-    const vitals = await service.measurePageVitals('http://localhost:9000/revamp-demos/falco/index.html');
+    const vitals = await service.measurePageVitals(
+      'http://localhost:9000/revamp-demos/falco/index.html',
+    );
     expect(vitals).toEqual({ lcpMs: 640, shifts: [] });
     const options = mockBrowser.newContext.mock.calls[0][0];
-    expect(options).toMatchObject({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    expect(options).toMatchObject({
+      viewport: { width: 375, height: 812 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2,
+    });
     expect(options.userAgent).toContain('iPhone');
-    expect(mockPage.goto).toHaveBeenCalledWith('http://localhost:9000/revamp-demos/falco/index.html', expect.objectContaining({ waitUntil: 'domcontentloaded' }));
+    expect(mockPage.goto).toHaveBeenCalledWith(
+      'http://localhost:9000/revamp-demos/falco/index.html',
+      expect.objectContaining({ waitUntil: 'domcontentloaded' }),
+    );
     expect(VitalsService.readVitalsInPage).toHaveBeenCalledWith(mockPage);
     expect(mockContext.close).toHaveBeenCalledTimes(1);
   });
@@ -347,7 +393,9 @@ describe('BrowserService', () => {
   it('closes the measuring context when the page cannot be loaded (REV-119)', async () => {
     const service = new BrowserService(20);
     mockPage.goto.mockRejectedValue(new Error('net::ERR_CONNECTION_REFUSED'));
-    await expect(service.measurePageVitals('http://localhost:9000/x')).rejects.toThrow('ERR_CONNECTION_REFUSED');
+    await expect(service.measurePageVitals('http://localhost:9000/x')).rejects.toThrow(
+      'ERR_CONNECTION_REFUSED',
+    );
     expect(mockContext.close).toHaveBeenCalledTimes(1);
   });
 
@@ -373,7 +421,10 @@ describe('BrowserService', () => {
     /** Starts a capture that stays inside its context until the returned handle settles it */
     const startHeldCapture = async (service: BrowserService) => {
       const held = deferred();
-      mockPage.setContent = vi.fn().mockImplementationOnce(() => held.promise).mockResolvedValue(undefined);
+      mockPage.setContent = vi
+        .fn()
+        .mockImplementationOnce(() => held.promise)
+        .mockResolvedValue(undefined);
       const job = service.captureHtmlScreenshot('<p>held</p>');
       await vi.waitFor(() => expect(mockPage.setContent).toHaveBeenCalledTimes(1));
       return { held, job };
@@ -400,13 +451,17 @@ describe('BrowserService', () => {
       mockPage.setContent = vi.fn().mockResolvedValue(undefined);
       const service = new BrowserService(1);
       await service.captureHtmlScreenshot('<p>1</p>');
-      await Promise.all([service.captureHtmlScreenshot('<p>2</p>'), service.captureHtmlScreenshot('<p>3</p>')]);
+      await Promise.all([
+        service.captureHtmlScreenshot('<p>2</p>'),
+        service.captureHtmlScreenshot('<p>3</p>'),
+      ]);
 
       expect(launchedBrowsers).toHaveLength(3);
       for (const browser of launchedBrowsers) {
         const closedAt = browser.close.mock.invocationCallOrder[0];
         if (closedAt === undefined) continue;
-        for (const openedAt of browser.newContext.mock.invocationCallOrder) expect(openedAt).toBeLessThan(closedAt);
+        for (const openedAt of browser.newContext.mock.invocationCallOrder)
+          expect(openedAt).toBeLessThan(closedAt);
       }
     });
 
@@ -459,13 +514,19 @@ describe('BrowserService', () => {
       vi.mocked(chromium.launch).mockImplementation(async () => {
         // Guards the test against an endless relaunch loop
         if (launchedBrowsers.length >= 6) throw new Error('relaunched without limit');
-        const browser = { isConnected: vi.fn().mockReturnValue(false), newContext: vi.fn(), close: vi.fn().mockResolvedValue(undefined) };
+        const browser = {
+          isConnected: vi.fn().mockReturnValue(false),
+          newContext: vi.fn(),
+          close: vi.fn().mockResolvedValue(undefined),
+        };
         launchedBrowsers.push(browser);
         return browser as any;
       });
       const service = new BrowserService(20);
 
-      await expect(service.captureHtmlScreenshot('<p>1</p>')).rejects.toThrow('Chromium disconnected right after launch');
+      await expect(service.captureHtmlScreenshot('<p>1</p>')).rejects.toThrow(
+        'Chromium disconnected right after launch',
+      );
       expect(launchedBrowsers).toHaveLength(3);
       for (const browser of launchedBrowsers) expect(browser.close).toHaveBeenCalledTimes(1);
     });
@@ -483,15 +544,22 @@ describe('BrowserService', () => {
 });
 
 describe('extractEraFacts (REV-141)', () => {
-  const pageWith = (evaluate: (...args: unknown[]) => Promise<unknown>) => ({ evaluate: vi.fn(evaluate) }) as unknown as Page;
+  const pageWith = (evaluate: (...args: unknown[]) => Promise<unknown>) =>
+    ({ evaluate: vi.fn(evaluate) }) as unknown as Page;
 
   it('returns the era facts', async () => {
     const raw = { contentWidth: 960, fullBleedShare: 0, bodyFont: 'Georgia' };
-    await expect(new BrowserService().extractEraFacts(pageWith(async () => raw))).resolves.toEqual({ raw });
+    await expect(new BrowserService().extractEraFacts(pageWith(async () => raw))).resolves.toEqual({
+      raw,
+    });
   });
 
   it('returns an error, never throws, when evaluation fails or returns nothing', async () => {
-    const failed = await new BrowserService().extractEraFacts(pageWith(async () => { throw new Error('Execution context was destroyed'); }));
+    const failed = await new BrowserService().extractEraFacts(
+      pageWith(async () => {
+        throw new Error('Execution context was destroyed');
+      }),
+    );
     expect(failed.error).toMatch(/Era facts collection failed: Execution context was destroyed/);
     const empty = await new BrowserService().extractEraFacts(pageWith(async () => null));
     expect(empty.error).toMatch(/no era facts/);

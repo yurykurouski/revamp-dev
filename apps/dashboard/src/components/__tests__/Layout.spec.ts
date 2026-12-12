@@ -37,7 +37,10 @@ describe('page-fill height (REV-245)', () => {
           React.createElement(
             MemoryRouter,
             null,
-            React.createElement(TopBar, { discovery: { state: 'idle' } as never, discoveryNewCount: 0 }),
+            React.createElement(TopBar, {
+              discovery: { state: 'idle' } as never,
+              discoveryNewCount: 0,
+            }),
           ),
         ),
       );

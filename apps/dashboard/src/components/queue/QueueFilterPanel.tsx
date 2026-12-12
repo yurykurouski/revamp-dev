@@ -37,7 +37,16 @@ export const QueueFilterPanel: React.FC<QueueFilterPanelProps> = ({
       id={FILTERS_ID}
       role="region"
       aria-label={t('queue.filters.label')}
-      sx={{ px: 2.5, py: 1.25, display: 'flex', flexDirection: 'column', gap: 1, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}
+      sx={{
+        px: 2.5,
+        py: 1.25,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 1,
+        borderBottom: '1px solid',
+        borderColor: 'divider',
+        flexShrink: 0,
+      }}
     >
       {statusOptions.length > 1 && (
         <FilterChips
@@ -58,7 +67,11 @@ export const QueueFilterPanel: React.FC<QueueFilterPanelProps> = ({
         onToggle={(band) => updateFilters({ scoreBands: toggleValue(filters.scoreBands, band) })}
       />
       {filtering && (
-        <Button size="small" onClick={() => clearFilters()} sx={{ alignSelf: 'flex-start', ml: -0.5 }}>
+        <Button
+          size="small"
+          onClick={() => clearFilters()}
+          sx={{ alignSelf: 'flex-start', ml: -0.5 }}
+        >
           {t('queue.filters.clear')}
         </Button>
       )}

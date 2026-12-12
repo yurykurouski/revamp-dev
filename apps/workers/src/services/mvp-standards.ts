@@ -1,4 +1,9 @@
-import { IMvpStandards, IStandardsChecks, STANDARDS_CHECKS, STANDARDS_POINTS } from '@revamp/shared-types';
+import {
+  IMvpStandards,
+  IStandardsChecks,
+  STANDARDS_CHECKS,
+  STANDARDS_POINTS,
+} from '@revamp/shared-types';
 import { MvpStandardsSchema } from '@revamp/validation';
 import { readStandardsInDocument } from './standards.page.js';
 import { withHtmlDocument } from './html-document.js';
@@ -22,12 +27,23 @@ export function isHttpsReady(doc: Document): boolean {
   const insecure = (value: string) => /(^|[\s,])http:\/\//i.test(value);
   // The page's own tracker (`trackerScriptTag`) loads from the configured API; its scheme is deployment, like HTTPS itself
   const loads = (el: Element) =>
-    el.tagName === 'LINK' ? /\b(stylesheet|icon|preload|apple-touch-icon)\b/i.test(el.getAttribute('rel') ?? '') : !(el.tagName === 'SCRIPT' && el.hasAttribute('data-api'));
-  if (RESOURCE_ATTRIBUTES.some(([selector, attribute]) => Array.from(doc.querySelectorAll(selector)).some((el) => loads(el) && insecure(el.getAttribute(attribute) ?? '')))) {
+    el.tagName === 'LINK'
+      ? /\b(stylesheet|icon|preload|apple-touch-icon)\b/i.test(el.getAttribute('rel') ?? '')
+      : !(el.tagName === 'SCRIPT' && el.hasAttribute('data-api'));
+  if (
+    RESOURCE_ATTRIBUTES.some(([selector, attribute]) =>
+      Array.from(doc.querySelectorAll(selector)).some(
+        (el) => loads(el) && insecure(el.getAttribute(attribute) ?? ''),
+      ),
+    )
+  ) {
     return false;
   }
   // Inline styles and style blocks: background photos
-  const css = [...Array.from(doc.querySelectorAll('style')).map((el) => el.textContent ?? ''), ...Array.from(doc.querySelectorAll('[style]')).map((el) => el.getAttribute('style') ?? '')];
+  const css = [
+    ...Array.from(doc.querySelectorAll('style')).map((el) => el.textContent ?? ''),
+    ...Array.from(doc.querySelectorAll('[style]')).map((el) => el.getAttribute('style') ?? ''),
+  ];
   return !css.some((text) => /url\(\s*['"]?http:\/\//i.test(text));
 }
 
@@ -42,7 +58,10 @@ export function checkMvpStandards(html: string): IMvpStandards {
   return withHtmlDocument(html, (doc) => {
     const { faviconLink, ...dom } = readStandardsInDocument(doc);
     const checks = { https: isHttpsReady(doc), ...dom, favicon: faviconLink };
-    const score = STANDARDS_CHECKS.reduce((sum, check) => sum + (checks[check] ? STANDARDS_POINTS[check] : 0), 0);
+    const score = STANDARDS_CHECKS.reduce(
+      (sum, check) => sum + (checks[check] ? STANDARDS_POINTS[check] : 0),
+      0,
+    );
     return MvpStandardsSchema.parse({ checks, score }) as IMvpStandards;
   });
 }
@@ -51,7 +70,13 @@ export function checkMvpStandards(html: string): IMvpStandards {
  * The original's standards score to set beside the MVP's (REV-126): only when every check was read, so an audit made
  * before a check existed (REV-118) is never compared with the MVP's full score. Absent otherwise.
  */
-export function comparableStandardsScore(checks: Partial<IStandardsChecks> | undefined): number | undefined {
-  if (!checks || STANDARDS_CHECKS.some((check) => typeof checks[check] !== 'boolean')) return undefined;
-  return STANDARDS_CHECKS.reduce((sum, check) => sum + (checks[check] ? STANDARDS_POINTS[check] : 0), 0);
+export function comparableStandardsScore(
+  checks: Partial<IStandardsChecks> | undefined,
+): number | undefined {
+  if (!checks || STANDARDS_CHECKS.some((check) => typeof checks[check] !== 'boolean'))
+    return undefined;
+  return STANDARDS_CHECKS.reduce(
+    (sum, check) => sum + (checks[check] ? STANDARDS_POINTS[check] : 0),
+    0,
+  );
 }

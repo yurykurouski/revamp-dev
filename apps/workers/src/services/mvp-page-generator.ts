@@ -1,14 +1,33 @@
-import type { IMvpDesignChange, IMvpGroundingFlag, IMvpPageProblem, IMvpSourceBrief, IMvpTheme, MvpPageFailure, OperatorLocale } from '@revamp/shared-types';
+import type {
+  IMvpDesignChange,
+  IMvpGroundingFlag,
+  IMvpPageProblem,
+  IMvpSourceBrief,
+  IMvpTheme,
+  MvpPageFailure,
+  OperatorLocale,
+} from '@revamp/shared-types';
 import { MVP_THEME_VARS } from '@revamp/shared-types';
 import { MvpSourceBriefSchema } from '@revamp/validation';
 import sharp from 'sharp';
 import { env } from '../config/env.js';
 import { ImageService } from './image.service.js';
-import { LlmClient, resolveDefaultProvider, type LlmImage, type LlmProvider, type LlmUsage } from './llm-client.js';
+import {
+  LlmClient,
+  resolveDefaultProvider,
+  type LlmImage,
+  type LlmProvider,
+  type LlmUsage,
+} from './llm-client.js';
 import { findExecutable } from './llm-capabilities.js';
 import { checkMvpGrounding } from './mvp-grounding.js';
 import { checkMvpPage } from './mvp-page-check.js';
-import { changesInstruction, MVP_CHANGES_MARKER, readDesignChanges, splitChangesBlock } from './mvp-page-changes.js';
+import {
+  changesInstruction,
+  MVP_CHANGES_MARKER,
+  readDesignChanges,
+  splitChangesBlock,
+} from './mvp-page-changes.js';
 
 // The model designs the MVP page (REV-137): it reads the code-built brief and the current site's screenshot and writes
 // one HTML document. The REV-136 checks decide whether it is accepted; a rejected answer is retried once, told every
@@ -75,7 +94,10 @@ broken images, empty or collapsed sections. Keep the design, the copy, the image
 still applies. If nothing needs fixing, answer with the page unchanged. Answer with the whole page.`;
 
 /** The model call the generator needs; tests pass a stub replaying recorded answers */
-export type PageLlm = Pick<LlmClient, 'completeWithUsage' | 'unavailableReason' | 'modelName' | 'provider'>;
+export type PageLlm = Pick<
+  LlmClient,
+  'completeWithUsage' | 'unavailableReason' | 'modelName' | 'provider'
+>;
 
 /** First call: room for a new design; the retry should fix the rejected page, not reinvent it */
 const TEMPERATURES = [0.7, 0.3];
@@ -96,7 +118,11 @@ const REVIEW_TILE_HEIGHT = { min: 1800, max: 16_000 };
 
 /** The vision model for the page: VISION_LLM_PROVIDER, else the copywriting default, else the local CLI when found */
 export function pageProvider(): LlmProvider | undefined {
-  return env.VISION_LLM_PROVIDER ?? resolveDefaultProvider() ?? (findExecutable(env.CLAUDE_CLI_PATH) ? 'claude-cli' : undefined);
+  return (
+    env.VISION_LLM_PROVIDER ??
+    resolveDefaultProvider() ??
+    (findExecutable(env.CLAUDE_CLI_PATH) ? 'claude-cli' : undefined)
+  );
 }
 
 export { stripCodeFence } from './mvp-page-changes.js';
@@ -170,12 +196,23 @@ export type MvpPageResult =
     };
 
 const addUsage = (a: LlmUsage | undefined, b: LlmUsage | undefined): LlmUsage | undefined =>
-  !a ? b : !b ? a : { promptTokens: a.promptTokens + b.promptTokens, completionTokens: a.completionTokens + b.completionTokens, totalTokens: a.totalTokens + b.totalTokens };
+  !a
+    ? b
+    : !b
+      ? a
+      : {
+          promptTokens: a.promptTokens + b.promptTokens,
+          completionTokens: a.completionTokens + b.completionTokens,
+          totalTokens: a.totalTokens + b.totalTokens,
+        };
 
 /** The whole capture in at most `maxTiles` slices: a tall page gets taller slices instead of losing its bottom */
 async function wholePageTiles(png: Buffer, maxTiles: number): Promise<LlmImage[]> {
   const { height = 0 } = await sharp(png, { limitInputPixels: false }).metadata();
-  const tileHeight = Math.min(REVIEW_TILE_HEIGHT.max, Math.max(REVIEW_TILE_HEIGHT.min, Math.ceil(height / maxTiles)));
+  const tileHeight = Math.min(
+    REVIEW_TILE_HEIGHT.max,
+    Math.max(REVIEW_TILE_HEIGHT.min, Math.ceil(height / maxTiles)),
+  );
   const tiles = await ImageService.tilesForVision(png, { maxTiles, tileHeight });
   return tiles.map((tile) => ({ mediaType: 'image/webp' as const, data: tile.data }));
 }
@@ -205,7 +242,9 @@ export class MvpPageGenerator {
   private readonly client: PageLlm;
 
   constructor(options: { provider?: LlmProvider; model?: string; client?: PageLlm } = {}) {
-    this.client = options.client ?? new LlmClient({ provider: options.provider ?? pageProvider(), model: options.model });
+    this.client =
+      options.client ??
+      new LlmClient({ provider: options.provider ?? pageProvider(), model: options.model });
   }
 
   unavailableReason(): string | undefined {
@@ -226,12 +265,17 @@ export class MvpPageGenerator {
     return this.run(input, task);
   }
 
-  private async run(input: MvpPageInput, task: string, review?: RenderPage): Promise<MvpPageResult> {
+  private async run(
+    input: MvpPageInput,
+    task: string,
+    review?: RenderPage,
+  ): Promise<MvpPageResult> {
     // The brief is validated here, so a caller can never put more (contact values) into the prompt
     const brief = MvpSourceBriefSchema.parse(input.brief) as IMvpSourceBrief;
     const base = { modelUsed: this.client.modelName, provider: this.client.provider };
     const unavailable = this.unavailableReason();
-    if (unavailable) return { ok: false, reason: 'not_configured', message: unavailable, answers: [], ...base };
+    if (unavailable)
+      return { ok: false, reason: 'not_configured', message: unavailable, answers: [], ...base };
 
     const images = await screenshotImages(input.screenshot);
     const placeholders = brief.placeholders.map((name) => `{{${name}}}`).join(', ');
@@ -239,7 +283,9 @@ export class MvpPageGenerator {
     const locale = input.operatorLocale;
     const userPrompt =
       briefPrompt +
-      (images.length ? `${images.length} screenshots of the current home page follow, top to bottom.` : 'No screenshot of the current page is available.') +
+      (images.length
+        ? `${images.length} screenshots of the current home page follow, top to bottom.`
+        : 'No screenshot of the current page is available.') +
       task +
       (locale ? `\n\n${changesInstruction(locale)}` : '');
 
@@ -291,7 +337,15 @@ export class MvpPageGenerator {
           usage,
           ...(changes ? { changes } : {}),
         };
-        return review ? this.reviewPage(accepted, { brief, briefPrompt, review, deadline: input.deadline, locale }) : accepted;
+        return review
+          ? this.reviewPage(accepted, {
+              brief,
+              briefPrompt,
+              review,
+              deadline: input.deadline,
+              locale,
+            })
+          : accepted;
       }
       rejected = { problems: check.problems, page };
       rejections++;
@@ -301,10 +355,30 @@ export class MvpPageGenerator {
     if (rejected) {
       const reasons = rejected.problems.map((p) => `${p.code}: ${p.message}`).join('; ');
       const message =
-        rejections > 1 ? `The model's page was rejected twice: ${reasons}` : `The model's page was rejected (${reasons}) and the retry failed: ${lastError}`;
-      return { ok: false, reason: 'invalid_page', message: message.slice(0, MESSAGE_CHARS), problems: rejected.problems, answers, ...base, usage };
+        rejections > 1
+          ? `The model's page was rejected twice: ${reasons}`
+          : `The model's page was rejected (${reasons}) and the retry failed: ${lastError}`;
+      return {
+        ok: false,
+        reason: 'invalid_page',
+        message: message.slice(0, MESSAGE_CHARS),
+        problems: rejected.problems,
+        answers,
+        ...base,
+        usage,
+      };
     }
-    return { ok: false, reason: 'call_failed', message: `The model could not be reached: ${lastError ?? 'unknown error'}`.slice(0, MESSAGE_CHARS), answers, ...base, usage };
+    return {
+      ok: false,
+      reason: 'call_failed',
+      message: `The model could not be reached: ${lastError ?? 'unknown error'}`.slice(
+        0,
+        MESSAGE_CHARS,
+      ),
+      answers,
+      ...base,
+      usage,
+    };
   }
 
   /**
@@ -313,17 +387,31 @@ export class MvpPageGenerator {
    */
   private async reviewPage(
     accepted: Extract<MvpPageResult, { ok: true }>,
-    ctx: { brief: IMvpSourceBrief; briefPrompt: string; review: RenderPage; deadline?: number; locale?: OperatorLocale },
+    ctx: {
+      brief: IMvpSourceBrief;
+      briefPrompt: string;
+      review: RenderPage;
+      deadline?: number;
+      locale?: OperatorLocale;
+    },
   ): Promise<MvpPageResult> {
     const keep = (review: MvpPageReview): MvpPageResult => ({ ...accepted, review });
-    const reviewChanges = ctx.locale ? `\n\n${changesInstruction(ctx.locale)} Answer with the whole page and its updated changes block.` : '';
-    const yourChanges = ctx.locale && accepted.changes ? `\n${MVP_CHANGES_MARKER}\n${JSON.stringify(accepted.changes)}` : '';
+    const reviewChanges = ctx.locale
+      ? `\n\n${changesInstruction(ctx.locale)} Answer with the whole page and its updated changes block.`
+      : '';
+    const yourChanges =
+      ctx.locale && accepted.changes
+        ? `\n${MVP_CHANGES_MARKER}\n${JSON.stringify(accepted.changes)}`
+        : '';
     let text: string;
     try {
       const left = this.timeLeft(ctx.deadline);
       if (left <= 0) throw new Error('out of time: the operator stopped waiting');
       const shots = await ctx.review(accepted.page, accepted.theme);
-      const images = [...(await wholePageTiles(shots.desktop, REVIEW_TILES.desktop)), ...(await wholePageTiles(shots.mobile, REVIEW_TILES.mobile))];
+      const images = [
+        ...(await wholePageTiles(shots.desktop, REVIEW_TILES.desktop)),
+        ...(await wholePageTiles(shots.mobile, REVIEW_TILES.mobile)),
+      ];
       const res = await this.client.completeWithUsage({
         systemPrompt: MVP_PAGE_SYSTEM_PROMPT,
         userPrompt: `${ctx.briefPrompt}\n${MVP_PAGE_REVIEW_PROMPT}${reviewChanges}\n\nYour page:\n${accepted.page}${yourChanges}`,
@@ -333,10 +421,16 @@ export class MvpPageGenerator {
         timeoutMs: left,
         format: 'text',
       });
-      accepted = { ...accepted, usage: addUsage(accepted.usage, res.usage), answers: [...accepted.answers, res.text] };
+      accepted = {
+        ...accepted,
+        usage: addUsage(accepted.usage, res.usage),
+        answers: [...accepted.answers, res.text],
+      };
       text = res.text;
     } catch (error) {
-      console.warn(`[MvpPageGenerator] Self-review skipped, first page kept: ${errorMessage(error)}`);
+      console.warn(
+        `[MvpPageGenerator] Self-review skipped, first page kept: ${errorMessage(error)}`,
+      );
       return keep({ outcome: 'failed', message: errorMessage(error).slice(0, MESSAGE_CHARS) });
     }
     const { page, block } = splitChangesBlock(text);

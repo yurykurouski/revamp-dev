@@ -14,9 +14,18 @@ export interface TurnstileDeps {
 }
 
 /** Resolves when the token verifies; throws 503 CAPTCHA_NOT_CONFIGURED, 503 CAPTCHA_UNAVAILABLE or 400 CAPTCHA_FAILED */
-export async function verifyTurnstile(token: string, remoteIp: string | undefined, deps: TurnstileDeps = {}): Promise<void> {
+export async function verifyTurnstile(
+  token: string,
+  remoteIp: string | undefined,
+  deps: TurnstileDeps = {},
+): Promise<void> {
   const secret = 'secret' in deps ? deps.secret : env.TURNSTILE_SECRET_KEY;
-  if (!secret) throw new AppError(503, 'CAPTCHA_NOT_CONFIGURED', 'The check is not available: the captcha is not configured');
+  if (!secret)
+    throw new AppError(
+      503,
+      'CAPTCHA_NOT_CONFIGURED',
+      'The check is not available: the captcha is not configured',
+    );
 
   const body = new URLSearchParams({ secret, response: token });
   if (remoteIp) body.set('remoteip', remoteIp);
@@ -31,10 +40,17 @@ export async function verifyTurnstile(token: string, remoteIp: string | undefine
     if (!response.ok) throw new Error(`Turnstile answered ${response.status}`);
     result = await response.json();
   } catch (error) {
-    console.error('[Captcha] Turnstile could not be reached:', error instanceof Error ? error.message : error);
+    console.error(
+      '[Captcha] Turnstile could not be reached:',
+      error instanceof Error ? error.message : error,
+    );
     throw new AppError(503, 'CAPTCHA_UNAVAILABLE', 'The captcha could not be verified; try again');
   }
-  if (!(result && typeof result === 'object' && (result as { success?: unknown }).success === true)) {
+  if (!(
+    result &&
+    typeof result === 'object' &&
+    (result as { success?: unknown }).success === true
+  )) {
     throw new AppError(400, 'CAPTCHA_FAILED', 'The captcha could not be verified');
   }
 }

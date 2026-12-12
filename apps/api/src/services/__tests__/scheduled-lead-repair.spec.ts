@@ -11,20 +11,36 @@ describe('planScheduledLeadRepair (REV-203)', () => {
   });
 
   it('repairs a scheduled lead with no campaign and no job', () => {
-    expect(planScheduledLeadRepair({ leads: [lead('L1')], campaignStatusByLead: new Map(), leadIdsWithJob: new Set(), now })).toEqual([
-      { leadId: 'L1', reason: 'no_campaign' },
-    ]);
+    expect(
+      planScheduledLeadRepair({
+        leads: [lead('L1')],
+        campaignStatusByLead: new Map(),
+        leadIdsWithJob: new Set(),
+        now,
+      }),
+    ).toEqual([{ leadId: 'L1', reason: 'no_campaign' }]);
   });
 
   it('repairs a scheduled lead whose approved campaign has no job', () => {
     expect(
-      planScheduledLeadRepair({ leads: [lead('L1')], campaignStatusByLead: new Map([['L1', 'SCHEDULED' as const]]), leadIdsWithJob: new Set(), now }),
+      planScheduledLeadRepair({
+        leads: [lead('L1')],
+        campaignStatusByLead: new Map([['L1', 'SCHEDULED' as const]]),
+        leadIdsWithJob: new Set(),
+        now,
+      }),
     ).toEqual([{ leadId: 'L1', reason: 'no_job' }]);
   });
 
   it('skips a fresh lead, a lead with a waiting or delayed job, and a campaign the worker already took', () => {
     const plan = planScheduledLeadRepair({
-      leads: [lead('fresh', new Date(now.getTime() - 60_000)), lead('job'), lead('sending'), lead('delivered'), lead('bounced')],
+      leads: [
+        lead('fresh', new Date(now.getTime() - 60_000)),
+        lead('job'),
+        lead('sending'),
+        lead('delivered'),
+        lead('bounced'),
+      ],
       campaignStatusByLead: new Map([
         ['job', 'SCHEDULED' as const],
         ['sending', 'SENDING' as const],

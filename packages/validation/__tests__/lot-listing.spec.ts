@@ -40,15 +40,28 @@ describe('MaskedLotSchema', () => {
   it('accepts a full valid item', () => {
     expect(MaskedLotSchema.safeParse(item).success).toBe(true);
   });
-  it.each(['businessId', 'auditId', 'businessName', 'domain', 'need', 'status'])('rejects the extra key %s', (key) => {
-    expect(MaskedLotSchema.safeParse({ ...item, [key]: 'x' }).success).toBe(false);
-  });
+  it.each(['businessId', 'auditId', 'businessName', 'domain', 'need', 'status'])(
+    'rejects the extra key %s',
+    (key) => {
+      expect(MaskedLotSchema.safeParse({ ...item, [key]: 'x' }).success).toBe(false);
+    },
+  );
   it('rejects a signal with a value', () => {
-    expect(MaskedLotSchema.safeParse({ ...item, signals: [{ signal: 'lcp', level: 'low', value: 4200 }] }).success).toBe(false);
+    expect(
+      MaskedLotSchema.safeParse({
+        ...item,
+        signals: [{ signal: 'lcp', level: 'low', value: 4200 }],
+      }).success,
+    ).toBe(false);
   });
   it('rejects an unknown signal, level or band', () => {
-    expect(MaskedLotSchema.safeParse({ ...item, signals: [{ signal: 'x', level: 'low' }] }).success).toBe(false);
-    expect(MaskedLotSchema.safeParse({ ...item, signals: [{ signal: 'lcp', level: 'extreme' }] }).success).toBe(false);
+    expect(
+      MaskedLotSchema.safeParse({ ...item, signals: [{ signal: 'x', level: 'low' }] }).success,
+    ).toBe(false);
+    expect(
+      MaskedLotSchema.safeParse({ ...item, signals: [{ signal: 'lcp', level: 'extreme' }] })
+        .success,
+    ).toBe(false);
     expect(MaskedLotSchema.safeParse({ ...item, band: 'E' }).success).toBe(false);
   });
 });
@@ -57,19 +70,28 @@ describe('LotListingQuerySchema', () => {
   it('defaults page and limit', () => {
     expect(LotListingQuerySchema.parse({})).toMatchObject({ page: 1, limit: 20 });
   });
-  it.each([[{ limit: '51' }], [{ limit: '0' }], [{ page: '0' }], [{ band: 'E' }], [{ niche: 'cars' }], [{ city: 'x'.repeat(101) }]])(
-    'rejects %j',
-    (q) => {
-      expect(LotListingQuerySchema.safeParse(q).success).toBe(false);
-    },
-  );
+  it.each([
+    [{ limit: '51' }],
+    [{ limit: '0' }],
+    [{ page: '0' }],
+    [{ band: 'E' }],
+    [{ niche: 'cars' }],
+    [{ city: 'x'.repeat(101) }],
+  ])('rejects %j', (q) => {
+    expect(LotListingQuerySchema.safeParse(q).success).toBe(false);
+  });
   it('trims the city and treats an empty one as absent', () => {
     expect(LotListingQuerySchema.parse({ city: '  Vilnius ' }).city).toBe('Vilnius');
     expect(LotListingQuerySchema.parse({ city: '' }).city).toBeUndefined();
-    expect(LotListingQuerySchema.parse({ band: '', niche: '' })).toMatchObject({ page: 1, limit: 20 });
+    expect(LotListingQuerySchema.parse({ band: '', niche: '' })).toMatchObject({
+      page: 1,
+      limit: 20,
+    });
   });
   it('accepts filters and coerces numbers', () => {
-    expect(LotListingQuerySchema.parse({ niche: 'auto', band: 'A', page: '2', limit: '50' })).toMatchObject({
+    expect(
+      LotListingQuerySchema.parse({ niche: 'auto', band: 'A', page: '2', limit: '50' }),
+    ).toMatchObject({
       niche: 'auto',
       band: 'A',
       page: 2,

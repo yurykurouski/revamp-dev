@@ -53,7 +53,10 @@ export function canTransition(from: string | null | undefined, to: LeadStatus): 
  * The statuses a lead may move to `to` from, for an atomic `status: { $in: ... }` update filter.
  * `includeSelf` also matches a lead already in `to`, for writers a BullMQ retry runs again.
  */
-export function leadStatusesInto(to: LeadStatus, options: { includeSelf?: boolean } = {}): LeadStatus[] {
+export function leadStatusesInto(
+  to: LeadStatus,
+  options: { includeSelf?: boolean } = {},
+): LeadStatus[] {
   const from = LEAD_STATUSES.filter((status) => canTransition(status, to));
   return options.includeSelf ? [...from, to] : from;
 }
@@ -73,9 +76,9 @@ export const OUTREACH_APPROVABLE_STATUSES: readonly LeadStatus[] = leadStatusesI
  * Statuses the operator can reject a lead from: everything before its outreach is approved (REV-59).
  * SCHEDULED is left out: from there only the email worker's MX bounce rejects it.
  */
-export const OUTREACH_REJECTABLE_STATUSES: readonly LeadStatus[] = leadStatusesInto('REJECTED').filter(
-  (status) => status !== 'SCHEDULED',
-);
+export const OUTREACH_REJECTABLE_STATUSES: readonly LeadStatus[] = leadStatusesInto(
+  'REJECTED',
+).filter((status) => status !== 'SCHEDULED');
 
 export const canApproveOutreach = (status: string | null | undefined): boolean =>
   (OUTREACH_APPROVABLE_STATUSES as readonly string[]).includes(status ?? '');
@@ -90,9 +93,9 @@ export const canRejectLead = (status: string | null | undefined): boolean =>
  */
 export type MvpGenerationMode = 'first' | 'regenerate' | 'blocked';
 
-export const MVP_REGENERATABLE_STATUSES: readonly LeadStatus[] = leadStatusesInto('GENERATING').filter(
-  (status) => status !== 'AUDITED',
-);
+export const MVP_REGENERATABLE_STATUSES: readonly LeadStatus[] = leadStatusesInto(
+  'GENERATING',
+).filter((status) => status !== 'AUDITED');
 
 export function mvpGenerationMode(status: string | undefined | null): MvpGenerationMode {
   if (status === 'AUDITED') return 'first';

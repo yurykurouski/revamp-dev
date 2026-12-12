@@ -24,7 +24,9 @@ router.post(
   '/',
   validateBody(CreateInterestSchema),
   handler(async (req, res) => {
-    res.status(201).json({ success: true, data: await createInterest(req.tenant!, req.auth!.userId, req.body) });
+    res
+      .status(201)
+      .json({ success: true, data: await createInterest(req.tenant!, req.auth!.userId, req.body) });
   }),
 );
 

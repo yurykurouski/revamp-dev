@@ -7,7 +7,15 @@ import * as stackTest from '../lib/stack-test.mjs';
 // @ts-expect-error plain .mjs helper without type declarations
 import { isPortInUse, writeStackSecretFiles } from '../lib/dev-stack.mjs';
 
-const { TEST_COMPOSE_FILES, buildTestEnv, composeArgs, freePort, freePorts, runStackTest, testProjectName } = stackTest;
+const {
+  TEST_COMPOSE_FILES,
+  buildTestEnv,
+  composeArgs,
+  freePort,
+  freePorts,
+  runStackTest,
+  testProjectName,
+} = stackTest;
 
 type Call = { cmd: string; args: string[] };
 
@@ -19,13 +27,19 @@ function fakeRun(statuses: Record<string, number> = {}) {
     const sub = ['up', 'run', 'logs', 'down'].find((word) => args.includes(word)) ?? '';
     return { status: statuses[sub] ?? 0 };
   };
-  const subs = () => calls.map((call) => ['up', 'run', 'logs', 'down'].find((word) => call.args.includes(word)));
+  const subs = () =>
+    calls.map((call) => ['up', 'run', 'logs', 'down'].find((word) => call.args.includes(word)));
   return { calls, run, subs };
 }
 
 describe('testProjectName (REV-268)', () => {
   it('is revamp-test- and six hex digits, different on every call', () => {
-    const names = new Set([testProjectName(), testProjectName(), testProjectName(), testProjectName()]);
+    const names = new Set([
+      testProjectName(),
+      testProjectName(),
+      testProjectName(),
+      testProjectName(),
+    ]);
     for (const name of names) expect(name).toMatch(/^revamp-test-[0-9a-f]{6}$/);
     expect(names.size).toBeGreaterThan(1);
   });
@@ -55,7 +69,12 @@ describe('buildTestEnv (REV-268)', () => {
 
   it('carries the ports, the tag and the secrets directory of the run', () => {
     const env = buildTestEnv(options);
-    expect(env).toMatchObject({ STACK_API_PORT: '41000', STACK_DASHBOARD_PORT: '41001', IMAGE_TAG: 'test', REVAMP_TEST_SECRETS_DIR: '/tmp/secrets' });
+    expect(env).toMatchObject({
+      STACK_API_PORT: '41000',
+      STACK_DASHBOARD_PORT: '41001',
+      IMAGE_TAG: 'test',
+      REVAMP_TEST_SECRETS_DIR: '/tmp/secrets',
+    });
   });
 
   it('points the app user at the mongo container with directConnection, as stack:up does', () => {
@@ -70,7 +89,14 @@ describe('buildTestEnv (REV-268)', () => {
     const second = buildTestEnv(options);
     expect(second.MONGO_APP_PASSWORD).not.toBe(first.MONGO_APP_PASSWORD);
     expect(second.JWT_SECRET).not.toBe(first.JWT_SECRET);
-    const secrets = ['MONGO_ROOT_PASSWORD', 'MONGO_APP_PASSWORD', 'MONGO_READ_PASSWORD', 'MONGO_ADMIN_PASSWORD', 'STACK_S3_SECRET_KEY', 'JWT_SECRET'].map((key) => first[key]);
+    const secrets = [
+      'MONGO_ROOT_PASSWORD',
+      'MONGO_APP_PASSWORD',
+      'MONGO_READ_PASSWORD',
+      'MONGO_ADMIN_PASSWORD',
+      'STACK_S3_SECRET_KEY',
+      'JWT_SECRET',
+    ].map((key) => first[key]);
     expect(new Set(secrets).size).toBe(secrets.length);
   });
 
@@ -121,7 +147,8 @@ describe('runStackTest (REV-268)', () => {
     expect(up).toEqual(expect.arrayContaining(['up', '-d', '--build', '--wait']));
     expect(smoke).toEqual(expect.arrayContaining(['run', '--rm', 'smoke']));
     expect(down).toEqual(expect.arrayContaining(['down', '-v', '--remove-orphans']));
-    for (const call of calls) expect(call.args.slice(0, 3)).toEqual(['compose', '-p', 'revamp-test-abc123']);
+    for (const call of calls)
+      expect(call.args.slice(0, 3)).toEqual(['compose', '-p', 'revamp-test-abc123']);
   });
 
   it('runs docker in the repository, so the compose files and the mounted script resolve', async () => {
@@ -194,7 +221,11 @@ describe('writeStackSecretFiles with a target directory (REV-268)', () => {
 
   it('writes there and not into .stack-secrets', () => {
     const env = { JWT_SECRET: 'j'.repeat(40), MONGO_APP_PASSWORD: 'pw', STACK_S3_SECRET_KEY: 's3' };
-    expect(writeStackSecretFiles(root, env, dir)).toEqual(['jwt_secret', 'mongodb_uri', 's3_secret_key']);
+    expect(writeStackSecretFiles(root, env, dir)).toEqual([
+      'jwt_secret',
+      'mongodb_uri',
+      's3_secret_key',
+    ]);
     expect(fs.readdirSync(dir).sort()).toEqual(['jwt_secret', 'mongodb_uri', 's3_secret_key']);
     expect(fs.existsSync(path.join(root, '.stack-secrets'))).toBe(false);
   });

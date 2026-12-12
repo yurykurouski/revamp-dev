@@ -9,7 +9,16 @@ import { ThemeProvider } from '@mui/material';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import '../../i18n/index.js';
 import { en } from '../../i18n/locales/en.js';
-import { adminApi, apiClient, authApi, invitationApi, marketApi, organizationApi, senderApi, ILeadItem } from '../../api/client.js';
+import {
+  adminApi,
+  apiClient,
+  authApi,
+  invitationApi,
+  marketApi,
+  organizationApi,
+  senderApi,
+  ILeadItem,
+} from '../../api/client.js';
 import { getTheme } from '../../theme/theme.js';
 import { useLeadFilterStore } from '../../store/useLeadFilterStore.js';
 import { useDiscoveryStore } from '../../store/useDiscoveryStore.js';
@@ -19,12 +28,24 @@ import { AppRoutes } from '../AppRoutes.js';
 // The review itself has its own tests; here only which lead it shows and its close callback matter
 vi.mock('../../components/leadReview/LeadReview.js', () => ({
   LeadReview: ({ lead, onClose }: { lead: { id: string }; onClose?: () => void }) =>
-    React.createElement('button', { 'data-testid': 'close-review', 'data-lead': lead.id, onClick: onClose }, 'close'),
+    React.createElement(
+      'button',
+      { 'data-testid': 'close-review', 'data-lead': lead.id, onClick: onClose },
+      'close',
+    ),
 }));
 
 // The pages are lazy chunks (REV-248); load them once up front so a test's first render does not wait for the import
 beforeAll(async () => {
-  await Promise.all([import('../../pages/AllLeadsPage.js'), import('../../pages/SettingsPage.js'), import('../../pages/MvpPreviewPage.js'), import('../../pages/InvitePage.js'), import('../../pages/TeamPage.js'), import('../../pages/MarketPage.js'), import('../../pages/AdminPage.js')]);
+  await Promise.all([
+    import('../../pages/AllLeadsPage.js'),
+    import('../../pages/SettingsPage.js'),
+    import('../../pages/MvpPreviewPage.js'),
+    import('../../pages/InvitePage.js'),
+    import('../../pages/TeamPage.js'),
+    import('../../pages/MarketPage.js'),
+    import('../../pages/AdminPage.js'),
+  ]);
 });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,9 +87,19 @@ describe('app shell and routes (REV-76)', () => {
 
   beforeEach(() => {
     vi.spyOn(apiClient, 'getLeads').mockResolvedValue({ leads: LEADS, total: LEADS.length });
-    vi.spyOn(apiClient, 'getLeadStats').mockResolvedValue({ total: 4, byStatus: { NEEDS_APPROVAL: 1, AUDIT_FAILED: 1, QUEUED: 1, SENT: 1 } });
-    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({ workersOnline: false, providers: [] });
-    vi.spyOn(senderApi, 'get').mockResolvedValue({ configured: true, name: 'Studio A', address: 'a@studio-a.test' });
+    vi.spyOn(apiClient, 'getLeadStats').mockResolvedValue({
+      total: 4,
+      byStatus: { NEEDS_APPROVAL: 1, AUDIT_FAILED: 1, QUEUED: 1, SENT: 1 },
+    });
+    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({
+      workersOnline: false,
+      providers: [],
+    });
+    vi.spyOn(senderApi, 'get').mockResolvedValue({
+      configured: true,
+      name: 'Studio A',
+      address: 'a@studio-a.test',
+    });
     useLeadFilterStore.getState().resetFilters();
     useLeadFilterStore.getState().setViewMode('kanban');
     // The app is behind sign-in (REV-206)
@@ -117,7 +148,8 @@ describe('app shell and routes (REV-76)', () => {
   const railEntry = (key: string) => document.querySelector<HTMLElement>(`[data-rail="${key}"]`)!;
   const heading = () => document.querySelector('h1')?.textContent;
   /** The id of the lead whose review is open, or null */
-  const reviewedLead = () => document.querySelector('[data-testid="close-review"]')?.getAttribute('data-lead') ?? null;
+  const reviewedLead = () =>
+    document.querySelector('[data-testid="close-review"]')?.getAttribute('data-lead') ?? null;
   const buttonNamed = (text: string) =>
     [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith(text));
 
@@ -126,7 +158,9 @@ describe('app shell and routes (REV-76)', () => {
 
     expect(heading()).toBe(en.queue.title);
     expect(railEntry('queue').getAttribute('aria-current')).toBe('page');
-    expect(railEntry('queue').getAttribute('aria-label')).toBe(en.rail.queueWithCount.replace('{{count}}', '2'));
+    expect(railEntry('queue').getAttribute('aria-label')).toBe(
+      en.rail.queueWithCount.replace('{{count}}', '2'),
+    );
 
     const main = document.querySelector('main')!.textContent!;
     expect(main).toContain('Harbor Dental');
@@ -162,7 +196,9 @@ describe('app shell and routes (REV-76)', () => {
     expect(heading()).toBeUndefined();
     expect(railEntry('leads').getAttribute('aria-current')).toBe('page');
 
-    await act(async () => document.querySelector<HTMLElement>('[data-testid="close-review"]')!.click());
+    await act(async () =>
+      document.querySelector<HTMLElement>('[data-testid="close-review"]')!.click(),
+    );
     await flush();
 
     expect(path()).toBe('/leads');
@@ -171,7 +207,9 @@ describe('app shell and routes (REV-76)', () => {
 
   it('steps back to the page a lead was opened from, so Back does not reopen it', async () => {
     await mountHistory(['/settings', '/', { pathname: '/leads/l1', state: { from: '/' } }]);
-    await act(async () => document.querySelector<HTMLElement>('[data-testid="close-review"]')!.click());
+    await act(async () =>
+      document.querySelector<HTMLElement>('[data-testid="close-review"]')!.click(),
+    );
     await flush();
     expect(path()).toBe('/');
     // Back on the queue, not on the lead's own page
@@ -182,13 +220,17 @@ describe('app shell and routes (REV-76)', () => {
     await mount('/');
     const item = document.querySelector<HTMLElement>('[data-queue-item="l1"]')!;
     await act(async () => {
-      item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      item.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
     });
     await flush();
     expect(path()).toBe('/leads/l1');
     expect(reviewedLead()).toBe('l1');
 
-    await act(async () => document.querySelector<HTMLElement>('[data-testid="close-review"]')!.click());
+    await act(async () =>
+      document.querySelector<HTMLElement>('[data-testid="close-review"]')!.click(),
+    );
     await flush();
     expect(path()).toBe('/');
   });
@@ -276,12 +318,20 @@ describe('app shell and routes (REV-76)', () => {
   });
 
   describe('keyboard shortcuts (REV-47)', () => {
-    const press = (key: string, target: EventTarget = document.body, init: KeyboardEventInit = {}) =>
+    const press = (
+      key: string,
+      target: EventTarget = document.body,
+      init: KeyboardEventInit = {},
+    ) =>
       act(async () => {
-        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+        );
       });
-    const shortcutsDialog = () => document.querySelector('[role="dialog"][aria-labelledby="shortcuts-dialog-title"]');
-    const search = () => document.querySelector<HTMLInputElement>(`input[aria-label="${en.topBar.searchLabel}"]`)!;
+    const shortcutsDialog = () =>
+      document.querySelector('[role="dialog"][aria-labelledby="shortcuts-dialog-title"]');
+    const search = () =>
+      document.querySelector<HTMLInputElement>(`input[aria-label="${en.topBar.searchLabel}"]`)!;
 
     afterEach(() => {
       useLeadFilterStore.getState().closeAddModal();
@@ -299,7 +349,12 @@ describe('app shell and routes (REV-76)', () => {
     });
 
     it('opens the market with 4 (REV-238)', async () => {
-      vi.spyOn(marketApi, 'listLots').mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 });
+      vi.spyOn(marketApi, 'listLots').mockResolvedValue({
+        items: [],
+        total: 0,
+        page: 1,
+        limit: 20,
+      });
       vi.spyOn(marketApi, 'releases').mockResolvedValue({ hoursUtc: [], next: [] });
       vi.spyOn(marketApi, 'interests').mockResolvedValue([]);
       await mount('/');
@@ -374,7 +429,12 @@ describe('app shell and routes (REV-76)', () => {
       await press('?');
       const dialog = shortcutsDialog()!;
       expect(dialog.textContent).toContain(en.shortcuts.title);
-      for (const text of [en.shortcuts.actions.goQueue, en.shortcuts.actions.next, en.shortcuts.actions.approve, en.shortcuts.actions.closeDialog]) {
+      for (const text of [
+        en.shortcuts.actions.goQueue,
+        en.shortcuts.actions.next,
+        en.shortcuts.actions.approve,
+        en.shortcuts.actions.closeDialog,
+      ]) {
         expect(dialog.textContent).toContain(text);
       }
       // Keys pressed inside the overlay belong to it
@@ -392,16 +452,23 @@ describe('app shell and routes (REV-76)', () => {
   });
   describe('sign-in guard (REV-206)', () => {
     beforeEach(() => {
-      vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+      vi.stubGlobal('localStorage', {
+        getItem: () => null,
+        setItem: () => undefined,
+        removeItem: () => undefined,
+      });
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    it.each(['/', '/leads', '/leads/l1', '/settings', '/leads/l1/preview'])('sends a signed-out visitor from %s to /login', async (target) => {
-      useAuthStore.setState({ session: null });
-      await mount(target);
-      expect(path()).toBe('/login');
-      expect(document.querySelector('h1')!.textContent).toBe(en.auth.signInTitle);
-    });
+    it.each(['/', '/leads', '/leads/l1', '/settings', '/leads/l1/preview'])(
+      'sends a signed-out visitor from %s to /login',
+      async (target) => {
+        useAuthStore.setState({ session: null });
+        await mount(target);
+        expect(path()).toBe('/login');
+        expect(document.querySelector('h1')!.textContent).toBe(en.auth.signInTitle);
+      },
+    );
 
     it('opens the page the visitor wanted after signing in', async () => {
       useAuthStore.setState({ session: null });
@@ -428,7 +495,11 @@ describe('app shell and routes (REV-76)', () => {
     });
 
     it('asks the server for the current role when the app opens, so a stale stored role does not show actions the API would refuse (REV-207)', async () => {
-      const me = vi.spyOn(authApi, 'me').mockResolvedValue({ user: SESSION.user, organization: SESSION.organization, role: 'viewer' });
+      const me = vi.spyOn(authApi, 'me').mockResolvedValue({
+        user: SESSION.user,
+        organization: SESSION.organization,
+        role: 'viewer',
+      });
       await mount('/leads');
       expect(me).toHaveBeenCalledTimes(1);
       expect(useAuthStore.getState().session?.role).toBe('viewer');
@@ -443,7 +514,11 @@ describe('app shell and routes (REV-76)', () => {
     });
 
     it('does not ask the server when signed out', async () => {
-      const me = vi.spyOn(authApi, 'me').mockResolvedValue({ user: SESSION.user, organization: SESSION.organization, role: 'viewer' });
+      const me = vi.spyOn(authApi, 'me').mockResolvedValue({
+        user: SESSION.user,
+        organization: SESSION.organization,
+        role: 'viewer',
+      });
       useAuthStore.setState({ session: null });
       await mount('/leads');
       expect(me).not.toHaveBeenCalled();
@@ -453,7 +528,11 @@ describe('app shell and routes (REV-76)', () => {
       const as = (role: 'owner' | 'operator' | 'viewer') => {
         useAuthStore.setState({ session: { ...SESSION, role } });
         // The role refresh on start answers with the same role
-        vi.spyOn(authApi, 'me').mockResolvedValue({ user: SESSION.user, organization: SESSION.organization, role });
+        vi.spyOn(authApi, 'me').mockResolvedValue({
+          user: SESSION.user,
+          organization: SESSION.organization,
+          role,
+        });
       };
       beforeEach(() => {
         vi.spyOn(organizationApi, 'getMembers').mockResolvedValue({ members: [], invitations: [] });
@@ -464,21 +543,31 @@ describe('app shell and routes (REV-76)', () => {
         await mount('/team');
         expect(path()).toBe('/team');
         expect(document.querySelector('h1')!.textContent).toBe(en.team.title);
-        expect(document.querySelector('[data-rail="team"]')?.getAttribute('aria-current')).toBe('page');
+        expect(document.querySelector('[data-rail="team"]')?.getAttribute('aria-current')).toBe(
+          'page',
+        );
       });
 
-      it.each(['operator', 'viewer'] as const)('sends %s away from /team, and the rail has no Team entry', async (role) => {
-        as(role);
-        await mount('/team');
-        expect(path()).toBe('/');
-        expect(document.querySelector('[data-rail="team"]')).toBeNull();
-        expect(organizationApi.getMembers).not.toHaveBeenCalled();
-      });
+      it.each(['operator', 'viewer'] as const)(
+        'sends %s away from /team, and the rail has no Team entry',
+        async (role) => {
+          as(role);
+          await mount('/team');
+          expect(path()).toBe('/');
+          expect(document.querySelector('[data-rail="team"]')).toBeNull();
+          expect(organizationApi.getMembers).not.toHaveBeenCalled();
+        },
+      );
 
       describe('the Admin page (REV-238)', () => {
         const asAdmin = (platformAdmin: boolean | undefined) => {
           useAuthStore.setState({ session: { ...SESSION, platformAdmin } });
-          vi.spyOn(authApi, 'me').mockResolvedValue({ user: SESSION.user, organization: SESSION.organization, role: 'owner', ...(platformAdmin === undefined ? {} : { platformAdmin }) });
+          vi.spyOn(authApi, 'me').mockResolvedValue({
+            user: SESSION.user,
+            organization: SESSION.organization,
+            role: 'owner',
+            ...(platformAdmin === undefined ? {} : { platformAdmin }),
+          });
           vi.spyOn(adminApi, 'demand').mockResolvedValue([]);
         };
 
@@ -500,7 +589,12 @@ describe('app shell and routes (REV-76)', () => {
 
         it('hides the rail entry when the server says the user is no longer an admin', async () => {
           asAdmin(true);
-          vi.spyOn(authApi, 'me').mockResolvedValue({ user: SESSION.user, organization: SESSION.organization, role: 'owner', platformAdmin: false });
+          vi.spyOn(authApi, 'me').mockResolvedValue({
+            user: SESSION.user,
+            organization: SESSION.organization,
+            role: 'owner',
+            platformAdmin: false,
+          });
           await mount('/');
           expect(document.querySelector('[data-rail="admin"]')).toBeNull();
         });
@@ -513,7 +607,12 @@ describe('app shell and routes (REV-76)', () => {
       });
 
       it('opens an invitation link without a session, and also with one', async () => {
-        vi.spyOn(invitationApi, 'preview').mockResolvedValue({ organizationName: 'Pixel Studio', email: 'ann@studio.test', role: 'viewer', expiresAt: 'x' });
+        vi.spyOn(invitationApi, 'preview').mockResolvedValue({
+          organizationName: 'Pixel Studio',
+          email: 'ann@studio.test',
+          role: 'viewer',
+          expiresAt: 'x',
+        });
         useAuthStore.setState({ session: null });
         await mount('/invite/abc_DEF-1');
         expect(path()).toBe('/invite/abc_DEF-1');

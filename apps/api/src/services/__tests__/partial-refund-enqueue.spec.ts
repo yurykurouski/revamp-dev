@@ -22,7 +22,9 @@ describe('queuePartialRefund (REV-258)', () => {
   it('logs the row id and never throws when the queue fails; the sweep is the backstop', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const enqueue = vi.fn().mockRejectedValue(new Error('redis down'));
-    await expect(queuePartialRefund({ id: 'rr1', tenantId: 't1' }, { enqueue })).resolves.toBeUndefined();
+    await expect(
+      queuePartialRefund({ id: 'rr1', tenantId: 't1' }, { enqueue }),
+    ).resolves.toBeUndefined();
     expect(JSON.stringify(error.mock.calls)).toContain('rr1');
   });
 

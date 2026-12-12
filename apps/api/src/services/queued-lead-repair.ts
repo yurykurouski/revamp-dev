@@ -4,7 +4,8 @@ import type { AuditStatus } from '@revamp/shared-types';
 export const QUEUED_REPAIR_MIN_AGE_MS = 10 * 60_000;
 
 /** Written on a repaired lead and its audit; Retry audit recovers it */
-export const QUEUED_REPAIR_ERROR = 'Found in QUEUED with no audit job (REV-202 repair). Retry the audit.';
+export const QUEUED_REPAIR_ERROR =
+  'Found in QUEUED with no audit job (REV-202 repair). Retry the audit.';
 
 export interface QueuedLeadRepair {
   leadId: string;
@@ -27,7 +28,11 @@ export function planQueuedLeadRepair(input: {
     if (input.now.getTime() - lead.updatedAt.getTime() < QUEUED_REPAIR_MIN_AGE_MS) continue;
     if (input.leadIdsWithJob.has(lead._id)) continue;
     const audit = input.latestAuditByLead.get(lead._id);
-    plan.push(audit ? { leadId: lead._id, auditId: audit._id, reason: 'no_job' } : { leadId: lead._id, reason: 'no_audit' });
+    plan.push(
+      audit
+        ? { leadId: lead._id, auditId: audit._id, reason: 'no_job' }
+        : { leadId: lead._id, reason: 'no_audit' },
+    );
   }
   return plan;
 }

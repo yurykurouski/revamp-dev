@@ -11,7 +11,13 @@ const ADDRESS = 'ul. Długa 5, 31-147 Kraków';
 const HOURS = 'Pn–Pt 9:00–18:00';
 
 const audit = (over: Partial<IAudit> = {}): BriefAudit => ({
-  extractedContacts: { phone: PHONE, email: EMAIL, address: ADDRESS, workingHours: HOURS, socialLinks: [] },
+  extractedContacts: {
+    phone: PHONE,
+    email: EMAIL,
+    address: ADDRESS,
+    workingHours: HOURS,
+    socialLinks: [],
+  },
   extractedServices: ['Implanty', 'Ortodoncja'],
   extractedBrandTokens: {
     primaryColor: '#0a5c8a',
@@ -48,10 +54,20 @@ const lead = (over: Partial<ILead> = {}): BriefLead => ({
 describe('buildMvpSourceBrief (REV-136)', () => {
   it('carries the business, language, services, copy, brand and images', () => {
     const brief = buildMvpSourceBrief(audit(), lead());
-    expect(brief.business).toEqual({ name: 'Falco-Dent', niche: 'DENTAL', city: 'Kraków', originalUrl: 'https://falco-dent.pl' });
+    expect(brief.business).toEqual({
+      name: 'Falco-Dent',
+      niche: 'DENTAL',
+      city: 'Kraków',
+      originalUrl: 'https://falco-dent.pl',
+    });
     expect(brief.language).toBe('pl');
     expect(brief.services).toEqual(['Implanty', 'Ortodoncja']);
-    expect(brief.copy).toMatchObject({ h1: 'Twój uśmiech', headings: ['Usługi'], rating: { value: 4.9, count: 120 }, foundingYear: 2004 });
+    expect(brief.copy).toMatchObject({
+      h1: 'Twój uśmiech',
+      headings: ['Usługi'],
+      rating: { value: 4.9, count: 120 },
+      foundingYear: 2004,
+    });
     expect(brief.brand).toEqual({
       primary: '#0a5c8a',
       secondary: '#ffffff',
@@ -76,12 +92,19 @@ describe('buildMvpSourceBrief (REV-136)', () => {
   });
 
   it('offers only the booking placeholder when no contact is verified', () => {
-    const brief = buildMvpSourceBrief(audit({ extractedContacts: { phone: '  ', socialLinks: [] } }), lead());
+    const brief = buildMvpSourceBrief(
+      audit({ extractedContacts: { phone: '  ', socialLinks: [] } }),
+      lead(),
+    );
     expect(brief.placeholders).toEqual(['booking']);
   });
 
   it('deduplicates services and caps them at 30', () => {
-    const services = ['Implanty', ' implanty ', ...Array.from({ length: 48 }, (_, i) => `Usługa ${i}`)];
+    const services = [
+      'Implanty',
+      ' implanty ',
+      ...Array.from({ length: 48 }, (_, i) => `Usługa ${i}`),
+    ];
     const brief = buildMvpSourceBrief(audit({ extractedServices: services }), lead());
     expect(brief.services).toHaveLength(30);
     expect(brief.services.filter((s) => s.toLowerCase().trim() === 'implanty')).toHaveLength(1);
@@ -90,7 +113,13 @@ describe('buildMvpSourceBrief (REV-136)', () => {
   it('keeps whole paragraphs up to the copy cap and drops the rest', () => {
     const paragraph = 'a'.repeat(1000);
     const paragraphs = Array.from({ length: 20 }, (_, i) => `${i} ${paragraph}`);
-    const content = { ...audit().extractedContent!, headings: [], serviceItems: [], testimonials: [], paragraphs };
+    const content = {
+      ...audit().extractedContent!,
+      headings: [],
+      serviceItems: [],
+      testimonials: [],
+      paragraphs,
+    };
     const brief = buildMvpSourceBrief(audit({ extractedContent: content }), lead());
     expect(brief.copy.paragraphs.length).toBeGreaterThan(0);
     expect(brief.copy.paragraphs.length).toBeLessThan(20);
@@ -103,19 +132,31 @@ describe('buildMvpSourceBrief (REV-136)', () => {
   });
 
   it('drops relative image URLs and texts longer than the brief takes, instead of failing', () => {
-    const content = { ...audit().extractedContent!, images: ['/img/a.jpg', 'https://falco-dent.pl/b.jpg'], paragraphs: ['x'.repeat(4001), 'Krótki.'] };
+    const content = {
+      ...audit().extractedContent!,
+      images: ['/img/a.jpg', 'https://falco-dent.pl/b.jpg'],
+      paragraphs: ['x'.repeat(4001), 'Krótki.'],
+    };
     const brief = buildMvpSourceBrief(audit({ extractedContent: content }), lead());
     expect(brief.images).toEqual(['https://falco-dent.pl/b.jpg']);
     expect(brief.copy.paragraphs).toEqual(['Krótki.']);
   });
 
   it('drops a too-long service, font or author and accepts empty brand colors, instead of failing', () => {
-    const content = { ...audit().extractedContent!, testimonials: [{ text: 'Polecam', author: 'A'.repeat(201) }] };
+    const content = {
+      ...audit().extractedContent!,
+      testimonials: [{ text: 'Polecam', author: 'A'.repeat(201) }],
+    };
     const brief = buildMvpSourceBrief(
       audit({
         extractedServices: ['S'.repeat(201), 'Implanty'],
         extractedContent: content,
-        extractedBrandTokens: { primaryColor: '', secondaryColor: '', accentColor: '', fontFamilies: ['F'.repeat(101), 'Lato'] },
+        extractedBrandTokens: {
+          primaryColor: '',
+          secondaryColor: '',
+          accentColor: '',
+          fontFamilies: ['F'.repeat(101), 'Lato'],
+        },
       }),
       lead(),
     );
@@ -128,7 +169,12 @@ describe('buildMvpSourceBrief (REV-136)', () => {
     const content = {
       ...audit().extractedContent!,
       headings: ['Usługi', 'Napisz: biuro@falco-dent.pl'],
-      paragraphs: ['Leczymy z troską.', 'Zadzwoń 600 100 200 i umów wizytę.', `Zapraszamy: ${ADDRESS}.`, 'NIP 677-123-45-67'],
+      paragraphs: [
+        'Leczymy z troską.',
+        'Zadzwoń 600 100 200 i umów wizytę.',
+        `Zapraszamy: ${ADDRESS}.`,
+        'NIP 677-123-45-67',
+      ],
       testimonials: [{ text: 'Polecam, tel. +48 600 100 200' }, { text: 'Super!' }],
       metaDescription: 'Dentysta Kraków, tel. 600 100 200',
     };
@@ -142,7 +188,12 @@ describe('buildMvpSourceBrief (REV-136)', () => {
   it('builds an empty copy and no language when the content was not extracted', () => {
     const brief = buildMvpSourceBrief(audit({ extractedContent: undefined }), lead());
     expect(brief.language).toBeUndefined();
-    expect(brief.copy).toEqual({ headings: [], paragraphs: [], serviceItems: [], testimonials: [] });
+    expect(brief.copy).toEqual({
+      headings: [],
+      paragraphs: [],
+      serviceItems: [],
+      testimonials: [],
+    });
     expect(brief.images).toEqual([]);
   });
 });

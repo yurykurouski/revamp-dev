@@ -21,7 +21,10 @@ vi.mock('../../queues/connection.js', () => ({ redisConnection: {} as any }));
 const createScanLot = vi.hoisted(() => vi.fn());
 vi.mock('../../services/scan-lot.js', () => ({ createScanLot }));
 const incrementScanCounts = vi.hoisted(() => vi.fn());
-vi.mock('@revamp/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('@revamp/db')>()), incrementScanCounts }));
+vi.mock('@revamp/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@revamp/db')>()),
+  incrementScanCounts,
+}));
 
 let capturedProcessor: ((job: any) => Promise<any>) | null = null;
 vi.mock('bullmq', () => {
@@ -63,7 +66,9 @@ describe('platform audit job (REV-232)', () => {
     vi.clearAllMocks();
     capturedProcessor = null;
     vi.mocked(Lead.exists).mockResolvedValue(null as any);
-    vi.mocked(Business.findById).mockReturnValue({ lean: vi.fn().mockResolvedValue({ businessName: 'Biz Dental' }) } as any);
+    vi.mocked(Business.findById).mockReturnValue({
+      lean: vi.fn().mockResolvedValue({ businessName: 'Biz Dental' }),
+    } as any);
     vi.mocked(Audit.findOneAndUpdate).mockReturnValue(exec({ _id: AUDIT_ID }));
     vi.mocked(measureSite).mockResolvedValue(measured() as any);
     createScanLot.mockResolvedValue('opened');
@@ -97,7 +102,11 @@ describe('platform audit job (REV-232)', () => {
     });
 
     const write = vi.mocked(Audit.findOneAndUpdate).mock.calls[1]!;
-    expect(write[0]).toMatchObject({ _id: AUDIT_ID, businessId: BUSINESS_ID, leadId: { $exists: false } });
+    expect(write[0]).toMatchObject({
+      _id: AUDIT_ID,
+      businessId: BUSINESS_ID,
+      leadId: { $exists: false },
+    });
     expect(write[1]).toEqual(measured().update);
 
     expect(Lead.findOneAndUpdate).not.toHaveBeenCalled();
@@ -107,7 +116,11 @@ describe('platform audit job (REV-232)', () => {
 
   it('records token events with no leadId and no tenantId', async () => {
     vi.mocked(measureSite).mockImplementation(async (input) => {
-      await input.recordTokens('audit_vision_critique', 'model-x', { promptTokens: 1, completionTokens: 2, totalTokens: 3 });
+      await input.recordTokens('audit_vision_critique', 'model-x', {
+        promptTokens: 1,
+        completionTokens: 2,
+        totalTokens: 3,
+      });
       return measured() as any;
     });
     await run();
@@ -115,7 +128,12 @@ describe('platform audit job (REV-232)', () => {
     expect(event.eventType).toBe('token_usage');
     expect(event).not.toHaveProperty('leadId');
     expect(event).not.toHaveProperty('tenantId');
-    expect(event.metadata).toMatchObject({ stage: 'audit_vision_critique', auditId: AUDIT_ID, businessId: BUSINESS_ID, totalTokens: 3 });
+    expect(event.metadata).toMatchObject({
+      stage: 'audit_vision_critique',
+      auditId: AUDIT_ID,
+      businessId: BUSINESS_ID,
+      totalTokens: 3,
+    });
   });
 
   it('skips an audit it cannot claim (a lead audit, a finished audit, a stale retry) and writes nothing', async () => {
@@ -134,7 +152,11 @@ describe('platform audit job (REV-232)', () => {
     vi.mocked(measureSite).mockRejectedValue(new Error('page timed out'));
     await expect(run(platformJob({ attemptsMade: 2 }))).rejects.toThrow('page timed out');
     const failed = vi.mocked(Audit.findOneAndUpdate).mock.calls[1]!;
-    expect(failed[0]).toMatchObject({ _id: AUDIT_ID, leadId: { $exists: false }, status: { $in: ['QUEUED', 'PROCESSING'] } });
+    expect(failed[0]).toMatchObject({
+      _id: AUDIT_ID,
+      leadId: { $exists: false },
+      status: { $in: ['QUEUED', 'PROCESSING'] },
+    });
     expect(failed[1]).toMatchObject({ status: 'FAILED', errorMessage: expect.any(String) });
   });
 
@@ -145,7 +167,9 @@ describe('platform audit job (REV-232)', () => {
   });
 
   it('a permanent error fails the audit and does not retry', async () => {
-    vi.mocked(measureSite).mockRejectedValue(new Error('net::ERR_NAME_NOT_RESOLVED at https://biz.example'));
+    vi.mocked(measureSite).mockRejectedValue(
+      new Error('net::ERR_NAME_NOT_RESOLVED at https://biz.example'),
+    );
     await expect(run()).rejects.toThrow(/./);
     const failed = vi.mocked(Audit.findOneAndUpdate).mock.calls[1]!;
     expect(failed[1]).toMatchObject({ status: 'FAILED' });
@@ -154,12 +178,23 @@ describe('platform audit job (REV-232)', () => {
   describe('audits queued by a scan (REV-237)', () => {
     const SCAN_ID = '5eed00000000000000000c01';
     const scanJob = (extra: Record<string, unknown> = {}) =>
-      platformJob({ data: { auditId: AUDIT_ID, businessId: BUSINESS_ID, url: 'https://biz.example', niche: 'dental', scanId: SCAN_ID }, ...extra });
+      platformJob({
+        data: {
+          auditId: AUDIT_ID,
+          businessId: BUSINESS_ID,
+          url: 'https://biz.example',
+          niche: 'dental',
+          scanId: SCAN_ID,
+        },
+        ...extra,
+      });
 
     it('makes the scan lot after the COMPLETED write', async () => {
       await run(scanJob());
       expect(createScanLot).toHaveBeenCalledWith(AUDIT_ID, SCAN_ID);
-      expect(vi.mocked(Audit.findOneAndUpdate).mock.invocationCallOrder[1]!).toBeLessThan(createScanLot.mock.invocationCallOrder[0]!);
+      expect(vi.mocked(Audit.findOneAndUpdate).mock.invocationCallOrder[1]!).toBeLessThan(
+        createScanLot.mock.invocationCallOrder[0]!,
+      );
     });
 
     it('makes no lot for an audit of the admin route (no scanId)', async () => {
@@ -197,7 +232,11 @@ describe('platform audit job (REV-232)', () => {
   it('a lead job still needs its studio', async () => {
     createAuditWorker();
     await expect(
-      capturedProcessor!({ id: 'lj', name: 'audit-website', data: { leadId: 'lead-1', url: 'https://x.example', niche: 'other' } }),
+      capturedProcessor!({
+        id: 'lj',
+        name: 'audit-website',
+        data: { leadId: 'lead-1', url: 'https://x.example', niche: 'other' },
+      }),
     ).rejects.toThrow(/no valid tenantId/);
     expect(measureSite).not.toHaveBeenCalled();
   });
@@ -210,9 +249,17 @@ describe('a stalled platform audit job (REV-232)', () => {
   });
 
   it('marks only that audit FAILED and never reads or writes a lead', async () => {
-    await handleAuditJobFailed(platformJob() as any, new Error('job stalled more than allowable limit'));
+    await handleAuditJobFailed(
+      platformJob() as any,
+      new Error('job stalled more than allowable limit'),
+    );
     expect(Audit.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: AUDIT_ID, businessId: BUSINESS_ID, leadId: { $exists: false }, status: { $in: ['QUEUED', 'PROCESSING'] } },
+      {
+        _id: AUDIT_ID,
+        businessId: BUSINESS_ID,
+        leadId: { $exists: false },
+        status: { $in: ['QUEUED', 'PROCESSING'] },
+      },
       { status: 'FAILED', errorMessage: STALLED_AUDIT_MESSAGE },
     );
     expect(Lead.exists).not.toHaveBeenCalled();

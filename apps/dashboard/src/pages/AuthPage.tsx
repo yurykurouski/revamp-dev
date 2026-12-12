@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
-import { Alert, Box, Button, Card, CircularProgress, Link as MuiLink, Stack, TextField, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CircularProgress,
+  Link as MuiLink,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { LoginSchema, RegisterSchema } from '@revamp/validation';
@@ -11,9 +21,16 @@ import { useAuthStore } from '../store/useAuthStore.js';
 type Mode = 'login' | 'register';
 
 /** The API codes the form answers with their own text; any other failure shows the generic one */
-const AUTH_ERROR_CODES = ['INVALID_CREDENTIALS', 'EMAIL_TAKEN', 'REGISTRATION_CLOSED', 'RATE_LIMITED', 'AUTH_UNAVAILABLE'] as const;
+const AUTH_ERROR_CODES = [
+  'INVALID_CREDENTIALS',
+  'EMAIL_TAKEN',
+  'REGISTRATION_CLOSED',
+  'RATE_LIMITED',
+  'AUTH_UNAVAILABLE',
+] as const;
 type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number];
-const isAuthErrorCode = (code: string | undefined): code is AuthErrorCode => (AUTH_ERROR_CODES as readonly (string | undefined)[]).includes(code);
+const isAuthErrorCode = (code: string | undefined): code is AuthErrorCode =>
+  (AUTH_ERROR_CODES as readonly (string | undefined)[]).includes(code);
 
 interface Values {
   email: string;
@@ -28,7 +45,12 @@ export const AuthPage: React.FC<{ mode: Mode }> = ({ mode }) => {
   const { state } = useLocation();
   const session = useAuthStore((s) => s.session);
   const signIn = useAuthStore((s) => s.signIn);
-  const [values, setValues] = useState<Values>({ email: '', password: '', organizationName: '', name: '' });
+  const [values, setValues] = useState<Values>({
+    email: '',
+    password: '',
+    organizationName: '',
+    name: '',
+  });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -50,11 +72,25 @@ export const AuthPage: React.FC<{ mode: Mode }> = ({ mode }) => {
       });
       if (parsed.success) return { data: parsed.data };
       const field = parsed.error.issues[0]?.path[0];
-      return { message: t(field === 'email' ? 'auth.errors.email' : field === 'password' ? 'auth.errors.passwordShort' : 'auth.errors.organizationName') };
+      return {
+        message: t(
+          field === 'email'
+            ? 'auth.errors.email'
+            : field === 'password'
+              ? 'auth.errors.passwordShort'
+              : 'auth.errors.organizationName',
+        ),
+      };
     }
     const parsed = LoginSchema.safeParse({ email: values.email, password: values.password });
     if (parsed.success) return { data: parsed.data };
-    return { message: t(parsed.error.issues[0]?.path[0] === 'email' ? 'auth.errors.email' : 'auth.errors.INVALID_CREDENTIALS') };
+    return {
+      message: t(
+        parsed.error.issues[0]?.path[0] === 'email'
+          ? 'auth.errors.email'
+          : 'auth.errors.INVALID_CREDENTIALS',
+      ),
+    };
   };
 
   const submit = async (event: React.FormEvent) => {
@@ -83,7 +119,15 @@ export const AuthPage: React.FC<{ mode: Mode }> = ({ mode }) => {
   };
 
   return (
-    <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', p: 2, backgroundColor: 'background.default' }}>
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'grid',
+        placeItems: 'center',
+        p: 2,
+        backgroundColor: 'background.default',
+      }}
+    >
       <Card component="main" sx={{ width: '100%', maxWidth: 400, p: 3.5 }}>
         <Stack component="form" spacing={2} onSubmit={submit} noValidate>
           <RevampLogo />
@@ -91,20 +135,45 @@ export const AuthPage: React.FC<{ mode: Mode }> = ({ mode }) => {
             <Typography variant="h5" component="h1">
               {t(registering ? 'auth.registerTitle' : 'auth.signInTitle')}
             </Typography>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {t(registering ? 'auth.registerSubtitle' : 'auth.signInSubtitle')}
             </Typography>
           </Box>
           {error && <Alert severity="error">{error}</Alert>}
           {registering && (
-            <TextField name="organizationName" label={t('auth.organizationName')} value={values.organizationName} onChange={set('organizationName')} autoComplete="organization" required />
+            <TextField
+              name="organizationName"
+              label={t('auth.organizationName')}
+              value={values.organizationName}
+              onChange={set('organizationName')}
+              autoComplete="organization"
+              required
+            />
           )}
           {registering && (
-            <TextField name="name" label={t('auth.yourName')} value={values.name} onChange={set('name')} autoComplete="name" />
+            <TextField
+              name="name"
+              label={t('auth.yourName')}
+              value={values.name}
+              onChange={set('name')}
+              autoComplete="name"
+            />
           )}
-          <TextField name="email" type="email" label={t('auth.email')} value={values.email} onChange={set('email')} autoComplete="email" required autoFocus />
+          <TextField
+            name="email"
+            type="email"
+            label={t('auth.email')}
+            value={values.email}
+            onChange={set('email')}
+            autoComplete="email"
+            required
+            autoFocus
+          />
           <TextField
             name="password"
             type="password"
@@ -115,12 +184,22 @@ export const AuthPage: React.FC<{ mode: Mode }> = ({ mode }) => {
             helperText={registering ? t('auth.passwordHint') : undefined}
             required
           />
-          <Button type="submit" variant="contained" disabled={busy} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}>
-            {busy ? t(registering ? 'auth.registering' : 'auth.signingIn') : t(registering ? 'auth.register' : 'auth.signIn')}
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={busy}
+            startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}
+          >
+            {busy
+              ? t(registering ? 'auth.registering' : 'auth.signingIn')
+              : t(registering ? 'auth.register' : 'auth.signIn')}
           </Button>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {t(registering ? 'auth.haveAccount' : 'auth.noAccount')}{' '}
             <MuiLink component={Link} to={registering ? ROUTES.login : ROUTES.register}>
               {t(registering ? 'auth.goSignIn' : 'auth.goRegister')}

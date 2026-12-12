@@ -15,7 +15,8 @@ export const TRIVY_IMAGE = 'aquasec/trivy:0.77.0';
 /** Named volume that keeps Trivy's vulnerability DB between runs */
 export const TRIVY_CACHE_VOLUME = 'revamp-trivy-cache';
 /** GHCR rate-limits anonymous DB pulls, so a second repository follows */
-export const TRIVY_DB_REPOSITORIES = 'ghcr.io/aquasecurity/trivy-db,public.ecr.aws/aquasecurity/trivy-db';
+export const TRIVY_DB_REPOSITORIES =
+  'ghcr.io/aquasecurity/trivy-db,public.ecr.aws/aquasecurity/trivy-db';
 export const APP_REPOSITORIES = ['revamp-api', 'revamp-workers', 'revamp-dashboard'];
 export const IGNORE_FILE = 'security/image-scan-ignore.yml';
 export const MAX_IGNORE_DAYS = 180;
@@ -37,10 +38,14 @@ export function imageRepository(ref) {
 const isOwnImage = (ref) => /(^|\/)revamp-/.test(ref) || ref.includes('IMAGE_REGISTRY');
 
 function composeFiles(root) {
-  const files = fs.readdirSync(root).filter((name) => /^docker-compose.*\.ya?ml$/.test(name)).map((name) => path.join(root, name));
+  const files = fs
+    .readdirSync(root)
+    .filter((name) => /^docker-compose.*\.ya?ml$/.test(name))
+    .map((name) => path.join(root, name));
   const sharedDir = path.join(root, 'docker/compose');
   if (fs.existsSync(sharedDir)) {
-    for (const name of fs.readdirSync(sharedDir)) if (/\.ya?ml$/.test(name)) files.push(path.join(sharedDir, name));
+    for (const name of fs.readdirSync(sharedDir))
+      if (/\.ya?ml$/.test(name)) files.push(path.join(sharedDir, name));
   }
   return files;
 }
@@ -79,7 +84,8 @@ function dockerfileBases(root) {
       if (!match) continue;
       const [, ref, stage] = match;
       if (stage) stages.add(stage.toLowerCase());
-      if (ref.toLowerCase() === 'scratch' || stages.has(ref.toLowerCase()) || ref.includes('$')) continue;
+      if (ref.toLowerCase() === 'scratch' || stages.has(ref.toLowerCase()) || ref.includes('$'))
+        continue;
       refs.push(ref);
     }
   }
@@ -107,12 +113,14 @@ const ENTRY_KEYS = new Set(['id', 'image', 'package', 'reason', 'added', 'expire
 
 const toIsoDate = (value) => (value instanceof Date ? value.toISOString().slice(0, 10) : value);
 const dayNumber = (iso) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
-const validDate = (iso) => typeof iso === 'string' && ISO_DATE.test(iso) && !Number.isNaN(Date.parse(`${iso}T00:00:00Z`));
+const validDate = (iso) =>
+  typeof iso === 'string' && ISO_DATE.test(iso) && !Number.isNaN(Date.parse(`${iso}T00:00:00Z`));
 
 /** Parses and validates the ignore file. Throws one error that lists every problem. */
 export function loadIgnoreFile(text) {
   const doc = parse(text);
-  if (!doc || !Array.isArray(doc.entries)) throw new Error(`${IGNORE_FILE}: needs an "entries" list (use "entries: []" for none)`);
+  if (!doc || !Array.isArray(doc.entries))
+    throw new Error(`${IGNORE_FILE}: needs an "entries" list (use "entries: []" for none)`);
   const problems = [];
   const entries = doc.entries.map((raw, index) => {
     const label = `entries[${index}]${raw?.id ? ` (${raw.id})` : ''}`;
@@ -120,9 +128,12 @@ export function loadIgnoreFile(text) {
       problems.push(`${label}: must be a mapping`);
       return undefined;
     }
-    for (const key of Object.keys(raw)) if (!ENTRY_KEYS.has(key)) problems.push(`${label}: unknown field "${key}"`);
+    for (const key of Object.keys(raw))
+      if (!ENTRY_KEYS.has(key)) problems.push(`${label}: unknown field "${key}"`);
     if (typeof raw.id !== 'string' || !ID_PATTERN.test(raw.id)) {
-      problems.push(`${label}: id must be one exact CVE-YYYY-NNNN or GHSA-xxxx-xxxx-xxxx id, no wildcards`);
+      problems.push(
+        `${label}: id must be one exact CVE-YYYY-NNNN or GHSA-xxxx-xxxx-xxxx id, no wildcards`,
+      );
     }
     for (const key of ['image', 'package']) {
       if (raw[key] === undefined) continue;
@@ -138,21 +149,24 @@ export function loadIgnoreFile(text) {
     if (!validDate(added)) problems.push(`${label}: added must be an ISO date (YYYY-MM-DD)`);
     if (!validDate(expires)) problems.push(`${label}: expires must be an ISO date (YYYY-MM-DD)`);
     if (validDate(added) && validDate(expires)) {
-      if (dayNumber(expires) <= dayNumber(added)) problems.push(`${label}: expires must be after added`);
+      if (dayNumber(expires) <= dayNumber(added))
+        problems.push(`${label}: expires must be after added`);
       else if (dayNumber(expires) - dayNumber(added) > MAX_IGNORE_DAYS) {
         problems.push(`${label}: expires is more than ${MAX_IGNORE_DAYS} days after added`);
       }
     }
     return { ...raw, added, expires };
   });
-  if (problems.length > 0) throw new Error(`${IGNORE_FILE} is invalid:\n- ${problems.join('\n- ')}`);
+  if (problems.length > 0)
+    throw new Error(`${IGNORE_FILE} is invalid:\n- ${problems.join('\n- ')}`);
   return entries;
 }
 
 /** Does the entry name this finding (id, and image and package when it narrows them)? */
 function covers(entry, image, finding) {
   if (entry.id !== finding.id) return false;
-  if (entry.image !== undefined && entry.image !== imageRepository(image) && entry.image !== image) return false;
+  if (entry.image !== undefined && entry.image !== imageRepository(image) && entry.image !== image)
+    return false;
   if (entry.package !== undefined && entry.package !== finding.pkg) return false;
   return true;
 }
@@ -195,7 +209,14 @@ export function evaluateReport(image, report, ignores, today) {
         continue;
       }
       for (const entry of matching) {
-        if (!result.expiredIgnores.some((known) => known.id === entry.id && known.image === entry.image && known.package === entry.package)) {
+        if (
+          !result.expiredIgnores.some(
+            (known) =>
+              known.id === entry.id &&
+              known.image === entry.image &&
+              known.package === entry.package,
+          )
+        ) {
           result.expiredIgnores.push(entry);
         }
       }
@@ -209,16 +230,31 @@ export function evaluateReport(image, report, ignores, today) {
   return result;
 }
 
-const cell = (value) => String(value ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
-const findingRow = (f) => `| ${cell(f.id)} | ${cell(f.severity)} | ${cell(f.pkg)} | ${cell(f.installed)} | ${cell(f.fixed ?? 'none')} | ${cell(f.target)} |`;
-const FINDING_HEAD = ['| Id | Severity | Package | Installed | Fixed | Target |', '| --- | --- | --- | --- | --- | --- |'];
+const cell = (value) =>
+  String(value ?? '')
+    .replace(/\|/g, '\\|')
+    .replace(/\n/g, ' ');
+const findingRow = (f) =>
+  `| ${cell(f.id)} | ${cell(f.severity)} | ${cell(f.pkg)} | ${cell(f.installed)} | ${cell(f.fixed ?? 'none')} | ${cell(f.target)} |`;
+const FINDING_HEAD = [
+  '| Id | Severity | Package | Installed | Fixed | Target |',
+  '| --- | --- | --- | --- | --- | --- |',
+];
 
 /** Markdown for the job summary. `results` holds evaluateReport results and `{ image, error }` for a failed scan. */
 export function summaryMarkdown(results) {
-  const lines = ['## Image CVE scan', '', '| Image | Failing | Ignored | Unfixed HIGH/CRITICAL |', '| --- | --- | --- | --- |'];
+  const lines = [
+    '## Image CVE scan',
+    '',
+    '| Image | Failing | Ignored | Unfixed HIGH/CRITICAL |',
+    '| --- | --- | --- | --- |',
+  ];
   for (const r of results) {
     if (r.error) lines.push(`| \`${r.image}\` | scan failed | | |`);
-    else lines.push(`| \`${r.image}\` | ${r.failing.length} | ${r.ignored.length} | ${r.unfixed.length} |`);
+    else
+      lines.push(
+        `| \`${r.image}\` | ${r.failing.length} | ${r.ignored.length} | ${r.unfixed.length} |`,
+      );
   }
   const errors = results.filter((r) => r.error);
   if (errors.length > 0) {
@@ -228,22 +264,32 @@ export function summaryMarkdown(results) {
   const failing = results.filter((r) => !r.error && r.failing.length > 0);
   if (failing.length > 0) {
     lines.push('', '### Failing findings (HIGH or CRITICAL with a fix)', '');
-    for (const r of failing) lines.push(`**\`${r.image}\`**`, '', ...FINDING_HEAD, ...r.failing.map(findingRow), '');
+    for (const r of failing)
+      lines.push(`**\`${r.image}\`**`, '', ...FINDING_HEAD, ...r.failing.map(findingRow), '');
   }
   const expired = results.flatMap((r) => (r.error ? [] : r.expiredIgnores));
   if (expired.length > 0) {
     lines.push('', '### Expired ignore entries (they suppress nothing)', '');
-    for (const e of expired) lines.push(`- ${e.id}${e.image ? ` (${e.image})` : ''}: expired ${e.expires}, ${e.reason}`);
+    for (const e of expired)
+      lines.push(`- ${e.id}${e.image ? ` (${e.image})` : ''}: expired ${e.expires}, ${e.reason}`);
   }
   const ignored = results.filter((r) => !r.error && r.ignored.length > 0);
   if (ignored.length > 0) {
     lines.push('', '### Ignored findings', '');
-    for (const r of ignored) for (const f of r.ignored) lines.push(`- \`${r.image}\` ${f.id} (${f.pkg}): ${f.reason} Expires ${f.expires}.`);
+    for (const r of ignored)
+      for (const f of r.ignored)
+        lines.push(`- \`${r.image}\` ${f.id} (${f.pkg}): ${f.reason} Expires ${f.expires}.`);
   }
   const unfixed = results.filter((r) => !r.error && r.unfixed.length > 0);
   if (unfixed.length > 0) {
-    lines.push('', '<details>', '<summary>Unfixed HIGH and CRITICAL findings (reported, never fail)</summary>', '');
-    for (const r of unfixed) lines.push(`**\`${r.image}\`**`, '', ...FINDING_HEAD, ...r.unfixed.map(findingRow), '');
+    lines.push(
+      '',
+      '<details>',
+      '<summary>Unfixed HIGH and CRITICAL findings (reported, never fail)</summary>',
+      '',
+    );
+    for (const r of unfixed)
+      lines.push(`**\`${r.image}\`**`, '', ...FINDING_HEAD, ...r.unfixed.map(findingRow), '');
     lines.push('</details>');
   }
   return `${lines.join('\n')}\n`;
@@ -252,7 +298,10 @@ export function summaryMarkdown(results) {
 const defaultRun = (command, args, options = {}) =>
   spawnSync(command, args, { encoding: 'utf-8', maxBuffer: 512 * 1024 * 1024, ...options });
 
-const tail = (text, length = 600) => String(text ?? '').trim().slice(-length);
+const tail = (text, length = 600) =>
+  String(text ?? '')
+    .trim()
+    .slice(-length);
 
 /**
  * Runs Trivy once for one image and returns the parsed JSON report. An app image (`local: true`) goes in as a `docker save`
@@ -283,25 +332,48 @@ export async function scanImage(ref, options = {}, run = defaultRun) {
         }
       }
       const args = [
-        'run', '--rm', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+        'run',
+        '--rm',
+        '--cap-drop',
+        'ALL',
+        '--security-opt',
+        'no-new-privileges',
         // A host cache directory belongs to the host user (the CI runner is uid 1001) and root without DAC_OVERRIDE cannot
         // write there, so Trivy runs as that user and nothing writes to /root. The named volume is root-owned: root works.
         ...(cacheDir
-          ? ['--user', `${process.getuid()}:${process.getgid()}`, '-e', 'HOME=/tmp', '-v', `${cacheDir}:/trivy-cache`]
+          ? [
+              '--user',
+              `${process.getuid()}:${process.getgid()}`,
+              '-e',
+              'HOME=/tmp',
+              '-v',
+              `${cacheDir}:/trivy-cache`,
+            ]
           : ['-v', `${cacheVolume}:/root/.cache/trivy`]),
         ...(tmp ? ['-v', `${tmp}:/scan:ro`] : []),
-        trivyImage, 'image',
+        trivyImage,
+        'image',
         ...(tmp ? ['--input', '/scan/image.tar'] : [ref]),
-        '--format', 'json', '--severity', 'HIGH,CRITICAL', '--scanners', 'vuln',
-        '--db-repository', TRIVY_DB_REPOSITORIES, '--quiet',
+        '--format',
+        'json',
+        '--severity',
+        'HIGH,CRITICAL',
+        '--scanners',
+        'vuln',
+        '--db-repository',
+        TRIVY_DB_REPOSITORIES,
+        '--quiet',
         ...(cacheDir ? ['--cache-dir', '/trivy-cache'] : []),
       ];
       const trivy = run('docker', args);
-      if (trivy.status !== 0) throw new Error(tail(trivy.stderr || trivy.error?.message || `exit code ${trivy.status}`));
+      if (trivy.status !== 0)
+        throw new Error(tail(trivy.stderr || trivy.error?.message || `exit code ${trivy.status}`));
       try {
         return JSON.parse(trivy.stdout);
       } catch {
-        throw new Error(`output is not JSON: ${tail(trivy.stdout, 200)} ${tail(trivy.stderr, 300)}`);
+        throw new Error(
+          `output is not JSON: ${tail(trivy.stdout, 200)} ${tail(trivy.stderr, 300)}`,
+        );
       }
     } catch (error) {
       lastError = error.message;
@@ -321,21 +393,38 @@ export async function scanImage(ref, options = {}, run = defaultRun) {
  * @returns {Promise<{ code: number, results: object[] }>}
  */
 export async function runDockerScan(options, deps = {}) {
-  const { root, tag, only, ignores, today, thirdParty = thirdPartyImages(root), scanOptions = {} } = options;
+  const {
+    root,
+    tag,
+    only,
+    ignores,
+    today,
+    thirdParty = thirdPartyImages(root),
+    scanOptions = {},
+  } = options;
   const {
     scan = scanImage,
-    imageExists = (ref) => defaultRun('docker', ['image', 'inspect', ref], { stdio: 'ignore' }).status === 0,
+    imageExists = (ref) =>
+      defaultRun('docker', ['image', 'inspect', ref], { stdio: 'ignore' }).status === 0,
     onProgress = () => {},
   } = deps;
   const apps = appImages(tag);
-  let targets = [...apps.map((ref) => ({ ref, local: true })), ...thirdParty.map((ref) => ({ ref, local: false }))];
+  let targets = [
+    ...apps.map((ref) => ({ ref, local: true })),
+    ...thirdParty.map((ref) => ({ ref, local: false })),
+  ];
   if (only) {
     targets = targets.filter((t) => t.ref === only || imageRepository(t.ref) === only);
-    if (targets.length === 0) throw new Error(`--only ${only}: no such scan target. Targets: ${[...apps, ...thirdParty].join(', ')}`);
+    if (targets.length === 0)
+      throw new Error(
+        `--only ${only}: no such scan target. Targets: ${[...apps, ...thirdParty].join(', ')}`,
+      );
   }
   const missing = targets.filter((t) => t.local && !imageExists(t.ref)).map((t) => t.ref);
   if (missing.length > 0) {
-    throw new Error(`Missing app image(s): ${missing.join(', ')}. Build them first with \`npm run stack:up\` or \`npm run docker:build\`, or pass --tag for another tag.`);
+    throw new Error(
+      `Missing app image(s): ${missing.join(', ')}. Build them first with \`npm run stack:up\` or \`npm run docker:build\`, or pass --tag for another tag.`,
+    );
   }
   const results = [];
   for (const target of targets) {

@@ -26,7 +26,13 @@ export function hashPasswordWithSalt(password: string, salt: Buffer): string {
 /** Constant-time check; a malformed stored value is simply "no match", never an exception */
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [prefix, saltHex, keyHex] = stored.split('$');
-  if (prefix !== PREFIX || !saltHex || !keyHex || !/^[0-9a-f]+$/.test(saltHex) || !/^[0-9a-f]+$/.test(keyHex)) {
+  if (
+    prefix !== PREFIX ||
+    !saltHex ||
+    !keyHex ||
+    !/^[0-9a-f]+$/.test(saltHex) ||
+    !/^[0-9a-f]+$/.test(keyHex)
+  ) {
     return false;
   }
   const expected = Buffer.from(keyHex, 'hex');

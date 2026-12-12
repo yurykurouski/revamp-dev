@@ -32,10 +32,17 @@ const emptySource = (overrides: Partial<CompletenessSource> = {}): CompletenessS
   ...overrides,
 });
 
-const page = (body: string, title = 'Demo') => `<!DOCTYPE html><html><head><title>${title}</title></head><body>${body}</body></html>`;
+const page = (body: string, title = 'Demo') =>
+  `<!DOCTYPE html><html><head><title>${title}</title></head><body>${body}</body></html>`;
 
-const checkOf = (report: ReturnType<MvpCompletenessService['compare']>, field: string, status?: string) =>
-  report.checks.find((c) => c.field === field && (status ? c.status === status : c.status !== 'unsourced'));
+const checkOf = (
+  report: ReturnType<MvpCompletenessService['compare']>,
+  field: string,
+  status?: string,
+) =>
+  report.checks.find(
+    (c) => c.field === field && (status ? c.status === status : c.status !== 'unsourced'),
+  );
 
 describe('MvpCompletenessService (REV-36)', () => {
   afterEach(() => {
@@ -85,7 +92,11 @@ describe('MvpCompletenessService (REV-36)', () => {
     it('stays fast for many distinct numbers (REV-42)', () => {
       // A per-number Unicode regex took ~0.6 s to compile for each number, failing tests on a busy machine
       const start = performance.now();
-      for (let i = 0; i < 20; i++) findPhoneInText(`+48 22 555 12 ${10 + i}`, 'Warszawa ul. Modlińska 330 B kom. 602 34 24 00');
+      for (let i = 0; i < 20; i++)
+        findPhoneInText(
+          `+48 22 555 12 ${10 + i}`,
+          'Warszawa ul. Modlińska 330 B kom. 602 34 24 00',
+        );
       expect(performance.now() - start).toBeLessThan(1000);
     });
 
@@ -103,9 +114,15 @@ describe('MvpCompletenessService (REV-36)', () => {
     });
 
     it('keeps identifying query parameters and drops tracking ones', () => {
-      expect(normalizeUrl('https://www.facebook.com/profile.php?id=123&fbclid=abc')).toBe('facebook.com/profile.php?id=123');
-      expect(normalizeUrl('https://facebook.com/profile.php?id=123')).not.toBe(normalizeUrl('https://facebook.com/profile.php?id=456'));
-      expect(normalizeUrl('https://instagram.com/smile/?utm_source=site&igshid=x')).toBe('instagram.com/smile');
+      expect(normalizeUrl('https://www.facebook.com/profile.php?id=123&fbclid=abc')).toBe(
+        'facebook.com/profile.php?id=123',
+      );
+      expect(normalizeUrl('https://facebook.com/profile.php?id=123')).not.toBe(
+        normalizeUrl('https://facebook.com/profile.php?id=456'),
+      );
+      expect(normalizeUrl('https://instagram.com/smile/?utm_source=site&igshid=x')).toBe(
+        'instagram.com/smile',
+      );
       expect(normalizeUrl('https://x.com/p?b=2&a=1')).toBe(normalizeUrl('https://x.com/p?a=1&b=2'));
     });
 
@@ -136,7 +153,8 @@ describe('MvpCompletenessService (REV-36)', () => {
 
   describe('parseHtml', () => {
     it('should parse a page with relative preload links (REV-144)', () => {
-      const html = '<html><head><link rel="preload" as="fetch" href="/_payload.json?x"></head><body><a href="tel:+48123456789">Call</a></body></html>';
+      const html =
+        '<html><head><link rel="preload" as="fetch" href="/_payload.json?x"></head><body><a href="tel:+48123456789">Call</a></body></html>';
       expect(() => service.parseHtml(html)).not.toThrow();
     });
   });
@@ -150,36 +168,59 @@ describe('MvpCompletenessService (REV-36)', () => {
     });
 
     it('flags a phone shown as text without a tel: link as altered', () => {
-      const report = service.compare(page('<p>Call +48 22 555 12 34</p>'), emptySource({ phones: ['+48225551234'] }));
-      expect(checkOf(report, 'phone')).toMatchObject({ status: 'altered', note: expect.stringContaining('tel:') });
+      const report = service.compare(
+        page('<p>Call +48 22 555 12 34</p>'),
+        emptySource({ phones: ['+48225551234'] }),
+      );
+      expect(checkOf(report, 'phone')).toMatchObject({
+        status: 'altered',
+        note: expect.stringContaining('tel:'),
+      });
     });
 
     it('flags a different phone number as altered and unsourced', () => {
       const html = page('<a href="tel:+48229999999">+48 22 999 99 99</a>');
       const report = service.compare(html, emptySource({ phones: ['+48 22 555 12 34'] }));
-      expect(checkOf(report, 'phone')).toMatchObject({ status: 'altered', mvpValue: expect.stringContaining('999') });
+      expect(checkOf(report, 'phone')).toMatchObject({
+        status: 'altered',
+        mvpValue: expect.stringContaining('999'),
+      });
       expect(checkOf(report, 'phone', 'unsourced')).toBeDefined();
       expect(report.hasCriticalIssues).toBe(true);
     });
 
     it('reports a missing phone', () => {
-      const report = service.compare(page('<p>Hello</p>'), emptySource({ phones: ['+48225551234'] }));
+      const report = service.compare(
+        page('<p>Hello</p>'),
+        emptySource({ phones: ['+48225551234'] }),
+      );
       expect(checkOf(report, 'phone')?.status).toBe('missing');
       expect(report.hasCriticalIssues).toBe(true);
     });
 
     it('matches email case-insensitively and requires a mailto: link', () => {
       const html = page('<a href="mailto:INFO@Smile.pl">INFO@Smile.pl</a>');
-      expect(checkOf(service.compare(html, emptySource({ emails: ['info@smile.pl'] })), 'email')?.status).toBe('present');
+      expect(
+        checkOf(service.compare(html, emptySource({ emails: ['info@smile.pl'] })), 'email')?.status,
+      ).toBe('present');
 
-      const textOnly = service.compare(page('<p>info@smile.pl</p>'), emptySource({ emails: ['info@smile.pl'] }));
-      expect(checkOf(textOnly, 'email')).toMatchObject({ status: 'altered', note: expect.stringContaining('mailto:') });
+      const textOnly = service.compare(
+        page('<p>info@smile.pl</p>'),
+        emptySource({ emails: ['info@smile.pl'] }),
+      );
+      expect(checkOf(textOnly, 'email')).toMatchObject({
+        status: 'altered',
+        note: expect.stringContaining('mailto:'),
+      });
 
       const different = service.compare(
         page('<a href="mailto:office@smile.pl">office@smile.pl</a>'),
         emptySource({ emails: ['info@smile.pl'] }),
       );
-      expect(checkOf(different, 'email')).toMatchObject({ status: 'altered', mvpValue: 'office@smile.pl' });
+      expect(checkOf(different, 'email')).toMatchObject({
+        status: 'altered',
+        mvpValue: 'office@smile.pl',
+      });
       expect(checkOf(different, 'email', 'unsourced')?.mvpValue).toBe('office@smile.pl');
     });
 
@@ -191,7 +232,11 @@ describe('MvpCompletenessService (REV-36)', () => {
 
     it('matches address variations (abbreviations, punctuation, order of street words)', () => {
       const source = emptySource({ address: 'ul. Marszałkowska 10, 00-001 Warszawa' });
-      for (const shown of ['Marszalkowska 10, 00-001 Warszawa', 'ulica Marszałkowska 10 00-001 Warszawa', 'MARSZAŁKOWSKA 10 · WARSZAWA 00-001']) {
+      for (const shown of [
+        'Marszalkowska 10, 00-001 Warszawa',
+        'ulica Marszałkowska 10 00-001 Warszawa',
+        'MARSZAŁKOWSKA 10 · WARSZAWA 00-001',
+      ]) {
         const html = page(`<a href="https://www.google.com/maps/search/?q=x">${shown}</a>`);
         expect(checkOf(service.compare(html, source), 'address')?.status, shown).toBe('present');
       }
@@ -199,7 +244,10 @@ describe('MvpCompletenessService (REV-36)', () => {
 
     it('finds an address in plain text, and flags a different address as altered', () => {
       const source = emptySource({ address: 'Lenina 5, Minsk' });
-      expect(checkOf(service.compare(page('<p>Visit us: Lenina 5, Minsk</p>'), source), 'address')?.status).toBe('present');
+      expect(
+        checkOf(service.compare(page('<p>Visit us: Lenina 5, Minsk</p>'), source), 'address')
+          ?.status,
+      ).toBe('present');
 
       const report = service.compare(page('<address>Pushkina 12, Minsk</address>'), source);
       expect(checkOf(report, 'address')?.status).toBe('altered');
@@ -208,32 +256,59 @@ describe('MvpCompletenessService (REV-36)', () => {
 
     it('checks the business name', () => {
       const source = emptySource({ businessName: 'Zdrowy Uśmiech' });
-      expect(checkOf(service.compare(page('<h1>ZDROWY USMIECH</h1>'), source), 'businessName')?.status).toBe('present');
-      expect(checkOf(service.compare(page('<h1>Other</h1>'), source), 'businessName')?.status).toBe('missing');
+      expect(
+        checkOf(service.compare(page('<h1>ZDROWY USMIECH</h1>'), source), 'businessName')?.status,
+      ).toBe('present');
+      expect(checkOf(service.compare(page('<h1>Other</h1>'), source), 'businessName')?.status).toBe(
+        'missing',
+      );
     });
   });
 
   describe('important fields', () => {
     it('matches working hours by text or by their times', () => {
       const source = emptySource({ workingHours: 'Mon-Fri 9:00-18:00' });
-      expect(checkOf(service.compare(page('<p>Mon-Fri 9:00-18:00</p>'), source), 'workingHours')?.status).toBe('present');
-      expect(checkOf(service.compare(page('<p>Weekdays 09.00 – 18:00</p>'), source), 'workingHours')?.status).toBe('present');
+      expect(
+        checkOf(service.compare(page('<p>Mon-Fri 9:00-18:00</p>'), source), 'workingHours')?.status,
+      ).toBe('present');
+      expect(
+        checkOf(service.compare(page('<p>Weekdays 09.00 – 18:00</p>'), source), 'workingHours')
+          ?.status,
+      ).toBe('present');
 
       const partial = service.compare(page('<p>Weekdays 09:00 – 17:00</p>'), source);
-      expect(checkOf(partial, 'workingHours')).toMatchObject({ status: 'altered', note: expect.stringContaining('18:00') });
-      expect(checkOf(service.compare(page('<p>Hi</p>'), source), 'workingHours')?.status).toBe('missing');
+      expect(checkOf(partial, 'workingHours')).toMatchObject({
+        status: 'altered',
+        note: expect.stringContaining('18:00'),
+      });
+      expect(checkOf(service.compare(page('<p>Hi</p>'), source), 'workingHours')?.status).toBe(
+        'missing',
+      );
     });
 
     it('matches working hours without times by words', () => {
       const source = emptySource({ workingHours: 'Open every day' });
-      expect(checkOf(service.compare(page('<p>We are open every single day</p>'), source), 'workingHours')?.status).toBe('present');
+      expect(
+        checkOf(
+          service.compare(page('<p>We are open every single day</p>'), source),
+          'workingHours',
+        )?.status,
+      ).toBe('present');
     });
 
     it('finds service titles by normalized or fuzzy match and lists the missing ones', () => {
-      const html = page('<h3>Teeth Whitening</h3><h3>Root-canal treatment</h3><p>Dental implant placement</p>');
-      const source = emptySource({ services: ['teeth whitening', 'Root canal treatment', 'Dental implants', 'Orthodontics'] });
+      const html = page(
+        '<h3>Teeth Whitening</h3><h3>Root-canal treatment</h3><p>Dental implant placement</p>',
+      );
+      const source = emptySource({
+        services: ['teeth whitening', 'Root canal treatment', 'Dental implants', 'Orthodontics'],
+      });
       const check = checkOf(service.compare(html, source), 'services');
-      expect(check).toMatchObject({ status: 'missing', mvpValue: '3/4', note: 'Missing: Orthodontics' });
+      expect(check).toMatchObject({
+        status: 'missing',
+        mvpValue: '3/4',
+        note: 'Missing: Orthodontics',
+      });
 
       const all = service.compare(html, emptySource({ services: ['Teeth whitening'] }));
       expect(checkOf(all, 'services')?.status).toBe('present');
@@ -241,7 +316,10 @@ describe('MvpCompletenessService (REV-36)', () => {
 
     it('gives services partial credit in the score', () => {
       const html = page('<h3>Teeth whitening</h3>');
-      const half = service.compare(html, emptySource({ services: ['Teeth whitening', 'Orthodontics'] }));
+      const half = service.compare(
+        html,
+        emptySource({ services: ['Teeth whitening', 'Orthodontics'] }),
+      );
       const none = service.compare(html, emptySource({ services: ['Veneers', 'Orthodontics'] }));
       expect(half.score).toBe(50);
       expect(none.score).toBe(0);
@@ -249,7 +327,9 @@ describe('MvpCompletenessService (REV-36)', () => {
 
     it('does not treat a different profile.php?id= profile as the same link', () => {
       const html = page('<a href="https://www.facebook.com/profile.php?id=999">fb</a>');
-      const source = emptySource({ socialLinks: [{ platform: 'facebook', url: 'https://www.facebook.com/profile.php?id=123' }] });
+      const source = emptySource({
+        socialLinks: [{ platform: 'facebook', url: 'https://www.facebook.com/profile.php?id=123' }],
+      });
       expect(checkOf(service.compare(html, source), 'socialLinks')?.status).toBe('missing');
     });
 
@@ -291,13 +371,21 @@ describe('MvpCompletenessService (REV-36)', () => {
       expect(checkOf(report, 'testimonials')?.status).toBe('present');
       expect(checkOf(report, 'rating')?.status).toBe('present');
       expect(checkOf(report, 'foundingYear')?.status).toBe('present');
-      expect(report.checks.filter((c) => c.tier === 'informational').every((c) => c.status === 'present')).toBe(true);
+      expect(
+        report.checks
+          .filter((c) => c.tier === 'informational')
+          .every((c) => c.status === 'present'),
+      ).toBe(true);
     });
 
     it('reports informational gaps without raising a critical issue', () => {
       const report = service.compare(
         page('<p>Rated 14.85</p>'),
-        emptySource({ logoUrl: 'https://smile.pl/logo.png', rating: { value: 4.8 }, foundingYear: 2005 }),
+        emptySource({
+          logoUrl: 'https://smile.pl/logo.png',
+          rating: { value: 4.8 },
+          foundingYear: 2005,
+        }),
       );
       expect(checkOf(report, 'logo')?.status).toBe('missing');
       expect(checkOf(report, 'rating')?.status).toBe('missing');
@@ -324,24 +412,34 @@ describe('MvpCompletenessService (REV-36)', () => {
       );
       const report = service.compare(
         html,
-        emptySource({ sourceText: 'Warszawa ul. Modlińska 330 B kom. 602 34 24 00 \n Kontakt: biuro@car.pl' }),
+        emptySource({
+          sourceText: 'Warszawa ul. Modlińska 330 B kom. 602 34 24 00 \n Kontakt: biuro@car.pl',
+        }),
       );
       expect(report.checks.filter((c) => c.status === 'unsourced')).toEqual([]);
     });
 
     it('finds a short local number shown as text', () => {
       const html = page('<a href="tel:8200175">8200-175</a>');
-      expect(checkOf(service.compare(html, emptySource({ phones: ['8200-175'] })), 'phone')?.status).toBe('present');
+      expect(
+        checkOf(service.compare(html, emptySource({ phones: ['8200-175'] })), 'phone')?.status,
+      ).toBe('present');
     });
 
     it('reports each made-up phone once, however often it appears', () => {
       const html = page('<a href="tel:+48111222333">+48 111 222 333</a><p>+48 111-222-333</p>');
-      expect(service.compare(html, emptySource()).checks.filter((c) => c.status === 'unsourced')).toHaveLength(1);
+      expect(
+        service.compare(html, emptySource()).checks.filter((c) => c.status === 'unsourced'),
+      ).toHaveLength(1);
     });
 
     it('ignores years, date ranges and short numbers', () => {
-      const html = page('<p>© 2026 Smile. Since 1998. Open 2019 - 2024. Room 12-34. Price 1500</p>');
-      expect(service.compare(html, emptySource()).checks.some((c) => c.status === 'unsourced')).toBe(false);
+      const html = page(
+        '<p>© 2026 Smile. Since 1998. Open 2019 - 2024. Room 12-34. Price 1500</p>',
+      );
+      expect(
+        service.compare(html, emptySource()).checks.some((c) => c.status === 'unsourced'),
+      ).toBe(false);
     });
   });
 
@@ -355,28 +453,52 @@ describe('MvpCompletenessService (REV-36)', () => {
 
     it('weights critical fields more than informational ones', () => {
       const html = page('<h1>Smile</h1>');
-      const missingPhone = service.compare(html, emptySource({ businessName: 'Smile', phones: ['+48225551234'] }));
-      const missingYear = service.compare(html, emptySource({ businessName: 'Smile', foundingYear: 2005 }));
+      const missingPhone = service.compare(
+        html,
+        emptySource({ businessName: 'Smile', phones: ['+48225551234'] }),
+      );
+      const missingYear = service.compare(
+        html,
+        emptySource({ businessName: 'Smile', foundingYear: 2005 }),
+      );
       // phone (3) missing of 6 → 50; year (1) missing of 4 → 75
       expect(missingPhone.score).toBe(50);
       expect(missingYear.score).toBe(75);
     });
 
     it('gives altered fields half credit', () => {
-      const report = service.compare(page('<p>+48 22 555 12 34</p>'), emptySource({ phones: ['+48225551234'] }));
+      const report = service.compare(
+        page('<p>+48 22 555 12 34</p>'),
+        emptySource({ phones: ['+48225551234'] }),
+      );
       expect(report.score).toBe(50);
     });
 
     it('leaves unset values out of the checks instead of saving them as undefined', () => {
       const report = service.compare(page('<p>hi</p>'), emptySource({ phones: ['+48225551234'] }));
       const phone = checkOf(report, 'phone')!;
-      expect(Object.keys(phone).sort()).toEqual(['field', 'judgedBy', 'originalValue', 'status', 'tier']);
-      expect(Object.keys(checkOf(report, 'rating')!).sort()).toEqual(['field', 'judgedBy', 'status', 'tier']);
+      expect(Object.keys(phone).sort()).toEqual([
+        'field',
+        'judgedBy',
+        'originalValue',
+        'status',
+        'tier',
+      ]);
+      expect(Object.keys(checkOf(report, 'rating')!).sort()).toEqual([
+        'field',
+        'judgedBy',
+        'status',
+        'tier',
+      ]);
     });
 
     it('returns a report that passes the shared Zod schema, with long values clipped', () => {
       const longAddress = `Street ${'x'.repeat(600)} 1`;
-      const report = service.compare(page('<p>hi</p>'), emptySource({ address: longAddress }), new Date('2026-09-26T10:00:00Z'));
+      const report = service.compare(
+        page('<p>hi</p>'),
+        emptySource({ address: longAddress }),
+        new Date('2026-09-26T10:00:00Z'),
+      );
       expect(() => MvpCompletenessReportSchema.parse(report)).not.toThrow();
       expect(checkOf(report, 'address')?.originalValue?.length).toBeLessThanOrEqual(500);
       expect(report.checkedAt).toEqual(new Date('2026-09-26T10:00:00Z'));
@@ -392,7 +514,10 @@ describe('MvpCompletenessService (REV-36)', () => {
             phone: '+48 22 555 12 34',
             email: 'info@smile.pl',
             address: ' ul. Prosta 1 ',
-            socialLinks: [{ platform: 'facebook', url: 'https://facebook.com/s' }, { platform: 'x', url: 'javascript:void(0)' }],
+            socialLinks: [
+              { platform: 'facebook', url: 'https://facebook.com/s' },
+              { platform: 'x', url: 'javascript:void(0)' },
+            ],
           },
           extractedServices: ['Whitening', 'Implants'],
           extractedContent: {
@@ -470,12 +595,19 @@ describe('MvpCompletenessService (REV-36)', () => {
 <section>{{booking}}</section></main>
 <footer><p><a href="{{phone}}">{{phone}}</a> <a href="{{email}}">{{email}}</a></p><p>{{address}}</p><p>{{hours}}</p>
 <p><a href="https://www.facebook.com/usmiech/">Facebook</a></p></footer></body></html>`;
-    const THEME = { primary: '#123456', accent: '#123456', bg: '#ffffff', surface: '#f5f5f5', text: '#111111', fontHeading: 'Lora, serif', fontBody: 'Lato, sans-serif' };
+    const THEME = {
+      primary: '#123456',
+      accent: '#123456',
+      bg: '#ffffff',
+      surface: '#f5f5f5',
+      text: '#111111',
+      fontHeading: 'Lora, serif',
+      fontBody: 'Lato, sans-serif',
+    };
     const finished = (l: Partial<ILead>, a: Partial<IAudit>) => {
       const { finish } = pageContext(l as ILead, a as IAudit);
       return finishMvpPage(PAGE, { ...finish, theme: THEME });
     };
-
 
     it('finds all key data in a finished model-designed page, with nothing flagged as made up (REV-141)', () => {
       const report = service.check(finished(lead, audit), lead, audit);
@@ -483,7 +615,15 @@ describe('MvpCompletenessService (REV-36)', () => {
       expect(report.status).toBe('verified');
       expect(report.hasCriticalIssues).toBe(false);
       expect(report.checks.some((c) => c.status === 'unsourced')).toBe(false);
-      for (const field of ['businessName', 'phone', 'email', 'address', 'workingHours', 'services', 'socialLinks']) {
+      for (const field of [
+        'businessName',
+        'phone',
+        'email',
+        'address',
+        'workingHours',
+        'services',
+        'socialLinks',
+      ]) {
         expect(checkOf(report, field)?.status, field).toBe('present');
       }
     });
@@ -504,7 +644,12 @@ describe('MvpCompletenessService (REV-36)', () => {
         throw new Error('boom');
       });
       const report = service.check('<html></html>', lead, audit);
-      expect(report).toMatchObject({ status: 'unverified', hasCriticalIssues: false, checks: [], error: 'boom' });
+      expect(report).toMatchObject({
+        status: 'unverified',
+        hasCriticalIssues: false,
+        checks: [],
+        error: 'boom',
+      });
       expect(report.score).toBeUndefined();
       expect(console.error).toHaveBeenCalledWith(expect.stringContaining('boom'));
     });
@@ -522,9 +667,19 @@ describe('MvpCompletenessService (REV-36)', () => {
         }),
       }) as unknown as CompletenessJudge;
 
-    const merge = (html: string, src: CompletenessSource, fields: Verdict[], unsourced: CompletenessJudgeOutput['unsourced'] = []) => {
+    const merge = (
+      html: string,
+      src: CompletenessSource,
+      fields: Verdict[],
+      unsourced: CompletenessJudgeOutput['unsourced'] = [],
+    ) => {
       const mvp = service.parseHtml(html);
-      const merged = service.mergeJudgement(service.evaluate(mvp, src), { fields, unsourced }, mvp, src);
+      const merged = service.mergeJudgement(
+        service.evaluate(mvp, src),
+        { fields, unsourced },
+        mvp,
+        src,
+      );
       return service.buildReport(merged, new Date(), { method: 'llm', model: 'fake-model' });
     };
 
@@ -538,12 +693,20 @@ describe('MvpCompletenessService (REV-36)', () => {
           field: 'services',
           status: 'present',
           items: [
-            { value: 'Leczenie kanałowe pod mikroskopem', found: true, mvpQuote: 'Endodoncja pod mikroskopem' },
+            {
+              value: 'Leczenie kanałowe pod mikroskopem',
+              found: true,
+              mvpQuote: 'Endodoncja pod mikroskopem',
+            },
             { value: 'wybielanie', found: true, mvpQuote: 'Wybielanie' },
           ],
         },
       ]);
-      expect(checkOf(report, 'services')).toMatchObject({ status: 'present', mvpValue: '2/2', judgedBy: 'llm' });
+      expect(checkOf(report, 'services')).toMatchObject({
+        status: 'present',
+        mvpValue: '2/2',
+        judgedBy: 'llm',
+      });
       expect(report.score).toBe(100);
     });
 
@@ -557,7 +720,11 @@ describe('MvpCompletenessService (REV-36)', () => {
           items: [{ value: 'Implanty', found: true, mvpQuote: 'Implantologia premium' }],
         },
       ]);
-      expect(checkOf(report, 'services')).toMatchObject({ status: 'missing', mvpValue: '1/2', note: 'Missing: Implanty' });
+      expect(checkOf(report, 'services')).toMatchObject({
+        status: 'missing',
+        mvpValue: '1/2',
+        note: 'Missing: Implanty',
+      });
       expect(report.score).toBe(50);
     });
 
@@ -567,7 +734,12 @@ describe('MvpCompletenessService (REV-36)', () => {
       expect(checkOf(service.compare(html, src), 'workingHours')?.status).toBe('missing');
 
       const report = merge(html, src, [
-        { field: 'workingHours', status: 'present', mvpQuote: 'Monday to Friday, nine to six', reason: 'Same hours in words' },
+        {
+          field: 'workingHours',
+          status: 'present',
+          mvpQuote: 'Monday to Friday, nine to six',
+          reason: 'Same hours in words',
+        },
       ]);
       expect(checkOf(report, 'workingHours')).toMatchObject({
         status: 'present',
@@ -604,7 +776,11 @@ describe('MvpCompletenessService (REV-36)', () => {
       const report = merge(html, emptySource({ phones: ['+48225551234'] }), [
         { field: 'phone', status: 'present', mvpQuote: '(22) 555-12-34' },
       ]);
-      expect(checkOf(report, 'phone')).toMatchObject({ status: 'altered', judgedBy: 'llm', note: expect.stringContaining('tel:') });
+      expect(checkOf(report, 'phone')).toMatchObject({
+        status: 'altered',
+        judgedBy: 'llm',
+        note: expect.stringContaining('tel:'),
+      });
     });
 
     it('accepts a matching, linked email and rejects a different one', () => {
@@ -619,57 +795,115 @@ describe('MvpCompletenessService (REV-36)', () => {
       ]);
       expect(checkOf(other, 'email')).toMatchObject({ status: 'altered', judgedBy: 'code' });
 
-      const unlinked = merge(page('<p>info@smile.pl</p>'), src, [{ field: 'email', status: 'present', mvpQuote: 'info@smile.pl' }]);
-      expect(checkOf(unlinked, 'email')).toMatchObject({ status: 'altered', note: expect.stringContaining('mailto:') });
+      const unlinked = merge(page('<p>info@smile.pl</p>'), src, [
+        { field: 'email', status: 'present', mvpQuote: 'info@smile.pl' },
+      ]);
+      expect(checkOf(unlinked, 'email')).toMatchObject({
+        status: 'altered',
+        note: expect.stringContaining('mailto:'),
+      });
     });
 
     it('never lets "missing" override a match code has evidence for', () => {
       const html = page('<a href="tel:+48225551234">+48 22 555 12 34</a>');
-      const report = merge(html, emptySource({ phones: ['+48225551234'] }), [{ field: 'phone', status: 'missing' }]);
-      expect(checkOf(report, 'phone')).toMatchObject({ status: 'present', judgedBy: 'code', note: expect.stringContaining('code found it') });
+      const report = merge(html, emptySource({ phones: ['+48225551234'] }), [
+        { field: 'phone', status: 'missing' },
+      ]);
+      expect(checkOf(report, 'phone')).toMatchObject({
+        status: 'present',
+        judgedBy: 'code',
+        note: expect.stringContaining('code found it'),
+      });
     });
 
     it('records the LLM as the judge when it agrees a field is missing', () => {
       const report = merge(page('<p>Hi</p>'), emptySource({ foundingYear: 2005 }), [
         { field: 'foundingYear', status: 'missing', reason: 'No year shown' },
       ]);
-      expect(checkOf(report, 'foundingYear')).toMatchObject({ status: 'missing', judgedBy: 'llm', note: 'No year shown' });
+      expect(checkOf(report, 'foundingYear')).toMatchObject({
+        status: 'missing',
+        judgedBy: 'llm',
+        note: 'No year shown',
+      });
     });
 
     it('keeps code verdicts for fields the LLM skipped, and not_in_source always from code', () => {
       const report = merge(page('<h1>Smile</h1>'), emptySource({ businessName: 'Smile' }), [
         { field: 'rating', status: 'present', mvpQuote: 'Smile' },
       ]);
-      expect(checkOf(report, 'businessName')).toMatchObject({ status: 'present', judgedBy: 'code', note: expect.stringContaining('No LLM verdict') });
-      expect(checkOf(report, 'rating')).toMatchObject({ status: 'not_in_source', judgedBy: 'code' });
+      expect(checkOf(report, 'businessName')).toMatchObject({
+        status: 'present',
+        judgedBy: 'code',
+        note: expect.stringContaining('No LLM verdict'),
+      });
+      expect(checkOf(report, 'rating')).toMatchObject({
+        status: 'not_in_source',
+        judgedBy: 'code',
+      });
     });
 
     it('requires a social link to be quoted as one of the MVP links', () => {
-      const src = emptySource({ socialLinks: [{ platform: 'facebook', url: 'https://facebook.com/smile.dental' }] });
+      const src = emptySource({
+        socialLinks: [{ platform: 'facebook', url: 'https://facebook.com/smile.dental' }],
+      });
       const asText = merge(page('<p>Find us on facebook</p>'), src, [
-        { field: 'socialLinks', status: 'present', items: [{ value: 'https://facebook.com/smile.dental', found: true, mvpQuote: 'facebook' }] },
+        {
+          field: 'socialLinks',
+          status: 'present',
+          items: [
+            { value: 'https://facebook.com/smile.dental', found: true, mvpQuote: 'facebook' },
+          ],
+        },
       ]);
       expect(checkOf(asText, 'socialLinks')?.status).toBe('missing');
 
       const asLink = merge(page('<a href="https://fb.com/smile.dental">fb</a>'), src, [
-        { field: 'socialLinks', status: 'present', items: [{ value: 'https://facebook.com/smile.dental', found: true, mvpQuote: 'https://fb.com/smile.dental' }] },
+        {
+          field: 'socialLinks',
+          status: 'present',
+          items: [
+            {
+              value: 'https://facebook.com/smile.dental',
+              found: true,
+              mvpQuote: 'https://fb.com/smile.dental',
+            },
+          ],
+        },
       ]);
       expect(checkOf(asLink, 'socialLinks')).toMatchObject({ status: 'present', judgedBy: 'llm' });
     });
 
     it('adds made-up contact data the LLM finds, only when quoted and not in the source', () => {
-      const html = page('<p>Hotline 800 123 456 789 or visit Fake Street 12. Old number 22 555 12 34.</p>');
-      const src = emptySource({ phones: ['+48 22 555 12 34'], sourceText: 'Office: Real Street 1' });
-      const report = merge(html, src, [], [
-        { field: 'address', mvpQuote: 'Fake Street 12' },
-        { field: 'phone', mvpQuote: '22 555 12 34' },
-        { field: 'email', mvpQuote: 'ghost@nowhere.io' },
-      ]);
+      const html = page(
+        '<p>Hotline 800 123 456 789 or visit Fake Street 12. Old number 22 555 12 34.</p>',
+      );
+      const src = emptySource({
+        phones: ['+48 22 555 12 34'],
+        sourceText: 'Office: Real Street 1',
+      });
+      const report = merge(
+        html,
+        src,
+        [],
+        [
+          { field: 'address', mvpQuote: 'Fake Street 12' },
+          { field: 'phone', mvpQuote: '22 555 12 34' },
+          { field: 'email', mvpQuote: 'ghost@nowhere.io' },
+        ],
+      );
       const unsourced = report.checks.filter((c) => c.status === 'unsourced');
       expect(unsourced).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ field: 'address', mvpValue: 'Fake Street 12', judgedBy: 'llm' }),
-          expect.objectContaining({ field: 'phone', mvpValue: '800 123 456 789', judgedBy: 'code' }),
+          expect.objectContaining({
+            field: 'address',
+            mvpValue: 'Fake Street 12',
+            judgedBy: 'llm',
+          }),
+          expect.objectContaining({
+            field: 'phone',
+            mvpValue: '800 123 456 789',
+            judgedBy: 'code',
+          }),
         ]),
       );
       // The source's own number and a quote that isn't in the MVP are dropped
@@ -679,15 +913,29 @@ describe('MvpCompletenessService (REV-36)', () => {
 
     it('does not duplicate made-up data that code already found', () => {
       const html = page('<a href="tel:+48111222333">+48 111 222 333</a>');
-      const report = merge(html, emptySource(), [], [{ field: 'phone', mvpQuote: '+48 111 222 333' }]);
+      const report = merge(
+        html,
+        emptySource(),
+        [],
+        [{ field: 'phone', mvpQuote: '+48 111 222 333' }],
+      );
       expect(report.checks.filter((c) => c.status === 'unsourced')).toHaveLength(1);
     });
 
     it('counts images and testimonials as present when any is reused, even if the LLM says altered', () => {
       const html = page('<img src="https://smile.pl/a.jpg">');
-      const report = merge(html, emptySource({ images: ['https://smile.pl/a.jpg', 'https://smile.pl/b.jpg'] }), [
-        { field: 'images', status: 'altered', mvpQuote: 'https://smile.pl/a.jpg', reason: 'One of two reused' },
-      ]);
+      const report = merge(
+        html,
+        emptySource({ images: ['https://smile.pl/a.jpg', 'https://smile.pl/b.jpg'] }),
+        [
+          {
+            field: 'images',
+            status: 'altered',
+            mvpQuote: 'https://smile.pl/a.jpg',
+            reason: 'One of two reused',
+          },
+        ],
+      );
       expect(checkOf(report, 'images')).toMatchObject({ status: 'present', judgedBy: 'llm' });
     });
 
@@ -715,28 +963,54 @@ describe('MvpCompletenessService (REV-36)', () => {
           ],
         });
         const report = await new MvpCompletenessService({ judge }).assess(html, lead, null);
-        expect(report).toMatchObject({ status: 'verified', method: 'llm', model: 'fake-model', score: 100 });
-        expect(report.checks.filter((c) => c.judgedBy === 'llm').map((c) => c.field).sort()).toEqual(['businessName', 'phone']);
+        expect(report).toMatchObject({
+          status: 'verified',
+          method: 'llm',
+          model: 'fake-model',
+          score: 100,
+        });
+        expect(
+          report.checks
+            .filter((c) => c.judgedBy === 'llm')
+            .map((c) => c.field)
+            .sort(),
+        ).toEqual(['businessName', 'phone']);
         // Only the fields the source has are sent to the LLM
-        expect(vi.mocked(judge.judge).mock.calls[0]![0].map((f) => f.field)).toEqual(['businessName', 'phone']);
+        expect(vi.mocked(judge.judge).mock.calls[0]![0].map((f) => f.field)).toEqual([
+          'businessName',
+          'phone',
+        ]);
       });
 
       it('falls back to code when the LLM fails', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-        const report = await new MvpCompletenessService({ judge: fakeJudge(new Error('LLM timed out after 90000 ms')) }).assess(html, lead, null);
-        expect(report).toMatchObject({ status: 'verified', method: 'deterministic', llmError: 'LLM timed out after 90000 ms', score: 100 });
+        const report = await new MvpCompletenessService({
+          judge: fakeJudge(new Error('LLM timed out after 90000 ms')),
+        }).assess(html, lead, null);
+        expect(report).toMatchObject({
+          status: 'verified',
+          method: 'deterministic',
+          llmError: 'LLM timed out after 90000 ms',
+          score: 100,
+        });
         expect(report.model).toBeUndefined();
         expect(report.checks.every((c) => c.judgedBy === 'code')).toBe(true);
       });
 
       it('uses code only when no provider is configured or the LLM check is turned off', async () => {
         const unavailable = fakeJudge({}, false);
-        const report = await new MvpCompletenessService({ judge: unavailable }).assess(html, lead, null);
+        const report = await new MvpCompletenessService({ judge: unavailable }).assess(
+          html,
+          lead,
+          null,
+        );
         expect(report).toMatchObject({ method: 'deterministic' });
         expect(report.llmError).toBeUndefined();
         expect(unavailable.judge).not.toHaveBeenCalled();
 
-        expect((await new MvpCompletenessService({ judge: null }).assess(html, lead, null)).method).toBe('deterministic');
+        expect(
+          (await new MvpCompletenessService({ judge: null }).assess(html, lead, null)).method,
+        ).toBe('deterministic');
       });
 
       it('is unverified, never thrown, when even the code comparison fails', async () => {
@@ -745,7 +1019,10 @@ describe('MvpCompletenessService (REV-36)', () => {
         vi.spyOn(svc, 'evaluate').mockImplementation(() => {
           throw new Error('boom');
         });
-        await expect(svc.assess(html, lead, null)).resolves.toMatchObject({ status: 'unverified', error: 'boom' });
+        await expect(svc.assess(html, lead, null)).resolves.toMatchObject({
+          status: 'unverified',
+          error: 'boom',
+        });
       });
     });
   });

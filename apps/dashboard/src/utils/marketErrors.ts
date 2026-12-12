@@ -26,24 +26,34 @@ export const MARKET_ERROR_CODES = [
 
 type MarketErrorCode = (typeof MARKET_ERROR_CODES)[number];
 
-const isMarketCode = (code: string | undefined): code is MarketErrorCode => (MARKET_ERROR_CODES as readonly string[]).includes(code ?? '');
+const isMarketCode = (code: string | undefined): code is MarketErrorCode =>
+  (MARKET_ERROR_CODES as readonly string[]).includes(code ?? '');
 
 /** The seconds a rate limit asks to wait (at least one), or undefined for any other error */
 export function retryAfterSeconds(error: unknown): number | undefined {
   if (!(error instanceof ApiError) || error.code !== 'RATE_LIMITED') return undefined;
   const seconds = (error.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
-  return typeof seconds === 'number' && Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds)) : undefined;
+  return typeof seconds === 'number' && Number.isFinite(seconds)
+    ? Math.max(1, Math.ceil(seconds))
+    : undefined;
 }
 
 /** The localized text of a market refusal by its `error.code`; any other error keeps the server's own message (REV-238) */
-export function marketErrorMessage(t: TFunction, error: unknown, language: AppLanguage = useLanguageStore.getState().language): string {
+export function marketErrorMessage(
+  t: TFunction,
+  error: unknown,
+  language: AppLanguage = useLanguageStore.getState().language,
+): string {
   if (error instanceof ApiError && isMarketCode(error.code)) {
     if (error.code === 'SCAN_TOO_RECENT') {
       const at = (error.details as { availableAt?: unknown } | undefined)?.availableAt;
-      return typeof at === 'string' && !Number.isNaN(Date.parse(at)) ? t('marketErrors.SCAN_TOO_RECENT', { date: formatDateTime(at, language) }) : t('marketErrors.scanTooRecentNoDate');
+      return typeof at === 'string' && !Number.isNaN(Date.parse(at))
+        ? t('marketErrors.SCAN_TOO_RECENT', { date: formatDateTime(at, language) })
+        : t('marketErrors.scanTooRecentNoDate');
     }
     const seconds = retryAfterSeconds(error);
-    if (error.code === 'RATE_LIMITED' && seconds === undefined) return t('marketErrors.rateLimitedShortly');
+    if (error.code === 'RATE_LIMITED' && seconds === undefined)
+      return t('marketErrors.rateLimitedShortly');
     return t(`marketErrors.${error.code}`, { seconds });
   }
   if (error instanceof Error && error.message) return error.message;

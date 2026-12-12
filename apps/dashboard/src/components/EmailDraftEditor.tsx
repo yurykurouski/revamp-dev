@@ -37,7 +37,8 @@ const TEMPLATE_VARIABLES: Array<keyof Translation['email']['variables']> = [
 /** The outreach email editor with a live inbox preview; approving and rejecting live in the review's action bar */
 export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({ lead, draft, mvp, sender }) => {
   const { t } = useTranslation();
-  const { subject, preheader, body, setSubject, setPreheader, setBody, insertTag, renderText } = draft;
+  const { subject, preheader, body, setSubject, setPreheader, setBody, insertTag, renderText } =
+    draft;
   const demoUrl = lead.previewUrl;
   // Versioned like the preview, so a re-publish never shows a cached banner (REV-127)
   const bannerUrl = withPreviewVersion(lead.comparisonBannerUrl, mvpPreviewVersion(lead, mvp));
@@ -47,7 +48,10 @@ export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({ lead, draft,
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 3 }}>
       {/* LEFT: Email Draft Inputs */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography
+          variant="subtitle1"
+          sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}
+        >
           <MailOutlineIcon color="primary" />
           {t('email.editorTitle')}
         </Typography>
@@ -111,7 +115,10 @@ export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({ lead, draft,
 
       {/* RIGHT: Live preview of the email as the recipient sees it */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography
+          variant="subtitle1"
+          sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}
+        >
           <VisibilityIcon color="action" />
           {t('email.previewTitle')}
         </Typography>
@@ -158,11 +165,17 @@ export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({ lead, draft,
                   R
                 </Box>
                 <Box>
-                  <Typography variant="caption" sx={{ fontWeight: 700, color: INBOX.text.primary, display: 'block' }}>
-                    {sender?.configured ? `${sender.name} <${sender.address}>` : t('settings.sender.none')}
+                  <Typography
+                    variant="caption"
+                    sx={{ fontWeight: 700, color: INBOX.text.primary, display: 'block' }}
+                  >
+                    {sender?.configured
+                      ? `${sender.name} <${sender.address}>`
+                      : t('settings.sender.none')}
                   </Typography>
                   <Typography variant="caption" sx={{ color: INBOX.text.secondary }}>
-                    {t('email.to')} {lead.phone || t('email.businessOwner')} &lt;info@{lead.domain}&gt;
+                    {t('email.to')} {lead.phone || t('email.businessOwner')} &lt;info@{lead.domain}
+                    &gt;
                   </Typography>
                 </Box>
               </Box>
@@ -190,7 +203,10 @@ export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({ lead, draft,
             {/* Embedded Comparison Banner Collage Preview */}
             {bannerUrl && (
               <Box sx={{ my: 1 }}>
-                <Typography variant="caption" sx={{ color: INBOX.text.secondary, fontWeight: 600, mb: 0.5, display: 'block' }}>
+                <Typography
+                  variant="caption"
+                  sx={{ color: INBOX.text.secondary, fontWeight: 600, mb: 0.5, display: 'block' }}
+                >
                   {t('email.attachment')}
                 </Typography>
                 {/* The whole banner as it is attached, measured values included; opens full size (REV-127) */}
@@ -204,7 +220,10 @@ export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({ lead, draft,
                   sx={{
                     display: 'block',
                     borderRadius: `${RADIUS.md}px`,
-                    '&:focus-visible': { outline: `2px solid ${INBOX.tones.primary}`, outlineOffset: 2 },
+                    '&:focus-visible': {
+                      outline: `2px solid ${INBOX.tones.primary}`,
+                      outlineOffset: 2,
+                    },
                   }}
                 >
                   <Box

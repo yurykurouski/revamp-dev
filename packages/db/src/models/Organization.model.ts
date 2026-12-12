@@ -18,7 +18,13 @@ const OrganizationSchema = new Schema<IOrganizationDocument>(
       maxlength: 100,
     },
     sender: {
-      type: new Schema({ name: { type: String, trim: true, maxlength: 100 }, address: { type: String, trim: true, lowercase: true } }, { _id: false }),
+      type: new Schema(
+        {
+          name: { type: String, trim: true, maxlength: 100 },
+          address: { type: String, trim: true, lowercase: true },
+        },
+        { _id: false },
+      ),
     },
   },
   { timestamps: true },

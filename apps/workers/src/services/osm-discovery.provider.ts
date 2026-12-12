@@ -1,5 +1,10 @@
 import { IDiscoveredBusiness, NicheType } from '@revamp/shared-types';
-import type { DiscoveryPage, DiscoveryProviderClient, DiscoverySearchParams, FetchFn } from './discovery.service.js';
+import type {
+  DiscoveryPage,
+  DiscoveryProviderClient,
+  DiscoverySearchParams,
+  FetchFn,
+} from './discovery.service.js';
 
 /** Overpass tag filters per niche; each entry becomes one `nwr[...]` statement */
 export const OSM_NICHE_FILTERS: Record<NicheType, string[]> = {
@@ -11,7 +16,10 @@ export const OSM_NICHE_FILTERS: Record<NicheType, string[]> = {
     '["craft"~"^(builder|carpenter|electrician|plumber|roofer|tiler|painter|hvac)$"]',
     '["office"="construction_company"]',
   ],
-  medical: ['["amenity"~"^(clinic|doctors)$"]', '["healthcare"~"^(clinic|doctor|physiotherapist)$"]'],
+  medical: [
+    '["amenity"~"^(clinic|doctors)$"]',
+    '["healthcare"~"^(clinic|doctor|physiotherapist)$"]',
+  ],
   restaurant: ['["amenity"~"^(restaurant|cafe|fast_food|bar)$"]'],
   fitness: ['["leisure"~"^(fitness_centre|sports_centre)$"]'],
   real_estate: ['["office"="estate_agent"]', '["shop"="estate_agent"]'],
@@ -90,12 +98,19 @@ function parseCursor(cursor: string): OsmCursor {
  * Next request after one that returned `returned` elements: a truncated result asks for more,
  * a complete one around a point widens the circle, and a complete area result is the end.
  */
-export function nextCursor(state: OsmCursor, returned: number, scope: OsmSearchScope): string | undefined {
+export function nextCursor(
+  state: OsmCursor,
+  returned: number,
+  scope: OsmSearchScope,
+): string | undefined {
   if (returned >= state.out && state.out < MAX_OUT) {
     return JSON.stringify({ out: Math.min(state.out * 2, MAX_OUT), radius: state.radius });
   }
   if (scope.radius !== undefined && state.radius < MAX_AROUND_RADIUS_METERS) {
-    return JSON.stringify({ out: state.out, radius: Math.min(state.radius * 2, MAX_AROUND_RADIUS_METERS) });
+    return JSON.stringify({
+      out: state.out,
+      radius: Math.min(state.radius * 2, MAX_AROUND_RADIUS_METERS),
+    });
   }
   return undefined;
 }
@@ -113,7 +128,9 @@ export class OsmDiscoveryProvider implements DiscoveryProviderClient {
   }
 
   async search(params: DiscoverySearchParams, cursor?: string): Promise<DiscoveryPage> {
-    const state = cursor ? parseCursor(cursor) : { out: params.maxResults, radius: AROUND_RADIUS_METERS };
+    const state = cursor
+      ? parseCursor(cursor)
+      : { out: params.maxResults, radius: AROUND_RADIUS_METERS };
     const scope = await this.resolveLocation(params.location, state.radius);
     const query = this.buildQuery({ ...params, maxResults: state.out }, scope);
 
@@ -146,7 +163,8 @@ export class OsmDiscoveryProvider implements DiscoveryProviderClient {
     const place = await this.lookupPlace(location);
 
     // Overpass area ids are the OSM id offset by type
-    const areaOffset = place.osm_type === 'relation' ? 3600000000 : place.osm_type === 'way' ? 2400000000 : null;
+    const areaOffset =
+      place.osm_type === 'relation' ? 3600000000 : place.osm_type === 'way' ? 2400000000 : null;
     if (areaOffset !== null && place.osm_id) {
       return { setup: `area(id:${areaOffset + place.osm_id})->.a;\n`, filter: '(area.a)' };
     }

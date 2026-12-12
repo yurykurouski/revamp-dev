@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { DesignCritiqueService, AnalyzeDesignInput, DESIGN_CRITIQUE_SYSTEM_PROMPT } from '../design-critique.service.js';
+import {
+  DesignCritiqueService,
+  AnalyzeDesignInput,
+  DESIGN_CRITIQUE_SYSTEM_PROMPT,
+} from '../design-critique.service.js';
 import type { ClaudeCliVisionRunner } from '../claude-cli.js';
 import { DesignCritiqueOutputSchema } from '@revamp/validation';
 
@@ -129,23 +133,42 @@ describe('DesignCritiqueService', () => {
 
     it('should fail when claude-cli is chosen but the binary is not found (REV-51)', async () => {
       const runner = vi.fn();
-      const service = new DesignCritiqueService({ provider: 'claude-cli', claudeCliAvailable: false, claudeCliRunner: runner });
+      const service = new DesignCritiqueService({
+        provider: 'claude-cli',
+        claudeCliAvailable: false,
+        claudeCliRunner: runner,
+      });
 
-      await expect(service.analyzeDesign(baseInput)).rejects.toThrow(/"claude-cli" cannot run.*CLAUDE_CLI_PATH/);
+      await expect(service.analyzeDesign(baseInput)).rejects.toThrow(
+        /"claude-cli" cannot run.*CLAUDE_CLI_PATH/,
+      );
       expect(runner).not.toHaveBeenCalled();
     });
 
     it.each([
       ['anthropic', 'ANTHROPIC_API_KEY'],
       ['openai', 'OPENAI_API_KEY'],
-    ] as const)('should fail when the chosen provider %s has no key (REV-45)', async (provider, variable) => {
-      const service = new DesignCritiqueService({ provider, anthropicApiKey: '', openaiApiKey: '' });
-      await expect(service.analyzeDesign(baseInput)).rejects.toThrow(variable);
-    });
+    ] as const)(
+      'should fail when the chosen provider %s has no key (REV-45)',
+      async (provider, variable) => {
+        const service = new DesignCritiqueService({
+          provider,
+          anthropicApiKey: '',
+          openaiApiKey: '',
+        });
+        await expect(service.analyzeDesign(baseInput)).rejects.toThrow(variable);
+      },
+    );
 
     it('should still fall back to the deterministic critique after real LLM failures', async () => {
-      const fetcher = vi.fn().mockResolvedValue({ ok: false, status: 529, text: async () => 'overloaded' });
-      const service = new DesignCritiqueService({ provider: 'anthropic', anthropicApiKey: 'k', customFetcher: fetcher });
+      const fetcher = vi
+        .fn()
+        .mockResolvedValue({ ok: false, status: 529, text: async () => 'overloaded' });
+      const service = new DesignCritiqueService({
+        provider: 'anthropic',
+        anthropicApiKey: 'k',
+        customFetcher: fetcher,
+      });
 
       const result = await service.analyzeDesign(baseInput);
 
@@ -161,8 +184,14 @@ describe('DesignCritiqueService', () => {
     });
 
     it('cuts a long model error in the fallback reason (REV-101)', async () => {
-      const fetcher = vi.fn().mockResolvedValue({ ok: false, status: 400, text: async () => 'x'.repeat(5000) });
-      const service = new DesignCritiqueService({ provider: 'anthropic', anthropicApiKey: 'k', customFetcher: fetcher });
+      const fetcher = vi
+        .fn()
+        .mockResolvedValue({ ok: false, status: 400, text: async () => 'x'.repeat(5000) });
+      const service = new DesignCritiqueService({
+        provider: 'anthropic',
+        anthropicApiKey: 'k',
+        customFetcher: fetcher,
+      });
 
       const result = await service.analyzeDesign(baseInput);
 
@@ -399,12 +428,19 @@ describe('DesignCritiqueService', () => {
       [{ anthropicApiKey: '', openaiApiKey: 'o', claudeCliAvailable: true }, 'openai'],
       [{ anthropicApiKey: '', openaiApiKey: '', claudeCliAvailable: true }, 'claude-cli'],
       [{ anthropicApiKey: '', openaiApiKey: '', claudeCliAvailable: false }, undefined],
-    ] as const)('picks the provider in order Anthropic, OpenAI, CLI (%o -> %s)', (options, expected) => {
-      expect(new DesignCritiqueService(options).provider).toBe(expected);
-    });
+    ] as const)(
+      'picks the provider in order Anthropic, OpenAI, CLI (%o -> %s)',
+      (options, expected) => {
+        expect(new DesignCritiqueService(options).provider).toBe(expected);
+      },
+    );
 
     it('lets an explicit provider override the key order', () => {
-      const service = new DesignCritiqueService({ provider: 'claude-cli', anthropicApiKey: 'a', claudeCliAvailable: true });
+      const service = new DesignCritiqueService({
+        provider: 'claude-cli',
+        anthropicApiKey: 'a',
+        claudeCliAvailable: true,
+      });
       expect(service.provider).toBe('claude-cli');
       expect(service.unavailableReason()).toBeUndefined();
     });
@@ -436,9 +472,14 @@ describe('DesignCritiqueService', () => {
     });
 
     it('leaves tokenUsage unset when the CLI reports none', async () => {
-      const runner = vi.fn().mockResolvedValue({ text: '```json\n' + JSON.stringify(validCritiqueResponse) + '\n```' });
+      const runner = vi
+        .fn()
+        .mockResolvedValue({ text: '```json\n' + JSON.stringify(validCritiqueResponse) + '\n```' });
 
-      const result = await cliService(runner).analyzeDesign({ ...baseInput, desktopScreenshotWebp: undefined });
+      const result = await cliService(runner).analyzeDesign({
+        ...baseInput,
+        desktopScreenshotWebp: undefined,
+      });
 
       expect(runner.mock.calls[0]![0].images).toHaveLength(1);
       expect(result.aiFallbackUsed).toBe(false);
@@ -460,7 +501,9 @@ describe('DesignCritiqueService', () => {
     });
 
     it('falls back to the deterministic critique after 3 CLI failures', async () => {
-      const runner = vi.fn().mockRejectedValue(new Error('Claude CLI exited with code 1: Not logged in'));
+      const runner = vi
+        .fn()
+        .mockRejectedValue(new Error('Claude CLI exited with code 1: Not logged in'));
 
       const result = await cliService(runner).analyzeDesign(baseInput);
 

@@ -33,14 +33,22 @@ export interface MvpSourceSummary {
 }
 
 /** What the inspector says about who wrote an MVP's copy, or null for MVPs made before REV-32 */
-export function summarizeMvpSource(mvp: {
-  provider?: string;
-  modelUsed?: string;
-  requestedProvider?: string;
-  requestedModel?: string;
-} | null | undefined): MvpSourceSummary | null {
+export function summarizeMvpSource(
+  mvp:
+    | {
+        provider?: string;
+        modelUsed?: string;
+        requestedProvider?: string;
+        requestedModel?: string;
+      }
+    | null
+    | undefined,
+): MvpSourceSummary | null {
   if (!mvp?.provider) return null;
-  const actual = mvp.provider === 'deterministic' ? 'deterministic' : describeLlm(mvp.provider, mvp.modelUsed);
-  const requested = mvp.requestedProvider ? describeLlm(mvp.requestedProvider, mvp.requestedModel) : undefined;
+  const actual =
+    mvp.provider === 'deterministic' ? 'deterministic' : describeLlm(mvp.provider, mvp.modelUsed);
+  const requested = mvp.requestedProvider
+    ? describeLlm(mvp.requestedProvider, mvp.requestedModel)
+    : undefined;
   return requested && requested !== actual ? { actual, requested } : { actual };
 }

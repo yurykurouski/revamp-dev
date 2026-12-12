@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import { MVP_CUSTOM_CSS_MAX, REBUILD_CSS_HOOKS, UnsafeCssError, renderableCustomCss, sanitizeMvpCss } from '../css-sanitizer.js';
+import {
+  MVP_CUSTOM_CSS_MAX,
+  REBUILD_CSS_HOOKS,
+  UnsafeCssError,
+  renderableCustomCss,
+  sanitizeMvpCss,
+} from '../css-sanitizer.js';
 
 const problemsOf = (css: string): string[] => {
   try {
@@ -49,38 +55,90 @@ describe('sanitizeMvpCss (REV-93)', () => {
 
   describe('rejects the whole stylesheet for', () => {
     it.each([
-      ['a url()', `.hero-section { background: url(https://evil.example/x.png); }`, 'loads or injects'],
-      ['image-set()', `.hero-section { background-image: image-set("x.png" 1x); }`, 'loads or injects'],
-      ['@import', `@import "https://evil.example/x.css"; .hero-badge { color: red; }`, '"@import" is not allowed'],
-      ['@font-face', `@font-face { font-family: X; src: local(Arial); } .hero-badge { color: red; }`, '"@font-face" is not allowed'],
+      [
+        'a url()',
+        `.hero-section { background: url(https://evil.example/x.png); }`,
+        'loads or injects',
+      ],
+      [
+        'image-set()',
+        `.hero-section { background-image: image-set("x.png" 1x); }`,
+        'loads or injects',
+      ],
+      [
+        '@import',
+        `@import "https://evil.example/x.css"; .hero-badge { color: red; }`,
+        '"@import" is not allowed',
+      ],
+      [
+        '@font-face',
+        `@font-face { font-family: X; src: local(Arial); } .hero-badge { color: red; }`,
+        '"@font-face" is not allowed',
+      ],
       ['expression()', `.hero-badge { width: expression(alert(1)); }`, 'loads or injects'],
       ['behavior', `.hero-badge { behavior: something; }`, '"behavior" is not allowed'],
       ['-moz-binding', `.hero-badge { -moz-binding: none; }`, 'is not allowed'],
-      ['text through content', `.hero-headline::before { content: "Best in town"; }`, 'would add text'],
+      [
+        'text through content',
+        `.hero-headline::before { content: "Best in town"; }`,
+        'would add text',
+      ],
       ['attr() content', `.hero-headline::before { content: attr(title); }`, 'loads or injects'],
       ['display:none', `[data-revamp-section="reviews"] { display: none; }`, 'hides content'],
       ['visibility:hidden', `.site-footer { visibility: hidden; }`, 'hides content'],
       ['opacity 0', `.site-footer { opacity: 0; }`, 'hides content'],
       ['opacity 5%', `.site-footer { opacity: 5%; }`, 'hides content'],
       ['a filter to nothing', `.site-footer { filter: opacity(0); }`, 'hides content'],
-      ['transparent text without a clipped background', `.site-footer { color: transparent; }`, 'hides text'],
+      [
+        'transparent text without a clipped background',
+        `.site-footer { color: transparent; }`,
+        'hides text',
+      ],
       ['zero height', `.booking-section { height: 0; overflow: hidden; }`, 'collapses content'],
       ['a tiny font', `.site-footer { font-size: 2px; }`, 'unreadable'],
       ['scale(0)', `.site-footer { transform: scale(0); }`, 'shrinks content away'],
       ['clip-path', `.site-footer { clip-path: inset(50%); }`, '"clip-path" is not allowed'],
-      ['mask', `.site-footer { mask-image: linear-gradient(transparent, transparent); }`, 'is not allowed'],
-      ['a far negative offset', `.site-footer { margin-left: -9999px; }`, 'moves content off the page'],
-      ['a negative text-indent', `.hero-headline { text-indent: -200px; }`, 'moves text off the page'],
-      ['a fixed element other than the header', `.btn-primary { position: fixed; bottom: 0; }`, 'only allowed on the header'],
-      ['an overlay pseudo-element', `.booking-section::after { content: ""; position: absolute; inset: 0; background: #000; }`, 'cover the content'],
+      [
+        'mask',
+        `.site-footer { mask-image: linear-gradient(transparent, transparent); }`,
+        'is not allowed',
+      ],
+      [
+        'a far negative offset',
+        `.site-footer { margin-left: -9999px; }`,
+        'moves content off the page',
+      ],
+      [
+        'a negative text-indent',
+        `.hero-headline { text-indent: -200px; }`,
+        'moves text off the page',
+      ],
+      [
+        'a fixed element other than the header',
+        `.btn-primary { position: fixed; bottom: 0; }`,
+        'only allowed on the header',
+      ],
+      [
+        'an overlay pseudo-element',
+        `.booking-section::after { content: ""; position: absolute; inset: 0; background: #000; }`,
+        'cover the content',
+      ],
       ['body', `body { background: #000; }`, 'outside the page content'],
       [':root', `:root { --brand-primary: red; }`, 'outside the page content'],
       ['html', `html .hero-badge { color: red; }`, 'outside the page content'],
       ['an unscoped selector', `h1 { color: red; }`, 'does not target'],
       ['the universal selector alone', `* { color: red; }`, 'does not target'],
-      ['another attribute', `a[href^="tel:"] { display: inline; }`, 'attribute other than data-revamp'],
+      [
+        'another attribute',
+        `a[href^="tel:"] { display: inline; }`,
+        'attribute other than data-revamp',
+      ],
       ['escapes', `.hero-badge { background: u\\72l(x.png); }`, 'escapes'],
-      ['a style-closing tag', `.hero-badge { font-family: "</style><script>alert(1)</script>"; }`, 'break out of the style element'],
+      [
+        'a style-closing tag',
+        `.hero-badge { font-family: "</style><script>alert(1)</script>"; }`,
+        'break out of the style element',
+      ],
       ['invalid CSS', `.hero-badge { color: red; `, 'not valid CSS'],
       ['a declaration outside a rule', `color: red;`, 'is outside a rule'],
       ['an unknown at-rule', `@page { margin: 0; }`, '"@page" is not allowed'],
@@ -96,16 +154,18 @@ describe('sanitizeMvpCss (REV-93)', () => {
     });
 
     it('any one unsafe rule among safe ones, naming it', () => {
-      expect(() => sanitizeMvpCss(`.hero-badge { color: red; } .site-footer { display: none; }`)).toThrow(
-        'The custom CSS was not applied: "display: none" hides content',
-      );
+      expect(() =>
+        sanitizeMvpCss(`.hero-badge { color: red; } .site-footer { display: none; }`),
+      ).toThrow('The custom CSS was not applied: "display: none" hides content');
     });
   });
 
   describe('renderableCustomCss', () => {
     it('renders CSS that passes and leaves out CSS that no longer does, without failing', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      expect(renderableCustomCss('.hero-badge { color: red; }')).toBe('.hero-badge { color: red; }');
+      expect(renderableCustomCss('.hero-badge { color: red; }')).toBe(
+        '.hero-badge { color: red; }',
+      );
       expect(renderableCustomCss('.site-footer { display: none; }')).toBe('');
       expect(renderableCustomCss(undefined)).toBe('');
       expect(renderableCustomCss('   ')).toBe('');
@@ -117,16 +177,23 @@ describe('sanitizeMvpCss (REV-93)', () => {
 
 describe('sanitizeMvpCss on the rebuilt page (REV-111)', () => {
   it('accepts the rebuild hooks, a section by its data-revamp-section hook, and a sticky .rb-header', () => {
-    expect(() => sanitizeMvpCss('[data-revamp-section="s-1"] .rb-heading { color: var(--rb-primary); }')).not.toThrow();
+    expect(() =>
+      sanitizeMvpCss('[data-revamp-section="s-1"] .rb-heading { color: var(--rb-primary); }'),
+    ).not.toThrow();
     expect(() => sanitizeMvpCss('.rb-header { position: sticky; top: 0; }')).not.toThrow();
     for (const hook of REBUILD_CSS_HOOKS) {
       const selector = hook.replace('<index>', '2');
-      expect(() => sanitizeMvpCss(`${selector} { letter-spacing: .02em; }`), selector).not.toThrow();
+      expect(
+        () => sanitizeMvpCss(`${selector} { letter-spacing: .02em; }`),
+        selector,
+      ).not.toThrow();
     }
   });
 
   it('still refuses another fixed element and attributes outside data-revamp-*', () => {
     expect(() => sanitizeMvpCss('.rb-section { position: fixed; }')).toThrow(UnsafeCssError);
-    expect(() => sanitizeMvpCss('.rb-section[data-kind="about"] { color: red; }')).toThrow(UnsafeCssError);
+    expect(() => sanitizeMvpCss('.rb-section[data-kind="about"] { color: red; }')).toThrow(
+      UnsafeCssError,
+    );
   });
 });

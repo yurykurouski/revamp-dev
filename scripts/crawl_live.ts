@@ -65,7 +65,9 @@ async function runLiveCrawl(urlToCrawl: string = 'https://stripe.com'): Promise<
     },
   });
   if (added.reused) {
-    throw new Error(`${domain} already has a completed audit (REV-208): use another URL, or delete its business to crawl it again`);
+    throw new Error(
+      `${domain} already has a completed audit (REV-208): use another URL, or delete its business to crawl it again`,
+    );
   }
   const lead = added.lead;
   const audit = added.audit!;
@@ -91,8 +93,12 @@ async function runLiveCrawl(urlToCrawl: string = 'https://stripe.com'): Promise<
   ]);
   const desktopSavings = ((1 - desktopWebp.length / desktopBuffer.length) * 100).toFixed(1);
   const mobileSavings = ((1 - mobileWebp.length / mobileBuffer.length) * 100).toFixed(1);
-  console.log(`      Desktop: ${(desktopBuffer.length / 1024).toFixed(1)}KB -> ${(desktopWebp.length / 1024).toFixed(1)}KB (${desktopSavings}% reduction)`);
-  console.log(`      Mobile:  ${(mobileBuffer.length / 1024).toFixed(1)}KB -> ${(mobileWebp.length / 1024).toFixed(1)}KB (${mobileSavings}% reduction)`);
+  console.log(
+    `      Desktop: ${(desktopBuffer.length / 1024).toFixed(1)}KB -> ${(desktopWebp.length / 1024).toFixed(1)}KB (${desktopSavings}% reduction)`,
+  );
+  console.log(
+    `      Mobile:  ${(mobileBuffer.length / 1024).toFixed(1)}KB -> ${(mobileWebp.length / 1024).toFixed(1)}KB (${mobileSavings}% reduction)`,
+  );
 
   // 6. Upload to MinIO and copy to Artifacts
   console.log(`[6/6] Uploading WebP assets to MinIO & saving to conversation artifacts...`);
@@ -116,7 +122,8 @@ async function runLiveCrawl(urlToCrawl: string = 'https://stripe.com'): Promise<
   await lead.save();
 
   // Save to Artifact directory for rich rendering
-  const artifactDir = '/Users/yurykurouski/.gemini/antigravity-ide/brain/39092032-612f-4c75-b01e-421abe89a9d5';
+  const artifactDir =
+    '/Users/yurykurouski/.gemini/antigravity-ide/brain/39092032-612f-4c75-b01e-421abe89a9d5';
   fs.mkdirSync(artifactDir, { recursive: true });
   const desktopArtifactPath = path.join(artifactDir, `desktop_live.webp`);
   const mobileArtifactPath = path.join(artifactDir, `mobile_live.webp`);

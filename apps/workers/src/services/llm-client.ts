@@ -5,7 +5,12 @@
  */
 import { LlmProviderId, findLlmProvider } from '@revamp/shared-types';
 import { env } from '../config/env.js';
-import { ClaudeCliRunner, ClaudeCliVisionRunner, createClaudeCliRunner, createClaudeCliVisionRunner } from './claude-cli.js';
+import {
+  ClaudeCliRunner,
+  ClaudeCliVisionRunner,
+  createClaudeCliRunner,
+  createClaudeCliVisionRunner,
+} from './claude-cli.js';
 
 export type LlmProvider = LlmProviderId;
 
@@ -58,7 +63,11 @@ export interface LlmCompletionRequest {
 }
 
 /** Token counts as LlmUsage; undefined when the provider reported none */
-const usageOf = (prompt: number | undefined, completion: number | undefined, total?: number): LlmUsage | undefined => {
+const usageOf = (
+  prompt: number | undefined,
+  completion: number | undefined,
+  total?: number,
+): LlmUsage | undefined => {
   const promptTokens = prompt ?? 0;
   const completionTokens = completion ?? 0;
   if (promptTokens === 0 && completionTokens === 0) return undefined;
@@ -70,15 +79,17 @@ const base64 = (image: LlmImage) => image.data.toString('base64');
  * The provider a client uses when none is passed: MVP_LLM_PROVIDER, else the first API key set.
  * Undefined when nothing is configured; callers then fail instead of inventing copy (REV-45).
  */
-export function resolveDefaultProvider(keys: {
-  anthropicApiKey?: string;
-  openaiApiKey?: string;
-  geminiApiKey?: string;
-} = {
-  anthropicApiKey: env.ANTHROPIC_API_KEY,
-  openaiApiKey: env.OPENAI_API_KEY,
-  geminiApiKey: env.GEMINI_API_KEY,
-}): LlmProvider | undefined {
+export function resolveDefaultProvider(
+  keys: {
+    anthropicApiKey?: string;
+    openaiApiKey?: string;
+    geminiApiKey?: string;
+  } = {
+    anthropicApiKey: env.ANTHROPIC_API_KEY,
+    openaiApiKey: env.OPENAI_API_KEY,
+    geminiApiKey: env.GEMINI_API_KEY,
+  },
+): LlmProvider | undefined {
   if (env.MVP_LLM_PROVIDER) return env.MVP_LLM_PROVIDER;
   if (keys.anthropicApiKey) return 'anthropic';
   if (keys.openaiApiKey) return 'openai';
@@ -232,7 +243,10 @@ export class LlmClient {
             content: request.images?.length
               ? [
                   { type: 'text', text: request.userPrompt },
-                  ...request.images.map((image) => ({ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: base64(image) } })),
+                  ...request.images.map((image) => ({
+                    type: 'image',
+                    source: { type: 'base64', media_type: image.mediaType, data: base64(image) },
+                  })),
                 ]
               : request.userPrompt,
           },
@@ -252,7 +266,9 @@ export class LlmClient {
       usage?: { input_tokens?: number; output_tokens?: number };
     };
     return {
-      text: data?.content?.find((block) => block.type === 'text' || (!block.type && block.text))?.text || '',
+      text:
+        data?.content?.find((block) => block.type === 'text' || (!block.type && block.text))
+          ?.text || '',
       usage: usageOf(data?.usage?.input_tokens, data?.usage?.output_tokens),
     };
   }
@@ -276,7 +292,10 @@ export class LlmClient {
             content: request.images?.length
               ? [
                   { type: 'text', text: request.userPrompt },
-                  ...request.images.map((image) => ({ type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${base64(image)}` } })),
+                  ...request.images.map((image) => ({
+                    type: 'image_url',
+                    image_url: { url: `data:${image.mediaType};base64,${base64(image)}` },
+                  })),
                 ]
               : request.userPrompt,
           },
@@ -296,7 +315,11 @@ export class LlmClient {
     };
     return {
       text: data?.choices?.[0]?.message?.content || '',
-      usage: usageOf(data?.usage?.prompt_tokens, data?.usage?.completion_tokens, data?.usage?.total_tokens),
+      usage: usageOf(
+        data?.usage?.prompt_tokens,
+        data?.usage?.completion_tokens,
+        data?.usage?.total_tokens,
+      ),
     };
   }
 
@@ -313,7 +336,9 @@ export class LlmClient {
           {
             parts: [
               { text: `${request.systemPrompt}\n\nContext:\n${request.userPrompt}` },
-              ...(request.images ?? []).map((image) => ({ inline_data: { mime_type: image.mediaType, data: base64(image) } })),
+              ...(request.images ?? []).map((image) => ({
+                inline_data: { mime_type: image.mediaType, data: base64(image) },
+              })),
             ],
           },
         ],
@@ -337,7 +362,10 @@ export class LlmClient {
     };
     return {
       text: data?.candidates?.[0]?.content?.parts?.[0]?.text || '',
-      usage: usageOf(data?.usageMetadata?.promptTokenCount, data?.usageMetadata?.candidatesTokenCount),
+      usage: usageOf(
+        data?.usageMetadata?.promptTokenCount,
+        data?.usageMetadata?.candidatesTokenCount,
+      ),
     };
   }
 }

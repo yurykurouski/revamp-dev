@@ -19,7 +19,13 @@ export class AppError extends Error {
   }
 }
 
-const sendError = (res: Response, statusCode: number, code: ApiErrorCode, message: string, details?: unknown): void => {
+const sendError = (
+  res: Response,
+  statusCode: number,
+  code: ApiErrorCode,
+  message: string,
+  details?: unknown,
+): void => {
   const body: IApiErrorResponse = {
     success: false,
     error: { code, message, ...(details !== undefined ? { details } : {}) },
@@ -74,7 +80,12 @@ export const errorHandler = (
 
   // Unhandled internal server error
   console.error('[Unhandled Error]', err);
-  sendError(res, 500, 'INTERNAL', process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message);
+  sendError(
+    res,
+    500,
+    'INTERNAL',
+    process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message,
+  );
 };
 
 /** The catch-all for routes that don't exist */

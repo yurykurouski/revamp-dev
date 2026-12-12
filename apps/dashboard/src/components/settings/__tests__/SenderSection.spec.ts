@@ -49,7 +49,11 @@ describe('SenderSection (REV-221)', () => {
         React.createElement(
           QueryClientProvider,
           { client: queryClient },
-          React.createElement(ThemeProvider, { theme: getTheme('dark', 'en') }, React.createElement(SenderSection)),
+          React.createElement(
+            ThemeProvider,
+            { theme: getTheme('dark', 'en') },
+            React.createElement(SenderSection),
+          ),
         ),
       );
     });
@@ -74,7 +78,11 @@ describe('SenderSection (REV-221)', () => {
   });
 
   it('shows a viewer and an operator the sender read-only, with no form', async () => {
-    vi.spyOn(senderApi, 'get').mockResolvedValue({ configured: true, name: 'Studio A', address: 'a@studio-a.test' });
+    vi.spyOn(senderApi, 'get').mockResolvedValue({
+      configured: true,
+      name: 'Studio A',
+      address: 'a@studio-a.test',
+    });
     for (const role of ['viewer', 'operator'] as const) {
       await mount(role);
       expect(inputs()).toHaveLength(0);
@@ -97,7 +105,9 @@ describe('SenderSection (REV-221)', () => {
 
   it('saves a valid sender, lowercased, and confirms it', async () => {
     vi.spyOn(senderApi, 'get').mockResolvedValue({ configured: false });
-    const save = vi.spyOn(senderApi, 'save').mockResolvedValue({ configured: true, name: 'Studio A', address: 'a@studio-a.test' });
+    const save = vi
+      .spyOn(senderApi, 'save')
+      .mockResolvedValue({ configured: true, name: 'Studio A', address: 'a@studio-a.test' });
     await mount('owner');
     await type(inputs()[0]!, 'Studio A');
     await type(inputs()[1]!, 'A@Studio-A.test');

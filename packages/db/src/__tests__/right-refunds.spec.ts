@@ -48,14 +48,16 @@ describe('proRataRefundCents (REV-258)', () => {
     const total = BigInt(3650 * DAY);
     const unused = BigInt(expiresAt.getTime() - endedAt.getTime());
     const expected = Number((1_000_000n * unused) / total);
-    expect(proRataRefundCents({ priceCents: 1_000_000, grantedAt: T, expiresAt, endedAt })).toBe(expected);
+    expect(proRataRefundCents({ priceCents: 1_000_000, grantedAt: T, expiresAt, endedAt })).toBe(
+      expected,
+    );
     // price x ms passes 2^53 here, so a float product would be off
     expect(1_000_000 * 3650 * DAY).toBeGreaterThan(Number.MAX_SAFE_INTEGER);
   });
 
   it('the result is always a non-negative integer no greater than the price', () => {
     let seed = 12345;
-    const rnd = () => ((seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648);
+    const rnd = () => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648;
     for (let i = 0; i < 1000; i++) {
       const priceCents = Math.floor(rnd() * 2_000_000);
       const total = Math.floor(rnd() * 400 * DAY) + 1;

@@ -30,8 +30,9 @@ export const MvpFontControl: React.FC<MvpFontControlProps> = ({ value, disabled,
       }}
       slotProps={{
         select: { native: true },
-        inputLabel: { shrink: true }
-      }}>
+        inputLabel: { shrink: true },
+      }}
+    >
       <option value="">{t('mvpPage.fonts.pageOwn')}</option>
       {MVP_FONT_CHOICES.map((choice) => (
         <option key={choice.id} value={choice.id}>

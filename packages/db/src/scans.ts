@@ -71,7 +71,8 @@ export async function requestScan(input: RequestScanInput): Promise<IPlatformSca
     .sort({ createdAt: -1 })
     .lean();
   if (recent) {
-    if (recent.status === 'QUEUED' || recent.status === 'RUNNING') throw new ScanError('SCAN_ALREADY_ACTIVE', 'A scan of this area is already running');
+    if (recent.status === 'QUEUED' || recent.status === 'RUNNING')
+      throw new ScanError('SCAN_ALREADY_ACTIVE', 'A scan of this area is already running');
     if (input.trigger !== 'admin') {
       throw new ScanError('SCAN_TOO_RECENT', 'This area was scanned recently', {
         availableAt: new Date(recent.createdAt.getTime() + input.repeatDays * DAY_MS),
@@ -79,10 +80,19 @@ export async function requestScan(input: RequestScanInput): Promise<IPlatformSca
     }
   }
   if (input.trigger !== 'admin' && input.failedBackoffHours) {
-    const latest = await PlatformScan.findOne({ niche: input.niche, cityKey: input.cityKey }).sort({ createdAt: -1 }).lean();
+    const latest = await PlatformScan.findOne({ niche: input.niche, cityKey: input.cityKey })
+      .sort({ createdAt: -1 })
+      .lean();
     if (latest?.status === 'FAILED' && latest.error !== SCAN_QUEUE_ERROR && latest.finishedAt) {
-      const availableAt = new Date(latest.finishedAt.getTime() + input.failedBackoffHours * 3600_000);
-      if (availableAt.getTime() > input.now.getTime()) throw new ScanError('SCAN_TOO_RECENT', 'The last scan of this area failed; it waits before the next', { availableAt });
+      const availableAt = new Date(
+        latest.finishedAt.getTime() + input.failedBackoffHours * 3600_000,
+      );
+      if (availableAt.getTime() > input.now.getTime())
+        throw new ScanError(
+          'SCAN_TOO_RECENT',
+          'The last scan of this area failed; it waits before the next',
+          { availableAt },
+        );
     }
   }
   try {
@@ -97,7 +107,8 @@ export async function requestScan(input: RequestScanInput): Promise<IPlatformSca
       createdAt: input.now,
     });
   } catch (error) {
-    if ((error as { code?: unknown } | null)?.code === 11000) throw new ScanError('SCAN_ALREADY_ACTIVE', 'A scan of this area is already running');
+    if ((error as { code?: unknown } | null)?.code === 11000)
+      throw new ScanError('SCAN_ALREADY_ACTIVE', 'A scan of this area is already running');
     throw error;
   }
 }
@@ -122,7 +133,10 @@ export async function startScan(
 }
 
 /** Adds to the counters atomically, so audits that finish concurrently count correctly */
-export async function incrementScanCounts(scanId: Types.ObjectId | string, counts: Partial<IPlatformScanCounts>): Promise<void> {
+export async function incrementScanCounts(
+  scanId: Types.ObjectId | string,
+  counts: Partial<IPlatformScanCounts>,
+): Promise<void> {
   const $inc: Record<string, number> = {};
   for (const [key, value] of Object.entries(counts)) if (value) $inc[`counts.${key}`] = value;
   if (Object.keys($inc).length === 0) return;
@@ -139,7 +153,10 @@ export async function finishScan(
   for (const [key, value] of Object.entries(counts)) if (value) $inc[`counts.${key}`] = value;
   return PlatformScan.findOneAndUpdate(
     { _id: scanId, status: 'RUNNING' },
-    { $set: { status: 'DONE', finishedAt: now }, ...(Object.keys($inc).length > 0 ? { $inc } : {}) },
+    {
+      $set: { status: 'DONE', finishedAt: now },
+      ...(Object.keys($inc).length > 0 ? { $inc } : {}),
+    },
     { new: true },
   );
 }

@@ -8,16 +8,32 @@ import { en } from '../../i18n/locales/en.js';
 import { ApiError, marketApi } from '../../api/client.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { InterestsPanel } from '../market/InterestsPanel.js';
-import { buttonByText, choose, flushAll, mountApp, typeInto, type Mounted } from './marketFixtures.js';
+import {
+  buttonByText,
+  choose,
+  flushAll,
+  mountApp,
+  typeInto,
+  type Mounted,
+} from './marketFixtures.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const INTEREST = { id: 'b'.repeat(24), niche: 'dental' as const, city: 'Warsaw', createdAt: '2026-11-29T10:00:00.000Z' };
+const INTEREST = {
+  id: 'b'.repeat(24),
+  niche: 'dental' as const,
+  city: 'Warsaw',
+  createdAt: '2026-11-29T10:00:00.000Z',
+};
 
 describe('InterestsPanel (REV-238)', () => {
   let app: Mounted | undefined;
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     vi.spyOn(marketApi, 'interests').mockResolvedValue([INTEREST]);
   });
   afterEach(() => {
@@ -30,7 +46,14 @@ describe('InterestsPanel (REV-238)', () => {
   const mount = async () => (app = await mountApp(React.createElement(InterestsPanel)));
   const form = () => app!.container.querySelector('form')!;
   const asRole = (role: 'owner' | 'operator' | 'viewer') =>
-    useAuthStore.setState({ session: { token: 't', user: { id: 'u', email: 'a@b.test' }, organization: { id: 'o', name: 'S' }, role } });
+    useAuthStore.setState({
+      session: {
+        token: 't',
+        user: { id: 'u', email: 'a@b.test' },
+        organization: { id: 'o', name: 'S' },
+        role,
+      },
+    });
 
   it('lists the interests with the niche in words and the city as stored', async () => {
     const { container } = await mount();
@@ -66,19 +89,24 @@ describe('InterestsPanel (REV-238)', () => {
     expect(container.textContent).toContain(en.market.interests.cityRequired);
   });
 
-  it.each(['INTEREST_ALREADY_EXISTS', 'INTEREST_LIMIT_REACHED'] as const)('says %s in words from error.code', async (code) => {
-    vi.spyOn(marketApi, 'addInterest').mockRejectedValue(new ApiError('server text', 409, code));
-    const { container } = await mount();
-    await typeInto(form().querySelector('input')!, 'Warsaw');
-    await act(async () => buttonByText(form(), en.market.interests.add)!.click());
-    await flushAll();
-    expect(container.querySelector('[role="alert"]')!.textContent).toBe(en.marketErrors[code]);
-  });
+  it.each(['INTEREST_ALREADY_EXISTS', 'INTEREST_LIMIT_REACHED'] as const)(
+    'says %s in words from error.code',
+    async (code) => {
+      vi.spyOn(marketApi, 'addInterest').mockRejectedValue(new ApiError('server text', 409, code));
+      const { container } = await mount();
+      await typeInto(form().querySelector('input')!, 'Warsaw');
+      await act(async () => buttonByText(form(), en.market.interests.add)!.click());
+      await flushAll();
+      expect(container.querySelector('[role="alert"]')!.textContent).toBe(en.marketErrors[code]);
+    },
+  );
 
   it('removes an interest by its id', async () => {
     const del = vi.spyOn(marketApi, 'deleteInterest').mockResolvedValue();
     const { container } = await mount();
-    const label = en.market.interests.remove.replace('{{niche}}', en.niches.dental).replace('{{city}}', 'Warsaw');
+    const label = en.market.interests.remove
+      .replace('{{niche}}', en.niches.dental)
+      .replace('{{city}}', 'Warsaw');
     await act(async () => buttonByText(container, label)!.click());
     expect(del).toHaveBeenCalledWith(INTEREST.id);
   });

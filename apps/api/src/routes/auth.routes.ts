@@ -3,7 +3,11 @@ import { LoginSchema, RegisterSchema } from '@revamp/validation';
 import { env } from '../config/env.js';
 import { logger } from '../logger.js';
 import { AppError } from '../middlewares/errorHandler.js';
-import { createKeyedRateLimiter, redisRateLimitStore, type RateLimitStore } from '../middlewares/rateLimit.js';
+import {
+  createKeyedRateLimiter,
+  redisRateLimitStore,
+  type RateLimitStore,
+} from '../middlewares/rateLimit.js';
 import { isPlatformAdmin, requireAuth } from '../middlewares/requireAuth.js';
 import { validateBody } from '../middlewares/validate.js';
 import { redisConnection } from '../queues/connection.js';
@@ -50,7 +54,11 @@ export function createAuthRoutes(deps: AuthRoutesDeps = {}): Router {
     key: (req) => rateLimitIpKey(req.ip),
     unavailable: { code: 'AUTH_UNAVAILABLE', message: 'Sign-in is temporarily unavailable' },
     failOpen: true,
-    onStoreError: (name, error) => logger.warn('rate limit store unavailable, request let through', { limiter: name, error: String(error) }),
+    onStoreError: (name, error) =>
+      logger.warn('rate limit store unavailable, request let through', {
+        limiter: name,
+        error: String(error),
+      }),
     now: deps.now,
   });
 
@@ -63,27 +71,41 @@ export function createAuthRoutes(deps: AuthRoutesDeps = {}): Router {
     next();
   };
 
-  router.post('/register', validateBody(RegisterSchema), registrationOpen, registerLimiter, async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      res.status(201).json({ success: true, data: await registerUser(req.body) });
-    } catch (error) {
-      next(error);
-    }
-  });
+  router.post(
+    '/register',
+    validateBody(RegisterSchema),
+    registrationOpen,
+    registerLimiter,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        res.status(201).json({ success: true, data: await registerUser(req.body) });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
-  router.post('/login', validateBody(LoginSchema), loginLimiter, async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      res.status(200).json({ success: true, data: await loginUser(req.body) });
-    } catch (error) {
-      next(error);
-    }
-  });
+  router.post(
+    '/login',
+    validateBody(LoginSchema),
+    loginLimiter,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        res.status(200).json({ success: true, data: await loginUser(req.body) });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   router.get('/me', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
     try {
       const context = await getAuthContext(req.auth!);
       // REV-232: whether the caller is a platform admin; the dashboard shows nothing for it yet
-      res.status(200).json({ success: true, data: { ...context, platformAdmin: isPlatformAdmin(context.user.email) } });
+      res.status(200).json({
+        success: true,
+        data: { ...context, platformAdmin: isPlatformAdmin(context.user.email) },
+      });
     } catch (error) {
       next(error);
     }

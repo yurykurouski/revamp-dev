@@ -74,7 +74,11 @@ export interface MvpCompletenessServiceOptions {
   judge?: CompletenessJudge | null;
 }
 
-const TIER_WEIGHT: Record<CompletenessTier, number> = { critical: 3, important: 2, informational: 1 };
+const TIER_WEIGHT: Record<CompletenessTier, number> = {
+  critical: 3,
+  important: 2,
+  informational: 1,
+};
 const MAX_VALUE_LENGTH = 500;
 /** Share of a source text's words that must appear for a fuzzy match */
 const TOKEN_MATCH_THRESHOLD = 0.75;
@@ -85,11 +89,62 @@ const MAX_SERVICES_CHECKED = 10;
 
 // Street-type words and abbreviations that vary between spellings of the same address
 const ADDRESS_STOPWORDS = new Set([
-  'ul', 'ulica', 'ulitsa', 'street', 'st', 'str', 'strasse', 'straße', 'road', 'rd', 'avenue', 'ave',
-  'al', 'aleja', 'aleje', 'pl', 'plac', 'square', 'sq', 'prospekt', 'pr', 'prosp', 'vul', 'vulica',
-  'g', 'gatve', 'gatvė', 'd', 'dom', 'bldg', 'building', 'office', 'lok', 'lokal', 'm',
-  'ул', 'улица', 'д', 'дом', 'пр', 'просп', 'проспект', 'пл', 'площадь', 'вул', 'вуліца', 'г', 'гор',
-  'кв', 'оф', 'офис', 'пер', 'переулок', 'стр', 'корп', 'к',
+  'ul',
+  'ulica',
+  'ulitsa',
+  'street',
+  'st',
+  'str',
+  'strasse',
+  'straße',
+  'road',
+  'rd',
+  'avenue',
+  'ave',
+  'al',
+  'aleja',
+  'aleje',
+  'pl',
+  'plac',
+  'square',
+  'sq',
+  'prospekt',
+  'pr',
+  'prosp',
+  'vul',
+  'vulica',
+  'g',
+  'gatve',
+  'gatvė',
+  'd',
+  'dom',
+  'bldg',
+  'building',
+  'office',
+  'lok',
+  'lokal',
+  'm',
+  'ул',
+  'улица',
+  'д',
+  'дом',
+  'пр',
+  'просп',
+  'проспект',
+  'пл',
+  'площадь',
+  'вул',
+  'вуліца',
+  'г',
+  'гор',
+  'кв',
+  'оф',
+  'офис',
+  'пер',
+  'переулок',
+  'стр',
+  'корп',
+  'к',
 ]);
 
 const PHONE_IN_TEXT = /(?:\+|\b)\d[\d\s().\u2010-\u2015-]{5,}\d/g;
@@ -99,7 +154,11 @@ const LETTER_OR_NUMBER = /[\p{L}\p{N}]/u;
 const NUMBER = /\p{N}/u;
 
 const clip = (value: string | undefined): string | undefined =>
-  value ? (value.length > MAX_VALUE_LENGTH ? `${value.slice(0, MAX_VALUE_LENGTH - 1)}…` : value) : undefined;
+  value
+    ? value.length > MAX_VALUE_LENGTH
+      ? `${value.slice(0, MAX_VALUE_LENGTH - 1)}…`
+      : value
+    : undefined;
 
 /** Lower-case, drop accents and punctuation, collapse whitespace */
 export function normalizeText(value: string | undefined | null): string {
@@ -149,7 +208,11 @@ export function phonesMatch(a: string | undefined | null, b: string | undefined 
 }
 
 export function normalizeEmail(raw: string | undefined | null): string | undefined {
-  const value = (raw || '').replace(/^mailto:/i, '').split('?')[0]?.trim().toLowerCase();
+  const value = (raw || '')
+    .replace(/^mailto:/i, '')
+    .split('?')[0]
+    ?.trim()
+    .toLowerCase();
   return value && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : undefined;
 }
 
@@ -164,7 +227,10 @@ export function normalizeUrl(raw: string | undefined | null): string | undefined
   if (!raw) return undefined;
   try {
     const url = new URL(raw);
-    const host = url.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
+    const host = url.hostname
+      .toLowerCase()
+      .replace(/^www\./, '')
+      .replace(/^m\./, '');
     const query = [...url.searchParams.entries()]
       .filter(([key]) => !TRACKING_PARAM.test(key))
       .map(([key, value]) => `${key}=${value}`)
@@ -250,7 +316,8 @@ export function findPhoneInText(phone: string, text: string): string | undefined
       at++;
       matched++;
     }
-    if (matched === digits.length && !(at < chars.length && NUMBER.test(chars[at]!))) return chars.slice(start, at).join('');
+    if (matched === digits.length && !(at < chars.length && NUMBER.test(chars[at]!)))
+      return chars.slice(start, at).join('');
   }
   return undefined;
 }
@@ -259,7 +326,9 @@ function extractPhones(text: string): string[] {
   return (text.match(PHONE_IN_TEXT) || []).filter((candidate) => {
     const digits = candidate.replace(/\D/g, '');
     // Nine digits keeps date ranges and prices out; real numbers with an area code are longer
-    return digits.length >= 9 && digits.length <= 15 && !/^\d{4}\s*[-–]\s*\d{4}$/.test(candidate.trim());
+    return (
+      digits.length >= 9 && digits.length <= 15 && !/^\d{4}\s*[-–]\s*\d{4}$/.test(candidate.trim())
+    );
   });
 }
 
@@ -295,22 +364,32 @@ export class MvpCompletenessService {
         disableJavaScriptFileLoading: true,
         disableCSSFileLoading: true,
         disableComputedStyleRendering: true,
-        navigation: { disableMainFrameNavigation: true, disableChildFrameNavigation: true, disableChildPageNavigation: true },
+        navigation: {
+          disableMainFrameNavigation: true,
+          disableChildFrameNavigation: true,
+          disableChildPageNavigation: true,
+        },
       },
     });
     try {
       const doc = new window.DOMParser().parseFromString(withoutPreloadLinks(html), 'text/html');
       doc.querySelectorAll('script, style, noscript, template').forEach((el) => el.remove());
 
-      const hrefs = Array.from(doc.querySelectorAll('a[href]')).map((a) => a.getAttribute('href') || '');
-      const cleanText = (value: string | null | undefined) => (value || '').replace(/\s+/g, ' ').trim();
+      const hrefs = Array.from(doc.querySelectorAll('a[href]')).map(
+        (a) => a.getAttribute('href') || '',
+      );
+      const cleanText = (value: string | null | undefined) =>
+        (value || '').replace(/\s+/g, ' ').trim();
       // Text nodes joined with spaces: textContent would glue "Dental" and "info@x.pl" in adjacent
       // elements into one word (and one bogus email)
-      const textOf = (root: Parameters<typeof doc.createTreeWalker>[0] | null | undefined): string => {
+      const textOf = (
+        root: Parameters<typeof doc.createTreeWalker>[0] | null | undefined,
+      ): string => {
         if (!root) return '';
         const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
         const parts: string[] = [];
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) parts.push(node.textContent || '');
+        for (let node = walker.nextNode(); node; node = walker.nextNode())
+          parts.push(node.textContent || '');
         return cleanText(parts.join(' '));
       };
 
@@ -323,13 +402,13 @@ export class MvpCompletenessService {
 
       return {
         text: cleanText(`${doc.title} ${textOf(doc.body)}`),
-        headings: Array.from(doc.querySelectorAll('h1, h2, h3, h4'))
-          .map(textOf)
-          .filter(Boolean),
+        headings: Array.from(doc.querySelectorAll('h1, h2, h3, h4')).map(textOf).filter(Boolean),
         telLinks: hrefs.filter((h) => /^tel:/i.test(h)),
         mailtoLinks: hrefs.filter((h) => /^mailto:/i.test(h)),
         links: hrefs.filter((h) => /^https?:\/\//i.test(h)),
-        imageSources: Array.from(doc.querySelectorAll('img[src]')).map((img) => img.getAttribute('src') || ''),
+        imageSources: Array.from(doc.querySelectorAll('img[src]')).map(
+          (img) => img.getAttribute('src') || '',
+        ),
         addressBlocks: [...new Set(addressBlocks)],
       };
     } finally {
@@ -367,7 +446,9 @@ export class MvpCompletenessService {
       workingHours: contacts?.workingHours?.trim() || undefined,
       services: services.slice(0, MAX_SERVICES_CHECKED),
       socialLinks: (contacts?.socialLinks || []).filter((l) => isHttpUrl(l.url)),
-      logoUrl: isHttpUrl(audit?.extractedBrandTokens?.logoUrl) ? audit?.extractedBrandTokens?.logoUrl : undefined,
+      logoUrl: isHttpUrl(audit?.extractedBrandTokens?.logoUrl)
+        ? audit?.extractedBrandTokens?.logoUrl
+        : undefined,
       images: (site?.images || []).filter(isHttpUrl),
       testimonials: (site?.testimonials || []).map((t) => t.text).filter((t) => t && t.length >= 5),
       rating: site?.rating?.value ? site.rating : undefined,
@@ -391,8 +472,14 @@ export class MvpCompletenessService {
   /**
    * The code-only comparison, scored.
    */
-  compare(html: string, source: CompletenessSource, checkedAt: Date = new Date()): IMvpCompletenessReport {
-    return this.buildReport(this.evaluate(this.parseHtml(html), source), checkedAt, { method: 'deterministic' });
+  compare(
+    html: string,
+    source: CompletenessSource,
+    checkedAt: Date = new Date(),
+  ): IMvpCompletenessReport {
+    return this.buildReport(this.evaluate(this.parseHtml(html), source), checkedAt, {
+      method: 'deterministic',
+    });
   }
 
   /** Code's verdict for every field, plus the contact data the source doesn't have */
@@ -463,7 +550,11 @@ export class MvpCompletenessService {
    * otherwise (or when it fails) code does. Never throws: if even the code comparison fails, the
    * report is `unverified`, so the check can't fail the generation job.
    */
-  async assess(html: string, lead: Partial<ILead>, audit?: Partial<IAudit> | null): Promise<IMvpCompletenessReport> {
+  async assess(
+    html: string,
+    lead: Partial<ILead>,
+    audit?: Partial<IAudit> | null,
+  ): Promise<IMvpCompletenessReport> {
     const checkedAt = new Date();
     let mvp: ParsedMvp;
     let source: CompletenessSource;
@@ -478,7 +569,9 @@ export class MvpCompletenessService {
 
     const codeOnly = (llmError?: string) => {
       try {
-        return this.validate(this.buildReport(codeResults, checkedAt, { method: 'deterministic', llmError }));
+        return this.validate(
+          this.buildReport(codeResults, checkedAt, { method: 'deterministic', llmError }),
+        );
       } catch (error) {
         return this.unverified(error, lead, checkedAt);
       }
@@ -489,10 +582,14 @@ export class MvpCompletenessService {
     try {
       const judgement = await this.judge.judge(this.judgeSource(codeResults, source), mvp);
       const merged = this.mergeJudgement(codeResults, judgement, mvp, source);
-      return this.validate(this.buildReport(merged, checkedAt, { method: 'llm', model: this.judge.modelName }));
+      return this.validate(
+        this.buildReport(merged, checkedAt, { method: 'llm', model: this.judge.modelName }),
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.warn(`[MvpCompleteness] LLM comparison failed for lead ${lead._id ?? '?'}, using code only: ${message}`);
+      console.warn(
+        `[MvpCompleteness] LLM comparison failed for lead ${lead._id ?? '?'}, using code only: ${message}`,
+      );
       return codeOnly(message);
     }
   }
@@ -501,7 +598,11 @@ export class MvpCompletenessService {
     return MvpCompletenessReportSchema.parse(report) as IMvpCompletenessReport;
   }
 
-  private unverified(error: unknown, lead: Partial<ILead>, checkedAt: Date): IMvpCompletenessReport {
+  private unverified(
+    error: unknown,
+    lead: Partial<ILead>,
+    checkedAt: Date,
+  ): IMvpCompletenessReport {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[MvpCompleteness] Check failed for lead ${lead._id ?? '?'}: ${message}`);
     return {
@@ -517,7 +618,11 @@ export class MvpCompletenessService {
    * The code-only check: never throws. A failure in the comparison is logged and reported as
    * `unverified`.
    */
-  check(html: string, lead: Partial<ILead>, audit?: Partial<IAudit> | null): IMvpCompletenessReport {
+  check(
+    html: string,
+    lead: Partial<ILead>,
+    audit?: Partial<IAudit> | null,
+  ): IMvpCompletenessReport {
     const checkedAt = new Date();
     try {
       return this.validate(this.compare(html, this.buildSource(lead, audit), checkedAt));
@@ -548,7 +653,8 @@ export class MvpCompletenessService {
   private checkBusinessName(mvp: ParsedMvp, source: CompletenessSource) {
     if (!source.businessName) return this.notInSource('businessName', 'critical');
     const name = normalizeText(source.businessName);
-    const found = normalizeText(mvp.text).includes(name) || tokenCoverage(source.businessName, mvp.text) === 1;
+    const found =
+      normalizeText(mvp.text).includes(name) || tokenCoverage(source.businessName, mvp.text) === 1;
     return this.result('businessName', 'critical', found ? 'present' : 'missing', {
       originalValue: source.businessName,
       mvpValue: found ? source.businessName : undefined,
@@ -567,17 +673,25 @@ export class MvpCompletenessService {
     const textMatch = source.phones.map((p) => findPhoneInText(p, mvp.text)).find(Boolean);
 
     if (linkedMatch && textMatch) {
-      return this.result('phone', 'critical', 'present', { originalValue: original, mvpValue: textMatch });
+      return this.result('phone', 'critical', 'present', {
+        originalValue: original,
+        mvpValue: textMatch,
+      });
     }
     if (linkedMatch || textMatch) {
       return this.result('phone', 'critical', 'altered', {
         originalValue: original,
         mvpValue: textMatch || linkedMatch,
-        note: linkedMatch ? 'Only in a tel: link, not shown as text' : 'Shown as text but not as a tel: link',
+        note: linkedMatch
+          ? 'Only in a tel: link, not shown as text'
+          : 'Shown as text but not as a tel: link',
       });
     }
     if (all.length > 0) {
-      return this.result('phone', 'critical', 'altered', { originalValue: original, mvpValue: all[0] });
+      return this.result('phone', 'critical', 'altered', {
+        originalValue: original,
+        mvpValue: all[0],
+      });
     }
     return this.result('phone', 'critical', 'missing', { originalValue: original });
   }
@@ -587,23 +701,34 @@ export class MvpCompletenessService {
     const original = source.emails.join(', ');
     const sourceSet = new Set(source.emails.map((e) => normalizeEmail(e)));
     const linked = mvp.mailtoLinks.map(normalizeEmail).filter((e): e is string => Boolean(e));
-    const inText = (mvp.text.match(EMAIL_IN_TEXT) || []).map(normalizeEmail).filter((e): e is string => Boolean(e));
+    const inText = (mvp.text.match(EMAIL_IN_TEXT) || [])
+      .map(normalizeEmail)
+      .filter((e): e is string => Boolean(e));
 
     const linkedMatch = linked.find((e) => sourceSet.has(e));
     const textMatch = inText.find((e) => sourceSet.has(e));
 
     if (linkedMatch && textMatch) {
-      return this.result('email', 'critical', 'present', { originalValue: original, mvpValue: textMatch });
+      return this.result('email', 'critical', 'present', {
+        originalValue: original,
+        mvpValue: textMatch,
+      });
     }
     if (linkedMatch || textMatch) {
       return this.result('email', 'critical', 'altered', {
         originalValue: original,
         mvpValue: textMatch || linkedMatch,
-        note: linkedMatch ? 'Only in a mailto: link, not shown as text' : 'Shown as text but not as a mailto: link',
+        note: linkedMatch
+          ? 'Only in a mailto: link, not shown as text'
+          : 'Shown as text but not as a mailto: link',
       });
     }
     const other = linked[0] || inText[0];
-    if (other) return this.result('email', 'critical', 'altered', { originalValue: original, mvpValue: other });
+    if (other)
+      return this.result('email', 'critical', 'altered', {
+        originalValue: original,
+        mvpValue: other,
+      });
     return this.result('email', 'critical', 'missing', { originalValue: original });
   }
 
@@ -617,13 +742,22 @@ export class MvpCompletenessService {
       .sort((a, b) => b.coverage - a.coverage)[0];
 
     if (best && best.coverage >= TOKEN_MATCH_THRESHOLD) {
-      return this.result('address', 'critical', 'present', { originalValue: original, mvpValue: best.block });
+      return this.result('address', 'critical', 'present', {
+        originalValue: original,
+        mvpValue: best.block,
+      });
     }
     if (normalizeText(mvp.text).includes(normalizeText(original)) || coverage(mvp.text) === 1) {
-      return this.result('address', 'critical', 'present', { originalValue: original, mvpValue: original });
+      return this.result('address', 'critical', 'present', {
+        originalValue: original,
+        mvpValue: original,
+      });
     }
     if (best) {
-      return this.result('address', 'critical', 'altered', { originalValue: original, mvpValue: best.block });
+      return this.result('address', 'critical', 'altered', {
+        originalValue: original,
+        mvpValue: best.block,
+      });
     }
     return this.result('address', 'critical', 'missing', { originalValue: original });
   }
@@ -632,7 +766,10 @@ export class MvpCompletenessService {
     if (!source.workingHours) return this.notInSource('workingHours', 'important');
     const original = source.workingHours;
     if (normalizeText(mvp.text).includes(normalizeText(original))) {
-      return this.result('workingHours', 'important', 'present', { originalValue: original, mvpValue: original });
+      return this.result('workingHours', 'important', 'present', {
+        originalValue: original,
+        mvpValue: original,
+      });
     }
 
     const sourceTimes = [...new Set(extractTimes(original))];
@@ -640,7 +777,10 @@ export class MvpCompletenessService {
       const mvpTimes = new Set(extractTimes(mvp.text));
       const found = sourceTimes.filter((t) => mvpTimes.has(t));
       if (found.length === sourceTimes.length) {
-        return this.result('workingHours', 'important', 'present', { originalValue: original, mvpValue: found.join(', ') });
+        return this.result('workingHours', 'important', 'present', {
+          originalValue: original,
+          mvpValue: found.join(', '),
+        });
       }
       if (found.length > 0) {
         return this.result('workingHours', 'important', 'altered', {
@@ -664,7 +804,8 @@ export class MvpCompletenessService {
     const normalized = normalizeText(title);
     if (!normalized) return false;
     if (normalizeText(mvp.text).includes(normalized)) return true;
-    if (tokenize(title).length >= 2 && tokenCoverage(title, mvp.text) >= TOKEN_MATCH_THRESHOLD) return true;
+    if (tokenize(title).length >= 2 && tokenCoverage(title, mvp.text) >= TOKEN_MATCH_THRESHOLD)
+      return true;
     return mvp.headings.some((h) => bigramSimilarity(title, h) >= BIGRAM_MATCH_THRESHOLD);
   }
 
@@ -697,7 +838,9 @@ export class MvpCompletenessService {
         {
           originalValue: source.socialLinks.map((l) => l.url).join(', '),
           mvpValue: `${foundCount}/${source.socialLinks.length}`,
-          note: missing.length ? `Missing: ${missing.map((l) => l.platform || l.url).join(', ')}` : undefined,
+          note: missing.length
+            ? `Missing: ${missing.map((l) => l.platform || l.url).join(', ')}`
+            : undefined,
         },
         foundCount / source.socialLinks.length,
       ),
@@ -729,7 +872,9 @@ export class MvpCompletenessService {
     if (source.testimonials.length === 0) return this.notInSource('testimonials', 'informational');
     const text = normalizeText(mvp.text);
     // The template shortens long reviews, so the opening words are what must survive
-    const shown = source.testimonials.filter((t) => text.includes(normalizeText(t).slice(0, 40).trim())).length;
+    const shown = source.testimonials.filter((t) =>
+      text.includes(normalizeText(t).slice(0, 40).trim()),
+    ).length;
     return this.result('testimonials', 'informational', shown > 0 ? 'present' : 'missing', {
       originalValue: `${source.testimonials.length}`,
       mvpValue: `${shown}/${source.testimonials.length}`,
@@ -740,9 +885,14 @@ export class MvpCompletenessService {
     if (!source.rating) return this.notInSource('rating', 'informational');
     const value = String(source.rating.value);
     // "4.8" and "4,8" are the same rating
-    const hasValue = new RegExp(`(^|[^\\d.,])${value.replace('.', '[.,]')}($|[^\\d])`).test(mvp.text);
-    const hasCount = source.rating.count !== undefined && new RegExp(`\\b${source.rating.count}\\b`).test(mvp.text);
-    const original = source.rating.count !== undefined ? `${value} (${source.rating.count})` : value;
+    const hasValue = new RegExp(`(^|[^\\d.,])${value.replace('.', '[.,]')}($|[^\\d])`).test(
+      mvp.text,
+    );
+    const hasCount =
+      source.rating.count !== undefined &&
+      new RegExp(`\\b${source.rating.count}\\b`).test(mvp.text);
+    const original =
+      source.rating.count !== undefined ? `${value} (${source.rating.count})` : value;
     return this.result('rating', 'informational', hasValue || hasCount ? 'present' : 'missing', {
       originalValue: original,
       mvpValue: hasValue || hasCount ? original : undefined,
@@ -771,23 +921,40 @@ export class MvpCompletenessService {
     );
     for (const phone of phones) {
       if (!this.isSourcedPhone(phone, source)) {
-        results.push(this.result('phone', 'critical', 'unsourced', { mvpValue: phone, note: 'Not on the original site' }));
+        results.push(
+          this.result('phone', 'critical', 'unsourced', {
+            mvpValue: phone,
+            note: 'Not on the original site',
+          }),
+        );
       }
     }
 
     const emails = uniqueBy(
-      [...mvp.mailtoLinks, ...(mvp.text.match(EMAIL_IN_TEXT) || [])].map(normalizeEmail).filter((e): e is string => Boolean(e)),
+      [...mvp.mailtoLinks, ...(mvp.text.match(EMAIL_IN_TEXT) || [])]
+        .map(normalizeEmail)
+        .filter((e): e is string => Boolean(e)),
       (e) => e,
     );
     for (const email of emails) {
       if (!this.isSourcedEmail(email, source)) {
-        results.push(this.result('email', 'critical', 'unsourced', { mvpValue: email, note: 'Not on the original site' }));
+        results.push(
+          this.result('email', 'critical', 'unsourced', {
+            mvpValue: email,
+            note: 'Not on the original site',
+          }),
+        );
       }
     }
 
     for (const block of mvp.addressBlocks) {
       if (!this.isSourcedAddress(block, source) && /\d/.test(block)) {
-        results.push(this.result('address', 'critical', 'unsourced', { mvpValue: block, note: 'Not on the original site' }));
+        results.push(
+          this.result('address', 'critical', 'unsourced', {
+            mvpValue: block,
+            note: 'Not on the original site',
+          }),
+        );
       }
     }
 
@@ -796,18 +963,24 @@ export class MvpCompletenessService {
 
   /** The number is the source's, or appears anywhere in the original site's text */
   isSourcedPhone(phone: string, source: CompletenessSource): boolean {
-    return source.phones.some((s) => phonesMatch(s, phone)) || Boolean(findPhoneInText(phone, source.sourceText));
+    return (
+      source.phones.some((s) => phonesMatch(s, phone)) ||
+      Boolean(findPhoneInText(phone, source.sourceText))
+    );
   }
 
   isSourcedEmail(email: string, source: CompletenessSource): boolean {
     const normalized = normalizeEmail(email);
     if (!normalized) return false;
-    return [...source.emails, ...(source.sourceText.match(EMAIL_IN_TEXT) || [])].some((e) => normalizeEmail(e) === normalized);
+    return [...source.emails, ...(source.sourceText.match(EMAIL_IN_TEXT) || [])].some(
+      (e) => normalizeEmail(e) === normalized,
+    );
   }
 
   isSourcedAddress(address: string, source: CompletenessSource): boolean {
     return (
-      (Boolean(source.address) && tokenCoverage(source.address!, address, ADDRESS_STOPWORDS) >= 0.5) ||
+      (Boolean(source.address) &&
+        tokenCoverage(source.address!, address, ADDRESS_STOPWORDS) >= 0.5) ||
       tokenCoverage(address, source.sourceText, ADDRESS_STOPWORDS) >= TOKEN_MATCH_THRESHOLD
     );
   }
@@ -819,7 +992,9 @@ export class MvpCompletenessService {
   /** The fields the original site has, as the LLM judge sees them */
   judgeSource(codeResults: CheckResult[], source: CompletenessSource): JudgeSourceField[] {
     const judged = new Set(
-      codeResults.filter((r) => r.check.status !== 'not_in_source' && r.check.status !== 'unsourced').map((r) => r.check.field),
+      codeResults
+        .filter((r) => r.check.status !== 'not_in_source' && r.check.status !== 'unsourced')
+        .map((r) => r.check.field),
     );
     const fields: JudgeSourceField[] = [
       { field: 'businessName', value: source.businessName },
@@ -838,7 +1013,10 @@ export class MvpCompletenessService {
           ? `${source.rating.value}${source.rating.count !== undefined ? ` (${source.rating.count} reviews)` : ''}`
           : undefined,
       },
-      { field: 'foundingYear', value: source.foundingYear ? String(source.foundingYear) : undefined },
+      {
+        field: 'foundingYear',
+        value: source.foundingYear ? String(source.foundingYear) : undefined,
+      },
     ];
     return fields.filter((f) => judged.has(f.field));
   }
@@ -849,7 +1027,9 @@ export class MvpCompletenessService {
     const q = squash((quote || '').replace(/…$/, ''));
     if (q.length < 2) return false;
     if (squash(mvp.text).includes(q)) return true;
-    return [...mvp.telLinks, ...mvp.mailtoLinks, ...mvp.links, ...mvp.imageSources].some((h) => squash(h).includes(q));
+    return [...mvp.telLinks, ...mvp.mailtoLinks, ...mvp.links, ...mvp.imageSources].some((h) =>
+      squash(h).includes(q),
+    );
   }
 
   /**
@@ -888,14 +1068,20 @@ export class MvpCompletenessService {
         item.field === 'phone'
           ? this.isSourcedPhone(item.mvpQuote, source) || !normalizePhone(item.mvpQuote)
           : item.field === 'email'
-            ? this.isSourcedEmail(item.mvpQuote.match(EMAIL_IN_TEXT)?.[0] || '', source) || !EMAIL_IN_TEXT.test(item.mvpQuote)
+            ? this.isSourcedEmail(item.mvpQuote.match(EMAIL_IN_TEXT)?.[0] || '', source) ||
+              !EMAIL_IN_TEXT.test(item.mvpQuote)
             : this.isSourcedAddress(item.mvpQuote, source);
       EMAIL_IN_TEXT.lastIndex = 0;
       const k = key(item.field, item.mvpQuote);
       if (sourced || seen.has(k)) continue;
       seen.add(k);
       unsourced.push(
-        this.judged(this.result(item.field, 'critical', 'unsourced', { mvpValue: item.mvpQuote, note: 'Not on the original site' })),
+        this.judged(
+          this.result(item.field, 'critical', 'unsourced', {
+            mvpValue: item.mvpQuote,
+            note: 'Not on the original site',
+          }),
+        ),
       );
     }
 
@@ -921,18 +1107,31 @@ export class MvpCompletenessService {
 
     if (verdict.status === 'missing') {
       // Code found evidence in the MVP: an absence claim can't override it
-      if (code.check.status !== 'missing') return this.keepCode(code, 'the LLM said missing, but code found it');
-      return this.judged(this.result(field, tier, 'missing', { originalValue, note: verdict.reason }));
+      if (code.check.status !== 'missing')
+        return this.keepCode(code, 'the LLM said missing, but code found it');
+      return this.judged(
+        this.result(field, tier, 'missing', { originalValue, note: verdict.reason }),
+      );
     }
 
-    if (!this.quoteInMvp(verdict.mvpQuote, mvp)) return this.keepCode(code, 'its quote is not in the MVP');
+    if (!this.quoteInMvp(verdict.mvpQuote, mvp))
+      return this.keepCode(code, 'its quote is not in the MVP');
     const quote = verdict.mvpQuote!;
 
     if (verdict.status === 'present' && field === 'phone') {
-      if (!source.phones.some((p) => phonesMatch(p, quote))) return this.keepCode(code, 'its number differs from the source');
-      if (!mvp.telLinks.some((h) => source.phones.some((p) => phonesMatch(p, h.replace(/^tel:/i, ''))))) {
+      if (!source.phones.some((p) => phonesMatch(p, quote)))
+        return this.keepCode(code, 'its number differs from the source');
+      if (
+        !mvp.telLinks.some((h) =>
+          source.phones.some((p) => phonesMatch(p, h.replace(/^tel:/i, ''))),
+        )
+      ) {
         return this.judged(
-          this.result(field, tier, 'altered', { originalValue, mvpValue: quote, note: 'Shown as text but not as a tel: link' }),
+          this.result(field, tier, 'altered', {
+            originalValue,
+            mvpValue: quote,
+            note: 'Shown as text but not as a tel: link',
+          }),
         );
       }
     }
@@ -944,18 +1143,31 @@ export class MvpCompletenessService {
       }
       if (!mvp.mailtoLinks.some((h) => normalizeEmail(h) === shown)) {
         return this.judged(
-          this.result(field, tier, 'altered', { originalValue, mvpValue: quote, note: 'Shown as text but not as a mailto: link' }),
+          this.result(field, tier, 'altered', {
+            originalValue,
+            mvpValue: quote,
+            note: 'Shown as text but not as a mailto: link',
+          }),
         );
       }
     }
 
     // Reusing any image or testimonial counts, as in the code check; a verified quote proves one is
-    const status = (field === 'images' || field === 'testimonials') && verdict.status === 'altered' ? 'present' : verdict.status;
-    return this.judged(this.result(field, tier, status, { originalValue, mvpValue: quote, note: verdict.reason }));
+    const status =
+      (field === 'images' || field === 'testimonials') && verdict.status === 'altered'
+        ? 'present'
+        : verdict.status;
+    return this.judged(
+      this.result(field, tier, status, { originalValue, mvpValue: quote, note: verdict.reason }),
+    );
   }
 
   /** Services and social links: an item counts as found when code found it or the LLM quoted it */
-  private mergeItems(code: CheckResult, verdict: CompletenessJudgeOutput['fields'][number], mvp: ParsedMvp): CheckResult {
+  private mergeItems(
+    code: CheckResult,
+    verdict: CompletenessJudgeOutput['fields'][number],
+    mvp: ParsedMvp,
+  ): CheckResult {
     const { field, tier, originalValue } = code.check;
     const sameItem = (a: string, b: string) =>
       field === 'socialLinks'

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AppError, errorHandler, notFoundHandler } from '../errorHandler.js';
 
 describe('Error Handler Middleware (REV-63: one error format)', () => {
-  const mockRequest = () => ({} as Request);
+  const mockRequest = () => ({}) as Request;
   const mockResponse = () => {
     const res = {} as Response;
     res.status = vi.fn().mockReturnValue(res);
@@ -45,11 +45,17 @@ describe('Error Handler Middleware (REV-63: one error format)', () => {
   });
 
   it('should include AppError details when given', () => {
-    const res = handle(new AppError(409, 'MVP_ALREADY_GENERATED', 'Already generated', { status: 'NEEDS_APPROVAL' }));
+    const res = handle(
+      new AppError(409, 'MVP_ALREADY_GENERATED', 'Already generated', { status: 'NEEDS_APPROVAL' }),
+    );
 
     expect(res.json).toHaveBeenCalledWith({
       success: false,
-      error: { code: 'MVP_ALREADY_GENERATED', message: 'Already generated', details: { status: 'NEEDS_APPROVAL' } },
+      error: {
+        code: 'MVP_ALREADY_GENERATED',
+        message: 'Already generated',
+        details: { status: 'NEEDS_APPROVAL' },
+      },
     });
   });
 
@@ -71,9 +77,18 @@ describe('Error Handler Middleware (REV-63: one error format)', () => {
     });
     expect(body.error.details.issues).toHaveLength(2);
     for (const issue of body.error.details.issues) {
-      expect(issue).toEqual(expect.objectContaining({ path: expect.any(Array), message: expect.any(String), code: expect.any(String) }));
+      expect(issue).toEqual(
+        expect.objectContaining({
+          path: expect.any(Array),
+          message: expect.any(String),
+          code: expect.any(String),
+        }),
+      );
     }
-    expect(body.error.details.issues.map((i: { path: unknown[] }) => i.path)).toEqual([['email'], ['age']]);
+    expect(body.error.details.issues.map((i: { path: unknown[] }) => i.path)).toEqual([
+      ['email'],
+      ['age'],
+    ]);
   });
 
   it('should leave the path out of the message for a root-level Zod issue', () => {
@@ -117,7 +132,10 @@ describe('Error Handler Middleware (REV-63: one error format)', () => {
     const res = handle(bodyError);
 
     expect(res.status).toHaveBeenCalledWith(status);
-    expect(res.json).toHaveBeenCalledWith({ success: false, error: expect.objectContaining({ code }) });
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      error: expect.objectContaining({ code }),
+    });
   });
 
   it('should send an unknown error as 500 INTERNAL with its message outside production', () => {

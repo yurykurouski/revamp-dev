@@ -28,7 +28,11 @@ describe('ErrorBoundary (REV-212)', () => {
         React.createElement(
           ThemeProvider,
           { theme: getTheme('dark', 'en') },
-          React.createElement(ErrorBoundary, { variant, resetKey }, React.createElement(Bomb, { explode })),
+          React.createElement(
+            ErrorBoundary,
+            { variant, resetKey },
+            React.createElement(Bomb, { explode }),
+          ),
         ),
       );
     });
@@ -73,9 +77,14 @@ describe('ErrorBoundary (REV-212)', () => {
     show(true);
     const reload = vi.fn();
     const original = window.location;
-    Object.defineProperty(window, 'location', { configurable: true, value: { ...original, reload, pathname: original.pathname } });
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...original, reload, pathname: original.pathname },
+    });
     try {
-      const button = [...container.querySelectorAll('button')].find((b) => b.textContent === en.errorBoundary.reload);
+      const button = [...container.querySelectorAll('button')].find(
+        (b) => b.textContent === en.errorBoundary.reload,
+      );
       act(() => button?.click());
       expect(reload).toHaveBeenCalledTimes(1);
     } finally {
@@ -85,7 +94,9 @@ describe('ErrorBoundary (REV-212)', () => {
 
   it('Back to queue is a link to /', () => {
     show(true);
-    const link = [...container.querySelectorAll('a')].find((a) => a.textContent === en.errorBoundary.backToQueue);
+    const link = [...container.querySelectorAll('a')].find(
+      (a) => a.textContent === en.errorBoundary.backToQueue,
+    );
     expect(link?.getAttribute('href')).toBe('/');
   });
 
@@ -105,6 +116,8 @@ describe('ErrorBoundary (REV-212)', () => {
 
   it('the section variant is not full window', () => {
     show(true, 'a', 'section');
-    expect(container.querySelector('[data-testid="error-fallback"]')?.getAttribute('data-variant')).toBe('section');
+    expect(
+      container.querySelector('[data-testid="error-fallback"]')?.getAttribute('data-variant'),
+    ).toBe('section');
   });
 });

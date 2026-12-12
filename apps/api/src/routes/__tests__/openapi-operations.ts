@@ -13,7 +13,9 @@ export function specOperations(doc: unknown): string[] {
   const paths = (doc as { paths?: Record<string, Record<string, unknown>> } | null)?.paths ?? {};
   return Object.entries(paths)
     .flatMap(([path, item]) =>
-      METHODS.filter((method) => item && typeof item === 'object' && method in item).map((method) => `${method.toUpperCase()} ${path}`),
+      METHODS.filter((method) => item && typeof item === 'object' && method in item).map(
+        (method) => `${method.toUpperCase()} ${path}`,
+      ),
     )
     .sort();
 }
@@ -25,15 +27,27 @@ export const apiOperation = (route: string): string => route.replace(/:([A-Za-z0
 const mask = (operation: string): string => operation.replace(/\{[^}]*\}/g, '{}');
 
 /** Routes of the API that the reference lacks (`missing`) and operations of the reference that no route serves (`extra`) */
-export function compareOperations(routes: string[], spec: string[]): { missing: string[]; extra: string[] } {
+export function compareOperations(
+  routes: string[],
+  spec: string[],
+): { missing: string[]; extra: string[] } {
   const actual = new Map<string, string>();
   for (const route of routes) {
     const operation = apiOperation(route);
-    actual.set(mask(OPERATION_ALIASES[operation] ?? operation), OPERATION_ALIASES[operation] ?? operation);
+    actual.set(
+      mask(OPERATION_ALIASES[operation] ?? operation),
+      OPERATION_ALIASES[operation] ?? operation,
+    );
   }
   const documented = new Map(spec.map((operation) => [mask(operation), operation] as const));
   return {
-    missing: [...actual].filter(([key]) => !documented.has(key)).map(([, operation]) => operation).sort(),
-    extra: [...documented].filter(([key]) => !actual.has(key)).map(([, operation]) => operation).sort(),
+    missing: [...actual]
+      .filter(([key]) => !documented.has(key))
+      .map(([, operation]) => operation)
+      .sort(),
+    extra: [...documented]
+      .filter(([key]) => !actual.has(key))
+      .map(([, operation]) => operation)
+      .sort(),
   };
 }

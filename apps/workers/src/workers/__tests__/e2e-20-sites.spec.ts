@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import sharp from 'sharp';
 import { ImageService } from '../../services/image.service.js';
-import { BrandExtractorService, RawBrandExtractionData } from '../../services/brand-extractor.service.js';
+import {
+  BrandExtractorService,
+  RawBrandExtractionData,
+} from '../../services/brand-extractor.service.js';
 import { DesignCritiqueService } from '../../services/design-critique.service.js';
 import { ScoringService } from '../../services/scoring.service.js';
 import { finishMvpPage } from '../../services/mvp-page-finish.js';
@@ -369,7 +372,9 @@ describe('REV-19: E2E Pipeline Testing on 20 Diverse SMB Sites & Token Optimizat
         const designCritiqueService = new DesignCritiqueService({
           provider: 'anthropic',
           anthropicApiKey: 'test-key',
-          customFetcher: anthropicReplying(cannedCritique.generateDeterministicFallback(critiqueInput)),
+          customFetcher: anthropicReplying(
+            cannedCritique.generateDeterministicFallback(critiqueInput),
+          ),
         });
         const critiqueResult = await designCritiqueService.analyzeDesign(critiqueInput);
         expect(critiqueResult.aiFallbackUsed).toBe(false);
@@ -400,7 +405,15 @@ describe('REV-19: E2E Pipeline Testing on 20 Diverse SMB Sites & Token Optimizat
             ...(brandResult.contacts.email ? { email: brandResult.contacts.email } : {}),
           },
           seo: {},
-          theme: { primary: '#0a5c8a', accent: '#f2a900', bg: '#ffffff', surface: '#f5f7fa', text: '#111111', fontHeading: 'Lora, serif', fontBody: 'Lato, sans-serif' },
+          theme: {
+            primary: '#0a5c8a',
+            accent: '#f2a900',
+            bg: '#ffffff',
+            surface: '#f5f7fa',
+            text: '#111111',
+            fontHeading: 'Lora, serif',
+            fontBody: 'Lato, sans-serif',
+          },
         });
         expect(pageHtml).toContain('<!DOCTYPE html>');
         expect(pageHtml).not.toContain('{{');

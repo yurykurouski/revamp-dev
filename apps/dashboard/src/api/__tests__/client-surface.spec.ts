@@ -70,7 +70,13 @@ describe('api/client.js surface (REV-246)', () => {
       return null;
     };
     await act(async () => {
-      root.render(React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(Probe)));
+      root.render(
+        React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(Probe),
+        ),
+      );
     });
     await act(async () => new Promise((r) => setTimeout(r, 0)));
     expect(client.apiClient.getMvp).toHaveBeenCalledWith('lead-1');

@@ -26,12 +26,22 @@ import {
 // the Suspense that waits for it is in `Layout` (inside the shell) and `RoutedApp` (outside it)
 const AllLeadsPage = lazy(() => loadAllLeadsPage().then((m) => ({ default: m.AllLeadsPage })));
 const SettingsPage = lazy(() => loadSettingsPage().then((m) => ({ default: m.SettingsPage })));
-const MvpPreviewPage = lazy(() => loadMvpPreviewPage().then((m) => ({ default: m.MvpPreviewPage })));
+const MvpPreviewPage = lazy(() =>
+  loadMvpPreviewPage().then((m) => ({ default: m.MvpPreviewPage })),
+);
 const InvitePage = lazy(() => loadInvitePage().then((m) => ({ default: m.InvitePage })));
-const OwnerWithdrawPage = lazy(() => loadOwnerWithdrawPage().then((m) => ({ default: m.OwnerWithdrawPage })));
-const OwnerCheckPage = lazy(() => loadOwnerCheckPage().then((m) => ({ default: m.OwnerCheckPage })));
-const OwnerRequestPage = lazy(() => loadOwnerRequestPage().then((m) => ({ default: m.OwnerRequestPage })));
-const OwnerConfirmPage = lazy(() => loadOwnerConfirmPage().then((m) => ({ default: m.OwnerConfirmPage })));
+const OwnerWithdrawPage = lazy(() =>
+  loadOwnerWithdrawPage().then((m) => ({ default: m.OwnerWithdrawPage })),
+);
+const OwnerCheckPage = lazy(() =>
+  loadOwnerCheckPage().then((m) => ({ default: m.OwnerCheckPage })),
+);
+const OwnerRequestPage = lazy(() =>
+  loadOwnerRequestPage().then((m) => ({ default: m.OwnerRequestPage })),
+);
+const OwnerConfirmPage = lazy(() =>
+  loadOwnerConfirmPage().then((m) => ({ default: m.OwnerConfirmPage })),
+);
 const TeamPage = lazy(() => loadTeamPage().then((m) => ({ default: m.TeamPage })));
 const MarketPage = lazy(() => loadMarketPage().then((m) => ({ default: m.MarketPage })));
 const AdminPage = lazy(() => loadAdminPage().then((m) => ({ default: m.AdminPage })));

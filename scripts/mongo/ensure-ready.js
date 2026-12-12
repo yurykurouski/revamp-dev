@@ -69,7 +69,11 @@ if (!tryAuthAsRoot()) {
   initiateReplicaSet();
   waitForPrimary();
   try {
-    admin.createUser({ user: ROOT_USER, pwd: rootPassword, roles: [{ role: 'root', db: 'admin' }] });
+    admin.createUser({
+      user: ROOT_USER,
+      pwd: rootPassword,
+      roles: [{ role: 'root', db: 'admin' }],
+    });
     print(`created ${ROOT_USER} (root@admin)`);
   } catch (error) {
     // Another setup running at the same moment (two sessions starting `npm run dev`) may have created

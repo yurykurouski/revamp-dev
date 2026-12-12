@@ -1,7 +1,12 @@
 import type { NextFunction, Request, Response } from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '../errorHandler.js';
-import { createKeyedRateLimiter, createTenantRateLimiter, redisRateLimitStore, type RateLimitStore } from '../rateLimit.js';
+import {
+  createKeyedRateLimiter,
+  createTenantRateLimiter,
+  redisRateLimitStore,
+  type RateLimitStore,
+} from '../rateLimit.js';
 
 const memoryStore = (): RateLimitStore => {
   const counts = new Map<string, number>();
@@ -16,7 +21,9 @@ const memoryStore = (): RateLimitStore => {
 
 const call = async (mw: ReturnType<typeof createTenantRateLimiter>, org = 'orgA') => {
   const headers: Record<string, string> = {};
-  const res = { setHeader: (k: string, v: string | number) => void (headers[k] = String(v)) } as unknown as Response;
+  const res = {
+    setHeader: (k: string, v: string | number) => void (headers[k] = String(v)),
+  } as unknown as Response;
   const req = { auth: { userId: 'u', organizationId: org, role: 'owner' } } as unknown as Request;
   const error = await new Promise<unknown>((resolve) => {
     mw(req, res, ((e?: unknown) => resolve(e)) as NextFunction);
@@ -29,7 +36,13 @@ afterEach(() => vi.useRealTimers());
 describe('createTenantRateLimiter (REV-233)', () => {
   it('allows `limit` requests, sets the rate headers, then answers 429 with Retry-After', async () => {
     const t = { ms: 1_000_000_000 + 10_000 }; // 10 s into a 60 s window
-    const mw = createTenantRateLimiter({ name: 'lots', limit: 3, windowSeconds: 60, store: memoryStore(), now: () => t.ms });
+    const mw = createTenantRateLimiter({
+      name: 'lots',
+      limit: 3,
+      windowSeconds: 60,
+      store: memoryStore(),
+      now: () => t.ms,
+    });
     const remaining: string[] = [];
     for (let i = 0; i < 3; i++) {
       const { headers, error } = await call(mw);
@@ -50,7 +63,13 @@ describe('createTenantRateLimiter (REV-233)', () => {
 
   it('separates studios and rolls over with the window', async () => {
     const t = { ms: 120_000 };
-    const mw = createTenantRateLimiter({ name: 'lots', limit: 1, windowSeconds: 60, store: memoryStore(), now: () => t.ms });
+    const mw = createTenantRateLimiter({
+      name: 'lots',
+      limit: 1,
+      windowSeconds: 60,
+      store: memoryStore(),
+      now: () => t.ms,
+    });
     expect((await call(mw, 'A')).error).toBeUndefined();
     expect(((await call(mw, 'A')).error as AppError).statusCode).toBe(429);
     expect((await call(mw, 'B')).error).toBeUndefined();
@@ -59,7 +78,16 @@ describe('createTenantRateLimiter (REV-233)', () => {
   });
 
   it('refuses with 503 LISTINGS_UNAVAILABLE when the store throws', async () => {
-    const mw = createTenantRateLimiter({ name: 'lots', limit: 1, windowSeconds: 60, store: { hit: async () => { throw new Error('down'); } } });
+    const mw = createTenantRateLimiter({
+      name: 'lots',
+      limit: 1,
+      windowSeconds: 60,
+      store: {
+        hit: async () => {
+          throw new Error('down');
+        },
+      },
+    });
     const { error } = await call(mw);
     expect(error).toBeInstanceOf(AppError);
     expect((error as AppError).statusCode).toBe(503);
@@ -68,7 +96,13 @@ describe('createTenantRateLimiter (REV-233)', () => {
 
   it('refuses with 503 when the store never answers (500 ms)', async () => {
     vi.useFakeTimers();
-    const mw = createTenantRateLimiter({ name: 'lots', limit: 1, windowSeconds: 60, store: { hit: () => new Promise<number>(() => {}) }, timeoutMs: 500 });
+    const mw = createTenantRateLimiter({
+      name: 'lots',
+      limit: 1,
+      windowSeconds: 60,
+      store: { hit: () => new Promise<number>(() => {}) },
+      timeoutMs: 500,
+    });
     const pending = call(mw);
     await vi.advanceTimersByTimeAsync(500);
     const { error } = await pending;
@@ -80,14 +114,29 @@ describe('createKeyedRateLimiter (REV-254)', () => {
   const callWith = async (mw: ReturnType<typeof createKeyedRateLimiter>, ip?: string) => {
     const res = { setHeader: () => undefined } as unknown as Response;
     const req = { ip } as unknown as Request;
-    return new Promise<unknown>((resolve) => mw(req, res, ((e?: unknown) => resolve(e)) as NextFunction));
+    return new Promise<unknown>((resolve) =>
+      mw(req, res, ((e?: unknown) => resolve(e)) as NextFunction),
+    );
   };
-  const unavailable = { code: 'CHECKS_UNAVAILABLE', message: 'Checks are temporarily unavailable' } as const;
+  const unavailable = {
+    code: 'CHECKS_UNAVAILABLE',
+    message: 'Checks are temporarily unavailable',
+  } as const;
 
   it('counts per key: two IPs do not share a budget, and the key is rl:<name>:<key>:<window>', async () => {
     const keys: string[] = [];
-    const store: RateLimitStore = { hit: async (key) => (keys.push(key), keys.filter((k) => k === key).length) };
-    const mw = createKeyedRateLimiter({ name: 'public-check-ip', limit: 1, windowSeconds: 60, store, key: (r) => r.ip, unavailable, now: () => 120_000 });
+    const store: RateLimitStore = {
+      hit: async (key) => (keys.push(key), keys.filter((k) => k === key).length),
+    };
+    const mw = createKeyedRateLimiter({
+      name: 'public-check-ip',
+      limit: 1,
+      windowSeconds: 60,
+      store,
+      key: (r) => r.ip,
+      unavailable,
+      now: () => 120_000,
+    });
     expect(await callWith(mw, '1.1.1.1')).toBeUndefined();
     expect(((await callWith(mw, '1.1.1.1')) as AppError).code).toBe('RATE_LIMITED');
     expect(await callWith(mw, '2.2.2.2')).toBeUndefined();
@@ -96,13 +145,31 @@ describe('createKeyedRateLimiter (REV-254)', () => {
 
   it('passes a request without a key and does not count it', async () => {
     const hit = vi.fn();
-    const mw = createKeyedRateLimiter({ name: 'd', limit: 1, windowSeconds: 60, store: { hit }, key: () => undefined, unavailable });
+    const mw = createKeyedRateLimiter({
+      name: 'd',
+      limit: 1,
+      windowSeconds: 60,
+      store: { hit },
+      key: () => undefined,
+      unavailable,
+    });
     expect(await callWith(mw)).toBeUndefined();
     expect(hit).not.toHaveBeenCalled();
   });
 
   it('refuses with the given 503 code when the store errors', async () => {
-    const mw = createKeyedRateLimiter({ name: 'd', limit: 1, windowSeconds: 60, store: { hit: async () => { throw new Error('down'); } }, key: () => 'k', unavailable });
+    const mw = createKeyedRateLimiter({
+      name: 'd',
+      limit: 1,
+      windowSeconds: 60,
+      store: {
+        hit: async () => {
+          throw new Error('down');
+        },
+      },
+      key: () => 'k',
+      unavailable,
+    });
     const error = (await callWith(mw)) as AppError;
     expect(error.statusCode).toBe(503);
     expect(error.code).toBe('CHECKS_UNAVAILABLE');
@@ -112,27 +179,64 @@ describe('createKeyedRateLimiter (REV-254)', () => {
 describe('createKeyedRateLimiter failOpen (REV-211)', () => {
   const callWith = async (mw: ReturnType<typeof createKeyedRateLimiter>) => {
     const res = { setHeader: () => undefined } as unknown as Response;
-    return new Promise<unknown>((resolve) => mw({ ip: '1.1.1.1' } as unknown as Request, res, ((e?: unknown) => resolve(e)) as NextFunction));
+    return new Promise<unknown>((resolve) =>
+      mw({ ip: '1.1.1.1' } as unknown as Request, res, ((e?: unknown) =>
+        resolve(e)) as NextFunction),
+    );
   };
   const unavailable = { code: 'AUTH_UNAVAILABLE', message: 'x' } as const;
 
   it('lets the request through and reports the store failure when the store errors', async () => {
     const onStoreError = vi.fn();
-    const mw = createKeyedRateLimiter({ name: 'login', limit: 1, windowSeconds: 60, store: { hit: async () => { throw new Error('down'); } }, key: (r) => r.ip, unavailable, failOpen: true, onStoreError });
+    const mw = createKeyedRateLimiter({
+      name: 'login',
+      limit: 1,
+      windowSeconds: 60,
+      store: {
+        hit: async () => {
+          throw new Error('down');
+        },
+      },
+      key: (r) => r.ip,
+      unavailable,
+      failOpen: true,
+      onStoreError,
+    });
     expect(await callWith(mw)).toBeUndefined();
     expect(onStoreError).toHaveBeenCalledWith('login', expect.any(Error));
   });
 
   it('still answers 429 over the limit while the store works', async () => {
     const counts = new Map<string, number>();
-    const store: RateLimitStore = { hit: async (key) => counts.set(key, (counts.get(key) ?? 0) + 1).get(key)! };
-    const mw = createKeyedRateLimiter({ name: 'login', limit: 1, windowSeconds: 60, store, key: (r) => r.ip, unavailable, failOpen: true });
+    const store: RateLimitStore = {
+      hit: async (key) => counts.set(key, (counts.get(key) ?? 0) + 1).get(key)!,
+    };
+    const mw = createKeyedRateLimiter({
+      name: 'login',
+      limit: 1,
+      windowSeconds: 60,
+      store,
+      key: (r) => r.ip,
+      unavailable,
+      failOpen: true,
+    });
     expect(await callWith(mw)).toBeUndefined();
     expect(((await callWith(mw)) as AppError).code).toBe('RATE_LIMITED');
   });
 
   it('fails closed by default', async () => {
-    const mw = createKeyedRateLimiter({ name: 'x', limit: 1, windowSeconds: 60, store: { hit: async () => { throw new Error('down'); } }, key: (r) => r.ip, unavailable });
+    const mw = createKeyedRateLimiter({
+      name: 'x',
+      limit: 1,
+      windowSeconds: 60,
+      store: {
+        hit: async () => {
+          throw new Error('down');
+        },
+      },
+      key: (r) => r.ip,
+      unavailable,
+    });
     expect(((await callWith(mw)) as AppError).code).toBe('AUTH_UNAVAILABLE');
   });
 });
@@ -146,7 +250,10 @@ describe('redisRateLimitStore (REV-233)', () => {
   });
 
   it('runs INCR and a plain EXPIRE (Redis 6 has no NX) in one MULTI and returns the count', async () => {
-    const exec = vi.fn().mockResolvedValue([[null, 4], [null, 0]]);
+    const exec = vi.fn().mockResolvedValue([
+      [null, 4],
+      [null, 0],
+    ]);
     const expire = vi.fn(() => ({ exec }));
     const incr = vi.fn(() => ({ expire }));
     const store = redisRateLimitStore({ status: 'ready', multi: () => ({ incr }) } as never, 500);
@@ -156,8 +263,14 @@ describe('redisRateLimitStore (REV-233)', () => {
   });
 
   it('rejects when the transaction reports an error', async () => {
-    const exec = vi.fn().mockResolvedValue([[new Error('boom'), null], [null, 0]]);
-    const store = redisRateLimitStore({ status: 'ready', multi: () => ({ incr: () => ({ expire: () => ({ exec }) }) }) } as never, 500);
+    const exec = vi.fn().mockResolvedValue([
+      [new Error('boom'), null],
+      [null, 0],
+    ]);
+    const store = redisRateLimitStore(
+      { status: 'ready', multi: () => ({ incr: () => ({ expire: () => ({ exec }) }) }) } as never,
+      500,
+    );
     await expect(store.hit('k', 60)).rejects.toThrow();
   });
 });

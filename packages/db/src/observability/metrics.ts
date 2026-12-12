@@ -10,7 +10,8 @@ export type Labels = Record<string, string | number>;
 const NAME = /^[a-zA-Z_:][a-zA-Z0-9_:]*$/;
 const LABEL = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
-const escapeValue = (value: string): string => value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/"/g, '\\"');
+const escapeValue = (value: string): string =>
+  value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/"/g, '\\"');
 const escapeHelp = (help: string): string => help.replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
 
 function labelText(labels: Labels): string {
@@ -21,11 +22,14 @@ function labelText(labels: Labels): string {
 
 function checkNames(name: string, labelNames: readonly string[]): void {
   if (!NAME.test(name)) throw new Error(`Invalid metric name: ${name}`);
-  for (const label of labelNames) if (!LABEL.test(label) || label.startsWith('__')) throw new Error(`Invalid label name: ${label}`);
+  for (const label of labelNames)
+    if (!LABEL.test(label) || label.startsWith('__'))
+      throw new Error(`Invalid label name: ${label}`);
 }
 
 function keyOf(labelNames: readonly string[], labels: Labels): string {
-  for (const key of Object.keys(labels)) if (!labelNames.includes(key)) throw new Error(`Unexpected label ${key}`);
+  for (const key of Object.keys(labels))
+    if (!labelNames.includes(key)) throw new Error(`Unexpected label ${key}`);
   return labelNames.map((name) => `${name}=${String(labels[name] ?? '')}`).join('\u0000');
 }
 
@@ -36,7 +40,11 @@ interface Metric {
 
 export class Counter implements Metric {
   private values = new Map<string, { labels: Labels; value: number }>();
-  constructor(readonly name: string, private help: string, private labelNames: readonly string[] = []) {
+  constructor(
+    readonly name: string,
+    private help: string,
+    private labelNames: readonly string[] = [],
+  ) {
     checkNames(name, labelNames);
   }
   inc(labels: Labels = {}, amount = 1): void {
@@ -48,7 +56,8 @@ export class Counter implements Metric {
   }
   render(): string[] {
     const lines = [`# HELP ${this.name} ${escapeHelp(this.help)}`, `# TYPE ${this.name} counter`];
-    for (const { labels, value } of this.values.values()) lines.push(`${this.name}${labelText(labels)} ${value}`);
+    for (const { labels, value } of this.values.values())
+      lines.push(`${this.name}${labelText(labels)} ${value}`);
     return lines;
   }
 }
@@ -71,7 +80,8 @@ export class Gauge implements Metric {
   }
   render(): string[] {
     const lines = [`# HELP ${this.name} ${escapeHelp(this.help)}`, `# TYPE ${this.name} gauge`];
-    for (const { labels, value } of this.values.values()) lines.push(`${this.name}${labelText(labels)} ${value}`);
+    for (const { labels, value } of this.values.values())
+      lines.push(`${this.name}${labelText(labels)} ${value}`);
     return lines;
   }
 }
@@ -79,13 +89,26 @@ export class Gauge implements Metric {
 export const DEFAULT_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
 
 export class Histogram implements Metric {
-  private series = new Map<string, { labels: Labels; counts: number[]; sum: number; count: number }>();
-  constructor(readonly name: string, private help: string, private labelNames: readonly string[] = [], private buckets: readonly number[] = DEFAULT_BUCKETS) {
+  private series = new Map<
+    string,
+    { labels: Labels; counts: number[]; sum: number; count: number }
+  >();
+  constructor(
+    readonly name: string,
+    private help: string,
+    private labelNames: readonly string[] = [],
+    private buckets: readonly number[] = DEFAULT_BUCKETS,
+  ) {
     checkNames(name, labelNames);
   }
   observe(labels: Labels, value: number): void {
     const key = keyOf(this.labelNames, labels);
-    const entry = this.series.get(key) ?? { labels, counts: this.buckets.map(() => 0), sum: 0, count: 0 };
+    const entry = this.series.get(key) ?? {
+      labels,
+      counts: this.buckets.map(() => 0),
+      sum: 0,
+      count: 0,
+    };
     this.buckets.forEach((bound, index) => {
       if (value <= bound) entry.counts[index] = (entry.counts[index] ?? 0) + 1;
     });
@@ -96,7 +119,11 @@ export class Histogram implements Metric {
   render(): string[] {
     const lines = [`# HELP ${this.name} ${escapeHelp(this.help)}`, `# TYPE ${this.name} histogram`];
     for (const { labels, counts, sum, count } of this.series.values()) {
-      this.buckets.forEach((bound, index) => lines.push(`${this.name}_bucket${labelText({ ...labels, le: String(bound) })} ${counts[index] ?? 0}`));
+      this.buckets.forEach((bound, index) =>
+        lines.push(
+          `${this.name}_bucket${labelText({ ...labels, le: String(bound) })} ${counts[index] ?? 0}`,
+        ),
+      );
       lines.push(`${this.name}_bucket${labelText({ ...labels, le: '+Inf' })} ${count}`);
       lines.push(`${this.name}_sum${labelText(labels)} ${sum}`);
       lines.push(`${this.name}_count${labelText(labels)} ${count}`);
@@ -112,19 +139,30 @@ export class MetricsRegistry {
   private gauges: Gauge[] = [];
 
   private add<T extends Metric>(metric: T): T {
-    if (this.metrics.some((existing) => existing.name === metric.name)) throw new Error(`Metric ${metric.name} is already registered`);
+    if (this.metrics.some((existing) => existing.name === metric.name))
+      throw new Error(`Metric ${metric.name} is already registered`);
     this.metrics.push(metric);
     return metric;
   }
   counter(name: string, help: string, labelNames: readonly string[] = []): Counter {
     return this.add(new Counter(name, help, labelNames));
   }
-  gauge(name: string, help: string, labelNames: readonly string[] = [], collect?: (gauge: Gauge) => void | Promise<void>): Gauge {
+  gauge(
+    name: string,
+    help: string,
+    labelNames: readonly string[] = [],
+    collect?: (gauge: Gauge) => void | Promise<void>,
+  ): Gauge {
     const gauge = this.add(new Gauge(name, help, labelNames, collect));
     this.gauges.push(gauge);
     return gauge;
   }
-  histogram(name: string, help: string, labelNames: readonly string[] = [], buckets?: readonly number[]): Histogram {
+  histogram(
+    name: string,
+    help: string,
+    labelNames: readonly string[] = [],
+    buckets?: readonly number[],
+  ): Histogram {
     return this.add(new Histogram(name, help, labelNames, buckets));
   }
   /** The text a Prometheus server scrapes. A gauge whose collector fails keeps its last value. */
@@ -146,15 +184,37 @@ export function registerProcessMetrics(registry: MetricsRegistry, service: strin
   loop.enable();
   const started = Date.now();
   const labels = { service };
-  registry.gauge('revamp_process_uptime_seconds', 'Seconds since the process started', ['service'], (g) => g.set(labels, (Date.now() - started) / 1000));
-  registry.gauge('revamp_process_resident_memory_bytes', 'Resident set size in bytes', ['service'], (g) => g.set(labels, process.memoryUsage().rss));
-  registry.gauge('revamp_process_heap_used_bytes', 'V8 heap in use in bytes', ['service'], (g) => g.set(labels, process.memoryUsage().heapUsed));
-  registry.gauge('revamp_process_cpu_seconds_total', 'User plus system CPU time in seconds', ['service'], (g) => {
-    const usage = process.cpuUsage();
-    g.set(labels, (usage.user + usage.system) / 1e6);
-  });
-  registry.gauge('revamp_eventloop_delay_p99_seconds', 'p99 event-loop delay in seconds', ['service'], (g) => {
-    g.set(labels, Number.isFinite(loop.percentile(99)) ? loop.percentile(99) / 1e9 : 0);
-    loop.reset();
-  });
+  registry.gauge(
+    'revamp_process_uptime_seconds',
+    'Seconds since the process started',
+    ['service'],
+    (g) => g.set(labels, (Date.now() - started) / 1000),
+  );
+  registry.gauge(
+    'revamp_process_resident_memory_bytes',
+    'Resident set size in bytes',
+    ['service'],
+    (g) => g.set(labels, process.memoryUsage().rss),
+  );
+  registry.gauge('revamp_process_heap_used_bytes', 'V8 heap in use in bytes', ['service'], (g) =>
+    g.set(labels, process.memoryUsage().heapUsed),
+  );
+  registry.gauge(
+    'revamp_process_cpu_seconds_total',
+    'User plus system CPU time in seconds',
+    ['service'],
+    (g) => {
+      const usage = process.cpuUsage();
+      g.set(labels, (usage.user + usage.system) / 1e6);
+    },
+  );
+  registry.gauge(
+    'revamp_eventloop_delay_p99_seconds',
+    'p99 event-loop delay in seconds',
+    ['service'],
+    (g) => {
+      g.set(labels, Number.isFinite(loop.percentile(99)) ? loop.percentile(99) / 1e9 : 0);
+      loop.reset();
+    },
+  );
 }

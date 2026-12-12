@@ -3,12 +3,7 @@ import tsParser from '@typescript-eslint/parser';
 
 export default [
   {
-    ignores: [
-      '**/dist/**',
-      '**/node_modules/**',
-      '**/.vite/**',
-      '**/coverage/**',
-    ],
+    ignores: ['**/dist/**', '**/node_modules/**', '**/.vite/**', '**/coverage/**'],
   },
   {
     files: ['**/*.ts', '**/*.tsx'],
@@ -29,7 +24,11 @@ export default [
   {
     // REV-212: the dashboard logs only through utils/logger.ts (logClientError)
     files: ['apps/dashboard/src/**/*.ts', 'apps/dashboard/src/**/*.tsx'],
-    ignores: ['apps/dashboard/src/**/__tests__/**', 'apps/dashboard/src/**/*.spec.ts', 'apps/dashboard/src/**/*.test.ts'],
+    ignores: [
+      'apps/dashboard/src/**/__tests__/**',
+      'apps/dashboard/src/**/*.spec.ts',
+      'apps/dashboard/src/**/*.test.ts',
+    ],
     rules: {
       'no-console': 'error',
     },

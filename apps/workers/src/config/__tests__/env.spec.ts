@@ -39,7 +39,9 @@ describe('worker env schema: MVP LLM provider (REV-30)', () => {
   it('accepts a Vision provider and treats an empty one as unset (REV-51)', () => {
     expect(EnvSchema.parse({}).VISION_LLM_PROVIDER).toBeUndefined();
     expect(EnvSchema.parse({ VISION_LLM_PROVIDER: '' }).VISION_LLM_PROVIDER).toBeUndefined();
-    expect(EnvSchema.parse({ VISION_LLM_PROVIDER: 'claude-cli' }).VISION_LLM_PROVIDER).toBe('claude-cli');
+    expect(EnvSchema.parse({ VISION_LLM_PROVIDER: 'claude-cli' }).VISION_LLM_PROVIDER).toBe(
+      'claude-cli',
+    );
     expect(() => EnvSchema.parse({ VISION_LLM_PROVIDER: 'gemini' })).toThrow();
   });
 });
@@ -48,7 +50,8 @@ describe('worker env schema: MVP page self-review (REV-143)', () => {
   it('MVP_PAGE_SELF_REVIEW is off by default and reads "false" as off (REV-143)', () => {
     expect(EnvSchema.parse({}).MVP_PAGE_SELF_REVIEW).toBe(false);
     expect(EnvSchema.parse({ MVP_PAGE_SELF_REVIEW: 'true' }).MVP_PAGE_SELF_REVIEW).toBe(true);
-    for (const off of ['false', '0', 'off', '']) expect(EnvSchema.parse({ MVP_PAGE_SELF_REVIEW: off }).MVP_PAGE_SELF_REVIEW).toBe(false);
+    for (const off of ['false', '0', 'off', ''])
+      expect(EnvSchema.parse({ MVP_PAGE_SELF_REVIEW: off }).MVP_PAGE_SELF_REVIEW).toBe(false);
   });
 
   it('keeps reading MVP_COMPLETENESS_LLM as on by default', () => {
@@ -60,9 +63,19 @@ describe('worker env schema: MVP page self-review (REV-143)', () => {
 describe('worker env schema: production settings (REV-211)', () => {
   it('keeps the long-standing concurrency by default and takes it from the environment', () => {
     const defaults = EnvSchema.parse({});
-    expect([defaults.AUDIT_CONCURRENCY, defaults.AI_CONCURRENCY, defaults.DEPLOY_CONCURRENCY]).toEqual([2, 5, 5]);
-    const small = EnvSchema.parse({ AUDIT_CONCURRENCY: '1', AI_CONCURRENCY: '1', DEPLOY_CONCURRENCY: '1' });
-    expect([small.AUDIT_CONCURRENCY, small.AI_CONCURRENCY, small.DEPLOY_CONCURRENCY]).toEqual([1, 1, 1]);
+    expect([
+      defaults.AUDIT_CONCURRENCY,
+      defaults.AI_CONCURRENCY,
+      defaults.DEPLOY_CONCURRENCY,
+    ]).toEqual([2, 5, 5]);
+    const small = EnvSchema.parse({
+      AUDIT_CONCURRENCY: '1',
+      AI_CONCURRENCY: '1',
+      DEPLOY_CONCURRENCY: '1',
+    });
+    expect([small.AUDIT_CONCURRENCY, small.AI_CONCURRENCY, small.DEPLOY_CONCURRENCY]).toEqual([
+      1, 1, 1,
+    ]);
   });
 
   it.each(['0', '21', 'many', '1.5'])('rejects the concurrency %s', (value) => {
@@ -72,7 +85,9 @@ describe('worker env schema: production settings (REV-211)', () => {
   it('S3_PUBLIC_URL is optional, blank counts as unset, and must be a URL', () => {
     expect(EnvSchema.parse({}).S3_PUBLIC_URL).toBeUndefined();
     expect(EnvSchema.parse({ S3_PUBLIC_URL: '  ' }).S3_PUBLIC_URL).toBeUndefined();
-    expect(EnvSchema.parse({ S3_PUBLIC_URL: 'https://files.example.test/storage' }).S3_PUBLIC_URL).toBe('https://files.example.test/storage');
+    expect(
+      EnvSchema.parse({ S3_PUBLIC_URL: 'https://files.example.test/storage' }).S3_PUBLIC_URL,
+    ).toBe('https://files.example.test/storage');
     expect(() => EnvSchema.parse({ S3_PUBLIC_URL: 'files.example.test' })).toThrow();
   });
 });
@@ -80,8 +95,12 @@ describe('worker env schema: production settings (REV-211)', () => {
 describe('worker env schema: shutdown deadline (REV-270)', () => {
   it('defaults the drain deadline to 50 000 ms and accepts the range', () => {
     expect(EnvSchema.parse({}).WORKERS_SHUTDOWN_TIMEOUT_MS).toBe(50_000);
-    expect(EnvSchema.parse({ WORKERS_SHUTDOWN_TIMEOUT_MS: '5000' }).WORKERS_SHUTDOWN_TIMEOUT_MS).toBe(5_000);
-    expect(EnvSchema.parse({ WORKERS_SHUTDOWN_TIMEOUT_MS: '600000' }).WORKERS_SHUTDOWN_TIMEOUT_MS).toBe(600_000);
+    expect(
+      EnvSchema.parse({ WORKERS_SHUTDOWN_TIMEOUT_MS: '5000' }).WORKERS_SHUTDOWN_TIMEOUT_MS,
+    ).toBe(5_000);
+    expect(
+      EnvSchema.parse({ WORKERS_SHUTDOWN_TIMEOUT_MS: '600000' }).WORKERS_SHUTDOWN_TIMEOUT_MS,
+    ).toBe(600_000);
   });
 
   it('rejects a deadline below 5 000 or above 600 000', () => {

@@ -7,8 +7,18 @@ import * as lib from '../lib/coverage-summary.mjs';
 
 const { summarize, renderMarkdown, CoverageSummaryError, readSummary } = lib;
 
-const m = (covered: number, total: number) => ({ total, covered, skipped: 0, pct: total ? (covered / total) * 100 : 100 });
-const entry = (c: number, t: number) => ({ lines: m(c, t), branches: m(c, t), functions: m(c, t), statements: m(c, t) });
+const m = (covered: number, total: number) => ({
+  total,
+  covered,
+  skipped: 0,
+  pct: total ? (covered / total) * 100 : 100,
+});
+const entry = (c: number, t: number) => ({
+  lines: m(c, t),
+  branches: m(c, t),
+  functions: m(c, t),
+  statements: m(c, t),
+});
 const root = '/repo';
 const data = {
   total: entry(75, 100),

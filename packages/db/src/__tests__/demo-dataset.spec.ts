@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { formatFromHeader } from '@revamp/shared-types';
-import { DesignCritiqueOutputSchema, MvpPageVersionSchema, MvpStandardsSchema, MvpThemeSchema } from '@revamp/validation';
-import { DEMO_OPERATOR_EMAIL, DEMO_OWNER_EMAIL, DEMO_OWNER_PASSWORD, DEMO_VIEWER_EMAIL, buildDemoDataset, demoDocumentIds } from '../seed/demo-dataset.js';
+import {
+  DesignCritiqueOutputSchema,
+  MvpPageVersionSchema,
+  MvpStandardsSchema,
+  MvpThemeSchema,
+} from '@revamp/validation';
+import {
+  DEMO_OPERATOR_EMAIL,
+  DEMO_OWNER_EMAIL,
+  DEMO_OWNER_PASSWORD,
+  DEMO_VIEWER_EMAIL,
+  buildDemoDataset,
+  demoDocumentIds,
+} from '../seed/demo-dataset.js';
 import { verifyPassword } from '../password.js';
 import { Business } from '../models/Business.model.js';
 import { Membership } from '../models/Membership.model.js';
@@ -25,19 +37,55 @@ const hasDesignError = (audit: (typeof ds.audits)[number]) =>
 describe('buildDemoDataset (REV-199)', () => {
   it('covers every required lead status', () => {
     const statuses = new Set(ds.leads.map((l) => l.status));
-    for (const s of ['QUEUED', 'AUDITED', 'AUDIT_FAILED', 'NEEDS_APPROVAL', 'SENT', 'CLICKED', 'UNSUBSCRIBED']) {
+    for (const s of [
+      'QUEUED',
+      'AUDITED',
+      'AUDIT_FAILED',
+      'NEEDS_APPROVAL',
+      'SENT',
+      'CLICKED',
+      'UNSUBSCRIBED',
+    ]) {
       expect(statuses.has(s as never), s).toBe(true);
     }
   });
 
   it('has documents in every collection', () => {
-    for (const docs of [ds.leads, ds.audits, ds.mvpProjects, ds.emailCampaigns, ds.analyticsEvents, ds.pages, ds.organizations, ds.users, ds.memberships, ds.businesses, ds.contactRights, ds.suppressedAddresses]) {
+    for (const docs of [
+      ds.leads,
+      ds.audits,
+      ds.mvpProjects,
+      ds.emailCampaigns,
+      ds.analyticsEvents,
+      ds.pages,
+      ds.organizations,
+      ds.users,
+      ds.memberships,
+      ds.businesses,
+      ds.contactRights,
+      ds.suppressedAddresses,
+    ]) {
       expect(docs.length).toBeGreaterThan(0);
     }
   });
 
   it('every document passes its Mongoose schema', () => {
-    const pairs: [typeof Lead | typeof Audit | typeof MvpProject | typeof EmailCampaign | typeof AnalyticsEvent | typeof Organization | typeof User | typeof Membership | typeof Business | typeof ContactRight | typeof SuppressedAddress, object[]][] = [
+    const pairs: [
+      (
+        | typeof Lead
+        | typeof Audit
+        | typeof MvpProject
+        | typeof EmailCampaign
+        | typeof AnalyticsEvent
+        | typeof Organization
+        | typeof User
+        | typeof Membership
+        | typeof Business
+        | typeof ContactRight
+        | typeof SuppressedAddress
+      ),
+      object[],
+    ][] = [
       [Lead, ds.leads],
       [Audit, ds.audits],
       [MvpProject, ds.mvpProjects],
@@ -53,7 +101,10 @@ describe('buildDemoDataset (REV-199)', () => {
     for (const [Model, docs] of pairs) {
       for (const doc of docs) {
         const error = new (Model as typeof Lead)(doc).validateSync();
-        expect(error, `${Model.modelName} ${String((doc as { _id: unknown })._id)}: ${error?.message}`).toBeUndefined();
+        expect(
+          error,
+          `${Model.modelName} ${String((doc as { _id: unknown })._id)}: ${error?.message}`,
+        ).toBeUndefined();
       }
     }
   });
@@ -97,7 +148,8 @@ describe('buildDemoDataset (REV-199)', () => {
     for (const m of ds.mvpProjects) {
       expect(MvpThemeSchema.safeParse(m.theme).success).toBe(true);
       expect(MvpStandardsSchema.safeParse(m.standards).success).toBe(true);
-      for (const v of m.versions ?? []) expect(MvpPageVersionSchema.safeParse(v).error).toBeUndefined();
+      for (const v of m.versions ?? [])
+        expect(MvpPageVersionSchema.safeParse(v).error).toBeUndefined();
     }
     for (const a of ds.audits.filter((a) => a.status === 'COMPLETED' && !hasDesignError(a))) {
       expect(DesignCritiqueOutputSchema.safeParse(a.designCritique).error).toBeUndefined();
@@ -106,7 +158,11 @@ describe('buildDemoDataset (REV-199)', () => {
 
   it('includes the edge cases', () => {
     expect(ds.leads.some((l) => !l.contactEmail)).toBe(true);
-    expect(ds.audits.some((a) => (a.measurementErrors ?? []).some((e) => e.measurement === 'performance'))).toBe(true);
+    expect(
+      ds.audits.some((a) =>
+        (a.measurementErrors ?? []).some((e) => e.measurement === 'performance'),
+      ),
+    ).toBe(true);
     expect(ds.audits.some((a) => hasDesignError(a) && a.aiFallbackUsed)).toBe(true);
   });
 
@@ -139,7 +195,11 @@ describe('buildDemoDataset (REV-199)', () => {
 
   it('has an operator and a viewer in the demo studio, who sign in with the same demo password (REV-207)', async () => {
     const byEmail = new Map(ds.users.map((u) => [u.email, u]));
-    for (const [email, role] of [[DEMO_OWNER_EMAIL, 'owner'], [DEMO_OPERATOR_EMAIL, 'operator'], [DEMO_VIEWER_EMAIL, 'viewer']] as const) {
+    for (const [email, role] of [
+      [DEMO_OWNER_EMAIL, 'owner'],
+      [DEMO_OPERATOR_EMAIL, 'operator'],
+      [DEMO_VIEWER_EMAIL, 'viewer'],
+    ] as const) {
       const user = byEmail.get(email);
       expect(user, email).toBeDefined();
       expect(email).toMatch(/@[a-z0-9.-]+\.test$/);
@@ -171,10 +231,11 @@ describe('buildDemoDataset (REV-199)', () => {
       expect(String(child['tenantId'])).toBe(studio);
     }
     const leadBusiness = new Map(ds.leads.map((l) => [String(l._id), String(l['businessId'])]));
-    for (const audit of ds.audits) expect(String(audit['businessId'])).toBe(leadBusiness.get(String(audit.leadId)));
+    for (const audit of ds.audits)
+      expect(String(audit['businessId'])).toBe(leadBusiness.get(String(audit.leadId)));
   });
 
-  it('gives every non-opted-out demo business a contact hold whose right is the demo studio lead\'s and active now (REV-224)', () => {
+  it("gives every non-opted-out demo business a contact hold whose right is the demo studio lead's and active now (REV-224)", () => {
     const studio = String(ds.organizations[0]!._id);
     const rights = new Map(ds.contactRights.map((r) => [String(r._id), r]));
     const leadOf = new Map(ds.leads.map((l) => [String(l['businessId']), l]));
@@ -201,7 +262,9 @@ describe('buildDemoDataset (REV-199)', () => {
     expect(florist.optedOutAt).toBeInstanceOf(Date);
     expect(florist.contactHold).toBeUndefined();
     expect(ds.contactRights.some((r) => String(r.businessId) === String(florist._id))).toBe(false);
-    expect(ds.suppressedAddresses.map((a) => a.hash)).toEqual([hashAddress('flowers@florist.test')]);
+    expect(ds.suppressedAddresses.map((a) => a.hash)).toEqual([
+      hashAddress('flowers@florist.test'),
+    ]);
     expect(JSON.stringify(ds.suppressedAddresses)).not.toContain('florist');
   });
 
@@ -228,7 +291,10 @@ describe('buildDemoDataset (REV-199)', () => {
 
 describe('demo studio sender and simulated outbox (REV-221)', () => {
   it('gives the demo studio a sender', () => {
-    expect(ds.organizations[0]?.sender).toEqual({ name: 'Demo Studio', address: 'hello@demo-studio.test' });
+    expect(ds.organizations[0]?.sender).toEqual({
+      name: 'Demo Studio',
+      address: 'hello@demo-studio.test',
+    });
   });
 
   it('marks every sent demo campaign SIMULATED with an outbox from the studio sender', () => {
@@ -237,7 +303,9 @@ describe('demo studio sender and simulated outbox (REV-221)', () => {
     for (const c of delivered) {
       expect(c.deliveryMode).toBe('SIMULATED');
       expect(c.senderEmail).toBe('hello@demo-studio.test');
-      expect(c.outbox?.from).toBe(formatFromHeader({ name: 'Demo Studio', address: 'hello@demo-studio.test' }));
+      expect(c.outbox?.from).toBe(
+        formatFromHeader({ name: 'Demo Studio', address: 'hello@demo-studio.test' }),
+      );
       expect(c.outbox?.to).toBe(c.recipientEmail);
     }
   });

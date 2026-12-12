@@ -1,4 +1,12 @@
-import { IAudit, ILead, IMvpCompletenessReport, IMvpPageVersion, IMvpPerformance, IMvpSourceBrief, IMvpStandards } from '@revamp/shared-types';
+import {
+  IAudit,
+  ILead,
+  IMvpCompletenessReport,
+  IMvpPageVersion,
+  IMvpPerformance,
+  IMvpSourceBrief,
+  IMvpStandards,
+} from '@revamp/shared-types';
 import { env } from '../config/env.js';
 import { browserService } from './browser.service.js';
 import { ImageService } from './image.service.js';
@@ -13,7 +21,10 @@ import { storageService } from './storage.service.js';
 // The steps every publish of an MVP shares (REV-139): the generation deploy, and the operator's change, palette and
 // fonts, and restore of a model-designed page.
 
-type PublishAudit = Pick<IAudit, 'screenshotUrls' | 'webVitals' | 'a11ySummary' | 'standardsChecks'>;
+type PublishAudit = Pick<
+  IAudit,
+  'screenshotUrls' | 'webVitals' | 'a11ySummary' | 'standardsChecks'
+>;
 
 /**
  * Uploads the MVP bundle to the S3/MinIO demo sandbox under the lead's slug, then captures its mobile
@@ -29,7 +40,11 @@ export async function publishMvp(
   audit: PublishAudit,
   standards: IMvpStandards | undefined,
 ): Promise<{ fullPreviewUrl: string; storageHtmlPath: string; comparisonBannerUrl: string }> {
-  const { url: fullPreviewUrl, key: storageHtmlPath } = await storageService.uploadHtml(slug, html, env.S3_BUCKET_DEMOS);
+  const { url: fullPreviewUrl, key: storageHtmlPath } = await storageService.uploadHtml(
+    slug,
+    html,
+    env.S3_BUCKET_DEMOS,
+  );
   console.log(`[DeployWorker] HTML deployed to ${fullPreviewUrl}`);
 
   const newMvpMobileBuffer = await browserService.captureHtmlScreenshot(html, {
@@ -44,9 +59,12 @@ export async function publishMvp(
     try {
       const res = await fetch(audit.screenshotUrls.mobileOriginal);
       if (res.ok) originalMobileBuffer = Buffer.from(await res.arrayBuffer());
-      else console.warn(`[DeployWorker] The original's mobile screenshot was not loaded (HTTP ${res.status})`);
+      else
+        console.warn(
+          `[DeployWorker] The original's mobile screenshot was not loaded (HTTP ${res.status})`,
+        );
     } catch (error) {
-      console.warn('[DeployWorker] The original\'s mobile screenshot was not loaded:', error);
+      console.warn("[DeployWorker] The original's mobile screenshot was not loaded:", error);
     }
   }
 
@@ -54,7 +72,8 @@ export async function publishMvp(
     originalMobileBuffer,
     newMvpMobileBuffer,
     businessName: lead.businessName,
-    oldLcpSeconds: typeof audit.webVitals?.lcp === 'number' ? audit.webVitals.lcp / 1000 : undefined,
+    oldLcpSeconds:
+      typeof audit.webVitals?.lcp === 'number' ? audit.webVitals.lcp / 1000 : undefined,
     oldA11yViolationsCount: audit.a11ySummary?.violationsCount,
     oldStandardsScore: comparableStandardsScore(audit.standardsChecks),
     newStandardsScore: standards?.score,
@@ -74,19 +93,28 @@ export function publishedStandards(html: string): IMvpStandards | undefined {
   try {
     return checkMvpStandards(html);
   } catch (error) {
-    console.warn(`[DeployWorker] Standards of the published MVP not checked: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(
+      `[DeployWorker] Standards of the published MVP not checked: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return undefined;
   }
 }
 
 /** The lead fields a page is built from; an owner's prototype (REV-256) has no lead and passes the business's own */
-export type PageLead = Pick<ILead, 'businessName' | 'niche' | 'city' | 'originalUrl' | 'contactPhone' | 'contactEmail'>;
+export type PageLead = Pick<
+  ILead,
+  'businessName' | 'niche' | 'city' | 'originalUrl' | 'contactPhone' | 'contactEmail'
+>;
 
 /**
  * What the model may read and what finishing needs, from the lead and its audit: the brief, verified contacts, search tags.
  * `tracker: false` leaves the tracker out of the finished page (the owner's prototype has no lead to track).
  */
-export function pageContext(lead: PageLead, audit: IAudit, opts: { tracker?: boolean } = {}): { brief: IMvpSourceBrief; finish: Omit<MvpFinishContext, 'theme' | 'controls'> } {
+export function pageContext(
+  lead: PageLead,
+  audit: IAudit,
+  opts: { tracker?: boolean } = {},
+): { brief: IMvpSourceBrief; finish: Omit<MvpFinishContext, 'theme' | 'controls'> } {
   const brief = buildMvpSourceBrief(audit, lead);
   const contacts = verifiedContacts(audit, lead);
   const { seo } = buildMvpSeo({
@@ -110,7 +138,9 @@ export function pageContext(lead: PageLead, audit: IAudit, opts: { tracker?: boo
       seo,
       logoUrl: brief.brand.logoUrl,
       // The tracker as the other renderers load it: from the API, with no per-page token
-      ...(opts.tracker !== false && /^https?:\/\//i.test(env.PUBLIC_API_URL) ? { publicApiUrl: env.PUBLIC_API_URL } : {}),
+      ...(opts.tracker !== false && /^https?:\/\//i.test(env.PUBLIC_API_URL)
+        ? { publicApiUrl: env.PUBLIC_API_URL }
+        : {}),
     },
   };
 }
@@ -137,13 +167,28 @@ export async function publishFinishedPage(input: {
 }): Promise<PublishedPage> {
   const { slug, html, lead, audit } = input;
   const completenessReport =
-    input.completeness === 'assess' ? await mvpCompletenessService.assess(html, lead, audit) : mvpCompletenessService.check(html, lead, audit);
+    input.completeness === 'assess'
+      ? await mvpCompletenessService.assess(html, lead, audit)
+      : mvpCompletenessService.check(html, lead, audit);
   const standards = publishedStandards(html);
-  const { fullPreviewUrl, storageHtmlPath, comparisonBannerUrl } = await publishMvp(slug, html, lead, audit, standards);
+  const { fullPreviewUrl, storageHtmlPath, comparisonBannerUrl } = await publishMvp(
+    slug,
+    html,
+    lead,
+    audit,
+    standards,
+  );
   const performance = await measureMvpPerformance(fullPreviewUrl);
   // The banner is kept on the lead and the MVP project, never on the audit (REV-208): another studio's lead may read
   // the same audit, and the banner URL names this lead's MVP slug
-  return { fullPreviewUrl, storageHtmlPath, comparisonBannerUrl, completenessReport, ...(standards ? { standards } : {}), performance };
+  return {
+    fullPreviewUrl,
+    storageHtmlPath,
+    comparisonBannerUrl,
+    completenessReport,
+    ...(standards ? { standards } : {}),
+    performance,
+  };
 }
 
 /**
@@ -151,7 +196,10 @@ export async function publishFinishedPage(input: {
  * meanwhile); a file a kept version still names is never deleted. A failed delete leaves a stray file, never a
  * failed publish
  */
-export async function dropUnlistedVersions(before: IMvpPageVersion[], kept: IMvpPageVersion[]): Promise<void> {
+export async function dropUnlistedVersions(
+  before: IMvpPageVersion[],
+  kept: IMvpPageVersion[],
+): Promise<void> {
   const keptPaths = new Set(kept.map((v) => v.storagePath));
   for (const dropped of before.filter((v) => !keptPaths.has(v.storagePath))) {
     await storageService.deleteObject(dropped.storagePath).catch((error: unknown) => {

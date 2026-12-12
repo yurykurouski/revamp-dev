@@ -1,5 +1,19 @@
 import React, { useState } from 'react';
-import { Alert, Box, Button, Chip, Pagination, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Pagination,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { NicheType, ScanStatus } from '@revamp/shared-types';
 import { CreateScanSchema } from '@revamp/validation';
@@ -10,7 +24,12 @@ import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { marketErrorMessage } from '../../utils/marketErrors.js';
 import { nicheLabel } from '../../utils/marketFormat.js';
 
-const STATUS_COLOR: Record<ScanStatus, 'default' | 'info' | 'success' | 'error'> = { QUEUED: 'default', RUNNING: 'info', DONE: 'success', FAILED: 'error' };
+const STATUS_COLOR: Record<ScanStatus, 'default' | 'info' | 'success' | 'error'> = {
+  QUEUED: 'default',
+  RUNNING: 'info',
+  DONE: 'success',
+  FAILED: 'error',
+};
 const PAGE_SIZE = 20;
 
 /** Platform scans (REV-237): the list refreshes by itself while one is queued or running, and a form starts one */
@@ -22,7 +41,9 @@ export const ScansTab: React.FC = () => {
   const start = useStartScan();
   const [niche, setNiche] = useState<NicheType>('dental');
   const [city, setCity] = useState('');
-  const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | null>(
+    null,
+  );
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -44,13 +65,22 @@ export const ScansTab: React.FC = () => {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Box component="form" onSubmit={submit} noValidate aria-label={t('admin.scans.startTitle')} sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
+      <Box
+        component="form"
+        onSubmit={submit}
+        noValidate
+        aria-label={t('admin.scans.startTitle')}
+        sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}
+      >
         <TextField
           select
           size="small"
           value={niche}
           onChange={(event) => setNiche(event.target.value as NicheType)}
-          slotProps={{ select: { native: true }, htmlInput: { 'aria-label': t('admin.scans.niche') } }}
+          slotProps={{
+            select: { native: true },
+            htmlInput: { 'aria-label': t('admin.scans.niche') },
+          }}
         >
           {NICHES.map((n) => (
             <option key={n} value={n}>
@@ -58,7 +88,13 @@ export const ScansTab: React.FC = () => {
             </option>
           ))}
         </TextField>
-        <TextField size="small" label={t('admin.scans.city')} value={city} onChange={(event) => setCity(event.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} />
+        <TextField
+          size="small"
+          label={t('admin.scans.city')}
+          value={city}
+          onChange={(event) => setCity(event.target.value)}
+          slotProps={{ htmlInput: { maxLength: 100 } }}
+        />
         <Button type="submit" variant="contained" size="small" disabled={start.isPending}>
           {t('admin.scans.start')}
         </Button>
@@ -70,9 +106,13 @@ export const ScansTab: React.FC = () => {
       ) : scans.isError ? (
         <Alert severity="error">{marketErrorMessage(t, scans.error)}</Alert>
       ) : scans.data.items.length === 0 ? (
-        <Typography sx={{
-          color: "text.secondary"
-        }}>{t('admin.scans.empty')}</Typography>
+        <Typography
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
+          {t('admin.scans.empty')}
+        </Typography>
       ) : (
         <Box sx={{ overflowX: 'auto' }}>
           <Table size="small">
@@ -99,7 +139,11 @@ export const ScansTab: React.FC = () => {
                   <TableCell>{scan.city}</TableCell>
                   <TableCell>{t(`admin.scans.triggers.${scan.trigger}`)}</TableCell>
                   <TableCell>
-                    <Chip size="small" color={STATUS_COLOR[scan.status]} label={t(`admin.scans.statuses.${scan.status}`)} />
+                    <Chip
+                      size="small"
+                      color={STATUS_COLOR[scan.status]}
+                      label={t(`admin.scans.statuses.${scan.status}`)}
+                    />
                   </TableCell>
                   <TableCell align="right">{scan.counts.found}</TableCell>
                   <TableCell align="right">{scan.counts.eligible}</TableCell>
@@ -119,7 +163,15 @@ export const ScansTab: React.FC = () => {
           page={page}
           onChange={(_event, next) => setPage(next)}
           aria-label={t('admin.pages')}
-          getItemAriaLabel={(type, n) => (type === 'page' ? t('market.pageNumber', { page: n }) : type === 'previous' ? t('market.previousPage') : type === 'next' ? t('market.nextPage') : '')}
+          getItemAriaLabel={(type, n) =>
+            type === 'page'
+              ? t('market.pageNumber', { page: n })
+              : type === 'previous'
+                ? t('market.previousPage')
+                : type === 'next'
+                  ? t('market.nextPage')
+                  : ''
+          }
         />
       )}
     </Box>

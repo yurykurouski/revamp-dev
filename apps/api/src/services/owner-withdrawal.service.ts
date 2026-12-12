@@ -17,7 +17,9 @@ export interface OwnerWithdrawalDeps {
 }
 
 const wrongState = (status: string) =>
-  new AppError(409, 'OWNER_WITHDRAWAL_NOT_ALLOWED', 'This request has no consent to withdraw', { status });
+  new AppError(409, 'OWNER_WITHDRAWAL_NOT_ALLOWED', 'This request has no consent to withdraw', {
+    status,
+  });
 
 function withdrawalView(request: IOwnerRequestDocument): IOwnerWithdrawalView {
   if (request.status === 'WITHDRAWN' && request.consent) {
@@ -25,14 +27,22 @@ function withdrawalView(request: IOwnerRequestDocument): IOwnerWithdrawalView {
       state: 'WITHDRAWN',
       domain: request.domain,
       consentedAt: request.consent.at.toISOString(),
-      ...(request.consent.withdrawnAt ? { withdrawnAt: request.consent.withdrawnAt.toISOString() } : {}),
+      ...(request.consent.withdrawnAt
+        ? { withdrawnAt: request.consent.withdrawnAt.toISOString() }
+        : {}),
     };
   }
-  if (request.status === 'CONSENTED' && request.consent) return { state: 'CONSENTED', domain: request.domain, consentedAt: request.consent.at.toISOString() };
+  if (request.status === 'CONSENTED' && request.consent)
+    return {
+      state: 'CONSENTED',
+      domain: request.domain,
+      consentedAt: request.consent.at.toISOString(),
+    };
   return { state: 'NOT_CONSENTED', domain: request.domain };
 }
 
-const invalidLink = () => new AppError(400, 'OWNER_WITHDRAWAL_INVALID', 'This withdrawal link is not valid');
+const invalidLink = () =>
+  new AppError(400, 'OWNER_WITHDRAWAL_INVALID', 'This withdrawal link is not valid');
 
 /** What the link's page shows: the domain and the state. One answer (400) for an unknown or replaced token */
 export async function lookupOwnerWithdrawal(token: string): Promise<IOwnerWithdrawalView> {
@@ -42,7 +52,10 @@ export async function lookupOwnerWithdrawal(token: string): Promise<IOwnerWithdr
 }
 
 /** Runs the withdrawal; a repeat on a WITHDRAWN request is the same answer and writes nothing */
-async function withdraw(withdrawToken: string, deps: OwnerWithdrawalDeps): Promise<IOwnerRequestDocument> {
+async function withdraw(
+  withdrawToken: string,
+  deps: OwnerWithdrawalDeps,
+): Promise<IOwnerRequestDocument> {
   const result = await withdrawOwnerConsent({
     withdrawToken,
     into: OWNER_WITHDRAWABLE,
@@ -61,6 +74,9 @@ async function withdraw(withdrawToken: string, deps: OwnerWithdrawalDeps): Promi
 }
 
 /** `POST /public/withdrawals`: the link's token */
-export async function withdrawByToken(token: string, deps: OwnerWithdrawalDeps = {}): Promise<IOwnerWithdrawalView> {
+export async function withdrawByToken(
+  token: string,
+  deps: OwnerWithdrawalDeps = {},
+): Promise<IOwnerWithdrawalView> {
   return withdrawalView(await withdraw(token, deps));
 }

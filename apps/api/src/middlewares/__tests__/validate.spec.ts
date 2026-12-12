@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { validateBody, validateQuery } from '../validate.js';
 
 describe('Validation Middlewares (validateBody & validateQuery)', () => {
-  const mockResponse = () => ({} as Response);
+  const mockResponse = () => ({}) as Response;
 
   it('should call next() and assign parsed data to req.body when valid', async () => {
     const schema = z.object({

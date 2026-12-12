@@ -4,7 +4,8 @@ import { SiteEraSchema } from '@revamp/validation';
 import { readSiteEra } from '../site-era.service.js';
 
 const now = new Date('2026-06-01T00:00:00Z');
-const MODERN = '<html><head><title>x</title><meta name="viewport" content="width=device-width"></head><body><p>Hello</p></body></html>';
+const MODERN =
+  '<html><head><title>x</title><meta name="viewport" content="width=device-width"></head><body><p>Hello</p></body></html>';
 
 describe('readSiteEra (REV-114)', () => {
   it('scores a table layout page with legacy tags and no viewport as dated', () => {
@@ -18,7 +19,13 @@ describe('readSiteEra (REV-114)', () => {
   });
 
   it('gives a modern page score 0', () => {
-    const era = readSiteEra({ html: MODERN, contentWidth: 1200, fullBleedShare: 0, bodyFont: 'Inter, sans-serif', now });
+    const era = readSiteEra({
+      html: MODERN,
+      contentWidth: 1200,
+      fullBleedShare: 0,
+      bodyFont: 'Inter, sans-serif',
+      now,
+    });
     expect(era).toMatchObject({ score: 0, dated: false, signs: [], contentWidth: 1200 });
   });
 
@@ -34,7 +41,9 @@ describe('readSiteEra (REV-114)', () => {
 
   it('reads narrow_fixed from the content width and the full-bleed share', () => {
     const narrow = (contentWidth?: number, fullBleedShare?: number) =>
-      readSiteEra({ html: MODERN, contentWidth, fullBleedShare, now }).signs.includes('narrow_fixed');
+      readSiteEra({ html: MODERN, contentWidth, fullBleedShare, now }).signs.includes(
+        'narrow_fixed',
+      );
     expect(narrow(1000, 0.2)).toBe(true);
     expect(narrow(1001, 0.2)).toBe(false);
     expect(narrow(900, 0.5)).toBe(false);
@@ -42,7 +51,8 @@ describe('readSiteEra (REV-114)', () => {
   });
 
   it('flags the browser default font only as the first family', () => {
-    const flagged = (family: string) => readSiteEra({ html: MODERN, bodyFont: family, now }).signs.includes('default_font');
+    const flagged = (family: string) =>
+      readSiteEra({ html: MODERN, bodyFont: family, now }).signs.includes('default_font');
     expect(flagged('Times')).toBe(true);
     expect(flagged('"Times New Roman", serif')).toBe(true);
     expect(flagged('serif')).toBe(true);
@@ -51,7 +61,8 @@ describe('readSiteEra (REV-114)', () => {
   });
 
   it('flags the body font when it is the browser default', () => {
-    const flagged = (body: string) => readSiteEra({ html: MODERN, bodyFont: body, now }).signs.includes('default_font');
+    const flagged = (body: string) =>
+      readSiteEra({ html: MODERN, bodyFont: body, now }).signs.includes('default_font');
     expect(flagged('Montserrat, sans-serif')).toBe(false);
     expect(flagged('"Times New Roman", serif')).toBe(true);
   });

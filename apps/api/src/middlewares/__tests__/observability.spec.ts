@@ -6,7 +6,11 @@ import { createObservability, metricsHandler, routeLabel } from '../observabilit
 
 const setup = () => {
   const lines: Array<Record<string, unknown>> = [];
-  const logger = createLogger({ service: 'api', format: 'json', write: (_level, line) => lines.push(JSON.parse(line)) });
+  const logger = createLogger({
+    service: 'api',
+    format: 'json',
+    write: (_level, line) => lines.push(JSON.parse(line)),
+  });
   const registry = new MetricsRegistry();
   const { requestLogger } = createObservability({ logger, registry });
   const app = express();
@@ -36,13 +40,18 @@ describe('request logging (REV-220)', () => {
     expect(token).toHaveLength(43);
     await request(app).get(`/api/v1/public/checks/${token}`);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ path: '/api/v1/public/checks/:token', route: '/api/v1/public/checks/:viewToken' });
+    expect(lines[0]).toMatchObject({
+      path: '/api/v1/public/checks/:token',
+      route: '/api/v1/public/checks/:viewToken',
+    });
     expect(JSON.stringify(lines[0])).not.toContain(token);
   });
 
   it('writes one JSON line per request with the request id, route, status and duration', async () => {
     const { app, lines } = setup();
-    const res = await request(app).get('/api/v1/leads/abc123?secret=1').set('X-Request-Id', 'trace-42');
+    const res = await request(app)
+      .get('/api/v1/leads/abc123?secret=1')
+      .set('X-Request-Id', 'trace-42');
     expect(res.status).toBe(200);
     expect(res.headers['x-request-id']).toBe('trace-42');
     expect(res.body.requestId).toBe('trace-42');
@@ -66,7 +75,9 @@ describe('request logging (REV-220)', () => {
     const { app } = setup();
     const none = await request(app).get('/api/v1/leads/1');
     expect(none.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
-    const unsafe = await request(app).get('/api/v1/leads/1').set('X-Request-Id', 'bad id with spaces');
+    const unsafe = await request(app)
+      .get('/api/v1/leads/1')
+      .set('X-Request-Id', 'bad id with spaces');
     expect(unsafe.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
   });
 
@@ -86,7 +97,9 @@ describe('request logging (REV-220)', () => {
   });
 
   it('labels a request with its route pattern, or unmatched', () => {
-    expect(routeLabel({ baseUrl: '/api/v1', route: { path: '/leads/:id' } } as never)).toBe('/api/v1/leads/:id');
+    expect(routeLabel({ baseUrl: '/api/v1', route: { path: '/leads/:id' } } as never)).toBe(
+      '/api/v1/leads/:id',
+    );
     expect(routeLabel({ baseUrl: '', route: undefined } as never)).toBe('unmatched');
   });
 });
@@ -100,9 +113,15 @@ describe('GET /metrics (REV-220)', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/plain; version=0.0.4');
     expect(res.text).toContain('# TYPE revamp_http_requests_total counter');
-    expect(res.text).toContain('revamp_http_requests_total{method="GET",route="/api/v1/leads/:id",status="200"} 1');
-    expect(res.text).toContain('revamp_http_requests_total{method="GET",route="/api/v1/broken",status="500"} 1');
-    expect(res.text).toContain('revamp_http_request_duration_seconds_count{method="GET",route="/api/v1/leads/:id"} 1');
+    expect(res.text).toContain(
+      'revamp_http_requests_total{method="GET",route="/api/v1/leads/:id",status="200"} 1',
+    );
+    expect(res.text).toContain(
+      'revamp_http_requests_total{method="GET",route="/api/v1/broken",status="500"} 1',
+    );
+    expect(res.text).toContain(
+      'revamp_http_request_duration_seconds_count{method="GET",route="/api/v1/leads/:id"} 1',
+    );
     expect(res.text).toContain('revamp_process_resident_memory_bytes{service="api"}');
   });
 

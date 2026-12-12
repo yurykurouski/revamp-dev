@@ -3,7 +3,11 @@ import { EMAIL_GUESSED_TAG, type ContactRightSource, type LotStatus } from '@rev
 import { Audit, type IAuditDocument } from './models/Audit.model.js';
 import { Business, type IBusinessDocument } from './models/Business.model.js';
 import { Lead, type ILeadDocument } from './models/Lead.model.js';
-import { ContactRightRefusedError, grantContactRight, type ContactRightDurations } from './contact-rights.js';
+import {
+  ContactRightRefusedError,
+  grantContactRight,
+  type ContactRightDurations,
+} from './contact-rights.js';
 import type { IContactRightDocument } from './models/ContactRight.model.js';
 import { Lot } from './models/Lot.model.js';
 import { retryOnDuplicateKey } from './retry-duplicate-key.js';
@@ -71,7 +75,13 @@ export interface AddLeadResult {
 
 /** The business upsert of both `addLeadToBusiness` and `createPlatformAudit`: one document per canonical domain */
 export async function upsertBusinessByDomain(
-  fields: { domain: string; originalUrl: string; businessName: string; niche?: string; city?: string },
+  fields: {
+    domain: string;
+    originalUrl: string;
+    businessName: string;
+    niche?: string;
+    city?: string;
+  },
   session: mongoose.ClientSession,
 ): Promise<IBusinessDocument> {
   const business = await Business.findOneAndUpdate(
@@ -99,7 +109,14 @@ async function withdrawClaimedLots(
   if (!input.withdrawLots || !claimed) return 0;
   const res = await Lot.updateMany(
     { businessId: business._id, status: { $in: [...input.withdrawLots.statuses] } },
-    { $set: { status: 'WITHDRAWN', withdrawnAt: input.withdrawLots.now ?? new Date(), withdrawReason: 'claimed_by_studio' }, $unset: { live: '' } },
+    {
+      $set: {
+        status: 'WITHDRAWN',
+        withdrawnAt: input.withdrawLots.now ?? new Date(),
+        withdrawReason: 'claimed_by_studio',
+      },
+      $unset: { live: '' },
+    },
     { session },
   );
   return res.modifiedCount;
@@ -123,7 +140,14 @@ async function claimRight(
     session,
   });
   if (granted.granted) return granted.right;
-  throw new ContactRightRefusedError(granted.reason, 'expiresAt' in granted ? granted.expiresAt : 'availableAt' in granted ? granted.availableAt : undefined);
+  throw new ContactRightRefusedError(
+    granted.reason,
+    'expiresAt' in granted
+      ? granted.expiresAt
+      : 'availableAt' in granted
+        ? granted.availableAt
+        : undefined,
+  );
 }
 
 /**
@@ -153,20 +177,38 @@ export async function addLeadToBusiness(input: AddLeadInput): Promise<AddLeadRes
       );
 
       if (input.tenantId) {
-        const existing = await Lead.findOne({ tenantId: input.tenantId, businessId: business._id }, { _id: 1 }, { session }).lean();
+        const existing = await Lead.findOne(
+          { tenantId: input.tenantId, businessId: business._id },
+          { _id: 1 },
+          { session },
+        ).lean();
         if (existing) throw new LeadAlreadyExistsError(String(existing._id));
         // REV-234: a studio is paying for the business's lot right now: the business is held until its reservation ends
         if (input.contactRight) {
-          const reserved = await Lot.findOne({ businessId: business._id, status: 'RESERVED' }, { reservation: 1 }, { session }).lean();
+          const reserved = await Lot.findOne(
+            { businessId: business._id, status: 'RESERVED' },
+            { reservation: 1 },
+            { session },
+          ).lean();
           if (reserved) {
             const now = input.contactRight.now ?? new Date();
             const end = reserved.reservation?.expiresAt;
-            const stale = end !== undefined && end.getTime() <= now.getTime() && input.contactRight.heldMinutes !== undefined;
-            throw new ContactRightRefusedError('held', stale ? new Date(now.getTime() + input.contactRight.heldMinutes! * 60_000) : end);
+            const stale =
+              end !== undefined &&
+              end.getTime() <= now.getTime() &&
+              input.contactRight.heldMinutes !== undefined;
+            throw new ContactRightRefusedError(
+              'held',
+              stale ? new Date(now.getTime() + input.contactRight.heldMinutes! * 60_000) : end,
+            );
           }
           // REV-257: an owner asked to be contacted by one studio, and an inbound lot (released or not) is that studio's to buy: no
           // studio takes the business with Add lead meanwhile. Refused as held, without a date; the lot stays
-          const inboundLot = await Lot.exists({ businessId: business._id, live: true, origin: 'INBOUND' }).session(session);
+          const inboundLot = await Lot.exists({
+            businessId: business._id,
+            live: true,
+            origin: 'INBOUND',
+          }).session(session);
           if (inboundLot) throw new ContactRightRefusedError('held');
         }
       }
@@ -176,9 +218,16 @@ export async function addLeadToBusiness(input: AddLeadInput): Promise<AddLeadRes
       // add still wins over the lot (it is withdrawn below)
       const clock = input.withdrawLots?.now ?? input.contactRight?.now ?? new Date();
       const unreleased = input.tenantId
-        ? await Lot.exists({ businessId: business._id, $or: [{ status: 'DRAFT' }, { status: 'OPEN', releaseAt: { $gt: clock } }] }).session(session)
+        ? await Lot.exists({
+            businessId: business._id,
+            $or: [{ status: 'DRAFT' }, { status: 'OPEN', releaseAt: { $gt: clock } }],
+          }).session(session)
         : null;
-      const completed = unreleased ? null : await Audit.findOne({ businessId: business._id, status: 'COMPLETED' }, null, { session }).sort({ createdAt: -1 });
+      const completed = unreleased
+        ? null
+        : await Audit.findOne({ businessId: business._id, status: 'COMPLETED' }, null, {
+            session,
+          }).sort({ createdAt: -1 });
       const base = {
         ...input.lead,
         ...(input.tenantId ? { tenantId: input.tenantId } : {}),
@@ -191,26 +240,53 @@ export async function addLeadToBusiness(input: AddLeadInput): Promise<AddLeadRes
           contactEmail: input.lead['contactEmail'] as string | undefined,
           tags: input.lead['tags'] as string[] | undefined,
         });
-        const tags = (input.lead['tags'] as string[] | undefined)?.filter((tag) => !(clearsEmailGuess && tag === EMAIL_GUESSED_TAG));
-        const [lead] = await Lead.create([{ ...base, ...set, ...(tags ? { tags } : {}), status: 'AUDITED' }], { session });
+        const tags = (input.lead['tags'] as string[] | undefined)?.filter(
+          (tag) => !(clearsEmailGuess && tag === EMAIL_GUESSED_TAG),
+        );
+        const [lead] = await Lead.create(
+          [{ ...base, ...set, ...(tags ? { tags } : {}), status: 'AUDITED' }],
+          { session },
+        );
         const contactRight = await claimRight(input, business, lead!, session);
         const withdrawnLots = await withdrawClaimedLots(input, business, contactRight, session);
-        result = { lead: lead!, business, sourceAudit: completed, reused: true, withdrawnLots, ...(contactRight ? { contactRight } : {}) };
+        result = {
+          lead: lead!,
+          business,
+          sourceAudit: completed,
+          reused: true,
+          withdrawnLots,
+          ...(contactRight ? { contactRight } : {}),
+        };
         return;
       }
 
       const [lead] = await Lead.create([base], { session });
-      const [audit] = await Audit.create([{ leadId: lead!._id, businessId: business._id, status: 'QUEUED' }], { session });
+      const [audit] = await Audit.create(
+        [{ leadId: lead!._id, businessId: business._id, status: 'QUEUED' }],
+        { session },
+      );
       const contactRight = await claimRight(input, business, lead!, session);
       const withdrawnLots = await withdrawClaimedLots(input, business, contactRight, session);
-      result = { lead: lead!, business, audit: audit!, reused: false, withdrawnLots, ...(contactRight ? { contactRight } : {}) };
+      result = {
+        lead: lead!,
+        business,
+        audit: audit!,
+        reused: false,
+        withdrawnLots,
+        ...(contactRight ? { contactRight } : {}),
+      };
     });
     return result!;
   }).catch(async (error) => {
     // The unique index refused a racing second lead of one studio: report it as the rule it enforces
     if ((error as { code?: unknown } | null)?.code === 11000 && input.tenantId) {
       const business = await Business.findOne({ domain }, { _id: 1 }).lean();
-      const existing = business ? await Lead.findOne({ tenantId: input.tenantId, businessId: business._id }, { _id: 1 }).lean() : null;
+      const existing = business
+        ? await Lead.findOne(
+            { tenantId: input.tenantId, businessId: business._id },
+            { _id: 1 },
+          ).lean()
+        : null;
       if (existing) throw new LeadAlreadyExistsError(String(existing._id));
     }
     throw error;

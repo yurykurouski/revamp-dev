@@ -44,19 +44,31 @@ export function renderOutreachMessage(input: IRenderOutreachMessageInput): IOutb
   <p style="margin: 0 0 6px 0;">You are receiving this email because your business is listed in public directories.</p>
   <p style="margin: 0;"><a href="${unsubscribeUrl}" style="color: #64748b; text-decoration: underline;">Unsubscribe in one click</a></p>
 </div>`;
-    html = html.includes('</body>') ? html.replace('</body>', `${footer}</body>`) : `${html}\n${footer}`;
+    html = html.includes('</body>')
+      ? html.replace('</body>', `${footer}</body>`)
+      : `${html}\n${footer}`;
   }
 
   const pixelUrl = `${publicUrl}/track/open/${input.trackingToken}.gif`;
   if (input.trackOpens !== false && !html.includes(pixelUrl)) {
     const pixel = `\n<img src="${pixelUrl}" width="1" height="1" style="display:none;width:1px;height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;" alt="" />`;
-    html = html.includes('</body>') ? html.replace('</body>', `${pixel}\n</body>`) : `${html}${pixel}`;
+    html = html.includes('</body>')
+      ? html.replace('</body>', `${pixel}\n</body>`)
+      : `${html}${pixel}`;
   }
 
   let text = input.text || '';
   if (!text.includes(unsubscribeUrl)) {
-    text = `${text}\n\n---\nYou are receiving this email because your business is listed in public directories.\nUnsubscribe in one click: ${unsubscribeUrl}`.trim();
+    text =
+      `${text}\n\n---\nYou are receiving this email because your business is listed in public directories.\nUnsubscribe in one click: ${unsubscribeUrl}`.trim();
   }
 
-  return { from: formatFromHeader(input.sender), to: input.to, subject: input.subject, headers, html, text };
+  return {
+    from: formatFromHeader(input.sender),
+    to: input.to,
+    subject: input.subject,
+    headers,
+    html,
+    text,
+  };
 }

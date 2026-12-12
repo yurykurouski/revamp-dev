@@ -12,7 +12,12 @@ const env = {
 
 const resolve = (url: string, origin?: string): CorsOptions => {
   let options: CorsOptions | undefined;
-  const req = { url, originalUrl: url, method: 'POST', headers: origin ? { origin } : {} } as unknown as Request;
+  const req = {
+    url,
+    originalUrl: url,
+    method: 'POST',
+    headers: origin ? { origin } : {},
+  } as unknown as Request;
   createCorsOptionsDelegate(env)(req, (err, opts) => {
     if (err) throw err;
     options = opts;
@@ -22,21 +27,34 @@ const resolve = (url: string, origin?: string): CorsOptions => {
 
 describe('CORS options (REV-52)', () => {
   it('derives the preview origins from S3_ENDPOINT and PREVIEW_DOMAIN', () => {
-    expect(getPreviewOrigins(env)).toEqual(['http://localhost:9000', 'https://preview.revampdemo.com']);
+    expect(getPreviewOrigins(env)).toEqual([
+      'http://localhost:9000',
+      'https://preview.revampdemo.com',
+    ]);
   });
 
   it('adds the origin of S3_PUBLIC_URL (REV-211), once, and ignores a blank one', () => {
-    expect(getPreviewOrigins({ ...env, S3_PUBLIC_URL: 'https://files.example.test/storage' })).toEqual([
+    expect(
+      getPreviewOrigins({ ...env, S3_PUBLIC_URL: 'https://files.example.test/storage' }),
+    ).toEqual([
       'http://localhost:9000',
       'https://files.example.test',
       'https://preview.revampdemo.com',
     ]);
-    expect(getPreviewOrigins({ ...env, S3_PUBLIC_URL: 'http://localhost:9000/' })).toEqual(['http://localhost:9000', 'https://preview.revampdemo.com']);
-    expect(getPreviewOrigins({ ...env, S3_PUBLIC_URL: undefined })).toEqual(['http://localhost:9000', 'https://preview.revampdemo.com']);
+    expect(getPreviewOrigins({ ...env, S3_PUBLIC_URL: 'http://localhost:9000/' })).toEqual([
+      'http://localhost:9000',
+      'https://preview.revampdemo.com',
+    ]);
+    expect(getPreviewOrigins({ ...env, S3_PUBLIC_URL: undefined })).toEqual([
+      'http://localhost:9000',
+      'https://preview.revampdemo.com',
+    ]);
   });
 
   it('skips a preview origin that cannot be parsed', () => {
-    expect(getPreviewOrigins({ ...env, S3_ENDPOINT: 'not a url' })).toEqual(['https://preview.revampdemo.com']);
+    expect(getPreviewOrigins({ ...env, S3_ENDPOINT: 'not a url' })).toEqual([
+      'https://preview.revampdemo.com',
+    ]);
   });
 
   it('lets preview origins call /track routes, with credentials for sendBeacon', () => {

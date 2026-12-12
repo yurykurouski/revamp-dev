@@ -1,4 +1,9 @@
-import { SITE_DATED_SIGNS, SITE_DATED_SIGN_WEIGHTS, type ISiteEra, type SiteDatedSign } from '@revamp/shared-types';
+import {
+  SITE_DATED_SIGNS,
+  SITE_DATED_SIGN_WEIGHTS,
+  type ISiteEra,
+  type SiteDatedSign,
+} from '@revamp/shared-types';
 import { SITE_DATED_THRESHOLD, SiteEraSchema } from '@revamp/validation';
 import { parseHomePage, STALE_COPYRIGHT_YEARS } from './site-assessment.service.js';
 
@@ -11,7 +16,11 @@ export const NARROW_FIXED_MAX_BLEED_SHARE = 0.5;
 const DEFAULT_FONTS = new Set(['times', 'times new roman', 'serif']);
 
 const firstFamily = (stack: string): string =>
-  (stack.split(',')[0] ?? '').trim().replace(/^["']|["']$/g, '').trim().toLowerCase();
+  (stack.split(',')[0] ?? '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim()
+    .toLowerCase();
 
 export interface SiteEraInput {
   html: string;
@@ -42,7 +51,10 @@ export function readSiteEra(input: SiteEraInput): ISiteEra {
   const body = input.bodyFont;
   if (body !== undefined && DEFAULT_FONTS.has(firstFamily(body))) found.add('default_font');
   if (signals.hasOldJquery) found.add('old_jquery');
-  if (signals.copyrightYear !== undefined && input.now.getUTCFullYear() - signals.copyrightYear >= STALE_COPYRIGHT_YEARS) {
+  if (
+    signals.copyrightYear !== undefined &&
+    input.now.getUTCFullYear() - signals.copyrightYear >= STALE_COPYRIGHT_YEARS
+  ) {
     found.add('stale_copyright');
   }
   const signs = SITE_DATED_SIGNS.filter((sign) => found.has(sign));

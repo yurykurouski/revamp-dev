@@ -17,7 +17,11 @@ import {
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useTranslation } from 'react-i18next';
-import { ORGANIZATION_ROLES, type IOrganizationMember, type OrganizationRole } from '@revamp/shared-types';
+import {
+  ORGANIZATION_ROLES,
+  type IOrganizationMember,
+  type OrganizationRole,
+} from '@revamp/shared-types';
 import { CreateInvitationSchema } from '@revamp/validation';
 import { ApiError } from '../api/client.js';
 import {
@@ -48,9 +52,13 @@ const useErrorText = () => {
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <Card component="section" aria-label={title}>
     <Box sx={{ px: 2.5, py: 2 }}>
-      <Typography variant="overline" component="h2" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography
+        variant="overline"
+        component="h2"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         {title}
       </Typography>
     </Box>
@@ -89,7 +97,17 @@ const RoleSelect: React.FC<{
 const Row: React.FC<{ testId: string; children: React.ReactNode }> = ({ testId, children }) => (
   <Box
     data-testid={testId}
-    sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, px: 2.5, py: 1.5, borderTop: '1px solid', borderColor: 'divider', flexWrap: 'wrap' }}
+    sx={{
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 2,
+      px: 2.5,
+      py: 1.5,
+      borderTop: '1px solid',
+      borderColor: 'divider',
+      flexWrap: 'wrap',
+    }}
   >
     {children}
   </Box>
@@ -159,9 +177,12 @@ export const TeamPage: React.FC = () => {
         <Typography variant="h5" component="h1">
           {t('team.title')}
         </Typography>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {t('team.subtitle')}
         </Typography>
       </Box>
@@ -185,17 +206,21 @@ export const TeamPage: React.FC = () => {
                     component="span"
                     variant="caption"
                     sx={{
-                      color: "text.secondary",
-                      ml: 0.75
-                    }}>
+                      color: 'text.secondary',
+                      ml: 0.75,
+                    }}
+                  >
                     {t('team.you')}
                   </Typography>
                 )}
               </Typography>
               {member.name && (
-                <Typography variant="caption" sx={{
-                  color: "text.secondary"
-                }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   {member.email}
                 </Typography>
               )}
@@ -210,7 +235,11 @@ export const TeamPage: React.FC = () => {
                 }}
               />
               <Tooltip title={t('team.remove')}>
-                <IconButton size="small" aria-label={t('team.remove')} onClick={() => setRemoving(member)}>
+                <IconButton
+                  size="small"
+                  aria-label={t('team.remove')}
+                  onClick={() => setRemoving(member)}
+                >
                   <DeleteOutlineIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
@@ -220,7 +249,19 @@ export const TeamPage: React.FC = () => {
       </Section>
 
       <Section title={t('team.inviteTitle')}>
-        <Box component="form" onSubmit={submitInvite} noValidate sx={{ display: 'flex', gap: 1.5, px: 2.5, pb: 2, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+        <Box
+          component="form"
+          onSubmit={submitInvite}
+          noValidate
+          sx={{
+            display: 'flex',
+            gap: 1.5,
+            px: 2.5,
+            pb: 2,
+            flexWrap: 'wrap',
+            alignItems: 'flex-start',
+          }}
+        >
           <TextField
             name="inviteEmail"
             type="email"
@@ -230,7 +271,12 @@ export const TeamPage: React.FC = () => {
             onChange={(event) => setInviteEmail(event.target.value)}
             sx={{ flex: '1 1 240px' }}
           />
-          <RoleSelect name="inviteRole" value={inviteRole} onChange={setInviteRole} label={t('team.inviteRole')} />
+          <RoleSelect
+            name="inviteRole"
+            value={inviteRole}
+            onChange={setInviteRole}
+            label={t('team.inviteRole')}
+          />
           <Button type="submit" variant="contained" disabled={createInvitation.isPending}>
             {createInvitation.isPending ? t('team.creating') : t('team.createInvitation')}
           </Button>
@@ -241,14 +287,23 @@ export const TeamPage: React.FC = () => {
               {t('team.linkTitle')}
             </Typography>
             <Box sx={{ display: 'flex', gap: 1 }}>
-              <TextField data-testid="invitation-link" size="small" value={link} fullWidth slotProps={{ input: { readOnly: true } }} />
+              <TextField
+                data-testid="invitation-link"
+                size="small"
+                value={link}
+                fullWidth
+                slotProps={{ input: { readOnly: true } }}
+              />
               <Button variant="outlined" startIcon={<ContentCopyIcon />} onClick={copyLink}>
                 {copied ? t('team.copied') : t('team.copy')}
               </Button>
             </Box>
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {t('team.linkHint')}
             </Typography>
           </Box>
@@ -260,10 +315,11 @@ export const TeamPage: React.FC = () => {
           <Typography
             variant="body2"
             sx={{
-              color: "text.secondary",
+              color: 'text.secondary',
               px: 2.5,
-              pb: 2
-            }}>
+              pb: 2,
+            }}
+          >
             {t('team.noPending')}
           </Typography>
         )}
@@ -273,10 +329,19 @@ export const TeamPage: React.FC = () => {
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 {invitation.email} · {t(`team.roles.${invitation.role}`)}
               </Typography>
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>
-                {t('team.expires', { date: formatDate(invitation.expiresAt, language, { day: 'numeric', month: 'short', year: 'numeric' }) })}
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                {t('team.expires', {
+                  date: formatDate(invitation.expiresAt, language, {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  }),
+                })}
               </Typography>
             </Box>
             <Button
@@ -296,9 +361,12 @@ export const TeamPage: React.FC = () => {
       <Dialog open={removing !== null} onClose={() => setRemoving(null)}>
         <DialogTitle sx={{ fontWeight: 700 }}>{t('team.removeTitle')}</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {t('team.removeBody', { email: removing?.email ?? '' })}
           </Typography>
         </DialogContent>

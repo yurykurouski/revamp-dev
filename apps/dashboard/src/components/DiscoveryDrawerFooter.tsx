@@ -22,12 +22,17 @@ export const DiscoveryDrawerFooter: React.FC<DiscoveryDrawerFooterProps> = ({ hi
     }}
   >
     {hint && (
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         {hint}
       </Typography>
     )}
-    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>{children}</Box>
+    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+      {children}
+    </Box>
   </Box>
 );

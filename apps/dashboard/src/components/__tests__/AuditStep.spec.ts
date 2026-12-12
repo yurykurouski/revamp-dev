@@ -8,7 +8,12 @@ import { ThemeProvider } from '@mui/material';
 import '../../i18n/index.js';
 import type { IAuditDetail } from '../../api/client.js';
 import { getTheme } from '../../theme/theme.js';
-import { AUDIT_FINDINGS_WIDTH, AUDIT_ROW_BREAKPOINT, AuditStep, NOT_MEASURED } from '../leadReview/AuditStep.js';
+import {
+  AUDIT_FINDINGS_WIDTH,
+  AUDIT_ROW_BREAKPOINT,
+  AuditStep,
+  NOT_MEASURED,
+} from '../leadReview/AuditStep.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -18,7 +23,13 @@ const audit: IAuditDetail = {
   lcpSeconds: 4.8,
   a11yViolationsCount: 17,
   mobileFriendlinessRating: 35,
-  criticalFlaws: [{ title: 'No call to action above the fold', impact: 'Visitors leave', recommendation: 'Add a booking button' }],
+  criticalFlaws: [
+    {
+      title: 'No call to action above the fold',
+      impact: 'Visitors leave',
+      recommendation: 'Add a booking button',
+    },
+  ],
   quickWins: ['Compress the hero image'],
   colorPalette: { primary: '#123456' },
   measurementErrors: [],
@@ -29,11 +40,18 @@ const theme = getTheme('dark', 'en');
 
 /** Emotion's CSS in the document, whitespace removed */
 const cssText = () =>
-  [...document.head.querySelectorAll('style')].map((style) => style.textContent ?? '').join('').replace(/\s+/g, '');
+  [...document.head.querySelectorAll('style')]
+    .map((style) => style.textContent ?? '')
+    .join('')
+    .replace(/\s+/g, '');
 
 /** The declarations for a class inside the `min-width` media rule of a breakpoint */
 const rulesAt = (css: string, className: string, px: number) =>
-  [...css.matchAll(new RegExp(`@media\\(min-width:${px}px\\)\\{\\.${className}\\{([^}]*)\\}\\}`, 'g'))]
+  [
+    ...css.matchAll(
+      new RegExp(`@media\\(min-width:${px}px\\)\\{\\.${className}\\{([^}]*)\\}\\}`, 'g'),
+    ),
+  ]
     .map((m) => m[1])
     .join(';');
 
@@ -56,20 +74,28 @@ describe('AuditStep layout (REV-83)', () => {
   const mount = () =>
     act(() => {
       root.render(
-        React.createElement(ThemeProvider, { theme }, React.createElement(AuditStep, { audit, mvp: null, isLoading: false })),
+        React.createElement(
+          ThemeProvider,
+          { theme },
+          React.createElement(AuditStep, { audit, mvp: null, isLoading: false }),
+        ),
       );
     });
 
   it('puts the findings beside the screenshot only from xl, which is wider than lg', () => {
     expect(AUDIT_ROW_BREAKPOINT).toBe('xl');
     expect(AUDIT_FINDINGS_WIDTH).toBe(380);
-    expect(theme.breakpoints.values[AUDIT_ROW_BREAKPOINT]).toBeGreaterThan(theme.breakpoints.values.lg);
+    expect(theme.breakpoints.values[AUDIT_ROW_BREAKPOINT]).toBeGreaterThan(
+      theme.breakpoints.values.lg,
+    );
   });
 
   it('stacks the findings under the screenshot below xl and sets the row from xl up', () => {
     mount();
     const css = cssText();
-    const grid = [...(container.firstElementChild as HTMLElement).classList].find((c) => c.startsWith('css-'))!;
+    const grid = [...(container.firstElementChild as HTMLElement).classList].find((c) =>
+      c.startsWith('css-'),
+    )!;
     const { values } = theme.breakpoints;
     const row = `grid-template-columns:minmax(0,1fr)${AUDIT_FINDINGS_WIDTH}px`;
 
@@ -108,7 +134,11 @@ describe('AuditStep measurement errors (REV-100)', () => {
   const render = (value: IAuditDetail) =>
     act(() => {
       root.render(
-        React.createElement(ThemeProvider, { theme }, React.createElement(AuditStep, { audit: value, mvp: null, isLoading: false })),
+        React.createElement(
+          ThemeProvider,
+          { theme },
+          React.createElement(AuditStep, { audit: value, mvp: null, isLoading: false }),
+        ),
       );
     });
 
@@ -118,8 +148,14 @@ describe('AuditStep measurement errors (REV-100)', () => {
       lcpSeconds: undefined,
       a11yViolationsCount: undefined,
       measurementErrors: [
-        { measurement: 'performance', message: 'The page reported no largest-contentful-paint entry' },
-        { measurement: 'accessibility', message: 'Target page, context or browser has been closed' },
+        {
+          measurement: 'performance',
+          message: 'The page reported no largest-contentful-paint entry',
+        },
+        {
+          measurement: 'accessibility',
+          message: 'Target page, context or browser has been closed',
+        },
       ],
     });
 
@@ -140,14 +176,23 @@ describe('AuditStep measurement errors (REV-100)', () => {
       ...audit,
       mobileFriendlinessRating: undefined,
       designCritiqueFallback: true,
-      measurementErrors: [{ measurement: 'design', message: 'The Vision model (anthropic) gave no valid critique in 3 attempts' }],
+      measurementErrors: [
+        {
+          measurement: 'design',
+          message: 'The Vision model (anthropic) gave no valid critique in 3 attempts',
+        },
+      ],
     });
 
     expect(container.querySelector('[data-testid="critique-fallback"]')!.textContent).toContain(
       "Template, not the Vision model's critique",
     );
-    const items = [...container.querySelectorAll('[data-testid="measurement-errors"] li')].map((li) => li.textContent);
-    expect(items).toEqual(['Design critique (Vision model): The Vision model (anthropic) gave no valid critique in 3 attempts']);
+    const items = [...container.querySelectorAll('[data-testid="measurement-errors"] li')].map(
+      (li) => li.textContent,
+    );
+    expect(items).toEqual([
+      'Design critique (Vision model): The Vision model (anthropic) gave no valid critique in 3 attempts',
+    ]);
     // The template's flaws stay readable; its rating is not shown as a number
     expect(container.textContent).toContain('No call to action above the fold');
     expect(container.textContent).not.toContain('/100');
@@ -171,7 +216,9 @@ describe('AuditStep measurement errors (REV-100)', () => {
     });
 
     const scoreAlert = container.querySelector('[data-testid="measurement-errors"]')!;
-    expect([...scoreAlert.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Design critique (Vision model): template']);
+    expect([...scoreAlert.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'Design critique (Vision model): template',
+    ]);
     expect(container.textContent).not.toContain('No vision model');
     expect(container.textContent).not.toMatch(/audit\.measurements|inspector\.sections/);
     expect(container.querySelector('[data-testid="sections-by-rules"]')).toBeNull();
@@ -204,11 +251,16 @@ describe('AuditStep metric explanations (REV-103)', () => {
   const render = (value: IAuditDetail) =>
     act(() => {
       root.render(
-        React.createElement(ThemeProvider, { theme }, React.createElement(AuditStep, { audit: value, mvp: null, isLoading: false })),
+        React.createElement(
+          ThemeProvider,
+          { theme },
+          React.createElement(AuditStep, { audit: value, mvp: null, isLoading: false }),
+        ),
       );
     });
 
-  const hints = () => [...container.querySelectorAll('[data-testid="metric-hint"]')].map((el) => el.textContent);
+  const hints = () =>
+    [...container.querySelectorAll('[data-testid="metric-hint"]')].map((el) => el.textContent);
 
   it('explains how each metric is measured and which values are good', () => {
     render(audit);
@@ -221,7 +273,12 @@ describe('AuditStep metric explanations (REV-103)', () => {
   });
 
   it('keeps the explanations when a metric was not measured', () => {
-    render({ ...audit, lcpSeconds: undefined, a11yViolationsCount: undefined, mobileFriendlinessRating: undefined });
+    render({
+      ...audit,
+      lcpSeconds: undefined,
+      a11yViolationsCount: undefined,
+      mobileFriendlinessRating: undefined,
+    });
 
     expect(hints()).toHaveLength(3);
     expect(container.textContent).toContain(NOT_MEASURED);
@@ -246,23 +303,50 @@ describe('AuditStep SEO and web standards (REV-118)', () => {
 
   it('shows the original checks next to the published MVP ones, above the data check', () => {
     const standardsChecks = {
-      https: true, viewport: true, title: true, metaDescription: false, singleH1: true, favicon: true, structuredData: false, openGraph: false,
+      https: true,
+      viewport: true,
+      title: true,
+      metaDescription: false,
+      singleH1: true,
+      favicon: true,
+      structuredData: false,
+      openGraph: false,
     };
     const mvp = {
       leadId: 'lead-1',
       fullPreviewUrl: 'https://demos.example/x/index.html',
-      standards: { checks: { ...standardsChecks, metaDescription: true, structuredData: true, openGraph: true }, score: 100 },
+      standards: {
+        checks: {
+          ...standardsChecks,
+          metaDescription: true,
+          structuredData: true,
+          openGraph: true,
+        },
+        score: 100,
+      },
     };
     act(() => {
       root.render(
-        React.createElement(ThemeProvider, { theme }, React.createElement(AuditStep, { audit: { ...audit, standardsChecks }, mvp, isLoading: false })),
+        React.createElement(
+          ThemeProvider,
+          { theme },
+          React.createElement(AuditStep, {
+            audit: { ...audit, standardsChecks },
+            mvp,
+            isLoading: false,
+          }),
+        ),
       );
     });
     const card = container.querySelector('[data-testid="seo-standards"]');
     expect(card).not.toBeNull();
     expect(card!.querySelector('[data-testid="seo-original-score"]')?.textContent).toBe('70/100');
     expect(card!.querySelector('[data-testid="seo-mvp-score"]')?.textContent).toBe('100/100');
-    expect(card!.querySelector('[data-testid="seo-original-openGraph"]')?.getAttribute('data-state')).toBe('failed');
-    expect(card!.querySelector('[data-testid="seo-mvp-openGraph"]')?.getAttribute('data-state')).toBe('passed');
+    expect(
+      card!.querySelector('[data-testid="seo-original-openGraph"]')?.getAttribute('data-state'),
+    ).toBe('failed');
+    expect(
+      card!.querySelector('[data-testid="seo-mvp-openGraph"]')?.getAttribute('data-state'),
+    ).toBe('passed');
   });
 });

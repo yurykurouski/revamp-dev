@@ -23,7 +23,9 @@ export function providerConfigWarnings(
     warnings.push(`${inputs.visionUnavailableReason}: audits will fail at the design critique`);
   }
   if (inputs.llmUnavailableReason) {
-    warnings.push(`${inputs.llmUnavailableReason}: MVP generation without a provider chosen in the dashboard will fail`);
+    warnings.push(
+      `${inputs.llmUnavailableReason}: MVP generation without a provider chosen in the dashboard will fail`,
+    );
   }
   return warnings;
 }

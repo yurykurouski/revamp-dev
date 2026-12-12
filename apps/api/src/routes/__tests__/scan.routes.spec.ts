@@ -4,7 +4,20 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Audit, Business, Interest, Lot, Membership, PlatformScan, createLot, createOrganizationWithOwner, failScan, finishScan, startScan, transitionLot } from '@revamp/db';
+import {
+  Audit,
+  Business,
+  Interest,
+  Lot,
+  Membership,
+  PlatformScan,
+  createLot,
+  createOrganizationWithOwner,
+  failScan,
+  finishScan,
+  startScan,
+  transitionLot,
+} from '@revamp/db';
 
 // REV-237: demand-triggered and admin scans, the published release times and what a studio can buy before a release
 // slot. The lists and settings are read from the environment once, so they are set before the app loads.
@@ -30,12 +43,24 @@ import { signSessionToken } from '../../services/token.js';
 import { createLotRoutes } from '../lot.routes.js';
 import { closeServer, listenOnLoopback } from './loopback-server.js';
 
-vi.mock('../../queues/audit.queue.js', () => ({ addAuditJob: vi.fn(), addPlatformAuditJob: vi.fn(), auditQueue: {} }));
+vi.mock('../../queues/audit.queue.js', () => ({
+  addAuditJob: vi.fn(),
+  addPlatformAuditJob: vi.fn(),
+  auditQueue: {},
+}));
 vi.mock('../../queues/ai.queue.js', () => ({ addAiGenerationJob: vi.fn(), aiGenerationQueue: {} }));
 vi.mock('../../queues/deploy.queue.js', () => ({ deployQueue: {} }));
-vi.mock('../../queues/email.queue.js', () => ({ addEmailDispatchJob: vi.fn(), calculateDispatchDelay: vi.fn(), emailQueue: {} }));
+vi.mock('../../queues/email.queue.js', () => ({
+  addEmailDispatchJob: vi.fn(),
+  calculateDispatchDelay: vi.fn(),
+  emailQueue: {},
+}));
 vi.mock('../../queues/email-test.queue.js', () => ({ sendTestEmailJob: vi.fn() }));
-vi.mock('../../queues/mvp-page.queue.js', () => ({ runMvpPageJob: vi.fn(), MVP_PAGE_CHANGE_WAIT_MS: 1, MVP_PAGE_PUBLISH_WAIT_MS: 1 }));
+vi.mock('../../queues/mvp-page.queue.js', () => ({
+  runMvpPageJob: vi.fn(),
+  MVP_PAGE_CHANGE_WAIT_MS: 1,
+  MVP_PAGE_PUBLISH_WAIT_MS: 1,
+}));
 vi.mock('../../queues/lot-reservation.queue.js', () => ({
   addLotReservationExpiryJob: vi.fn().mockResolvedValue({ id: 'job' }),
   addPurchaseVerificationJob: vi.fn().mockResolvedValue(true),
@@ -47,10 +72,16 @@ vi.mock('../../queues/discovery.queue.js', () => ({
   addPlatformScanJob: vi.fn(),
   discoveryQueue: {},
 }));
-vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', get: vi.fn(), multi: vi.fn(), disconnect: vi.fn() }, redisStatus: () => 'ready' }));
+vi.mock('../../queues/connection.js', () => ({
+  redisConnection: { status: 'ready', get: vi.fn(), multi: vi.fn(), disconnect: vi.fn() },
+  redisStatus: () => 'ready',
+}));
 const gateway = vi.hoisted(() => ({
   current: {
-    createPaymentIntent: vi.fn(async () => ({ id: 'pi_scan_1', clientSecret: 'pi_scan_1_secret_abc' })),
+    createPaymentIntent: vi.fn(async () => ({
+      id: 'pi_scan_1',
+      clientSecret: 'pi_scan_1_secret_abc',
+    })),
     retrieveClientSecret: vi.fn(),
     cancelPaymentIntent: vi.fn(),
     refund: vi.fn(),
@@ -78,15 +109,26 @@ let studios: Who[];
 let admin: Who;
 
 async function account(email: string): Promise<Who> {
-  const { organization, user } = await createOrganizationWithOwner({ email, passwordHash: 'x', organizationName: `Studio ${++n}` });
+  const { organization, user } = await createOrganizationWithOwner({
+    email,
+    passwordHash: 'x',
+    organizationName: `Studio ${++n}`,
+  });
   const userId = String(user._id);
   const organizationId = String(organization._id);
-  return { userId, organizationId, token: signSessionToken({ userId, organizationId, role: 'owner' }) };
+  return {
+    userId,
+    organizationId,
+    token: signSessionToken({ userId, organizationId, role: 'owner' }),
+  };
 }
 const as = (who: Who) => ({
-  get: (url: string) => request(server).get(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
-  post: (url: string) => request(server).post(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
-  delete: (url: string) => request(server).delete(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
+  get: (url: string) =>
+    request(server).get(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
+  post: (url: string) =>
+    request(server).post(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
+  delete: (url: string) =>
+    request(server).delete(`${PREFIX}${url}`).set('Authorization', `Bearer ${who.token}`),
 });
 const interest = async (who: Who, city = 'Vilnius', niche = 'dental') => {
   const res = await as(who).post('/interests').send({ niche, city });
@@ -108,8 +150,16 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await mongoose.connection.dropDatabase();
-  await Promise.all([Interest.init(), Membership.init(), PlatformScan.init(), Business.init(), Lot.init()]);
-  vi.mocked(addPlatformScanJob).mockReset().mockResolvedValue({ id: 'scan-job' } as never);
+  await Promise.all([
+    Interest.init(),
+    Membership.init(),
+    PlatformScan.init(),
+    Business.init(),
+    Lot.init(),
+  ]);
+  vi.mocked(addPlatformScanJob)
+    .mockReset()
+    .mockResolvedValue({ id: 'scan-job' } as never);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   studios = [];
   for (let i = 0; i < 5; i++) studios.push(await account(`s${i}-${++n}@studio.test`));
@@ -127,7 +177,13 @@ describe('the demand threshold (REV-237)', () => {
     expect(third.status).toBe(201);
     const scans = await PlatformScan.find({}).lean();
     expect(scans).toHaveLength(1);
-    expect(scans[0]).toMatchObject({ niche: 'dental', cityKey: 'vilnius', trigger: 'demand', status: 'QUEUED', demandStudios: 3 });
+    expect(scans[0]).toMatchObject({
+      niche: 'dental',
+      cityKey: 'vilnius',
+      trigger: 'demand',
+      status: 'QUEUED',
+      demandStudios: 3,
+    });
     expect(addPlatformScanJob).toHaveBeenCalledTimes(1);
     expect(addPlatformScanJob).toHaveBeenCalledWith({ scanId: String(scans[0]!._id) });
 
@@ -157,7 +213,12 @@ describe('the demand threshold (REV-237)', () => {
     await finishScan(first._id, {});
     const res = await as(admin).post('/admin/scans').send({ niche: 'dental', city: 'Vilnius' });
     expect(res.status).toBe(201);
-    expect(res.body.data).toMatchObject({ niche: 'dental', city: 'Vilnius', trigger: 'admin', status: 'QUEUED' });
+    expect(res.body.data).toMatchObject({
+      niche: 'dental',
+      city: 'Vilnius',
+      trigger: 'admin',
+      status: 'QUEUED',
+    });
     expect(addPlatformScanJob).toHaveBeenCalledTimes(2);
   });
 
@@ -166,7 +227,10 @@ describe('the demand threshold (REV-237)', () => {
     const first = (await PlatformScan.findOne({}).lean())!;
     await startScan(first._id);
     await finishScan(first._id, {});
-    await PlatformScan.collection.updateOne({ _id: first._id }, { $set: { createdAt: new Date(Date.now() - 8 * DAY) } });
+    await PlatformScan.collection.updateOne(
+      { _id: first._id },
+      { $set: { createdAt: new Date(Date.now() - 8 * DAY) } },
+    );
     await interest(studios[3]!);
     expect(await PlatformScan.countDocuments({})).toBe(2);
   });
@@ -178,7 +242,10 @@ describe('the demand threshold (REV-237)', () => {
     const third = await interest(studios[2]!);
     expect(third.status).toBe(201);
     expect(await Interest.countDocuments({})).toBe(3);
-    expect(await PlatformScan.findOne({}).lean()).toMatchObject({ status: 'FAILED', error: 'Could not queue the scan' });
+    expect(await PlatformScan.findOne({}).lean()).toMatchObject({
+      status: 'FAILED',
+      error: 'Could not queue the scan',
+    });
     // a failed scan does not block the next attempt
     vi.mocked(addPlatformScanJob).mockResolvedValue({ id: 'ok' } as never);
     await interest(studios[3]!);
@@ -197,7 +264,9 @@ describe('the demand threshold (REV-237)', () => {
     expect(await PlatformScan.countDocuments({})).toBe(1);
     expect(addPlatformScanJob).toHaveBeenCalledTimes(1);
     // an admin may try again
-    expect((await as(admin).post('/admin/scans').send({ niche: 'dental', city: 'Vilnius' })).status).toBe(201);
+    expect(
+      (await as(admin).post('/admin/scans').send({ niche: 'dental', city: 'Vilnius' })).status,
+    ).toBe(201);
   });
 
   it('gives the studio that triggers a scan the same answer as one that does not, and shows no scan anywhere', async () => {
@@ -219,7 +288,13 @@ describe('admin scans (REV-237)', () => {
   it('creates a scan, queues the job and lists it newest first with a status filter', async () => {
     const res = await as(admin).post('/admin/scans').send({ niche: 'auto', city: ' Kaunas ' });
     expect(res.status).toBe(201);
-    expect(res.body.data).toMatchObject({ niche: 'auto', city: 'Kaunas', trigger: 'admin', status: 'QUEUED', counts: { found: 0, eligible: 0, audited: 0, skipped: 0, lots: 0 } });
+    expect(res.body.data).toMatchObject({
+      niche: 'auto',
+      city: 'Kaunas',
+      trigger: 'admin',
+      status: 'QUEUED',
+      counts: { found: 0, eligible: 0, audited: 0, skipped: 0, lots: 0 },
+    });
     expect(addPlatformScanJob).toHaveBeenCalledWith({ scanId: res.body.data._id });
     await as(admin).post('/admin/scans').send({ niche: 'dental', city: 'Riga' });
 
@@ -245,7 +320,10 @@ describe('admin scans (REV-237)', () => {
     vi.mocked(addPlatformScanJob).mockRejectedValue(new Error('redis down'));
     const res = await as(admin).post('/admin/scans').send({ niche: 'dental', city: 'Vilnius' });
     expect(res.status).toBe(503);
-    expect(await PlatformScan.findOne({}).lean()).toMatchObject({ status: 'FAILED', error: 'Could not queue the scan' });
+    expect(await PlatformScan.findOne({}).lean()).toMatchObject({
+      status: 'FAILED',
+      error: 'Could not queue the scan',
+    });
   });
 
   it.each([
@@ -259,7 +337,10 @@ describe('admin scans (REV-237)', () => {
   });
 
   it('answers 403 to a studio and 401 without a token', async () => {
-    expect((await as(studios[0]!).post('/admin/scans').send({ niche: 'dental', city: 'Vilnius' })).status).toBe(403);
+    expect(
+      (await as(studios[0]!).post('/admin/scans').send({ niche: 'dental', city: 'Vilnius' }))
+        .status,
+    ).toBe(403);
     expect((await as(studios[0]!).get('/admin/scans')).status).toBe(403);
     expect((await request(server).get(`${PREFIX}/admin/scans`)).status).toBe(401);
   });
@@ -267,21 +348,38 @@ describe('admin scans (REV-237)', () => {
 
 describe('admin open follows the release slots (REV-237)', () => {
   const draftLot = async (domain: string) => {
-    const business = await Business.create({ domain, originalUrl: `https://${domain}`, businessName: 'Slot Co', niche: 'dental', city: 'Vilnius' });
+    const business = await Business.create({
+      domain,
+      originalUrl: `https://${domain}`,
+      businessName: 'Slot Co',
+      niche: 'dental',
+      city: 'Vilnius',
+    });
     const audit = await Audit.create({ businessId: business._id, status: 'COMPLETED' });
-    return createLot({ businessId: business._id, auditId: audit._id, price: { amountCents: 2000, currency: 'EUR', need: 0.6, band: 'B', signals: [] } });
+    return createLot({
+      businessId: business._id,
+      auditId: audit._id,
+      price: { amountCents: 2000, currency: 'EUR', need: 0.6, band: 'B', signals: [] },
+    });
   };
 
   it('opens at a given slot, at the next slot when none is given, and refuses anything else with 400 RELEASE_TIME_NOT_ALLOWED', async () => {
     const lot = await draftLot('slot1.example');
-    for (const releaseAt of ['2099-01-01T10:00:00.000Z', '2099-01-01T09:00:01.000Z', '2099-01-01T09:30:00.000Z', '2020-01-01T09:00:00.000Z']) {
+    for (const releaseAt of [
+      '2099-01-01T10:00:00.000Z',
+      '2099-01-01T09:00:01.000Z',
+      '2099-01-01T09:30:00.000Z',
+      '2020-01-01T09:00:00.000Z',
+    ]) {
       const refused = await as(admin).post(`/admin/lots/${lot._id}/open`).send({ releaseAt });
       expect(refused.status, releaseAt).toBe(400);
       expect(refused.body.error.code).toBe('RELEASE_TIME_NOT_ALLOWED');
     }
     expect((await Lot.findById(lot._id).lean())?.status).toBe('DRAFT');
 
-    const at = await as(admin).post(`/admin/lots/${lot._id}/open`).send({ releaseAt: '2099-01-01T17:00:00.000Z' });
+    const at = await as(admin)
+      .post(`/admin/lots/${lot._id}/open`)
+      .send({ releaseAt: '2099-01-01T17:00:00.000Z' });
     expect(at.status).toBe(200);
     expect(at.body.data).toMatchObject({ status: 'OPEN', releaseAt: '2099-01-01T17:00:00.000Z' });
 
@@ -317,19 +415,33 @@ describe('GET /lots/releases (REV-237)', () => {
       expect(t).toBeGreaterThanOrEqual(Date.now() - 1000);
       expect([9, 17]).toContain(new Date(t).getUTCHours());
     }
-    await Membership.updateOne({ userId: studios[0]!.userId, organizationId: studios[0]!.organizationId }, { role: 'viewer' });
+    await Membership.updateOne(
+      { userId: studios[0]!.userId, organizationId: studios[0]!.organizationId },
+      { role: 'viewer' },
+    );
     expect((await as(studios[0]!).get('/lots/releases')).status).toBe(200);
     expect((await request(server).get(`${PREFIX}/lots/releases`)).status).toBe(401);
   });
 
   it('counts from the clock it is given, on the minute', async () => {
     const app = express();
-    app.use('/lots', requireAuth, requireWriter, createLotRoutes({ store: memoryStore(), now: () => Date.parse('2026-11-29T08:59:30Z') }));
+    app.use(
+      '/lots',
+      requireAuth,
+      requireWriter,
+      createLotRoutes({ store: memoryStore(), now: () => Date.parse('2026-11-29T08:59:30Z') }),
+    );
     app.use(errorHandler);
     const small = await listenOnLoopback(app);
     servers.push(small);
-    const res = await request(small).get('/lots/releases').set('Authorization', `Bearer ${studios[1]!.token}`);
-    expect(res.body.data.next.slice(0, 3)).toEqual(['2026-11-29T09:00:00.000Z', '2026-11-29T17:00:00.000Z', '2026-11-30T09:00:00.000Z']);
+    const res = await request(small)
+      .get('/lots/releases')
+      .set('Authorization', `Bearer ${studios[1]!.token}`);
+    expect(res.body.data.next.slice(0, 3)).toEqual([
+      '2026-11-29T09:00:00.000Z',
+      '2026-11-29T17:00:00.000Z',
+      '2026-11-30T09:00:00.000Z',
+    ]);
   });
 });
 
@@ -341,14 +453,29 @@ describe('a lot before its release slot (REV-237)', () => {
     return { hit: async (key) => counts.set(key, (counts.get(key) ?? 0) + 1).get(key)! };
   };
   const scanLot = async (domain: string, releaseAt: Date) => {
-    const business = await Business.create({ domain, originalUrl: `https://${domain}`, businessName: 'Secret Dental', niche: 'dental', city: 'Vilnius' });
+    const business = await Business.create({
+      domain,
+      originalUrl: `https://${domain}`,
+      businessName: 'Secret Dental',
+      niche: 'dental',
+      city: 'Vilnius',
+    });
     const audit = await Audit.create({ businessId: business._id, status: 'COMPLETED' });
-    const lot = await createLot({ businessId: business._id, auditId: audit._id, price: { amountCents: 2000, currency: 'EUR', need: 0.6, band: 'B', signals: [] } });
+    const lot = await createLot({
+      businessId: business._id,
+      auditId: audit._id,
+      price: { amountCents: 2000, currency: 'EUR', need: 0.6, band: 'B', signals: [] },
+    });
     await transitionLot(lot._id, 'OPEN', { allowedFrom: ['DRAFT'], set: { releaseAt } });
     return lot;
   };
-  const list = (who: Who) => request(small).get('/lots').set('Authorization', `Bearer ${who.token}`);
-  const reserve = (who: Who, id: unknown) => request(small).post(`/lots/${String(id)}/reserve`).set('Authorization', `Bearer ${who.token}`).send({});
+  const list = (who: Who) =>
+    request(small).get('/lots').set('Authorization', `Bearer ${who.token}`);
+  const reserve = (who: Who, id: unknown) =>
+    request(small)
+      .post(`/lots/${String(id)}/reserve`)
+      .set('Authorization', `Bearer ${who.token}`)
+      .send({});
 
   beforeAll(async () => {
     const app = express();
@@ -388,7 +515,9 @@ describe('a lot before its release slot (REV-237)', () => {
     const slot = new Date(Date.now() - 1000);
     await scanLot('one.example', slot);
     await scanLot('two.example', slot);
-    const seen = await Promise.all(studios.map(async (who) => (await list(who)).body.data.items.length));
+    const seen = await Promise.all(
+      studios.map(async (who) => (await list(who)).body.data.items.length),
+    );
     expect(seen).toEqual([2, 2, 2, 2, 2]);
   });
 });

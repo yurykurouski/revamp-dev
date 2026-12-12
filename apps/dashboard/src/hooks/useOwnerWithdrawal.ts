@@ -9,7 +9,14 @@ export type OwnerWithdrawalState =
   | { step: 'loading' }
   | { step: 'invalid' }
   | { step: 'error'; error?: unknown }
-  | { step: 'ready'; view: IOwnerWithdrawalView; busy: boolean; failed: boolean; confirming: boolean; error?: unknown };
+  | {
+      step: 'ready';
+      view: IOwnerWithdrawalView;
+      busy: boolean;
+      failed: boolean;
+      confirming: boolean;
+      error?: unknown;
+    };
 
 /**
  * The flow of the public withdrawal page (REV-258). The token is in the URL fragment: it is read once, then removed from the
@@ -20,11 +27,17 @@ export function useOwnerWithdrawal() {
   const location = useLocation();
   // Captured on the first render: the hash is gone from the address bar a moment later
   const [token] = useState(() => readFragmentToken(location.hash));
-  const [state, setState] = useState<OwnerWithdrawalState>(token ? { step: 'loading' } : { step: 'invalid' });
+  const [state, setState] = useState<OwnerWithdrawalState>(
+    token ? { step: 'loading' } : { step: 'invalid' },
+  );
 
   useEffect(() => {
     try {
-      window.history.replaceState(window.history.state, '', `${location.pathname}${location.search}`);
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${location.pathname}${location.search}`,
+      );
     } catch {
       // The address bar is a convenience; the token is already held
     }
@@ -36,8 +49,15 @@ export function useOwnerWithdrawal() {
     let current = true;
     setState({ step: 'loading' });
     ownerWithdrawalApi.lookup(token).then(
-      (view) => current && setState({ step: 'ready', view, busy: false, failed: false, confirming: false }),
-      (error: unknown) => current && setState(error instanceof ApiError && error.code === 'OWNER_WITHDRAWAL_INVALID' ? { step: 'invalid' } : { step: 'error', error }),
+      (view) =>
+        current && setState({ step: 'ready', view, busy: false, failed: false, confirming: false }),
+      (error: unknown) =>
+        current &&
+        setState(
+          error instanceof ApiError && error.code === 'OWNER_WITHDRAWAL_INVALID'
+            ? { step: 'invalid' }
+            : { step: 'error', error },
+        ),
     );
     return () => {
       current = false;
@@ -47,17 +67,31 @@ export function useOwnerWithdrawal() {
   useEffect(() => load(), [load]);
 
   /** Opens the confirmation: the button only asks, `withdraw` acts */
-  const ask = useCallback(() => setState((current) => (current.step === 'ready' && !current.busy ? { ...current, confirming: true } : current)), []);
-  const cancel = useCallback(() => setState((current) => (current.step === 'ready' ? { ...current, confirming: false } : current)), []);
+  const ask = useCallback(
+    () =>
+      setState((current) =>
+        current.step === 'ready' && !current.busy ? { ...current, confirming: true } : current,
+      ),
+    [],
+  );
+  const cancel = useCallback(
+    () =>
+      setState((current) =>
+        current.step === 'ready' ? { ...current, confirming: false } : current,
+      ),
+    [],
+  );
 
   const withdraw = useCallback(() => {
     if (!token || state.step !== 'ready' || state.busy) return;
     const view = state.view;
     setState({ step: 'ready', view, busy: true, failed: false, confirming: false });
     ownerWithdrawalApi.withdraw(token).then(
-      (done) => setState({ step: 'ready', view: done, busy: false, failed: false, confirming: false }),
+      (done) =>
+        setState({ step: 'ready', view: done, busy: false, failed: false, confirming: false }),
       (error: unknown) => {
-        if (error instanceof ApiError && error.code === 'OWNER_WITHDRAWAL_INVALID') setState({ step: 'invalid' });
+        if (error instanceof ApiError && error.code === 'OWNER_WITHDRAWAL_INVALID')
+          setState({ step: 'invalid' });
         else setState({ step: 'ready', view, busy: false, failed: true, confirming: false, error });
       },
     );

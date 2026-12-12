@@ -12,15 +12,22 @@ export type CapRedis = Pick<Redis, 'incr' | 'expireat' | 'decr'>;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The next 00:00 UTC after `now` */
-export const nextUtcMidnight = (now: Date): Date => new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS + DAY_MS);
+export const nextUtcMidnight = (now: Date): Date =>
+  new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS + DAY_MS);
 
-export const ownerPreviewDayKey = (now: Date): string => `owner-preview:day:${now.toISOString().slice(0, 10)}`;
+export const ownerPreviewDayKey = (now: Date): string =>
+  `owner-preview:day:${now.toISOString().slice(0, 10)}`;
 
-export async function takeOwnerPreviewSlot(redis: CapRedis, limit: number, now: Date): Promise<{ ok: true } | { ok: false; waitingUntil: Date }> {
+export async function takeOwnerPreviewSlot(
+  redis: CapRedis,
+  limit: number,
+  now: Date,
+): Promise<{ ok: true } | { ok: false; waitingUntil: Date }> {
   const key = ownerPreviewDayKey(now);
   const count = await redis.incr(key);
   // The first use of a day sets the expiry: 48 h from the day's start, so the key outlives the day it counts
-  if (count === 1) await redis.expireat(key, Math.floor((nextUtcMidnight(now).getTime() + DAY_MS) / 1000));
+  if (count === 1)
+    await redis.expireat(key, Math.floor((nextUtcMidnight(now).getTime() + DAY_MS) / 1000));
   if (count > limit) {
     await redis.decr(key);
     return { ok: false, waitingUntil: nextUtcMidnight(now) };

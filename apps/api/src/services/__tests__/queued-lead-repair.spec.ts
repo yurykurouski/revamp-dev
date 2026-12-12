@@ -11,7 +11,12 @@ describe('planQueuedLeadRepair (REV-202)', () => {
   });
 
   it('repairs a queued lead with no audit', () => {
-    const plan = planQueuedLeadRepair({ leads: [lead('L1')], latestAuditByLead: new Map(), leadIdsWithJob: new Set(), now });
+    const plan = planQueuedLeadRepair({
+      leads: [lead('L1')],
+      latestAuditByLead: new Map(),
+      leadIdsWithJob: new Set(),
+      now,
+    });
     expect(plan).toEqual([{ leadId: 'L1', reason: 'no_audit' }]);
   });
 
@@ -43,7 +48,12 @@ describe('planQueuedLeadRepair (REV-202)', () => {
 
   it('leaves a lead changed in the last 10 minutes alone: its request may still be running', () => {
     const recent = new Date(now.getTime() - QUEUED_REPAIR_MIN_AGE_MS + 1000);
-    const plan = planQueuedLeadRepair({ leads: [lead('L1', recent)], latestAuditByLead: new Map(), leadIdsWithJob: new Set(), now });
+    const plan = planQueuedLeadRepair({
+      leads: [lead('L1', recent)],
+      latestAuditByLead: new Map(),
+      leadIdsWithJob: new Set(),
+      now,
+    });
     expect(plan).toEqual([]);
   });
 });

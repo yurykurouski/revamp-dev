@@ -33,7 +33,9 @@ export function lotStatusesInto(to: LotStatus): LotStatus[] {
 }
 
 /** A lot that still can change: it holds the business's one live-lot slot (unique index on `live`) */
-export const LOT_LIVE_STATUSES: readonly LotStatus[] = LOT_STATUSES.filter((s) => LOT_TRANSITIONS[s].length > 0);
+export const LOT_LIVE_STATUSES: readonly LotStatus[] = LOT_STATUSES.filter(
+  (s) => LOT_TRANSITIONS[s].length > 0,
+);
 
 /** What a studio's Add lead or import withdraws (the ruling of REV-232); a RESERVED lot is REV-234's case */
 export const LOT_CLAIMABLE_BY_STUDIO: readonly LotStatus[] = ['DRAFT', 'OPEN'];

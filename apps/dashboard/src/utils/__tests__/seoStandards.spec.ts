@@ -4,10 +4,26 @@ import type { IMvpStandards, IStandardsChecks } from '@revamp/shared-types';
 import { seoStandardsView } from '../seoStandards.js';
 
 const original: IStandardsChecks = {
-  https: true, viewport: true, title: true, metaDescription: false, singleH1: false, favicon: true, structuredData: false, openGraph: false,
+  https: true,
+  viewport: true,
+  title: true,
+  metaDescription: false,
+  singleH1: false,
+  favicon: true,
+  structuredData: false,
+  openGraph: false,
 };
 const mvp: IMvpStandards = {
-  checks: { https: false, viewport: true, title: true, metaDescription: true, singleH1: true, favicon: true, structuredData: true, openGraph: true },
+  checks: {
+    https: false,
+    viewport: true,
+    title: true,
+    metaDescription: true,
+    singleH1: true,
+    favicon: true,
+    structuredData: true,
+    openGraph: true,
+  },
   score: 80,
 };
 
@@ -20,7 +36,12 @@ describe('seoStandardsView (REV-118)', () => {
   it('lists every check with its points and both pages, and what the MVP fixed or lost', () => {
     const view = seoStandardsView({ standardsChecks: original }, { standards: mvp })!;
     expect(view.rows.map((row) => row.check)).toEqual([...STANDARDS_CHECKS]);
-    expect(view.rows.find((row) => row.check === 'metaDescription')).toEqual({ check: 'metaDescription', points: 10, original: 'failed', mvp: 'passed' });
+    expect(view.rows.find((row) => row.check === 'metaDescription')).toEqual({
+      check: 'metaDescription',
+      points: 10,
+      original: 'failed',
+      mvp: 'passed',
+    });
     expect(view.originalScore).toBe(60);
     expect(view.mvpScore).toBe(80);
     expect(view.fixed).toEqual(['metaDescription', 'singleH1', 'structuredData', 'openGraph']);
@@ -28,15 +49,21 @@ describe('seoStandardsView (REV-118)', () => {
     expect(view.regressed).toEqual([]);
   });
 
-  it('shows the MVP\'s HTTPS as depending on hosting when its page is ready, never as passed outright', () => {
-    const ready = seoStandardsView({ standardsChecks: { ...original, https: false } }, { standards: { ...mvp, checks: { ...mvp.checks, https: true }, score: 100 } })!;
+  it("shows the MVP's HTTPS as depending on hosting when its page is ready, never as passed outright", () => {
+    const ready = seoStandardsView(
+      { standardsChecks: { ...original, https: false } },
+      { standards: { ...mvp, checks: { ...mvp.checks, https: true }, score: 100 } },
+    )!;
     expect(ready.rows.find((row) => row.check === 'https')?.mvp).toBe('hosting');
     expect(ready.fixed).not.toContain('https');
     expect(ready.rows.find((row) => row.check === 'viewport')?.mvp).toBe('passed');
   });
 
   it('lists a page check the MVP lost', () => {
-    const view = seoStandardsView({ standardsChecks: original }, { standards: { ...mvp, checks: { ...mvp.checks, favicon: false }, score: 70 } })!;
+    const view = seoStandardsView(
+      { standardsChecks: original },
+      { standards: { ...mvp, checks: { ...mvp.checks, favicon: false }, score: 70 } },
+    )!;
     expect(view.regressed).toEqual(['favicon']);
   });
 

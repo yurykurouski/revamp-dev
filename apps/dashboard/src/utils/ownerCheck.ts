@@ -6,7 +6,15 @@ export const OWNER_POLL_LIMIT_MS = 20 * 60 * 1000;
 /** How long a browser remembers the last check it started; the same as the API's default `OWNER_REQUEST_REPEAT_DAYS` */
 export const OWNER_CHECK_KEEP_DAYS = 30;
 
-export type OwnerCheckScreen = 'auditing' | 'auditFailed' | 'pickAddress' | 'waitingConfirmation' | 'confirmed' | 'consented' | 'withdrawn' | 'expired';
+export type OwnerCheckScreen =
+  | 'auditing'
+  | 'auditFailed'
+  | 'pickAddress'
+  | 'waitingConfirmation'
+  | 'confirmed'
+  | 'consented'
+  | 'withdrawn'
+  | 'expired';
 
 /** Which screen the request page draws, a pure function of the API view (the matrix of the REV-259 plan) */
 export function ownerCheckScreen(view: Pick<IOwnerCheckView, 'status'>): OwnerCheckScreen {
@@ -76,7 +84,8 @@ export function ownerCheckPollMs(view: IOwnerCheckView): number | false {
 }
 
 /** The part of a view that decides how the page looks; polling is bounded per key */
-export const ownerStateKey = (view: IOwnerCheckView): string => `${view.status}:${view.preview?.status ?? '-'}`;
+export const ownerStateKey = (view: IOwnerCheckView): string =>
+  `${view.status}:${view.preview?.status ?? '-'}`;
 
 /** A bare domain gets `https://`; the server checks the rest */
 export function normalizeSiteInput(input: string): string {

@@ -1,5 +1,16 @@
 import React from 'react';
-import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Typography,
+} from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/client.js';
 import { useOutboxQuery } from '../../hooks/useSender.js';
@@ -30,7 +41,12 @@ export const OutboxDialog: React.FC<OutboxDialogProps> = ({ leadId, open, onClos
       </DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         <Box>
-          <Chip color="warning" size="small" label={t('email.outbox.simulated')} data-testid="outbox-simulated-chip" />
+          <Chip
+            color="warning"
+            size="small"
+            label={t('email.outbox.simulated')}
+            data-testid="outbox-simulated-chip"
+          />
         </Box>
         {isLoading && <CircularProgress size={24} />}
         {error &&
@@ -39,23 +55,49 @@ export const OutboxDialog: React.FC<OutboxDialogProps> = ({ leadId, open, onClos
               {t('email.outbox.missing')}
             </Alert>
           ) : (
-            <Alert severity="error">{t('email.outbox.loadFailed', { error: error instanceof Error ? error.message : String(error) })}</Alert>
+            <Alert severity="error">
+              {t('email.outbox.loadFailed', {
+                error: error instanceof Error ? error.message : String(error),
+              })}
+            </Alert>
           ))}
         {data && (
           <>
-            <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 0.5 }}>
+            <Box
+              component="dl"
+              sx={{
+                m: 0,
+                display: 'grid',
+                gridTemplateColumns: 'max-content 1fr',
+                columnGap: 2,
+                rowGap: 0.5,
+              }}
+            >
               {(
                 [
                   ['from', data.from],
                   ['to', data.to],
                   ['subject', data.subject],
-                  ['sentAt', formatDate(data.sentAt, language, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
+                  [
+                    'sentAt',
+                    formatDate(data.sentAt, language, {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    }),
+                  ],
                 ] as const
               ).map(([key, value]) => (
                 <React.Fragment key={key}>
-                  <Typography component="dt" variant="body2" sx={{
-                    color: "text.secondary"
-                  }}>
+                  <Typography
+                    component="dt"
+                    variant="body2"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
                     {t(`email.outbox.${key}`)}
                   </Typography>
                   <Typography component="dd" variant="body2" sx={{ m: 0, wordBreak: 'break-word' }}>
@@ -64,7 +106,15 @@ export const OutboxDialog: React.FC<OutboxDialogProps> = ({ leadId, open, onClos
                 </React.Fragment>
               ))}
             </Box>
-            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden', backgroundColor: 'common.white' }}>
+            <Box
+              sx={{
+                border: '1px solid',
+                borderColor: 'divider',
+                borderRadius: 1,
+                overflow: 'hidden',
+                backgroundColor: 'common.white',
+              }}
+            >
               <iframe
                 title={t('email.outbox.frame')}
                 sandbox=""

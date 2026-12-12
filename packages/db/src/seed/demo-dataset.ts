@@ -110,7 +110,12 @@ export interface DemoBusiness extends Extra {
   niche: NicheType;
   city?: string;
   /** REV-224: the demo studio's right to contact it; absent for the opted-out business */
-  contactHold?: { rightId: Types.ObjectId; tenantId: Types.ObjectId; expiresAt: Date; cooldownUntil: Date };
+  contactHold?: {
+    rightId: Types.ObjectId;
+    tenantId: Types.ObjectId;
+    expiresAt: Date;
+    cooldownUntil: Date;
+  };
   optedOutAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -197,9 +202,23 @@ export type DemoCollection =
   | 'suppressedAddresses';
 
 /** Fixed ids: prefix `5eed`, one byte for the collection, then the index */
-const KIND = { lead: 1, audit: 2, mvp: 3, campaign: 4, event: 5, organization: 6, user: 7, membership: 8, business: 9, contactRight: 10, suppressedAddress: 11 } as const;
+const KIND = {
+  lead: 1,
+  audit: 2,
+  mvp: 3,
+  campaign: 4,
+  event: 5,
+  organization: 6,
+  user: 7,
+  membership: 8,
+  business: 9,
+  contactRight: 10,
+  suppressedAddress: 11,
+} as const;
 const demoId = (kind: keyof typeof KIND, n: number) =>
-  new Types.ObjectId(`5eed${KIND[kind].toString(16).padStart(2, '0')}${n.toString(16).padStart(18, '0')}`);
+  new Types.ObjectId(
+    `5eed${KIND[kind].toString(16).padStart(2, '0')}${n.toString(16).padStart(18, '0')}`,
+  );
 
 const SENDER = { name: 'Demo Studio', address: 'hello@demo-studio.test' };
 
@@ -230,20 +249,116 @@ interface LeadSpec {
 }
 
 const LEADS: LeadSpec[] = [
-  { key: 'dental', name: 'Demo Dental Studio', niche: 'dental', city: 'Warsaw', status: 'QUEUED', email: 'hello@dental-studio.test', phone: '+48 22 000 0001', age: 0 },
-  { key: 'auto', name: 'Demo Auto Repair', niche: 'auto', city: 'Vilnius', status: 'AUDIT_FAILED', email: 'service@auto-repair.test', phone: '+370 5 000 0002', age: 1 },
-  { key: 'law', name: 'Demo Law Office', niche: 'legal', city: 'Krakow', status: 'AUDITED', email: 'office@law-office.test', phone: '+48 12 000 0003', age: 2 },
-  { key: 'beauty', name: 'Demo Beauty Salon', niche: 'beauty', city: 'Gdansk', status: 'AUDITED', phone: '+48 58 000 0004', age: 3 },
-  { key: 'fitness', name: 'Demo Fitness Club', niche: 'fitness', city: 'Wroclaw', status: 'NEEDS_APPROVAL', email: 'team@fitness-club.test', phone: '+48 71 000 0005', age: 4 },
-  { key: 'bistro', name: 'Demo Bistro', niche: 'restaurant', city: 'Poznan', status: 'SENT', email: 'chef@bistro.test', phone: '+48 61 000 0006', age: 6 },
-  { key: 'builders', name: 'Demo Builders', niche: 'construction', city: 'Lodz', status: 'OPENED', email: 'info@builders.test', phone: '+48 42 000 0007', age: 8 },
-  { key: 'clinic', name: 'Demo Clinic', niche: 'medical', city: 'Kaunas', status: 'CLICKED', email: 'reception@clinic.test', phone: '+370 37 000 0008', age: 10 },
-  { key: 'realty', name: 'Demo Realty', niche: 'real_estate', city: 'Riga', status: 'ENGAGED', email: 'agents@realty.test', phone: '+371 6 000 0009', age: 12 },
-  { key: 'florist', name: 'Demo Florist', niche: 'other', city: 'Minsk', status: 'UNSUBSCRIBED', email: 'flowers@florist.test', phone: '+375 17 000 0010', age: 14 },
+  {
+    key: 'dental',
+    name: 'Demo Dental Studio',
+    niche: 'dental',
+    city: 'Warsaw',
+    status: 'QUEUED',
+    email: 'hello@dental-studio.test',
+    phone: '+48 22 000 0001',
+    age: 0,
+  },
+  {
+    key: 'auto',
+    name: 'Demo Auto Repair',
+    niche: 'auto',
+    city: 'Vilnius',
+    status: 'AUDIT_FAILED',
+    email: 'service@auto-repair.test',
+    phone: '+370 5 000 0002',
+    age: 1,
+  },
+  {
+    key: 'law',
+    name: 'Demo Law Office',
+    niche: 'legal',
+    city: 'Krakow',
+    status: 'AUDITED',
+    email: 'office@law-office.test',
+    phone: '+48 12 000 0003',
+    age: 2,
+  },
+  {
+    key: 'beauty',
+    name: 'Demo Beauty Salon',
+    niche: 'beauty',
+    city: 'Gdansk',
+    status: 'AUDITED',
+    phone: '+48 58 000 0004',
+    age: 3,
+  },
+  {
+    key: 'fitness',
+    name: 'Demo Fitness Club',
+    niche: 'fitness',
+    city: 'Wroclaw',
+    status: 'NEEDS_APPROVAL',
+    email: 'team@fitness-club.test',
+    phone: '+48 71 000 0005',
+    age: 4,
+  },
+  {
+    key: 'bistro',
+    name: 'Demo Bistro',
+    niche: 'restaurant',
+    city: 'Poznan',
+    status: 'SENT',
+    email: 'chef@bistro.test',
+    phone: '+48 61 000 0006',
+    age: 6,
+  },
+  {
+    key: 'builders',
+    name: 'Demo Builders',
+    niche: 'construction',
+    city: 'Lodz',
+    status: 'OPENED',
+    email: 'info@builders.test',
+    phone: '+48 42 000 0007',
+    age: 8,
+  },
+  {
+    key: 'clinic',
+    name: 'Demo Clinic',
+    niche: 'medical',
+    city: 'Kaunas',
+    status: 'CLICKED',
+    email: 'reception@clinic.test',
+    phone: '+370 37 000 0008',
+    age: 10,
+  },
+  {
+    key: 'realty',
+    name: 'Demo Realty',
+    niche: 'real_estate',
+    city: 'Riga',
+    status: 'ENGAGED',
+    email: 'agents@realty.test',
+    phone: '+371 6 000 0009',
+    age: 12,
+  },
+  {
+    key: 'florist',
+    name: 'Demo Florist',
+    niche: 'other',
+    city: 'Minsk',
+    status: 'UNSUBSCRIBED',
+    email: 'flowers@florist.test',
+    phone: '+375 17 000 0010',
+    age: 14,
+  },
 ];
 
 /** Statuses whose lead has a generated MVP and an email campaign */
-const OUTREACH: LeadStatus[] = ['NEEDS_APPROVAL', 'SENT', 'OPENED', 'CLICKED', 'ENGAGED', 'UNSUBSCRIBED'];
+const OUTREACH: LeadStatus[] = [
+  'NEEDS_APPROVAL',
+  'SENT',
+  'OPENED',
+  'CLICKED',
+  'ENGAGED',
+  'UNSUBSCRIBED',
+];
 const CAMPAIGN_STATUS: Partial<Record<LeadStatus, EmailCampaignStatus>> = {
   NEEDS_APPROVAL: 'NEEDS_APPROVAL',
   SENT: 'DELIVERED',
@@ -256,7 +371,15 @@ const CAMPAIGN_STATUS: Partial<Record<LeadStatus, EmailCampaignStatus>> = {
 const EVENTS: Partial<Record<LeadStatus, AnalyticsEventType[]>> = {
   OPENED: ['open'],
   CLICKED: ['open', 'click', 'pageview', 'scroll_depth', 'dwell_time'],
-  ENGAGED: ['open', 'click', 'pageview', 'scroll_depth', 'dwell_time', 'cta_click', 'booking_intent'],
+  ENGAGED: [
+    'open',
+    'click',
+    'pageview',
+    'scroll_depth',
+    'dwell_time',
+    'cta_click',
+    'booking_intent',
+  ],
   UNSUBSCRIBED: ['open', 'unsubscribe'],
 };
 
@@ -269,7 +392,10 @@ const PALETTES: Palette[] = [
 ];
 
 function standardsOf(checks: Required<IStandardsChecks>): IMvpStandards {
-  return { checks, score: STANDARDS_CHECKS.reduce((sum, c) => sum + (checks[c] ? STANDARDS_POINTS[c] : 0), 0) };
+  return {
+    checks,
+    score: STANDARDS_CHECKS.reduce((sum, c) => sum + (checks[c] ? STANDARDS_POINTS[c] : 0), 0),
+  };
 }
 
 const ORIGINAL_CHECKS: Required<IStandardsChecks> = {
@@ -282,7 +408,13 @@ const ORIGINAL_CHECKS: Required<IStandardsChecks> = {
   structuredData: false,
   openGraph: false,
 };
-const MVP_CHECKS: Required<IStandardsChecks> = { ...ORIGINAL_CHECKS, viewport: true, metaDescription: true, singleH1: true, openGraph: true };
+const MVP_CHECKS: Required<IStandardsChecks> = {
+  ...ORIGINAL_CHECKS,
+  viewport: true,
+  metaDescription: true,
+  singleH1: true,
+  openGraph: true,
+};
 
 function critique(name: string) {
   return {
@@ -291,9 +423,21 @@ function critique(name: string) {
     primaryCtaFound: false,
     datedDesignFactors: ['Fixed-width layout', 'Low-contrast body text'],
     criticalFlaws: [
-      { title: 'No clear call to action', impact: `Visitors of ${name} cannot see how to book.`, recommendation: 'Add one booking button above the fold.' },
-      { title: 'Hard to read on phones', impact: 'Text is tiny and needs zooming on a phone.', recommendation: 'Use a responsive layout with 16px body text.' },
-      { title: 'Contacts buried in the footer', impact: 'The phone number is hard to find.', recommendation: 'Show the phone number in the header.' },
+      {
+        title: 'No clear call to action',
+        impact: `Visitors of ${name} cannot see how to book.`,
+        recommendation: 'Add one booking button above the fold.',
+      },
+      {
+        title: 'Hard to read on phones',
+        impact: 'Text is tiny and needs zooming on a phone.',
+        recommendation: 'Use a responsive layout with 16px body text.',
+      },
+      {
+        title: 'Contacts buried in the footer',
+        impact: 'The phone number is hard to find.',
+        recommendation: 'Show the phone number in the header.',
+      },
     ],
     quickWins: ['Add a viewport meta tag', 'Write a meta description', 'Keep one h1 per page'],
   };
@@ -305,12 +449,20 @@ const TEMPLATE_CRITIQUE = {
   primaryCtaFound: false,
   datedDesignFactors: [],
   criticalFlaws: [
-    { title: 'Design review unavailable', impact: 'The vision model did not answer.', recommendation: 'Retry the audit later.' },
+    {
+      title: 'Design review unavailable',
+      impact: 'The vision model did not answer.',
+      recommendation: 'Retry the audit later.',
+    },
   ],
   quickWins: [],
 };
 
-function page(spec: LeadSpec, theme: IMvpTheme, contacts: { phone: string; email: string }): string {
+function page(
+  spec: LeadSpec,
+  theme: IMvpTheme,
+  contacts: { phone: string; email: string },
+): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -366,7 +518,13 @@ export function buildDemoDataset(
   const at = (ms: number) => new Date(now.getTime() - ms);
   const accountCreated = at(30 * DAY);
   const organizationId = demoId('organization', 1);
-  ds.organizations.push({ _id: organizationId, name: 'Demo Studio', sender: SENDER, createdAt: accountCreated, updatedAt: accountCreated });
+  ds.organizations.push({
+    _id: organizationId,
+    name: 'Demo Studio',
+    sender: SENDER,
+    createdAt: accountCreated,
+    updatedAt: accountCreated,
+  });
   const accounts: { email: string; name: string; role: OrganizationRole }[] = [
     { email: DEMO_OWNER_EMAIL, name: 'Demo Owner', role: 'owner' },
     { email: DEMO_OPERATOR_EMAIL, name: 'Demo Operator', role: 'operator' },
@@ -400,7 +558,10 @@ export function buildDemoDataset(
     const n = i + 1;
     const leadId = demoId('lead', n);
     const auditId = demoId('audit', n);
-    const domain = `${spec.name.toLowerCase().replace(/^demo /, '').replace(/\s+/g, '-')}.test`;
+    const domain = `${spec.name
+      .toLowerCase()
+      .replace(/^demo /, '')
+      .replace(/\s+/g, '-')}.test`;
     const added = at(spec.age * DAY + HOUR);
     const audited = new Date(added.getTime() + 10 * 60_000);
     const isOutreach = OUTREACH.includes(spec.status);
@@ -430,12 +591,24 @@ export function buildDemoDataset(
       city: spec.city,
       ...(optedOut
         ? { optedOutAt: grantedAt }
-        : { contactHold: { rightId, tenantId: organizationId, expiresAt: rightEnds, cooldownUntil: cooldownEnds } }),
+        : {
+            contactHold: {
+              rightId,
+              tenantId: organizationId,
+              expiresAt: rightEnds,
+              cooldownUntil: cooldownEnds,
+            },
+          }),
       createdAt: added,
       updatedAt: added,
     });
     if (optedOut) {
-      if (spec.email) ds.suppressedAddresses.push({ _id: demoId('suppressedAddress', n), hash: hashAddress(spec.email), createdAt: grantedAt });
+      if (spec.email)
+        ds.suppressedAddresses.push({
+          _id: demoId('suppressedAddress', n),
+          hash: hashAddress(spec.email),
+          createdAt: grantedAt,
+        });
     } else {
       ds.contactRights.push({
         _id: rightId,
@@ -466,8 +639,12 @@ export function buildDemoDataset(
       operatorLocale: 'en',
       status: spec.status,
       tags: [DEMO_SEED_TAG],
-      ...(auditDone ? { totalScore: scores.total, siteComplexity: 'ONE_PAGE_BROCHURE', onePageBrochure: true } : {}),
-      ...(spec.status === 'AUDIT_FAILED' ? { auditError: 'The site did not load within 30 seconds (demo data).' } : {}),
+      ...(auditDone
+        ? { totalScore: scores.total, siteComplexity: 'ONE_PAGE_BROCHURE', onePageBrochure: true }
+        : {}),
+      ...(spec.status === 'AUDIT_FAILED'
+        ? { auditError: 'The site did not load within 30 seconds (demo data).' }
+        : {}),
       createdAt: added,
       updatedAt: audited,
     };
@@ -476,7 +653,12 @@ export function buildDemoDataset(
       _id: auditId,
       leadId,
       businessId,
-      status: spec.status === 'QUEUED' ? 'QUEUED' : spec.status === 'AUDIT_FAILED' ? 'FAILED' : 'COMPLETED',
+      status:
+        spec.status === 'QUEUED'
+          ? 'QUEUED'
+          : spec.status === 'AUDIT_FAILED'
+            ? 'FAILED'
+            : 'COMPLETED',
       createdAt: added,
       updatedAt: audited,
     };
@@ -488,26 +670,49 @@ export function buildDemoDataset(
         scores,
         ...(degraded ? {} : { webVitals: { lcp: 3200 + n * 100, cls: 0.18 } }),
         standardsChecks: ORIGINAL_CHECKS,
-        a11ySummary: { violationsCount: 6, contrastIssuesCount: 3, missingAltCount: 2, criticalViolations: [] },
+        a11ySummary: {
+          violationsCount: 6,
+          contrastIssuesCount: 3,
+          missingAltCount: 2,
+          criticalViolations: [],
+        },
         designCritique: degraded ? TEMPLATE_CRITIQUE : critique(spec.name),
         aiFallbackUsed: degraded,
         ...(degraded
           ? {
               measurementErrors: [
-                { measurement: 'performance', message: 'LCP was not reported before the timeout (demo data).' },
-                { measurement: 'design', message: 'The vision model did not answer; the template critique is shown (demo data).' },
+                {
+                  measurement: 'performance',
+                  message: 'LCP was not reported before the timeout (demo data).',
+                },
+                {
+                  measurement: 'design',
+                  message:
+                    'The vision model did not answer; the template critique is shown (demo data).',
+                },
               ],
             }
           : {}),
-        extractedBrandTokens: { primaryColor: '#1f4e79', secondaryColor: '#ffffff', accentColor: '#f2a900', fontFamilies: ['Georgia'] },
-        extractedContacts: { phone: spec.phone, ...(spec.email ? { email: spec.email } : {}), socialLinks: [] },
+        extractedBrandTokens: {
+          primaryColor: '#1f4e79',
+          secondaryColor: '#ffffff',
+          accentColor: '#f2a900',
+          fontFamilies: ['Georgia'],
+        },
+        extractedContacts: {
+          phone: spec.phone,
+          ...(spec.email ? { email: spec.email } : {}),
+          socialLinks: [],
+        },
         extractedContent: {
           language: 'en',
           languageSource: 'html',
           title: spec.name,
           h1: spec.name,
           headings: ['Services', 'Contact'],
-          paragraphs: [`${spec.name} serves customers in ${spec.city}. This text is demo seed data.`],
+          paragraphs: [
+            `${spec.name} serves customers in ${spec.city}. This text is demo seed data.`,
+          ],
           serviceItems: [{ title: 'Consultations' }, { title: 'Appointments' }],
         },
         extractedServices: ['Consultations', 'Appointments'],
@@ -522,13 +727,26 @@ export function buildDemoDataset(
     const mvpId = demoId('mvp', n);
     const campaignId = demoId('campaign', n);
     const slug = `demo-${spec.key}`;
-    const [primary, accent, bg, surface, text] = PALETTES[outreachN++ % PALETTES.length] ?? DEFAULT_PALETTE;
-    const theme: IMvpTheme = { primary, accent, bg, surface, text, fontHeading: "'Poppins', sans-serif", fontBody: "'Inter', sans-serif" };
+    const [primary, accent, bg, surface, text] =
+      PALETTES[outreachN++ % PALETTES.length] ?? DEFAULT_PALETTE;
+    const theme: IMvpTheme = {
+      primary,
+      accent,
+      bg,
+      surface,
+      text,
+      fontHeading: "'Poppins', sans-serif",
+      fontBody: "'Inter', sans-serif",
+    };
     const generated = new Date(audited.getTime() + 20 * 60_000);
     const storageHtmlPath = `v/${slug}/index.html`;
     const fullPreviewUrl = `${endpoint}/${storage.demosBucket}/${storageHtmlPath}`;
     const versionHtml = page(spec, theme, { phone: '{{phone}}', email: '{{email}}' });
-    ds.pages.push({ slug, versionHtml, indexHtml: page(spec, theme, { phone: spec.phone, email: spec.email ?? '' }) });
+    ds.pages.push({
+      slug,
+      versionHtml,
+      indexHtml: page(spec, theme, { phone: spec.phone, email: spec.email ?? '' }),
+    });
 
     ds.mvpProjects.push({
       _id: mvpId,
@@ -545,14 +763,23 @@ export function buildDemoDataset(
       standards: standardsOf(MVP_CHECKS),
       page: versionHtml,
       theme,
-      versions: [{ n: 1, kind: 'generate', model: 'demo-seed', storagePath: `v/${slug}/versions/1.html`, createdAt: generated }],
+      versions: [
+        {
+          n: 1,
+          kind: 'generate',
+          model: 'demo-seed',
+          storagePath: `v/${slug}/versions/1.html`,
+          createdAt: generated,
+        },
+      ],
       createdAt: generated,
       updatedAt: generated,
     });
     Object.assign(lead, { previewUrl: fullPreviewUrl, mvpGeneratedAt: generated });
 
     const status = CAMPAIGN_STATUS[spec.status] as EmailCampaignStatus;
-    const sent = spec.status === 'NEEDS_APPROVAL' ? undefined : new Date(generated.getTime() + DAY / 2);
+    const sent =
+      spec.status === 'NEEDS_APPROVAL' ? undefined : new Date(generated.getTime() + DAY / 2);
     const events = EVENTS[spec.status] ?? [];
     const count = (t: AnalyticsEventType) => events.filter((e) => e === t).length;
     const trackingToken = `demo-token-${spec.key}`;
@@ -587,7 +814,9 @@ export function buildDemoDataset(
       trackingToken,
       requiresManualReview: true,
       ...(sent ? { approvedBy: 'demo-operator', approvedAt: sent, sentAt: sent } : {}),
-      ...(spec.status === 'UNSUBSCRIBED' && sent ? { unsubscribedAt: new Date(sent.getTime() + 2 * HOUR) } : {}),
+      ...(spec.status === 'UNSUBSCRIBED' && sent
+        ? { unsubscribedAt: new Date(sent.getTime() + 2 * HOUR) }
+        : {}),
       metrics: {
         openCount: count('open'),
         clickCount: count('click'),

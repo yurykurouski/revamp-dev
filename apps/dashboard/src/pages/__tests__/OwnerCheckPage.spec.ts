@@ -31,7 +31,11 @@ describe('OwnerCheckPage (REV-259)', () => {
   const api = { render: vi.fn().mockReturnValue('w1'), reset: vi.fn(), remove: vi.fn() };
 
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     useOwnerCheckStore.setState({ lastCheck: null });
     api.render.mockClear();
     vi.mocked(loadTurnstile).mockReset().mockResolvedValue(api);
@@ -54,7 +58,15 @@ describe('OwnerCheckPage (REV-259)', () => {
         React.createElement(
           QueryClientProvider,
           { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
-          React.createElement(ThemeProvider, { theme: getTheme('light') }, React.createElement(MemoryRouter, { initialEntries: ['/check'] }, React.createElement(OwnerCheckPage))),
+          React.createElement(
+            ThemeProvider,
+            { theme: getTheme('light') },
+            React.createElement(
+              MemoryRouter,
+              { initialEntries: ['/check'] },
+              React.createElement(OwnerCheckPage),
+            ),
+          ),
         ),
       );
     });
@@ -70,7 +82,9 @@ describe('OwnerCheckPage (REV-259)', () => {
     expect([...niche.options].map((o) => o.value)).toEqual([...NICHES]);
     expect(niche.value).toBe('other');
     expect(api.render).toHaveBeenCalledTimes(1);
-    const submit = [...container.querySelectorAll('button')].find((b) => b.textContent === en.ownerCheck.submit)!;
+    const submit = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === en.ownerCheck.submit,
+    )!;
     expect(submit).toBeTruthy();
     expect(submit.disabled).toBe(true);
   });
@@ -88,12 +102,16 @@ describe('OwnerCheckPage (REV-259)', () => {
       setNative(city, 'Vilnius');
     });
     await act(async () => api.render.mock.calls[0]![1].callback('tok'));
-    const submit = [...container.querySelectorAll('button')].find((b) => b.textContent === en.ownerCheck.submit)!;
+    const submit = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === en.ownerCheck.submit,
+    )!;
     expect(submit.disabled).toBe(false);
   });
 
   it('shows Checks are not available and no form when the check is closed', async () => {
-    vi.mocked(ownerCheckApi.captcha).mockRejectedValue(new ApiError('no', 503, 'CAPTCHA_NOT_CONFIGURED'));
+    vi.mocked(ownerCheckApi.captcha).mockRejectedValue(
+      new ApiError('no', 503, 'CAPTCHA_NOT_CONFIGURED'),
+    );
     await mount();
     expect(container.textContent).toContain(en.ownerCheck.unavailable);
     expect(container.querySelector('form')).toBeNull();
@@ -104,9 +122,13 @@ describe('OwnerCheckPage (REV-259)', () => {
   it('shows Continue your check of {domain} with Forget when a fresh check is remembered', async () => {
     useOwnerCheckStore.getState().remember('r'.repeat(43), 'old.example');
     await mount();
-    const link = [...container.querySelectorAll('a')].find((a) => a.textContent === en.ownerCheck.continue.replace('{{domain}}', 'old.example'))!;
+    const link = [...container.querySelectorAll('a')].find(
+      (a) => a.textContent === en.ownerCheck.continue.replace('{{domain}}', 'old.example'),
+    )!;
     expect(link.getAttribute('href')).toBe(`/check/r#${'r'.repeat(43)}`);
-    const forget = [...container.querySelectorAll('button')].find((b) => b.textContent === en.ownerCheck.forget)!;
+    const forget = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === en.ownerCheck.forget,
+    )!;
     await act(async () => forget.click());
     expect(container.textContent).not.toContain('old.example');
     expect(useOwnerCheckStore.getState().lastCheck).toBeNull();
@@ -118,14 +140,20 @@ describe('OwnerCheckPage (REV-259)', () => {
   });
 
   it('a 429 on the captcha config reads as a rate limit, not as an unreachable server (REV-259)', async () => {
-    vi.mocked(ownerCheckApi.captcha).mockRejectedValue(new ApiError('slow', 429, 'RATE_LIMITED', { retryAfterSeconds: 120 }));
+    vi.mocked(ownerCheckApi.captcha).mockRejectedValue(
+      new ApiError('slow', 429, 'RATE_LIMITED', { retryAfterSeconds: 120 }),
+    );
     await mount();
-    expect(container.textContent).toContain(en.ownerCheck.errors.rateLimited.replace('{{minutes}}', '2'));
+    expect(container.textContent).toContain(
+      en.ownerCheck.errors.rateLimited.replace('{{minutes}}', '2'),
+    );
     expect(container.textContent).not.toContain(en.ownerCheck.errors.network);
   });
 
   it('an error shown on the form follows a language switch (REV-259)', async () => {
-    vi.spyOn(ownerCheckApi, 'create').mockRejectedValue(new ApiError('slow', 429, 'RATE_LIMITED', { retryAfterSeconds: 120 }));
+    vi.spyOn(ownerCheckApi, 'create').mockRejectedValue(
+      new ApiError('slow', 429, 'RATE_LIMITED', { retryAfterSeconds: 120 }),
+    );
     await mount();
     const setNative = (input: HTMLInputElement, value: string) => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
@@ -136,12 +164,18 @@ describe('OwnerCheckPage (REV-259)', () => {
       setNative(container.querySelector('input[name="city"]') as HTMLInputElement, 'Vilnius');
     });
     await act(async () => api.render.mock.calls[0]![1].callback('tok'));
-    const submit = [...container.querySelectorAll('button')].find((b) => b.textContent === en.ownerCheck.submit)!;
+    const submit = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === en.ownerCheck.submit,
+    )!;
     await act(async () => submit.click());
     await act(async () => new Promise((r) => setTimeout(r, 0)));
-    expect(container.textContent).toContain(en.ownerCheck.errors.rateLimited.replace('{{minutes}}', '2'));
+    expect(container.textContent).toContain(
+      en.ownerCheck.errors.rateLimited.replace('{{minutes}}', '2'),
+    );
     await act(async () => useLanguageStore.getState().setLanguage('pl'));
-    expect(container.textContent).toContain(pl.ownerCheck.errors.rateLimited.replace('{{minutes}}', '2'));
+    expect(container.textContent).toContain(
+      pl.ownerCheck.errors.rateLimited.replace('{{minutes}}', '2'),
+    );
     await act(async () => useLanguageStore.getState().setLanguage('en'));
   });
 

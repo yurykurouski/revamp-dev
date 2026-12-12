@@ -19,12 +19,22 @@ import { TurnstileWidget } from '../owner/TurnstileWidget.js';
 describe('TurnstileWidget (REV-259)', () => {
   let container: HTMLDivElement;
   let root: Root;
-  let api: { render: Mock<TurnstileApi['render']>; reset: Mock<TurnstileApi['reset']>; remove: Mock<TurnstileApi['remove']> };
-  const options = () => api.render.mock.calls[0]![1] as Record<string, (...args: unknown[]) => void> & Record<string, unknown>;
+  let api: {
+    render: Mock<TurnstileApi['render']>;
+    reset: Mock<TurnstileApi['reset']>;
+    remove: Mock<TurnstileApi['remove']>;
+  };
+  const options = () =>
+    api.render.mock.calls[0]![1] as Record<string, (...args: unknown[]) => void> &
+      Record<string, unknown>;
   const flush = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 
   beforeEach(() => {
-    api = { render: vi.fn<TurnstileApi['render']>().mockReturnValue('widget-1'), reset: vi.fn<TurnstileApi['reset']>(), remove: vi.fn<TurnstileApi['remove']>() };
+    api = {
+      render: vi.fn<TurnstileApi['render']>().mockReturnValue('widget-1'),
+      reset: vi.fn<TurnstileApi['reset']>(),
+      remove: vi.fn<TurnstileApi['remove']>(),
+    };
     vi.mocked(loadTurnstile).mockReset().mockResolvedValue(api);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -35,7 +45,13 @@ describe('TurnstileWidget (REV-259)', () => {
     container.remove();
   });
 
-  const mount = async (props: { resetKey?: number; onToken?: (t: string | null) => void; mode?: 'light' | 'dark' } = {}) => {
+  const mount = async (
+    props: {
+      resetKey?: number;
+      onToken?: (t: string | null) => void;
+      mode?: 'light' | 'dark';
+    } = {},
+  ) => {
     const onToken = props.onToken ?? vi.fn();
     const render = (resetKey: number) =>
       act(async () => {
@@ -49,7 +65,13 @@ describe('TurnstileWidget (REV-259)', () => {
       });
     await render(props.resetKey ?? 0);
     await flush();
-    return { onToken, rerender: async (key: number) => { await render(key); await flush(); } };
+    return {
+      onToken,
+      rerender: async (key: number) => {
+        await render(key);
+        await flush();
+      },
+    };
   };
 
   it('renders with the site key, the theme mode and action public-check', async () => {
@@ -57,7 +79,12 @@ describe('TurnstileWidget (REV-259)', () => {
     expect(api.render).toHaveBeenCalledTimes(1);
     const [el, opts] = api.render.mock.calls[0]!;
     expect(el).toBeInstanceOf(HTMLElement);
-    expect(opts).toMatchObject({ sitekey: 'site-key', theme: 'dark', language: 'auto', action: 'public-check' });
+    expect(opts).toMatchObject({
+      sitekey: 'site-key',
+      theme: 'dark',
+      language: 'auto',
+      action: 'public-check',
+    });
   });
 
   it('calls onToken with the token from the callback', async () => {
@@ -95,7 +122,9 @@ describe('TurnstileWidget (REV-259)', () => {
     vi.mocked(loadTurnstile).mockRejectedValueOnce(new Error('blocked'));
     await mount();
     expect(container.textContent).toContain(en.ownerCheck.captcha.loadFailed);
-    const retry = [...container.querySelectorAll('button')].find((b) => b.textContent === en.ownerCheck.captcha.retry)!;
+    const retry = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === en.ownerCheck.captcha.retry,
+    )!;
     expect(retry).toBeTruthy();
     await act(async () => retry.click());
     await flush();

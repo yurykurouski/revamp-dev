@@ -64,15 +64,30 @@ export const Layout: React.FC = () => {
         discovery={discovery.indicator}
         onOpenDiscovery={openDiscovery}
         onOpenShortcuts={() => setShortcutsOpen(true)}
-        account={session ? { name: session.user.name, email: session.user.email, organization: session.organization.name } : undefined}
+        account={
+          session
+            ? {
+                name: session.user.name,
+                email: session.user.email,
+                organization: session.organization.name,
+              }
+            : undefined
+        }
         onSignOut={signOut}
         canWrite={canWrite}
         canManageMembers={canManageMembers}
         isPlatformAdmin={session?.platformAdmin === true}
       />
       <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        <TopBar discovery={discovery.indicator} discoveryNewCount={discovery.newCount} searchRef={searchRef} />
-        <Box component="main" sx={{ flexGrow: 1, px: { xs: 2, md: 3.5 }, py: 3, overflowX: 'auto' }}>
+        <TopBar
+          discovery={discovery.indicator}
+          discoveryNewCount={discovery.newCount}
+          searchRef={searchRef}
+        />
+        <Box
+          component="main"
+          sx={{ flexGrow: 1, px: { xs: 2, md: 3.5 }, py: 3, overflowX: 'auto' }}
+        >
           <ErrorBoundary variant="section" resetKey={pathname}>
             <Suspense fallback={<RouteFallback />}>
               <Outlet />

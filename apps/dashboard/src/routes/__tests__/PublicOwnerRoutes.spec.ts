@@ -35,7 +35,11 @@ describe('public owner routes (REV-259)', () => {
   let container: HTMLDivElement;
   let root: Root;
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     useAuthStore.setState({ session: null });
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -53,7 +57,15 @@ describe('public owner routes (REV-259)', () => {
         React.createElement(
           QueryClientProvider,
           { client: new QueryClient() },
-          React.createElement(ThemeProvider, { theme: getTheme('light') }, React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(RoutedApp))),
+          React.createElement(
+            ThemeProvider,
+            { theme: getTheme('light') },
+            React.createElement(
+              MemoryRouter,
+              { initialEntries: [path] },
+              React.createElement(RoutedApp),
+            ),
+          ),
         ),
       );
     });
@@ -65,10 +77,13 @@ describe('public owner routes (REV-259)', () => {
     ['/check/r#' + 'x'.repeat(43), 'Request page'],
     ['/check/confirm#' + 'x'.repeat(43), 'Confirm page'],
     ['/check/withdraw#' + 'x'.repeat(43), 'Withdraw page'],
-  ])('%s renders its page signed out, never the sign-in page, with no rail', async (path, heading) => {
-    await open(path);
-    expect(container.querySelector('h1')!.textContent).toBe(heading);
-    expect(container.querySelector('nav')).toBeNull();
-    expect(container.querySelector('input[type="password"]')).toBeNull();
-  });
+  ])(
+    '%s renders its page signed out, never the sign-in page, with no rail',
+    async (path, heading) => {
+      await open(path);
+      expect(container.querySelector('h1')!.textContent).toBe(heading);
+      expect(container.querySelector('nav')).toBeNull();
+      expect(container.querySelector('input[type="password"]')).toBeNull();
+    },
+  );
 });

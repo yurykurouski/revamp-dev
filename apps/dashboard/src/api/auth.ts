@@ -21,7 +21,9 @@ export const authApi = {
 
   /** The user, organization and role as they are now (REV-207) */
   async me(): Promise<IAuthContext> {
-    const res = await authFetch(`${API_BASE_URL}/auth/me`, { headers: { Accept: 'application/json' } });
+    const res = await authFetch(`${API_BASE_URL}/auth/me`, {
+      headers: { Accept: 'application/json' },
+    });
     return readDataOrThrow<IAuthContext>(res);
   },
 
@@ -38,7 +40,9 @@ export const authApi = {
 export const invitationApi = {
   /** Public: the token in the link is the secret, so the join page needs no session */
   async preview(token: string): Promise<IInvitationPreview> {
-    const res = await loggedFetch(`${API_BASE_URL}/invitations/${encodeURIComponent(token)}`, { headers: { Accept: 'application/json' } });
+    const res = await loggedFetch(`${API_BASE_URL}/invitations/${encodeURIComponent(token)}`, {
+      headers: { Accept: 'application/json' },
+    });
     return readDataOrThrow<IInvitationPreview>(res);
   },
 
@@ -54,7 +58,9 @@ export const invitationApi = {
 
   /** A signed-in user joins the invited organization; returns the session for it */
   async accept(token: string): Promise<IAuthSession> {
-    const res = await authFetch(`${API_BASE_URL}/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST' });
+    const res = await authFetch(`${API_BASE_URL}/invitations/${encodeURIComponent(token)}/accept`, {
+      method: 'POST',
+    });
     return readDataOrThrow<IAuthSession>(res);
   },
 };

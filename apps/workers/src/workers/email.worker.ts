@@ -1,7 +1,12 @@
 import { Worker, Job, UnrecoverableError } from 'bullmq';
 import type { Types } from 'mongoose';
 import { IEmailDispatchJobData, type EmailCampaignStatus } from '@revamp/shared-types';
-import { LeadOutreachErrorSchema, canTransition, leadStatusesInto, requiresContactRight } from '@revamp/validation';
+import {
+  LeadOutreachErrorSchema,
+  canTransition,
+  leadStatusesInto,
+  requiresContactRight,
+} from '@revamp/validation';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { Lead } from '../models/Lead.model.js';
@@ -36,7 +41,10 @@ const markLeadSent = async (
   reason: string,
 ): Promise<IEmailWorkerResult> => {
   console.warn(`[EmailWorker] ${reason}`);
-  await Lead.findOneAndUpdate(withTenant(tenant, { _id: leadId, status: { $in: leadStatusesInto('SENT') } }), { status: 'SENT' }).exec();
+  await Lead.findOneAndUpdate(
+    withTenant(tenant, { _id: leadId, status: { $in: leadStatusesInto('SENT') } }),
+    { status: 'SENT' },
+  ).exec();
   return {
     success: true,
     alreadySent: true,
@@ -52,7 +60,9 @@ export const createEmailWorker = (): Worker => {
     QUEUE_NAMES.EMAIL_DISPATCH,
     async (job: Job<IEmailDispatchJobData>): Promise<IEmailWorkerResult> => {
       const { campaignId, leadId } = job.data;
-      console.log(`[EmailWorker] Received dispatch job for lead: ${leadId}, campaign: ${campaignId}`);
+      console.log(
+        `[EmailWorker] Received dispatch job for lead: ${leadId}, campaign: ${campaignId}`,
+      );
 
       // 1. Fetch Lead
       const lead = await Lead.findById(leadId).exec();
@@ -77,12 +87,16 @@ export const createEmailWorker = (): Worker => {
 
       // 3. Load the approved campaign. Only the text the operator approved is ever sent: a missing
       // campaign or empty content fails the job instead of sending default copy (REV-61)
-      const campaign = await EmailCampaign.findOne(withTenant(tenant, {
-        $or: [{ _id: campaignId }, { leadId: lead._id }],
-      })).exec();
+      const campaign = await EmailCampaign.findOne(
+        withTenant(tenant, {
+          $or: [{ _id: campaignId }, { leadId: lead._id }],
+        }),
+      ).exec();
 
       if (!campaign) {
-        throw new UnrecoverableError(`No approved EmailCampaign for lead ${leadId}; nothing was sent`);
+        throw new UnrecoverableError(
+          `No approved EmailCampaign for lead ${leadId}; nothing was sent`,
+        );
       }
       if (!campaign.subject?.trim() || !campaign.bodyHtml?.trim()) {
         throw new UnrecoverableError(
@@ -92,7 +106,12 @@ export const createEmailWorker = (): Worker => {
 
       // A retry after the provider accepted the email must not send it again (REV-61)
       if (campaign.status === 'DELIVERED') {
-        return markLeadSent(tenant, lead._id, campaign, 'The email was already sent; finishing the lead update only.');
+        return markLeadSent(
+          tenant,
+          lead._id,
+          campaign,
+          'The email was already sent; finishing the lead update only.',
+        );
       }
 
       // The studio sends under its own sender, read now, so a change after approval applies (REV-221). A studio that
@@ -102,7 +121,13 @@ export const createEmailWorker = (): Worker => {
         const reason = 'Studio has no sender; lead returned to review';
         console.warn(`[EmailWorker] ${reason} (lead ${leadId})`);
         await revertOutreachApproval(lead._id.toString());
-        return { success: false, aborted: true, leadId, campaignId: campaign._id.toString(), reason };
+        return {
+          success: false,
+          aborted: true,
+          leadId,
+          campaignId: campaign._id.toString(),
+          reason,
+        };
       }
 
       // The studio's right to contact the business must still be active now: it may have expired or been ended (an
@@ -110,13 +135,29 @@ export const createEmailWorker = (): Worker => {
       // (that email was recorded while the right was active). The lead goes back to review with the reason; nothing is
       // claimed, recorded or sent (REV-226)
       if (requiresContactRight('SENT')) {
-        const right = lead.businessId ? await findActiveContactRight({ tenantId: tenant, businessId: lead.businessId }, new Date()) : null;
+        const right = lead.businessId
+          ? await findActiveContactRight(
+              { tenantId: tenant, businessId: lead.businessId },
+              new Date(),
+            )
+          : null;
         if (!right) {
-          const reason = 'The right to contact this business ended before the email was sent. Nothing was sent.';
+          const reason =
+            'The right to contact this business ended before the email was sent. Nothing was sent.';
           console.warn(`[EmailWorker] ${reason} (lead ${leadId}); lead returned to review`);
-          const outreachError = LeadOutreachErrorSchema.parse({ code: 'CONTACT_RIGHT_EXPIRED', message: reason, at: new Date() });
+          const outreachError = LeadOutreachErrorSchema.parse({
+            code: 'CONTACT_RIGHT_EXPIRED',
+            message: reason,
+            at: new Date(),
+          });
           await revertOutreachApproval(lead._id.toString(), { outreachError });
-          return { success: false, aborted: true, leadId, campaignId: campaign._id.toString(), reason };
+          return {
+            success: false,
+            aborted: true,
+            leadId,
+            campaignId: campaign._id.toString(),
+            reason,
+          };
         }
       }
 
@@ -132,18 +173,33 @@ export const createEmailWorker = (): Worker => {
       if (await isAddressSuppressed(recipientEmail)) {
         const reason = 'The contact address asked not to be contacted. Nothing was sent.';
         console.warn(`[EmailWorker] Recipient opted out (lead ${leadId}); lead returned to review`);
-        const outreachError = LeadOutreachErrorSchema.parse({ code: 'CONTACT_OPTED_OUT', message: reason, at: new Date() });
+        const outreachError = LeadOutreachErrorSchema.parse({
+          code: 'CONTACT_OPTED_OUT',
+          message: reason,
+          at: new Date(),
+        });
         await revertOutreachApproval(lead._id.toString(), { outreachError });
-        return { success: false, aborted: true, leadId, campaignId: campaign._id.toString(), reason };
+        return {
+          success: false,
+          aborted: true,
+          leadId,
+          campaignId: campaign._id.toString(),
+          reason,
+        };
       }
 
       // 4. Pre-flight DNS MX-Record Validation
-      console.log(`[EmailWorker] Running pre-flight MX validation for recipient: ${recipientEmail}...`);
+      console.log(
+        `[EmailWorker] Running pre-flight MX validation for recipient: ${recipientEmail}...`,
+      );
       const mxResult = await mxValidator.validateRecipientDomain(recipientEmail);
 
       if (!mxResult.valid) {
-        const bounceReason = mxResult.reason || `No routable MX records found for domain ${mxResult.domain}`;
-        console.warn(`[EmailWorker] Pre-flight MX check failed for ${recipientEmail}: ${bounceReason}`);
+        const bounceReason =
+          mxResult.reason || `No routable MX records found for domain ${mxResult.domain}`;
+        console.warn(
+          `[EmailWorker] Pre-flight MX check failed for ${recipientEmail}: ${bounceReason}`,
+        );
 
         await EmailCampaign.findByIdAndUpdate(campaign._id, {
           status: 'BOUNCED',
@@ -166,7 +222,9 @@ export const createEmailWorker = (): Worker => {
         };
       }
 
-      console.log(`[EmailWorker] Recipient domain verified via MX: ${mxResult.mxRecords?.join(', ')}`);
+      console.log(
+        `[EmailWorker] Recipient domain verified via MX: ${mxResult.mxRecords?.join(', ')}`,
+      );
 
       // 5. Claim the campaign atomically, so the email goes out at most once per approval (REV-61)
       const claimed = await EmailCampaign.findOneAndUpdate(
@@ -178,16 +236,29 @@ export const createEmailWorker = (): Worker => {
       if (!claimed) {
         const current = await EmailCampaign.findById(campaign._id).exec();
         if (current?.status === 'DELIVERED') {
-          return markLeadSent(tenant, lead._id, current, 'The email was already sent; finishing the lead update only.');
+          return markLeadSent(
+            tenant,
+            lead._id,
+            current,
+            'The email was already sent; finishing the lead update only.',
+          );
         }
         // SENDING: an earlier attempt claimed it and may have handed it to the provider already
         const reason = `EmailCampaign ${campaign._id.toString()} is ${current?.status ?? 'gone'}, not ${SENDABLE_CAMPAIGN_STATUSES.join('/')}. Not sending it again.`;
         console.warn(`[EmailWorker] ${reason}`);
-        return { success: false, aborted: true, leadId, campaignId: campaign._id.toString(), reason };
+        return {
+          success: false,
+          aborted: true,
+          leadId,
+          campaignId: campaign._id.toString(),
+          reason,
+        };
       }
 
       // 6. Render the message exactly as it would be sent. Nothing is delivered (REV-221): it is recorded in the outbox
-      console.log(`[EmailWorker] Simulating delivery to ${recipientEmail} from ${sender.address}...`);
+      console.log(
+        `[EmailWorker] Simulating delivery to ${recipientEmail} from ${sender.address}...`,
+      );
       const message = simulateDelivery({
         sender,
         to: recipientEmail,
@@ -215,7 +286,9 @@ export const createEmailWorker = (): Worker => {
         { status: 'SENT', updatedAt: now },
       ).exec();
 
-      console.log(`[EmailWorker] Simulated delivery recorded (not sent) for lead ${leadId}; status updated to 'SENT'.`);
+      console.log(
+        `[EmailWorker] Simulated delivery recorded (not sent) for lead ${leadId}; status updated to 'SENT'.`,
+      );
 
       return {
         success: true,

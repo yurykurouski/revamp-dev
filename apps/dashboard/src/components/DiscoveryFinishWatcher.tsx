@@ -3,7 +3,12 @@ import { Alert, Button, IconButton, Snackbar } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { useTranslation } from 'react-i18next';
 import { useDiscoveryStore } from '../store/useDiscoveryStore.js';
-import { DiscoveryFinishAction, discoveryFinishAction, newCandidateCount, useDiscoveryStatusQuery } from '../hooks/useDiscovery.js';
+import {
+  DiscoveryFinishAction,
+  discoveryFinishAction,
+  newCandidateCount,
+  useDiscoveryStatusQuery,
+} from '../hooks/useDiscovery.js';
 
 type Notice = Exclude<DiscoveryFinishAction, 'none'>;
 
@@ -15,7 +20,8 @@ const SEVERITY = { notifyReady: 'success', notifyEmpty: 'info', notifyFailed: 'e
  * until the operator acts, while an empty or failed search hides after a few seconds.
  */
 export const DiscoveryFinishWatcher: React.FC = () => {
-  const { isOpen, open, activeJobId, resultsSeen, notifiedJobId, markJobNotified } = useDiscoveryStore();
+  const { isOpen, open, activeJobId, resultsSeen, notifiedJobId, markJobNotified } =
+    useDiscoveryStore();
   const statusQuery = useDiscoveryStatusQuery(activeJobId);
   const { t } = useTranslation();
   // The kind outlives the open flag so the text doesn't change while the snackbar fades out
@@ -50,7 +56,9 @@ export const DiscoveryFinishWatcher: React.FC = () => {
   };
 
   const message = {
-    notifyReady: t('discovery.backgroundReady', { count: newCandidateCount(statusQuery.data?.result) }),
+    notifyReady: t('discovery.backgroundReady', {
+      count: newCandidateCount(statusQuery.data?.result),
+    }),
     notifyEmpty: t('discovery.backgroundNothingNew'),
     notifyFailed: t('discovery.backgroundFailed'),
   }[notice];
@@ -72,7 +80,9 @@ export const DiscoveryFinishWatcher: React.FC = () => {
         action={
           <>
             <Button color="inherit" size="small" sx={{ fontWeight: 700 }}>
-              {notice === 'notifyReady' ? t('discovery.backgroundReview') : t('discovery.backgroundDetails')}
+              {notice === 'notifyReady'
+                ? t('discovery.backgroundReview')
+                : t('discovery.backgroundDetails')}
             </Button>
             <IconButton
               color="inherit"

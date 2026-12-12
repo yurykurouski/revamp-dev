@@ -37,7 +37,13 @@ describe('useSender (REV-221)', () => {
   };
   const mount = () =>
     act(async () => {
-      root.render(React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(Probe)));
+      root.render(
+        React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(Probe),
+        ),
+      );
     });
   const flush = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 

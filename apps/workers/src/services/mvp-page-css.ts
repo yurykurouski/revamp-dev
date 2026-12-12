@@ -34,10 +34,14 @@ export function checkPageCss(css: string, allowedUrls: ReadonlySet<string>): str
     else if (ACTIVE.test(value)) problems.push(`"${where}" runs or loads something`);
     else {
       for (const url of urlsIn(value)) {
-        if (!allowedUrls.has(url)) problems.push(`"${where}" loads ${url.slice(0, 80)}, which is not one of the site's images`);
+        if (!allowedUrls.has(url))
+          problems.push(
+            `"${where}" loads ${url.slice(0, 80)}, which is not one of the site's images`,
+          );
       }
       // url( without a closing match, e.g. url(x;
-      if (/url\(/i.test(value) && urlsIn(value).length === 0) problems.push(`"${where}" has a malformed url()`);
+      if (/url\(/i.test(value) && urlsIn(value).length === 0)
+        problems.push(`"${where}" has a malformed url()`);
     }
   };
   root.walk((node) => {
@@ -60,7 +64,10 @@ export function checkPageCss(css: string, allowedUrls: ReadonlySet<string>): str
 }
 
 const VAR_TO_KEY = new Map<string, MvpThemeKey>(
-  (Object.entries(MVP_THEME_VARS) as Array<[MvpThemeKey, string]>).map(([key, name]) => [name, key]),
+  (Object.entries(MVP_THEME_VARS) as Array<[MvpThemeKey, string]>).map(([key, name]) => [
+    name,
+    key,
+  ]),
 );
 
 /** The theme variables declared in top-level `:root` rules, the last declaration of each winning; blocks that don't parse are skipped */

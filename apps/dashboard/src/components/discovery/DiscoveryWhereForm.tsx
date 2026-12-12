@@ -42,10 +42,24 @@ export const DiscoveryWhereForm: React.FC<DiscoveryWhereFormProps> = ({ search, 
       onSubmit={search.submit}
       sx={{ flexGrow: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
-      <Box sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto', px: 3, py: 3, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+      <Box
+        sx={{
+          flexGrow: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          px: 3,
+          py: 3,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2.5,
+        }}
+      >
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {t('discovery.subtitle')}
         </Typography>
         {search.formError && <Alert severity="error">{search.formError}</Alert>}
@@ -98,7 +112,7 @@ export const DiscoveryWhereForm: React.FC<DiscoveryWhereFormProps> = ({ search, 
                   </Tooltip>
                 </InputAdornment>
               ),
-            }
+            },
           }}
         />
 
@@ -127,7 +141,11 @@ export const DiscoveryWhereForm: React.FC<DiscoveryWhereFormProps> = ({ search, 
             fullWidth
             required={search.form.niche === 'other'}
             disabled={busy}
-            helperText={search.form.niche === 'other' ? t('discovery.keywordRequiredHelper') : t('discovery.keywordHelper')}
+            helperText={
+              search.form.niche === 'other'
+                ? t('discovery.keywordRequiredHelper')
+                : t('discovery.keywordHelper')
+            }
           />
           <TextField
             label={t('discovery.limitLabel')}
@@ -138,7 +156,7 @@ export const DiscoveryWhereForm: React.FC<DiscoveryWhereFormProps> = ({ search, 
             helperText={t('discovery.limitHelper')}
             sx={{ width: { xs: '100%', sm: 160 }, flexShrink: 0 }}
             slotProps={{
-              htmlInput: { min: 1, max: 100 }
+              htmlInput: { min: 1, max: 100 },
             }}
           />
         </Box>

@@ -12,9 +12,18 @@ import { useDiscoveryStore } from '../../store/useDiscoveryStore.js';
 import { useDiscoverySearch } from '../useDiscoverySearch.js';
 import { renderHook } from './renderHook.js';
 
-const params = { provider: 'osm' as const, niche: 'dental' as const, location: 'Vilnius', keyword: 'orthodontist', limit: 10 };
+const params = {
+  provider: 'osm' as const,
+  niche: 'dental' as const,
+  location: 'Vilnius',
+  keyword: 'orthodontist',
+  limit: 10,
+};
 
-const candidate = (externalId: string, status: IDiscoveryCandidate['status']): IDiscoveryCandidate => ({
+const candidate = (
+  externalId: string,
+  status: IDiscoveryCandidate['status'],
+): IDiscoveryCandidate => ({
   provider: 'osm',
   externalId,
   name: `Business ${externalId}`,
@@ -28,7 +37,10 @@ const completed = (candidates: IDiscoveryCandidate[]): IDiscoveryJobStatus =>
     jobId: 'disc-1',
     state: 'completed',
     params,
-    result: { candidates, counts: { new: 0, existing_lead: 0, duplicate: 0, no_website: 0, invalid: 0 } },
+    result: {
+      candidates,
+      counts: { new: 0, existing_lead: 0, duplicate: 0, no_website: 0, invalid: 0 },
+    },
     error: null,
     attemptsMade: 1,
     createdAt: '2026-09-27T10:00:00.000Z',
@@ -40,7 +52,9 @@ describe('useDiscoverySearch (REV-78, REV-247)', () => {
   let hook: ReturnType<typeof mount> | undefined;
 
   const mount = () =>
-    renderHook(useDiscoverySearch, undefined, (child) => React.createElement(QueryClientProvider, { client }, child));
+    renderHook(useDiscoverySearch, undefined, (child) =>
+      React.createElement(QueryClientProvider, { client }, child),
+    );
   const flush = () =>
     act(async () => {
       await new Promise((r) => setTimeout(r, 0));
@@ -48,15 +62,28 @@ describe('useDiscoverySearch (REV-78, REV-247)', () => {
     });
   const fill = (values: Partial<Record<'location' | 'keyword' | 'limit', string>>) =>
     act(() => {
-      for (const [key, value] of Object.entries(values)) hook!.result.current.setField(key as 'location', value);
+      for (const [key, value] of Object.entries(values))
+        hook!.result.current.setField(key as 'location', value);
     });
-  const submit = () => act(async () => hook!.result.current.submit({ preventDefault: () => {} } as React.FormEvent));
+  const submit = () =>
+    act(async () => hook!.result.current.submit({ preventDefault: () => {} } as React.FormEvent));
   const stubGeolocation = (geolocation: unknown) =>
-    Object.defineProperty(globalThis.navigator, 'geolocation', { value: geolocation, configurable: true });
+    Object.defineProperty(globalThis.navigator, 'geolocation', {
+      value: geolocation,
+      configurable: true,
+    });
 
   beforeEach(() => {
-    useDiscoveryStore.setState({ isOpen: true, activeJobId: null, resultsSeen: false, notifiedJobId: null, importResult: null });
-    client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    useDiscoveryStore.setState({
+      isOpen: true,
+      activeJobId: null,
+      resultsSeen: false,
+      notifiedJobId: null,
+      importResult: null,
+    });
+    client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
   });
 
   afterEach(() => {
@@ -83,12 +110,16 @@ describe('useDiscoverySearch (REV-78, REV-247)', () => {
   });
 
   it('starts the job on a valid submit and makes it the active one', async () => {
-    const start = vi.spyOn(apiClient, 'startDiscovery').mockResolvedValue({ jobId: 'disc-1' } as never);
+    const start = vi
+      .spyOn(apiClient, 'startDiscovery')
+      .mockResolvedValue({ jobId: 'disc-1' } as never);
     vi.spyOn(apiClient, 'getDiscoveryStatus').mockResolvedValue(completed([]));
     hook = mount();
     fill({ location: 'Vilnius', keyword: 'orthodontist', limit: '5' });
     await submit();
-    expect(start).toHaveBeenCalledWith(expect.objectContaining({ location: 'Vilnius', keyword: 'orthodontist', limit: 5 }));
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ location: 'Vilnius', keyword: 'orthodontist', limit: 5 }),
+    );
     expect(useDiscoveryStore.getState().activeJobId).toBe('disc-1');
     expect(hook.result.current.formError).toBeNull();
   });
@@ -104,7 +135,8 @@ describe('useDiscoverySearch (REV-78, REV-247)', () => {
 
   it('fills the location from the detected place', async () => {
     stubGeolocation({
-      getCurrentPosition: (ok: (p: unknown) => void) => ok({ coords: { latitude: 54.7, longitude: 25.3 } }),
+      getCurrentPosition: (ok: (p: unknown) => void) =>
+        ok({ coords: { latitude: 54.7, longitude: 25.3 } }),
     });
     vi.spyOn(apiClient, 'reverseGeocode').mockResolvedValue({ location: 'Vilnius' } as never);
     hook = mount();
@@ -131,21 +163,33 @@ describe('useDiscoverySearch (REV-78, REV-247)', () => {
     expect(hook.result.current.step).toBe('review');
 
     act(() => hook!.result.current.changeSearch());
-    expect(hook.result.current.form).toEqual({ provider: 'osm', niche: 'dental', location: 'Vilnius', keyword: 'orthodontist', limit: '10' });
+    expect(hook.result.current.form).toEqual({
+      provider: 'osm',
+      niche: 'dental',
+      location: 'Vilnius',
+      keyword: 'orthodontist',
+      limit: '10',
+    });
     expect(useDiscoveryStore.getState().activeJobId).toBeNull();
     expect(hook.result.current.step).toBe('where');
   });
 
   it('searches again without the domains already checked', async () => {
-    vi.spyOn(apiClient, 'getDiscoveryStatus').mockResolvedValue(completed([candidate('a', 'new'), candidate('b', 'new')]));
-    const start = vi.spyOn(apiClient, 'startDiscovery').mockResolvedValue({ jobId: 'disc-2' } as never);
+    vi.spyOn(apiClient, 'getDiscoveryStatus').mockResolvedValue(
+      completed([candidate('a', 'new'), candidate('b', 'new')]),
+    );
+    const start = vi
+      .spyOn(apiClient, 'startDiscovery')
+      .mockResolvedValue({ jobId: 'disc-2' } as never);
     useDiscoveryStore.setState({ activeJobId: 'disc-1' });
     hook = mount();
     await flush();
     expect(hook.result.current.againInput?.excludeDomains).toEqual(['a.example', 'b.example']);
 
     await act(async () => hook!.result.current.searchAgain());
-    expect(start).toHaveBeenCalledWith(expect.objectContaining({ excludeDomains: ['a.example', 'b.example'] }));
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ excludeDomains: ['a.example', 'b.example'] }),
+    );
     expect(useDiscoveryStore.getState().activeJobId).toBe('disc-2');
   });
 

@@ -10,27 +10,27 @@
 # Everything binds to 127.0.0.1: nothing is reachable from another machine. Do not use it in production.
 services:
   api:
-    command: ["node", "--inspect=0.0.0.0:9229", "apps/api/dist/index.js"]
+    command: ['node', '--inspect=0.0.0.0:9229', 'apps/api/dist/index.js']
     environment:
       LOG_FORMAT: text
     ports:
-      - "127.0.0.1:${STACK_DEBUG_API_PORT:-9229}:9229"
+      - '127.0.0.1:${STACK_DEBUG_API_PORT:-9229}:9229'
 
   workers:
-    command: ["node", "--inspect=0.0.0.0:9229", "apps/workers/dist/index.js"]
+    command: ['node', '--inspect=0.0.0.0:9229', 'apps/workers/dist/index.js']
     environment:
       LOG_FORMAT: text
     ports:
-      - "127.0.0.1:${STACK_DEBUG_WORKERS_PORT:-9230}:9229"
+      - '127.0.0.1:${STACK_DEBUG_WORKERS_PORT:-9230}:9229'
 
   mongo:
     ports:
-      - "127.0.0.1:${STACK_DEBUG_MONGO_PORT:-27018}:27017"
+      - '127.0.0.1:${STACK_DEBUG_MONGO_PORT:-27018}:27017'
 
   redis:
     ports:
-      - "127.0.0.1:${STACK_DEBUG_REDIS_PORT:-6380}:6379"
+      - '127.0.0.1:${STACK_DEBUG_REDIS_PORT:-6380}:6379'
 
   minio:
     ports:
-      - "127.0.0.1:${STACK_DEBUG_MINIO_PORT:-9100}:9000"
+      - '127.0.0.1:${STACK_DEBUG_MINIO_PORT:-9100}:9000'

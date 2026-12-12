@@ -14,14 +14,14 @@ name: revamp-prod
 # same from docker/compose/data-services.yml; an exception (`cap_add`, a missing `read_only`, root) is commented where
 # it is made and listed in the README container table.
 x-hardening: &hardening
-  security_opt: ["no-new-privileges:true"]
+  security_opt: ['no-new-privileges:true']
   cap_drop: [ALL]
 
 x-logging: &logging
-  driver: "json-file"
+  driver: 'json-file'
   options:
-    max-size: "20m"
-    max-file: "5"
+    max-size: '20m'
+    max-file: '5'
 
 x-app-secrets: &app-secrets
   JWT_SECRET_FILE: /run/secrets/jwt_secret
@@ -50,7 +50,7 @@ services:
     secrets: [mongo_app_password]
     networks: [data]
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "db.adminCommand('ping')"]
+      test: ['CMD', 'mongosh', '--quiet', '--norc', '--eval', "db.adminCommand('ping')"]
       interval: 10s
       timeout: 20s
       retries: 10
@@ -68,7 +68,7 @@ services:
     extends: { file: docker/compose/data-services.yml, service: mongo-init }
     container_name: revamp-prod-mongo-init
     # Root, as the mongo image's user, with no capability: the password files are world-readable (mode 444)
-    network_mode: "service:mongo"
+    network_mode: 'service:mongo'
     depends_on:
       mongo:
         condition: service_healthy
@@ -104,7 +104,11 @@ services:
         exec redis-server /tmp/redis.conf --appendonly yes --maxmemory 96mb --maxmemory-policy noeviction
     networks: [data]
     healthcheck:
-      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -q PONG']
+      test:
+        [
+          'CMD-SHELL',
+          'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -q PONG',
+        ]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -130,7 +134,7 @@ services:
         condition: service_completed_successfully
     secrets: [s3_access_key, s3_secret_key]
     environment:
-      MINIO_BROWSER: "off"
+      MINIO_BROWSER: 'off'
     entrypoint:
       - /bin/sh
       - -c
@@ -155,7 +159,7 @@ services:
   minio-init:
     extends: { file: docker/compose/data-services.yml, service: minio-init }
     container_name: revamp-prod-minio-init
-    restart: "no"
+    restart: 'no'
     depends_on:
       minio:
         condition: service_healthy
@@ -181,7 +185,7 @@ services:
       # (`node scripts/docker-images.mjs base`); a local build runs `npm run docker:base` first. There is no base
       # service here: the server only pulls, and `docker compose pull` fails on a service that is built only.
       additional_contexts:
-        base: "docker-image://${REVAMP_BASE_ALPINE:-revamp-node-base:alpine-local}"
+        base: 'docker-image://${REVAMP_BASE_ALPINE:-revamp-node-base:alpine-local}'
       labels:
         # Links the GHCR package to the repository (it inherits the repository's access)
         org.opencontainers.image.source: https://github.com/yurykurouski/Revamp-dev
@@ -202,7 +206,7 @@ services:
       # REV-220: the secrets reach the app as Docker secret files (deploy.sh writes them from .env.production)
       <<: *app-secrets
       # REV-254: nginx is the one proxy in front of the API and sets X-Forwarded-For; the per-IP limits need the client's IP
-      TRUST_PROXY_HOPS: "1"
+      TRUST_PROXY_HOPS: '1'
     depends_on:
       mongo-init:
         condition: service_completed_successfully
@@ -211,7 +215,7 @@ services:
       minio-init:
         condition: service_completed_successfully
     expose:
-      - "4000"
+      - '4000'
     networks:
       - revamp-prod-net
       - data
@@ -221,7 +225,13 @@ services:
         limits:
           memory: 384M
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:4000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
       interval: 15s
       timeout: 10s
       retries: 3
@@ -232,7 +242,7 @@ services:
       context: .
       dockerfile: apps/workers/Dockerfile
       additional_contexts:
-        base: "docker-image://${REVAMP_BASE_BOOKWORM:-revamp-node-base:bookworm-local}"
+        base: 'docker-image://${REVAMP_BASE_BOOKWORM:-revamp-node-base:bookworm-local}'
       labels:
         # Links the GHCR package to the repository (it inherits the repository's access)
         org.opencontainers.image.source: https://github.com/yurykurouski/Revamp-dev
@@ -270,7 +280,7 @@ services:
       context: .
       dockerfile: apps/dashboard/Dockerfile
       additional_contexts:
-        base: "docker-image://${REVAMP_BASE_ALPINE:-revamp-node-base:alpine-local}"
+        base: 'docker-image://${REVAMP_BASE_ALPINE:-revamp-node-base:alpine-local}'
       labels:
         # Links the GHCR package to the repository (it inherits the repository's access)
         org.opencontainers.image.source: https://github.com/yurykurouski/Revamp-dev
@@ -283,7 +293,7 @@ services:
     tmpfs: [/tmp]
     restart: always
     expose:
-      - "8080"
+      - '8080'
     networks:
       - revamp-prod-net
     deploy:
@@ -291,10 +301,10 @@ services:
         limits:
           memory: 64M
     logging:
-      driver: "json-file"
+      driver: 'json-file'
       options:
-        max-size: "10m"
-        max-file: "3"
+        max-size: '10m'
+        max-file: '3'
 
   nginx:
     image: nginx:1.30.9-alpine
@@ -314,14 +324,14 @@ services:
       - /etc/nginx/conf.d
     restart: always
     ports:
-      - "80:80"
-      - "443:443"
+      - '80:80'
+      - '443:443'
     environment:
       # The server names are rendered into the config by the image's template step (deploy/nginx/templates). deploy.sh
       # exports them from .env.production and refuses to deploy without them.
       DASHBOARD_HOST: ${DASHBOARD_HOST:-}
       FILES_HOST: ${FILES_HOST:-}
-      NGINX_ENVSUBST_FILTER: "^(DASHBOARD_HOST|FILES_HOST)$$"
+      NGINX_ENVSUBST_FILTER: '^(DASHBOARD_HOST|FILES_HOST)$$'
     volumes:
       - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./deploy/nginx/templates:/etc/nginx/templates:ro
@@ -339,7 +349,7 @@ services:
     # REV-270: the config is valid and the loopback health server of deploy/nginx/nginx.conf answers (nginx -t also
     # catches a certificate file that went missing)
     healthcheck:
-      test: ["CMD-SHELL", "nginx -t -q && wget -q -O /dev/null http://127.0.0.1:8081/healthz"]
+      test: ['CMD-SHELL', 'nginx -t -q && wget -q -O /dev/null http://127.0.0.1:8081/healthz']
       interval: 15s
       timeout: 10s
       retries: 3
@@ -372,7 +382,7 @@ services:
     # REV-270: the loop touches /tmp/certbot-heartbeat after every attempt, successful or not (a failed renewal shows in the
     # logs; the container is alive). The healthcheck passes while the file is younger than 13 h (12 h sleep + the renewal).
     healthcheck:
-      test: ["CMD-SHELL", "find /tmp/certbot-heartbeat -mmin -780 | grep -q ."]
+      test: ['CMD-SHELL', 'find /tmp/certbot-heartbeat -mmin -780 | grep -q .']
       interval: 15m
       timeout: 10s
       retries: 3

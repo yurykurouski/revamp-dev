@@ -58,7 +58,9 @@ describe('EmailTestWorker (REV-60, REV-221)', () => {
   it('refuses a job without a valid tenantId before rendering anything (REV-210)', async () => {
     createEmailTestWorker();
     for (const tenantId of [undefined, 'nope']) {
-      await expect(capturedProcessor!({ id: 'j', data: { ...data, tenantId } })).rejects.toThrow(/no valid tenantId/);
+      await expect(capturedProcessor!({ id: 'j', data: { ...data, tenantId } })).rejects.toThrow(
+        /no valid tenantId/,
+      );
     }
     expect(loadStudioSender).not.toHaveBeenCalled();
   });

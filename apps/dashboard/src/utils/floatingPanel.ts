@@ -35,11 +35,17 @@ export function clampPanelPosition(position: PanelPosition, bounds: PanelBounds)
 
 /** The top-right corner, where the panel starts and where "reset position" puts it back */
 export function defaultPanelPosition(bounds: PanelBounds): PanelPosition {
-  return clampPanelPosition({ x: bounds.areaWidth - bounds.panelWidth - PANEL_MARGIN, y: PANEL_MARGIN }, bounds);
+  return clampPanelPosition(
+    { x: bounds.areaWidth - bounds.panelWidth - PANEL_MARGIN, y: PANEL_MARGIN },
+    bounds,
+  );
 }
 
 /** Where the panel is shown: the operator's position kept in bounds, or the default corner */
-export function resolvePanelPosition(position: PanelPosition | null, bounds: PanelBounds): PanelPosition {
+export function resolvePanelPosition(
+  position: PanelPosition | null,
+  bounds: PanelBounds,
+): PanelPosition {
   return position ? clampPanelPosition(position, bounds) : defaultPanelPosition(bounds);
 }
 
@@ -63,7 +69,10 @@ export function nudgePanelPosition(
   const direction = KEY_DIRECTIONS[key];
   if (!direction) return null;
   const step = large ? PANEL_KEY_STEP_LARGE : PANEL_KEY_STEP;
-  return clampPanelPosition({ x: position.x + direction.x * step, y: position.y + direction.y * step }, bounds);
+  return clampPanelPosition(
+    { x: position.x + direction.x * step, y: position.y + direction.y * step },
+    bounds,
+  );
 }
 
 /** What the panel remembers for the browser session */
@@ -72,14 +81,18 @@ export interface FloatingPanelState {
   collapsed: boolean;
 }
 
-const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
 
 /** Reads a remembered state; anything malformed falls back to the default corner, expanded */
 export function parsePanelState(raw: string | null): FloatingPanelState {
   const fallback: FloatingPanelState = { position: null, collapsed: false };
   if (!raw) return fallback;
   try {
-    const value = JSON.parse(raw) as { position?: { x?: unknown; y?: unknown } | null; collapsed?: unknown };
+    const value = JSON.parse(raw) as {
+      position?: { x?: unknown; y?: unknown } | null;
+      collapsed?: unknown;
+    };
     const position =
       value.position && isFiniteNumber(value.position.x) && isFiniteNumber(value.position.y)
         ? { x: value.position.x, y: value.position.y }

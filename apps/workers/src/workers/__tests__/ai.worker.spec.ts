@@ -43,7 +43,15 @@ vi.mock('bullmq', () => {
 
 const PHONE = '+48 22 542 18 04';
 const EMAIL = 'info@smile.pl';
-const THEME = { primary: '#0a5c8a', accent: '#f2a900', bg: '#ffffff', surface: '#f5f7fa', text: '#111111', fontHeading: 'serif', fontBody: 'sans-serif' };
+const THEME = {
+  primary: '#0a5c8a',
+  accent: '#f2a900',
+  bg: '#ffffff',
+  surface: '#f5f7fa',
+  text: '#111111',
+  fontHeading: 'serif',
+  fontBody: 'sans-serif',
+};
 const PAGE = '<!DOCTYPE html><html lang="pl"></html>';
 
 const lead = {
@@ -61,9 +69,27 @@ const audit = {
   leadId: 'lead-123',
   extractedServices: ['Implanty'],
   extractedContacts: { phone: PHONE, address: 'ul. Topiel 11, Warszawa', socialLinks: [] },
-  extractedBrandTokens: { primaryColor: '#0a5c8a', secondaryColor: '#ffffff', accentColor: '#f2a900', fontFamilies: [] },
-  extractedContent: { language: 'pl', h1: 'Gabinet', headings: [], paragraphs: ['Leczymy z troską.'], serviceItems: [], navItems: [], testimonials: [], images: [] },
-  screenshotUrls: { desktopOriginal: 'http://s3/desktop.webp', mobileOriginal: 'http://s3/mobile.webp', desktopFull: 'http://s3/desktop-full.webp' },
+  extractedBrandTokens: {
+    primaryColor: '#0a5c8a',
+    secondaryColor: '#ffffff',
+    accentColor: '#f2a900',
+    fontFamilies: [],
+  },
+  extractedContent: {
+    language: 'pl',
+    h1: 'Gabinet',
+    headings: [],
+    paragraphs: ['Leczymy z troską.'],
+    serviceItems: [],
+    navItems: [],
+    testimonials: [],
+    images: [],
+  },
+  screenshotUrls: {
+    desktopOriginal: 'http://s3/desktop.webp',
+    mobileOriginal: 'http://s3/mobile.webp',
+    desktopFull: 'http://s3/desktop-full.webp',
+  },
 };
 
 const okResult = {
@@ -78,7 +104,10 @@ const okResult = {
 };
 
 const generate = vi.fn();
-const job = (data: Record<string, unknown> = {}) => ({ id: 'job-1', data: { leadId: 'lead-123', tenantId: TENANT, auditId: 'audit-456', ...data } });
+const job = (data: Record<string, unknown> = {}) => ({
+  id: 'job-1',
+  data: { leadId: 'lead-123', tenantId: TENANT, auditId: 'audit-456', ...data },
+});
 
 describe('AiWorker on the model-designed page (REV-138)', () => {
   beforeEach(() => {
@@ -86,14 +115,21 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
     capturedProcessor = null;
     createAiWorker();
     vi.mocked(Lead.findById).mockReturnValue({ exec: vi.fn().mockResolvedValue(lead) } as any);
-    vi.mocked(Lead.findOneAndUpdate).mockReturnValue({ exec: vi.fn().mockResolvedValue(lead) } as any);
+    vi.mocked(Lead.findOneAndUpdate).mockReturnValue({
+      exec: vi.fn().mockResolvedValue(lead),
+    } as any);
     vi.mocked(findGenerationAudit).mockResolvedValue(audit as any);
     generate.mockResolvedValue(okResult);
     vi.mocked(defaultPageGenerator).mockReturnValue({ generate } as any);
     vi.mocked(MvpPageGenerator).mockImplementation(function () {
       return { generate } as any;
     } as any);
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }));
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue({ ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }),
+    );
   });
 
   afterEach(() => {
@@ -106,12 +142,20 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
   });
 
   it('asks the model for the page with the brief and the full desktop capture, then dispatches the deploy job with it', async () => {
-    const result = await capturedProcessor!(job({ forceRegenerate: true, previousStatus: 'NEEDS_APPROVAL' }));
+    const result = await capturedProcessor!(
+      job({ forceRegenerate: true, previousStatus: 'NEEDS_APPROVAL' }),
+    );
 
-    expect(fetch).toHaveBeenCalledWith('http://s3/desktop-full.webp', { signal: expect.any(AbortSignal) });
+    expect(fetch).toHaveBeenCalledWith('http://s3/desktop-full.webp', {
+      signal: expect.any(AbortSignal),
+    });
     const input = generate.mock.calls[0]![0];
     expect(input.screenshot).toEqual(Buffer.from([1, 2, 3]));
-    expect(input.brief.business).toMatchObject({ name: 'Smile Dental', niche: 'dental', city: 'Warszawa' });
+    expect(input.brief.business).toMatchObject({
+      name: 'Smile Dental',
+      niche: 'dental',
+      city: 'Warszawa',
+    });
     expect(input.brief.placeholders).toEqual(['phone', 'email', 'address', 'booking']);
     const prompt = JSON.stringify(input.brief);
     for (const contact of [PHONE, EMAIL, 'ul. Topiel 11']) expect(prompt).not.toContain(contact);
@@ -122,7 +166,13 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
       auditId: 'audit-456',
       forceRegenerate: true,
       previousStatus: 'NEEDS_APPROVAL',
-      page: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), html: PAGE, theme: THEME, grounding: okResult.grounding, kind: 'generate' },
+      page: {
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        html: PAGE,
+        theme: THEME,
+        grounding: okResult.grounding,
+        kind: 'generate',
+      },
       generationSource: { provider: 'claude-cli', modelUsed: 'claude-cli:sonnet' },
     });
     expect(result).toMatchObject({ success: true, attempts: 1 });
@@ -130,7 +180,10 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
 
   it('moves the lead to GENERATING through the state machine', async () => {
     await capturedProcessor!(job());
-    expect(vi.mocked(Lead.findOneAndUpdate).mock.calls[0]![0]).toMatchObject({ _id: 'lead-123', status: { $in: expect.arrayContaining(['AUDITED']) } });
+    expect(vi.mocked(Lead.findOneAndUpdate).mock.calls[0]![0]).toMatchObject({
+      _id: 'lead-123',
+      status: { $in: expect.arrayContaining(['AUDITED']) },
+    });
   });
 
   it('generates text-only when the capture cannot be loaded', async () => {
@@ -142,7 +195,10 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
 
   it("builds a generator for the operator's provider and model and records both", async () => {
     await capturedProcessor!(job({ provider: 'anthropic', model: 'claude-opus-5-5' }));
-    expect(MvpPageGenerator).toHaveBeenCalledWith({ provider: 'anthropic', model: 'claude-opus-5-5' });
+    expect(MvpPageGenerator).toHaveBeenCalledWith({
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+    });
     expect(defaultPageGenerator).not.toHaveBeenCalled();
     expect(vi.mocked(addDeployJob).mock.calls[0]![0].generationSource).toEqual({
       provider: 'claude-cli',
@@ -152,19 +208,34 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
     });
   });
 
-  it.each(['invalid_page', 'not_configured'] as const)('fails for good with MVP_PAGE_UNAVAILABLE on %s', async (reason) => {
-    generate.mockResolvedValue({ ok: false, reason, message: `the model said no (${reason})`, answers: [], modelUsed: 'm' });
-    const error = await capturedProcessor!(job()).catch((e: unknown) => e);
-    expect(error).toMatchObject({
-      name: 'MvpPageUnavailableError',
-      failure: { code: 'MVP_PAGE_UNAVAILABLE', reason, message: `the model said no (${reason})` },
-    });
-    expect((error as { failure: { at: unknown } }).failure.at).toBeInstanceOf(Date);
-    expect(addDeployJob).not.toHaveBeenCalled();
-  });
+  it.each(['invalid_page', 'not_configured'] as const)(
+    'fails for good with MVP_PAGE_UNAVAILABLE on %s',
+    async (reason) => {
+      generate.mockResolvedValue({
+        ok: false,
+        reason,
+        message: `the model said no (${reason})`,
+        answers: [],
+        modelUsed: 'm',
+      });
+      const error = await capturedProcessor!(job()).catch((e: unknown) => e);
+      expect(error).toMatchObject({
+        name: 'MvpPageUnavailableError',
+        failure: { code: 'MVP_PAGE_UNAVAILABLE', reason, message: `the model said no (${reason})` },
+      });
+      expect((error as { failure: { at: unknown } }).failure.at).toBeInstanceOf(Date);
+      expect(addDeployJob).not.toHaveBeenCalled();
+    },
+  );
 
   it('throws a plain error on call_failed, so BullMQ tries the job again', async () => {
-    generate.mockResolvedValue({ ok: false, reason: 'call_failed', message: 'timed out', answers: [], modelUsed: 'm' });
+    generate.mockResolvedValue({
+      ok: false,
+      reason: 'call_failed',
+      message: 'timed out',
+      answers: [],
+      modelUsed: 'm',
+    });
     const error = await capturedProcessor!(job()).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).name).not.toBe('UnrecoverableError');
@@ -172,7 +243,9 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
   });
 
   it('skips a lead that was rejected or moved on, without calling the model (REV-62)', async () => {
-    vi.mocked(Lead.findOneAndUpdate).mockReturnValue({ exec: vi.fn().mockResolvedValue(null) } as any);
+    vi.mocked(Lead.findOneAndUpdate).mockReturnValue({
+      exec: vi.fn().mockResolvedValue(null),
+    } as any);
     const result = await capturedProcessor!(job());
     expect(result).toMatchObject({ success: false, skipped: true });
     expect(generate).not.toHaveBeenCalled();
@@ -180,7 +253,9 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
 
   it('fails when the lead is missing or has no completed audit (REV-55)', async () => {
     vi.mocked(findGenerationAudit).mockResolvedValue(null as any);
-    await expect(capturedProcessor!(job())).rejects.toThrow('No completed audit found for lead lead-123');
+    await expect(capturedProcessor!(job())).rejects.toThrow(
+      'No completed audit found for lead lead-123',
+    );
     vi.mocked(Lead.findById).mockReturnValue({ exec: vi.fn().mockResolvedValue(null) } as any);
     await expect(capturedProcessor!(job())).rejects.toThrow('Lead lead-123 not found');
   });
@@ -210,14 +285,19 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
       generate.mockResolvedValue({ ...okResult, review: { outcome: 'rejected', problems: [] } });
       const result = await capturedProcessor!(job());
       expect(result).toMatchObject({ success: true, review: 'rejected' });
-      expect(vi.mocked(addDeployJob).mock.calls[0]![0].page).toMatchObject({ html: PAGE, theme: THEME });
+      expect(vi.mocked(addDeployJob).mock.calls[0]![0].page).toMatchObject({
+        html: PAGE,
+        theme: THEME,
+      });
     });
   });
 
   describe('design changes (REV-162)', () => {
     const changes = [{ change: 'Moved the services up', reason: 'Visitors see the offer first.' }];
     const withLead = (extra: Record<string, unknown>) =>
-      vi.mocked(Lead.findById).mockReturnValue({ exec: vi.fn().mockResolvedValue({ ...lead, ...extra }) } as any);
+      vi
+        .mocked(Lead.findById)
+        .mockReturnValue({ exec: vi.fn().mockResolvedValue({ ...lead, ...extra }) } as any);
 
     it("uses the job's locale over the lead's", async () => {
       withLead({ operatorLocale: 'pl' });

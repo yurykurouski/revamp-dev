@@ -19,7 +19,9 @@ export async function refundPaymentIntent(
   secretKey: string | undefined = env.STRIPE_SECRET_KEY,
 ): Promise<RefundOutcome> {
   if (!secretKey) {
-    console.error(`[Purchase] reservation ${reservationId} needs a refund but the workers have no Stripe key`);
+    console.error(
+      `[Purchase] reservation ${reservationId} needs a refund but the workers have no Stripe key`,
+    );
     return 'not_configured';
   }
   const reservation = await LotReservation.findById(reservationId);
@@ -39,11 +41,15 @@ export async function refundPaymentIntent(
     });
   let refund: { id: string; status: string | null };
   try {
-    refund = await stripe.refunds.create({ payment_intent: paymentIntentId }, { idempotencyKey: `refund-${reservationId}` });
+    refund = await stripe.refunds.create(
+      { payment_intent: paymentIntentId },
+      { idempotencyKey: `refund-${reservationId}` },
+    );
   } catch (error) {
     // After Stripe's 24 h idempotency window a retry finds the charge already refunded: finish with the refund that exists
     if ((error as { code?: unknown } | null)?.code !== 'charge_already_refunded') throw error;
-    const refunds = (await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100 })).data;
+    const refunds = (await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100 }))
+      .data;
     const existing = refunds.find((r) => r.status === 'succeeded');
     if (existing) {
       await markRefunded(reservation._id, existing.id);

@@ -38,7 +38,10 @@ export interface SeoStandardsView {
   regressed: StandardsCheck[];
 }
 
-const state = (checks: Partial<IStandardsChecks> | undefined, check: StandardsCheck): CheckState => {
+const state = (
+  checks: Partial<IStandardsChecks> | undefined,
+  check: StandardsCheck,
+): CheckState => {
   const value = checks?.[check];
   return value === true ? 'passed' : value === false ? 'failed' : 'unknown';
 };
@@ -67,10 +70,24 @@ export function seoStandardsView(
   return {
     rows,
     originalMeasured: Boolean(original),
-    ...(complete ? { originalScore: rows.reduce((sum, row) => sum + (row.original === 'passed' ? row.points : 0), 0) } : {}),
+    ...(complete
+      ? {
+          originalScore: rows.reduce(
+            (sum, row) => sum + (row.original === 'passed' ? row.points : 0),
+            0,
+          ),
+        }
+      : {}),
     ...(published ? { mvpScore: published.score } : {}),
-    fixed: rows.filter((row) => row.original === 'failed' && row.mvp === 'passed').map((row) => row.check),
+    fixed: rows
+      .filter((row) => row.original === 'failed' && row.mvp === 'passed')
+      .map((row) => row.check),
     // The original's HTTPS is how it is served, the MVP's whether its page is ready for it: not the same check to compare
-    regressed: rows.filter((row) => !HOSTING_CHECKS.has(row.check) && row.original === 'passed' && row.mvp === 'failed').map((row) => row.check),
+    regressed: rows
+      .filter(
+        (row) =>
+          !HOSTING_CHECKS.has(row.check) && row.original === 'passed' && row.mvp === 'failed',
+      )
+      .map((row) => row.check),
   };
 }

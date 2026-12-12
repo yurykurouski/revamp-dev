@@ -7,18 +7,24 @@ describe('audit errors (REV-44)', () => {
       const error = new Error(
         '\x1B[31mpage.goto: net::ERR_NAME_NOT_RESOLVED at https://ekomyj.com/\x1B[39m\nCall log:\n\x1B[2m  - navigating to "https://ekomyj.com/"\x1B[22m',
       );
-      expect(sanitizeAuditError(error)).toBe('page.goto: net::ERR_NAME_NOT_RESOLVED at https://ekomyj.com/');
+      expect(sanitizeAuditError(error)).toBe(
+        'page.goto: net::ERR_NAME_NOT_RESOLVED at https://ekomyj.com/',
+      );
     });
 
     it('drops the browser launch log after a crash', () => {
       const error = new Error(
         'browserContext.close: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> /ms-playwright/chromium --headless --no-sandbox\n<launched> pid=123',
       );
-      expect(sanitizeAuditError(error)).toBe('browserContext.close: Target page, context or browser has been closed');
+      expect(sanitizeAuditError(error)).toBe(
+        'browserContext.close: Target page, context or browser has been closed',
+      );
     });
 
     it('skips leading blank lines and collapses whitespace', () => {
-      expect(sanitizeAuditError(new Error('\n\n   Timeout    30000ms\texceeded  \nmore'))).toBe('Timeout 30000ms exceeded');
+      expect(sanitizeAuditError(new Error('\n\n   Timeout    30000ms\texceeded  \nmore'))).toBe(
+        'Timeout 30000ms exceeded',
+      );
     });
 
     it(`caps the reason at ${MAX_AUDIT_ERROR_LENGTH} characters`, () => {

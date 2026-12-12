@@ -20,11 +20,36 @@ const ME = { id: 'u1', email: 'owner@studio.test', name: 'Olga Owner' };
 
 const MEMBERS: IOrganizationMembers = {
   members: [
-    { userId: 'u1', email: 'owner@studio.test', name: 'Olga Owner', role: 'owner', joinedAt: '2026-11-01T10:00:00.000Z' },
-    { userId: 'u2', email: 'oleg@studio.test', role: 'operator', joinedAt: '2026-11-02T10:00:00.000Z' },
-    { userId: 'u3', email: 'vera@studio.test', name: 'Vera Viewer', role: 'viewer', joinedAt: '2026-11-03T10:00:00.000Z' },
+    {
+      userId: 'u1',
+      email: 'owner@studio.test',
+      name: 'Olga Owner',
+      role: 'owner',
+      joinedAt: '2026-11-01T10:00:00.000Z',
+    },
+    {
+      userId: 'u2',
+      email: 'oleg@studio.test',
+      role: 'operator',
+      joinedAt: '2026-11-02T10:00:00.000Z',
+    },
+    {
+      userId: 'u3',
+      email: 'vera@studio.test',
+      name: 'Vera Viewer',
+      role: 'viewer',
+      joinedAt: '2026-11-03T10:00:00.000Z',
+    },
   ],
-  invitations: [{ id: 'i1', email: 'new@studio.test', role: 'viewer', expiresAt: '2026-12-01T10:00:00.000Z', createdAt: '2026-11-22T10:00:00.000Z' }],
+  invitations: [
+    {
+      id: 'i1',
+      email: 'new@studio.test',
+      role: 'viewer',
+      expiresAt: '2026-12-01T10:00:00.000Z',
+      createdAt: '2026-11-22T10:00:00.000Z',
+    },
+  ],
 };
 
 describe('TeamPage (REV-207)', () => {
@@ -32,9 +57,18 @@ describe('TeamPage (REV-207)', () => {
   let root: Root;
 
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     useAuthStore.setState({
-      session: { token: 'tok', user: ME, organization: { id: 'o1', name: 'Pixel Studio' }, role: 'owner' },
+      session: {
+        token: 'tok',
+        user: ME,
+        organization: { id: 'o1', name: 'Pixel Studio' },
+        role: 'owner',
+      },
     });
     vi.spyOn(organizationApi, 'getMembers').mockResolvedValue(MEMBERS);
     container = document.createElement('div');
@@ -59,7 +93,11 @@ describe('TeamPage (REV-207)', () => {
         React.createElement(
           QueryClientProvider,
           { client: queryClient },
-          React.createElement(ThemeProvider, { theme: getTheme('light') }, React.createElement(TeamPage)),
+          React.createElement(
+            ThemeProvider,
+            { theme: getTheme('light') },
+            React.createElement(TeamPage),
+          ),
         ),
       );
     });
@@ -69,8 +107,13 @@ describe('TeamPage (REV-207)', () => {
 
   const rows = () => [...container.querySelectorAll<HTMLElement>('[data-testid="member-row"]')];
   const rowOf = (email: string) => rows().find((r) => r.textContent?.includes(email))!;
-  const pending = () => [...container.querySelectorAll<HTMLElement>('[data-testid="invitation-row"]')];
-  const button = (root: ParentNode, text: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === text || b.getAttribute('aria-label') === text) as HTMLButtonElement | undefined;
+  const pending = () => [
+    ...container.querySelectorAll<HTMLElement>('[data-testid="invitation-row"]'),
+  ];
+  const button = (root: ParentNode, text: string) =>
+    [...root.querySelectorAll('button')].find(
+      (b) => b.textContent === text || b.getAttribute('aria-label') === text,
+    ) as HTMLButtonElement | undefined;
   const typeInto = async (el: HTMLInputElement, value: string) => {
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
@@ -79,7 +122,10 @@ describe('TeamPage (REV-207)', () => {
   };
   const choose = async (select: HTMLSelectElement, value: string) => {
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value);
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(
+        select,
+        value,
+      );
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
   };
@@ -88,7 +134,11 @@ describe('TeamPage (REV-207)', () => {
   it('lists the members with their role, marks the signed-in user and shows the pending invitations', async () => {
     await mount();
     expect(container.querySelector('h1')!.textContent).toBe(en.team.title);
-    expect(rows().map((r) => r.querySelector('select')!.value)).toEqual(['owner', 'operator', 'viewer']);
+    expect(rows().map((r) => r.querySelector('select')!.value)).toEqual([
+      'owner',
+      'operator',
+      'viewer',
+    ]);
     expect(rowOf('owner@studio.test').textContent).toContain(en.team.you);
     expect(rowOf('oleg@studio.test').textContent).not.toContain(en.team.you);
     expect(rowOf('vera@studio.test').textContent).toContain('Vera Viewer');
@@ -119,7 +169,9 @@ describe('TeamPage (REV-207)', () => {
   });
 
   it('says why a role change was refused (LAST_OWNER) and leaves the list as the server has it', async () => {
-    vi.spyOn(organizationApi, 'changeMemberRole').mockRejectedValue(new ApiError('x', 409, 'LAST_OWNER'));
+    vi.spyOn(organizationApi, 'changeMemberRole').mockRejectedValue(
+      new ApiError('x', 409, 'LAST_OWNER'),
+    );
     await mount();
     await choose(rowOf('owner@studio.test').querySelector('select')!, 'viewer');
     await flush();
@@ -137,22 +189,45 @@ describe('TeamPage (REV-207)', () => {
     await act(async () => button(dialog, en.team.cancel)!.click());
     expect(remove).not.toHaveBeenCalled();
     await act(async () => button(rowOf('oleg@studio.test'), en.team.remove)!.click());
-    await act(async () => button(document.querySelector<HTMLElement>('[role="dialog"]')!, en.team.confirmRemove)!.click());
+    await act(async () =>
+      button(
+        document.querySelector<HTMLElement>('[role="dialog"]')!,
+        en.team.confirmRemove,
+      )!.click(),
+    );
     expect(remove).toHaveBeenCalledWith('u2');
   });
 
   it('creates an invitation and shows its link once, built from the token', async () => {
     const create = vi.spyOn(organizationApi, 'createInvitation').mockResolvedValue({
-      invitation: { id: 'i2', email: 'ann@studio.test', role: 'operator', expiresAt: '2026-12-01T10:00:00.000Z', createdAt: '2026-11-22T10:00:00.000Z' },
+      invitation: {
+        id: 'i2',
+        email: 'ann@studio.test',
+        role: 'operator',
+        expiresAt: '2026-12-01T10:00:00.000Z',
+        createdAt: '2026-11-22T10:00:00.000Z',
+      },
       token: 'tok_ABC-123',
     });
     await mount();
-    await typeInto(container.querySelector<HTMLInputElement>('input[name="inviteEmail"]')!, 'ann@studio.test');
-    await choose(container.querySelector<HTMLSelectElement>('select[name="inviteRole"]')!, 'operator');
-    await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await typeInto(
+      container.querySelector<HTMLInputElement>('input[name="inviteEmail"]')!,
+      'ann@studio.test',
+    );
+    await choose(
+      container.querySelector<HTMLSelectElement>('select[name="inviteRole"]')!,
+      'operator',
+    );
+    await act(async () =>
+      container
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
     await flush();
     expect(create).toHaveBeenCalledWith({ email: 'ann@studio.test', role: 'operator' });
-    const link = container.querySelector<HTMLInputElement>('[data-testid="invitation-link"] input')!;
+    const link = container.querySelector<HTMLInputElement>(
+      '[data-testid="invitation-link"] input',
+    )!;
     expect(link.value).toBe(`${window.location.origin}/invite/tok_ABC-123`);
     expect(container.textContent).toContain(en.team.linkHint);
     expect(container.querySelector<HTMLInputElement>('input[name="inviteEmail"]')!.value).toBe('');
@@ -161,14 +236,27 @@ describe('TeamPage (REV-207)', () => {
 
   it('copies the link', async () => {
     vi.spyOn(organizationApi, 'createInvitation').mockResolvedValue({
-      invitation: { id: 'i2', email: 'ann@studio.test', role: 'viewer', expiresAt: 'x', createdAt: 'y' },
+      invitation: {
+        id: 'i2',
+        email: 'ann@studio.test',
+        role: 'viewer',
+        expiresAt: 'x',
+        createdAt: 'y',
+      },
       token: 'tok_ABC-123',
     });
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     await mount();
-    await typeInto(container.querySelector<HTMLInputElement>('input[name="inviteEmail"]')!, 'ann@studio.test');
-    await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await typeInto(
+      container.querySelector<HTMLInputElement>('input[name="inviteEmail"]')!,
+      'ann@studio.test',
+    );
+    await act(async () =>
+      container
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
     await flush();
     await act(async () => button(container, en.team.copy)!.click());
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/invite/tok_ABC-123`);
@@ -178,17 +266,33 @@ describe('TeamPage (REV-207)', () => {
   it('validates the email before calling the API', async () => {
     const create = vi.spyOn(organizationApi, 'createInvitation');
     await mount();
-    await typeInto(container.querySelector<HTMLInputElement>('input[name="inviteEmail"]')!, 'not-an-email');
-    await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await typeInto(
+      container.querySelector<HTMLInputElement>('input[name="inviteEmail"]')!,
+      'not-an-email',
+    );
+    await act(async () =>
+      container
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
     expect(create).not.toHaveBeenCalled();
     expect(alert()).toContain(en.team.errors.email);
   });
 
   it('says ALREADY_MEMBER when the address already belongs to a member', async () => {
-    vi.spyOn(organizationApi, 'createInvitation').mockRejectedValue(new ApiError('x', 409, 'ALREADY_MEMBER'));
+    vi.spyOn(organizationApi, 'createInvitation').mockRejectedValue(
+      new ApiError('x', 409, 'ALREADY_MEMBER'),
+    );
     await mount();
-    await typeInto(container.querySelector<HTMLInputElement>('input[name="inviteEmail"]')!, 'oleg@studio.test');
-    await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await typeInto(
+      container.querySelector<HTMLInputElement>('input[name="inviteEmail"]')!,
+      'oleg@studio.test',
+    );
+    await act(async () =>
+      container
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
     await flush();
     expect(alert()).toContain(en.team.errors.ALREADY_MEMBER);
   });

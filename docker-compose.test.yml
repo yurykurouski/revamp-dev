@@ -33,8 +33,8 @@ services:
   smoke:
     profiles: [smoke]
     image: revamp-workers:${IMAGE_TAG:-test}
-    restart: "no"
-    entrypoint: ["node", "scripts/stack-smoke.mjs"]
+    restart: 'no'
+    entrypoint: ['node', 'scripts/stack-smoke.mjs']
     networks: [frontend, backend]
     secrets: [mongodb_uri, s3_secret_key]
     environment:
@@ -56,12 +56,12 @@ services:
         condition: service_healthy
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 256m }
+        limits: { cpus: '0.5', memory: 256m }
     logging:
       driver: json-file
       options:
-        max-size: "20m"
-        max-file: "5"
+        max-size: '20m'
+        max-file: '5'
 
 # The files `npm run stack:test` writes into its temp directory (mode 444 files in a 700 directory)
 secrets:

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { INVALID_BUSINESS_REASONS, LEDGER_ENTRY_TYPES, LOT_WITHDRAW_REASONS, REFUND_REASONS, RESERVATION_STATUSES } from '@revamp/shared-types';
+import {
+  INVALID_BUSINESS_REASONS,
+  LEDGER_ENTRY_TYPES,
+  LOT_WITHDRAW_REASONS,
+  REFUND_REASONS,
+  RESERVATION_STATUSES,
+} from '@revamp/shared-types';
 import {
   LotIdParamsSchema,
   RESERVATION_TRANSITIONS,
@@ -33,7 +39,12 @@ describe('reservation status table', () => {
     expect(canReservationTransition(undefined, 'PENDING')).toBe(false);
   });
   it('lists the sources of a target', () => {
-    expect(reservationStatusesInto('REFUNDING')).toEqual(['PENDING', 'PAID', 'EXPIRED', 'CANCELED']);
+    expect(reservationStatusesInto('REFUNDING')).toEqual([
+      'PENDING',
+      'PAID',
+      'EXPIRED',
+      'CANCELED',
+    ]);
     expect(reservationStatusesInto('PAID')).toEqual(['PENDING']);
     expect(reservationStatusesInto('SUCCEEDED')).toEqual(['PAID']);
     expect(reservationStatusesInto('PENDING')).toEqual([]);
@@ -73,41 +84,75 @@ describe('LotIdParamsSchema', () => {
 });
 
 describe('StripePaymentIntentEventSchema', () => {
-  const ok = { id: 'pi_1', amount: 1200, currency: 'eur', metadata: { reservationId: 'a'.repeat(24) } };
+  const ok = {
+    id: 'pi_1',
+    amount: 1200,
+    currency: 'eur',
+    metadata: { reservationId: 'a'.repeat(24) },
+  };
   it('accepts a payment intent with its reservation id', () => {
     expect(StripePaymentIntentEventSchema.parse(ok).id).toBe('pi_1');
   });
-  it.each([[{ metadata: {} }], [{ metadata: undefined }], [{ id: '' }], [{ amount: -1 }], [{ amount: 1.5 }]])(
-    'rejects %j',
-    (patch) => {
-      expect(StripePaymentIntentEventSchema.safeParse({ ...ok, ...patch }).success).toBe(false);
-    },
-  );
+  it.each([
+    [{ metadata: {} }],
+    [{ metadata: undefined }],
+    [{ id: '' }],
+    [{ amount: -1 }],
+    [{ amount: 1.5 }],
+  ])('rejects %j', (patch) => {
+    expect(StripePaymentIntentEventSchema.safeParse({ ...ok, ...patch }).success).toBe(false);
+  });
 });
 
 describe('StripeRefundEventSchema', () => {
-  const ok = { id: 're_1', status: 'succeeded', payment_intent: 'pi_1', amount: 2000, currency: 'eur' };
+  const ok = {
+    id: 're_1',
+    status: 'succeeded',
+    payment_intent: 'pi_1',
+    amount: 2000,
+    currency: 'eur',
+  };
   it('accepts a refund and an optional failure reason', () => {
     expect(StripeRefundEventSchema.parse(ok).payment_intent).toBe('pi_1');
-    expect(StripeRefundEventSchema.parse({ ...ok, status: 'failed', failure_reason: 'expired_or_canceled_card' }).failure_reason).toBe('expired_or_canceled_card');
+    expect(
+      StripeRefundEventSchema.parse({
+        ...ok,
+        status: 'failed',
+        failure_reason: 'expired_or_canceled_card',
+      }).failure_reason,
+    ).toBe('expired_or_canceled_card');
   });
   it('keeps metadata.rightRefundId when present and accepts a missing or null metadata (REV-258)', () => {
-    expect(StripeRefundEventSchema.parse({ ...ok, metadata: { rightRefundId: 'rr1', rightId: 'r1' } }).metadata?.['rightRefundId']).toBe('rr1');
+    expect(
+      StripeRefundEventSchema.parse({ ...ok, metadata: { rightRefundId: 'rr1', rightId: 'r1' } })
+        .metadata?.['rightRefundId'],
+    ).toBe('rr1');
     expect(StripeRefundEventSchema.parse(ok).metadata).toBeUndefined();
     expect(StripeRefundEventSchema.parse({ ...ok, metadata: null }).metadata).toBeNull();
   });
-  it.each([[{ payment_intent: null }], [{ id: '' }], [{ status: undefined }], [{ amount: -1 }]])('rejects %j', (patch) => {
-    expect(StripeRefundEventSchema.safeParse({ ...ok, ...patch }).success).toBe(false);
-  });
+  it.each([[{ payment_intent: null }], [{ id: '' }], [{ status: undefined }], [{ amount: -1 }]])(
+    'rejects %j',
+    (patch) => {
+      expect(StripeRefundEventSchema.safeParse({ ...ok, ...patch }).success).toBe(false);
+    },
+  );
 });
 
 describe('purchaseSettingsFromEnv', () => {
   it('defaults to 10 minutes and 10 rights', () => {
     expect(purchaseSettingsFromEnv({})).toEqual({ reservationMinutes: 10, maxPurchasedRights: 10 });
-    expect(purchaseSettingsFromEnv({ LOT_RESERVATION_MINUTES: ' ' })).toEqual({ reservationMinutes: 10, maxPurchasedRights: 10 });
+    expect(purchaseSettingsFromEnv({ LOT_RESERVATION_MINUTES: ' ' })).toEqual({
+      reservationMinutes: 10,
+      maxPurchasedRights: 10,
+    });
   });
   it('reads both values within their bounds', () => {
-    expect(purchaseSettingsFromEnv({ LOT_RESERVATION_MINUTES: '2', MAX_PURCHASED_RIGHTS_PER_STUDIO: '1000' })).toEqual({
+    expect(
+      purchaseSettingsFromEnv({
+        LOT_RESERVATION_MINUTES: '2',
+        MAX_PURCHASED_RIGHTS_PER_STUDIO: '1000',
+      }),
+    ).toEqual({
       reservationMinutes: 2,
       maxPurchasedRights: 1000,
     });

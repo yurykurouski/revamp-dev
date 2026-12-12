@@ -13,10 +13,19 @@ describe('domainOfUrl (REV-254)', () => {
     expect(domainOfUrl('https://clinic.xn--p1ai')).toBe('clinic.xn--p1ai');
   });
 
-  it.each(['http://localhost', 'http://localhost:4000', 'http://127.0.0.1', 'http://10.0.0.5/admin', 'http://[::1]/', 'http://a', 'http://router.local', 'http://db.internal', 'http://1.2.3', 'https://user@169.254.169.254/', 'not a url'])(
-    'is undefined for %s',
-    (url) => {
-      expect(domainOfUrl(url)).toBeUndefined();
-    },
-  );
+  it.each([
+    'http://localhost',
+    'http://localhost:4000',
+    'http://127.0.0.1',
+    'http://10.0.0.5/admin',
+    'http://[::1]/',
+    'http://a',
+    'http://router.local',
+    'http://db.internal',
+    'http://1.2.3',
+    'https://user@169.254.169.254/',
+    'not a url',
+  ])('is undefined for %s', (url) => {
+    expect(domainOfUrl(url)).toBeUndefined();
+  });
 });

@@ -22,7 +22,8 @@ export const GenerateMvpButton: React.FC<GenerateMvpButtonProps> = ({ lead }) =>
   const [dialogOpen, setDialogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isPending = generateMvpMutation.isPending && generateMvpMutation.variables?.leadId === lead.id;
+  const isPending =
+    generateMvpMutation.isPending && generateMvpMutation.variables?.leadId === lead.id;
 
   const handleConfirm = (choice: MvpGenerationChoice) => {
     setDialogOpen(false);

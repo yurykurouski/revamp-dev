@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import {
+  CopyObjectCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+} from '@aws-sdk/client-s3';
 import { env } from '../../config/env.js';
 import { StorageService, ownerPreviewKey } from '../storage.service.js';
 
@@ -25,9 +30,13 @@ describe('StorageService', () => {
     const original = env.S3_PUBLIC_URL;
     try {
       (env as { S3_PUBLIC_URL?: string }).S3_PUBLIC_URL = 'https://files.example.test/storage/';
-      expect(service.getPublicUrl('revamp-demos', 'a/b.html')).toBe('https://files.example.test/storage/revamp-demos/a/b.html');
+      expect(service.getPublicUrl('revamp-demos', 'a/b.html')).toBe(
+        'https://files.example.test/storage/revamp-demos/a/b.html',
+      );
       (env as { S3_PUBLIC_URL?: string }).S3_PUBLIC_URL = undefined;
-      expect(service.getPublicUrl('revamp-demos', 'a/b.html')).toBe(`${env.S3_ENDPOINT.replace(/\/+$/, '')}/revamp-demos/a/b.html`);
+      expect(service.getPublicUrl('revamp-demos', 'a/b.html')).toBe(
+        `${env.S3_ENDPOINT.replace(/\/+$/, '')}/revamp-demos/a/b.html`,
+      );
     } finally {
       (env as { S3_PUBLIC_URL?: string }).S3_PUBLIC_URL = original;
     }
@@ -77,15 +86,17 @@ describe('StorageService', () => {
 
   it('should check bucket existence and create it if not found', async () => {
     // 1st call fails (HeadBucket), 2nd call succeeds (CreateBucket)
-    mockS3Send
-      .mockRejectedValueOnce(new Error('Bucket not found'))
-      .mockResolvedValueOnce({});
+    mockS3Send.mockRejectedValueOnce(new Error('Bucket not found')).mockResolvedValueOnce({});
 
     await service.ensureBucket('custom-bucket');
     expect(mockS3Send).toHaveBeenCalledTimes(2);
   });
   it('stores a raw page version in the demos bucket and returns its key (REV-138)', async () => {
-    const key = await service.uploadPageVersion('falco-dent-abc123', 3, '<!DOCTYPE html><html></html>');
+    const key = await service.uploadPageVersion(
+      'falco-dent-abc123',
+      3,
+      '<!DOCTYPE html><html></html>',
+    );
     expect(key).toBe('v/falco-dent-abc123/versions/3.html');
     const put = mockS3Send.mock.calls.map((c) => c[0]).find((c) => c instanceof PutObjectCommand);
     expect(put.input).toMatchObject({
@@ -104,7 +115,12 @@ describe('StorageService', () => {
   });
 
   it('reads a stored page version as text from the demos bucket (REV-139)', async () => {
-    mockS3Send.mockResolvedValueOnce({ Body: { transformToString: async (encoding: string) => (encoding === 'utf-8' ? '<html>wersja 2</html>' : '') } });
+    mockS3Send.mockResolvedValueOnce({
+      Body: {
+        transformToString: async (encoding: string) =>
+          encoding === 'utf-8' ? '<html>wersja 2</html>' : '',
+      },
+    });
     const html = await service.readPageVersion('v/x/versions/2.html');
     const command = mockS3Send.mock.calls[0][0];
     expect(command).toBeInstanceOf(GetObjectCommand);
@@ -113,10 +129,14 @@ describe('StorageService', () => {
   });
 
   it('rejects when the version is missing', async () => {
-    mockS3Send.mockRejectedValueOnce(Object.assign(new Error('The specified key does not exist.'), { name: 'NoSuchKey' }));
+    mockS3Send.mockRejectedValueOnce(
+      Object.assign(new Error('The specified key does not exist.'), { name: 'NoSuchKey' }),
+    );
     await expect(service.readPageVersion('v/x/versions/9.html')).rejects.toThrow('does not exist');
     mockS3Send.mockResolvedValueOnce({});
-    await expect(service.readPageVersion('v/x/versions/9.html')).rejects.toThrow('v/x/versions/9.html');
+    await expect(service.readPageVersion('v/x/versions/9.html')).rejects.toThrow(
+      'v/x/versions/9.html',
+    );
   });
 
   describe('owner prototypes (REV-256)', () => {
@@ -133,7 +153,12 @@ describe('StorageService', () => {
       expect(key).toMatch(KEY);
       expect(url).toBe(service.getPublicUrl(env.S3_BUCKET_DEMOS, key));
       const put = mockS3Send.mock.calls.map((c) => c[0]).find((c) => c instanceof PutObjectCommand);
-      expect(put.input).toMatchObject({ Bucket: env.S3_BUCKET_DEMOS, Key: key, ContentType: 'text/html; charset=utf-8', CacheControl: 'no-cache' });
+      expect(put.input).toMatchObject({
+        Bucket: env.S3_BUCKET_DEMOS,
+        Key: key,
+        ContentType: 'text/html; charset=utf-8',
+        CacheControl: 'no-cache',
+      });
       expect(Buffer.from(put.input.Body).toString('utf8')).toBe('<!DOCTYPE html><html></html>');
     });
 
@@ -141,8 +166,14 @@ describe('StorageService', () => {
       await service.copyObject('owner-previews/a/n/index.html', 'owner-previews/b/m/index.html');
       const command = mockS3Send.mock.calls[0][0];
       expect(command).toBeInstanceOf(CopyObjectCommand);
-      expect(command.input).toMatchObject({ Bucket: env.S3_BUCKET_DEMOS, Key: 'owner-previews/b/m/index.html', CopySource: `${env.S3_BUCKET_DEMOS}/owner-previews/a/n/index.html` });
-      mockS3Send.mockRejectedValueOnce(Object.assign(new Error('The specified key does not exist.'), { name: 'NoSuchKey' }));
+      expect(command.input).toMatchObject({
+        Bucket: env.S3_BUCKET_DEMOS,
+        Key: 'owner-previews/b/m/index.html',
+        CopySource: `${env.S3_BUCKET_DEMOS}/owner-previews/a/n/index.html`,
+      });
+      mockS3Send.mockRejectedValueOnce(
+        Object.assign(new Error('The specified key does not exist.'), { name: 'NoSuchKey' }),
+      );
       await expect(service.copyObject('gone', 'x')).rejects.toThrow('does not exist');
     });
   });

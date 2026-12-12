@@ -15,7 +15,11 @@ afterAll(async () => {
 });
 
 const blocks = (style: string) =>
-  Array.from({ length: 3 }, (_, i) => `<section style="${style}"><h2>Section ${i}</h2><p>Some text in section ${i}.</p></section>`).join('');
+  Array.from(
+    { length: 3 },
+    (_, i) =>
+      `<section style="${style}"><h2>Section ${i}</h2><p>Some text in section ${i}.</p></section>`,
+  ).join('');
 
 describe.skipIf(!browser)('collectEraFactsInPage (real Chromium, REV-141)', () => {
   let context: BrowserContext;
@@ -31,14 +35,18 @@ describe.skipIf(!browser)('collectEraFactsInPage (real Chromium, REV-141)', () =
   });
 
   it('measures a narrow fixed page', async () => {
-    await page.setContent(`<html><body style="margin:0">${blocks('width:900px;height:200px;margin:0 auto')}</body></html>`);
+    await page.setContent(
+      `<html><body style="margin:0">${blocks('width:900px;height:200px;margin:0 auto')}</body></html>`,
+    );
     const facts = await page.evaluate(collectEraFactsInPage);
     expect(facts.contentWidth).toBe(900);
     expect(facts.fullBleedShare).toBe(0);
   });
 
   it('measures full-bleed blocks', async () => {
-    await page.setContent(`<html><body style="margin:0">${blocks('width:100%;height:200px')}</body></html>`);
+    await page.setContent(
+      `<html><body style="margin:0">${blocks('width:100%;height:200px')}</body></html>`,
+    );
     const facts = await page.evaluate(collectEraFactsInPage);
     expect(facts.fullBleedShare).toBe(1);
     expect(facts.contentWidth).toBeGreaterThanOrEqual(1368);

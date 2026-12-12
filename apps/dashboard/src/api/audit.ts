@@ -1,4 +1,10 @@
-import type { IAudit, ICriticalFlaw, IMeasurementError, IStandardsChecks, Serialized } from '@revamp/shared-types';
+import type {
+  IAudit,
+  ICriticalFlaw,
+  IMeasurementError,
+  IStandardsChecks,
+  Serialized,
+} from '@revamp/shared-types';
 import { API_BASE_URL, authFetch, readDataOrThrow } from './http.js';
 
 /**
@@ -50,7 +56,9 @@ export type IServerAudit = Partial<Serialized<IAudit>>;
 export const mapServerAudit = (a: IServerAudit, auditId: string): IAuditDetail => {
   const measurementErrors = a.measurementErrors ?? [];
   // A templated critique carries made-up ratings; only its flaws and quick wins are shown (REV-101)
-  const designCritiqueFallback = measurementErrors.some((failure) => failure.measurement === 'design');
+  const designCritiqueFallback = measurementErrors.some(
+    (failure) => failure.measurement === 'design',
+  );
   return {
     id: a._id || auditId,
     leadId: a.leadId,
@@ -63,8 +71,12 @@ export const mapServerAudit = (a: IServerAudit, auditId: string): IAuditDetail =
     cls: a.webVitals?.cls ?? undefined,
     a11yScore: a.scores?.accessibility ?? undefined,
     a11yViolationsCount: a.a11ySummary?.violationsCount ?? undefined,
-    visualHierarchyRating: designCritiqueFallback ? undefined : (a.designCritique?.visualHierarchyRating ?? undefined),
-    mobileFriendlinessRating: designCritiqueFallback ? undefined : (a.designCritique?.mobileFriendlinessRating ?? undefined),
+    visualHierarchyRating: designCritiqueFallback
+      ? undefined
+      : (a.designCritique?.visualHierarchyRating ?? undefined),
+    mobileFriendlinessRating: designCritiqueFallback
+      ? undefined
+      : (a.designCritique?.mobileFriendlinessRating ?? undefined),
     criticalFlaws: a.designCritique?.criticalFlaws ?? [],
     quickWins: a.designCritique?.quickWins ?? [],
     colorPalette: {
@@ -72,7 +84,8 @@ export const mapServerAudit = (a: IServerAudit, auditId: string): IAuditDetail =
       secondary: a.extractedBrandTokens?.secondaryColor || undefined,
       accent: a.extractedBrandTokens?.accentColor || undefined,
     },
-    originalServiceCount: a.extractedServices?.length ?? a.extractedContent?.serviceItems?.length ?? undefined,
+    originalServiceCount:
+      a.extractedServices?.length ?? a.extractedContent?.serviceItems?.length ?? undefined,
     measurementErrors,
     designCritiqueFallback,
     standardsChecks: a.standardsChecks ?? undefined,

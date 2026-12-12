@@ -15,7 +15,9 @@ export const SWEEP_EVERY_MS = 60_000;
 
 // REV-234: the sweep re-queues the expiry of a pending reservation whose delayed job was lost with Redis. The job id is
 // the reservation's, the same as the API's, so a job that still exists is not added twice.
-export const lotReservationQueue = new Queue<ILotReservationJobData | IPartialRefundJobData | LotReservationSweepJobData>(QUEUE_NAMES.LOT_RESERVATION, {
+export const lotReservationQueue = new Queue<
+  ILotReservationJobData | IPartialRefundJobData | LotReservationSweepJobData
+>(QUEUE_NAMES.LOT_RESERVATION, {
   connection: redisConnection,
   defaultJobOptions: {
     attempts: 3,
@@ -33,7 +35,10 @@ export async function addLotReservationExpiryJob(data: ILotReservationJobData, d
   const jobId = `reservation-expiry-${data.reservationId}`;
   const old = await lotReservationQueue.getJob(jobId);
   if (old && ((await old.isFailed()) || (await old.isCompleted()))) await old.remove();
-  return lotReservationQueue.add('expire-reservation', data, { jobId, delay: Math.max(0, delayMs) });
+  return lotReservationQueue.add('expire-reservation', data, {
+    jobId,
+    delay: Math.max(0, delayMs),
+  });
 }
 
 /**
@@ -50,7 +55,11 @@ export async function addPurchaseVerificationJob(data: ILotReservationJobData) {
     if (!((await old.isFailed()) || (await old.isCompleted()))) return false;
     await old.remove();
   }
-  await lotReservationQueue.add(VERIFY_JOB_NAME, data, { jobId, attempts: 4, backoff: { type: 'exponential', delay: 60_000 } });
+  await lotReservationQueue.add(VERIFY_JOB_NAME, data, {
+    jobId,
+    attempts: 4,
+    backoff: { type: 'exponential', delay: 60_000 },
+  });
   return true;
 }
 
@@ -66,10 +75,18 @@ export async function addPartialRefundJob(data: IPartialRefundJobData) {
     if (!((await old.isFailed()) || (await old.isCompleted()))) return false;
     await old.remove();
   }
-  await lotReservationQueue.add(PARTIAL_REFUND_JOB_NAME, data, { jobId, attempts: 5, backoff: { type: 'exponential', delay: 30_000 } });
+  await lotReservationQueue.add(PARTIAL_REFUND_JOB_NAME, data, {
+    jobId,
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 30_000 },
+  });
   return true;
 }
 
 /** Registers the repeating sweep once: the scheduler id is stable, so every worker start upserts the same schedule */
 export const registerSweepJob = () =>
-  lotReservationQueue.upsertJobScheduler(SWEEP_SCHEDULER_ID, { every: SWEEP_EVERY_MS }, { name: SWEEP_JOB_NAME, data: {} });
+  lotReservationQueue.upsertJobScheduler(
+    SWEEP_SCHEDULER_ID,
+    { every: SWEEP_EVERY_MS },
+    { name: SWEEP_JOB_NAME, data: {} },
+  );

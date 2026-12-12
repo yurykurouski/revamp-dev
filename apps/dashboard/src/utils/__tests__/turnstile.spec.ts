@@ -33,7 +33,9 @@ describe('loadTurnstile (REV-259)', () => {
     void mod.loadTurnstile();
     expect(appended).toHaveLength(1);
     expect(appended[0]!.src).toBe(mod.TURNSTILE_SCRIPT_URL);
-    expect(mod.TURNSTILE_SCRIPT_URL).toBe('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit');
+    expect(mod.TURNSTILE_SCRIPT_URL).toBe(
+      'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',
+    );
     expect(appended[0]!.async).toBe(true);
     expect(appended[0]!.defer).toBe(true);
   });

@@ -6,7 +6,12 @@ import { Types } from 'mongoose';
 const createLot = vi.hoisted(() => vi.fn());
 const transitionLot = vi.hoisted(() => vi.fn());
 const incrementScanCounts = vi.hoisted(() => vi.fn());
-vi.mock('@revamp/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('@revamp/db')>()), createLot, transitionLot, incrementScanCounts }));
+vi.mock('@revamp/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@revamp/db')>()),
+  createLot,
+  transitionLot,
+  incrementScanCounts,
+}));
 const auditFindById = vi.hoisted(() => vi.fn());
 vi.mock('../../models/Audit.model.js', () => ({ Audit: { findById: auditFindById } }));
 vi.mock('../../config/env.js', () => ({
@@ -18,7 +23,14 @@ vi.mock('../../config/env.js', () => ({
     currency: 'EUR',
     weights: { siteEra: 1, accessibility: 1, standards: 1, lcp: 1 },
   },
-  scanSettings: { demandThreshold: 3, repeatDays: 7, maxBusinesses: 10, provider: 'osm', releaseHoursUtc: [9, 17], releaseMinLeadMinutes: 60 },
+  scanSettings: {
+    demandThreshold: 3,
+    repeatDays: 7,
+    maxBusinesses: 10,
+    provider: 'osm',
+    releaseHoursUtc: [9, 17],
+    releaseMinLeadMinutes: 60,
+  },
 }));
 
 const { createScanLot } = await import('../scan-lot.js');
@@ -73,11 +85,17 @@ describe('createScanLot (REV-237)', () => {
       vi.setSystemTime(new Date('2026-12-01T09:30:00Z'));
       await createScanLot(AUDIT_ID.toString(), SCAN_ID);
       // 09:30 + 60 minutes lead = 10:30, so the 17:00 slot
-      expect(transitionLot).toHaveBeenCalledWith(expect.anything(), 'OPEN', { allowedFrom: ['DRAFT'], set: { releaseAt: new Date('2026-12-01T17:00:00.000Z') } });
+      expect(transitionLot).toHaveBeenCalledWith(expect.anything(), 'OPEN', {
+        allowedFrom: ['DRAFT'],
+        set: { releaseAt: new Date('2026-12-01T17:00:00.000Z') },
+      });
       vi.setSystemTime(new Date('2026-12-01T16:30:00Z'));
       await createScanLot(AUDIT_ID.toString(), SCAN_ID);
       // 16:30 + 60 = 17:30, so the next day's 09:00
-      expect(transitionLot).toHaveBeenLastCalledWith(expect.anything(), 'OPEN', { allowedFrom: ['DRAFT'], set: { releaseAt: new Date('2026-12-02T09:00:00.000Z') } });
+      expect(transitionLot).toHaveBeenLastCalledWith(expect.anything(), 'OPEN', {
+        allowedFrom: ['DRAFT'],
+        set: { releaseAt: new Date('2026-12-02T09:00:00.000Z') },
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -102,7 +120,9 @@ describe('createScanLot (REV-237)', () => {
 
   it('lets any other error through', async () => {
     createLot.mockRejectedValue(new Error('connection lost'));
-    await expect(createScanLot(AUDIT_ID.toString(), SCAN_ID, now)).rejects.toThrow('connection lost');
+    await expect(createScanLot(AUDIT_ID.toString(), SCAN_ID, now)).rejects.toThrow(
+      'connection lost',
+    );
   });
 
   it('skips an audit that is missing, not completed or has no business', async () => {

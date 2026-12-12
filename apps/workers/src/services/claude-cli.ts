@@ -55,7 +55,9 @@ export function parseClaudeCliOutput(stdout: string): string {
   }
 
   if (envelope.is_error) {
-    throw new Error(`Claude CLI reported an error (${envelope.subtype ?? 'unknown'}): ${String(envelope.result ?? '')}`);
+    throw new Error(
+      `Claude CLI reported an error (${envelope.subtype ?? 'unknown'}): ${String(envelope.result ?? '')}`,
+    );
   }
   if (typeof envelope.result !== 'string') {
     throw new Error('Claude CLI output did not contain a result string.');
@@ -90,7 +92,9 @@ export interface ClaudeCliVisionResult {
   usage?: ClaudeCliUsage;
 }
 
-export type ClaudeCliVisionRunner = (request: ClaudeCliVisionRequest) => Promise<ClaudeCliVisionResult>;
+export type ClaudeCliVisionRunner = (
+  request: ClaudeCliVisionRequest,
+) => Promise<ClaudeCliVisionResult>;
 
 /**
  * Same locked-down run as `buildClaudeCliArgs`, but the prompt arrives as one stream-json user
@@ -147,17 +151,27 @@ export function parseClaudeCliStreamOutput(stdout: string): ClaudeCliVisionResul
   ).usage;
   // The CLI caches its prompts, so most input tokens are reported under the cache fields
   const promptTokens =
-    (usage?.input_tokens ?? 0) + (usage?.cache_creation_input_tokens ?? 0) + (usage?.cache_read_input_tokens ?? 0);
+    (usage?.input_tokens ?? 0) +
+    (usage?.cache_creation_input_tokens ?? 0) +
+    (usage?.cache_read_input_tokens ?? 0);
   const completionTokens = usage?.output_tokens ?? 0;
   return promptTokens || completionTokens
-    ? { text, usage: { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens } }
+    ? {
+        text,
+        usage: { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens },
+      }
     : { text };
 }
 
 /**
  * Runs the CLI once with the given arguments and stdin, and resolves with its stdout.
  */
-function runClaudeCli(options: ClaudeCliOptions, args: string[], stdin: string, callTimeoutMs?: number): Promise<string> {
+function runClaudeCli(
+  options: ClaudeCliOptions,
+  args: string[],
+  stdin: string,
+  callTimeoutMs?: number,
+): Promise<string> {
   const timeoutMs = Math.max(options.timeoutMs, callTimeoutMs ?? 0);
   return new Promise((resolve, reject) => {
     // A temp cwd keeps the CLI from picking up this repository's CLAUDE.md / AGENTS.md
@@ -188,7 +202,9 @@ function runClaudeCli(options: ClaudeCliOptions, args: string[], stdin: string, 
     child.stderr.on('data', (chunk: Buffer) => {
       stderr += chunk.toString();
     });
-    child.on('error', (err) => finish(new Error(`Failed to start Claude CLI (${options.cliPath}): ${err.message}`)));
+    child.on('error', (err) =>
+      finish(new Error(`Failed to start Claude CLI (${options.cliPath}): ${err.message}`)),
+    );
     child.on('close', (code) => {
       if (code !== 0) {
         // On failure the CLI may print its JSON envelope (e.g. "Not logged in") to stdout
@@ -210,7 +226,14 @@ function runClaudeCli(options: ClaudeCliOptions, args: string[], stdin: string, 
  */
 export function createClaudeCliRunner(options: ClaudeCliOptions): ClaudeCliRunner {
   return async ({ systemPrompt, userPrompt, model, timeoutMs }) =>
-    parseClaudeCliOutput(await runClaudeCli(options, buildClaudeCliArgs(systemPrompt, model ?? options.model), userPrompt, timeoutMs));
+    parseClaudeCliOutput(
+      await runClaudeCli(
+        options,
+        buildClaudeCliArgs(systemPrompt, model ?? options.model),
+        userPrompt,
+        timeoutMs,
+      ),
+    );
 }
 
 /**

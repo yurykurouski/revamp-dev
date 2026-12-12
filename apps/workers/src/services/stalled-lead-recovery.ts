@@ -10,13 +10,17 @@ export async function recoverStalledAuditedLeads(): Promise<number> {
   try {
     const skippedDemoLeads = await Lead.countDocuments(skippedDemoLeadFilter()).exec();
     if (skippedDemoLeads > 0) {
-      console.log(`[Workers Recovery] Skipped ${skippedDemoLeads} demo leads (demo-seed) in AUDITED status.`);
+      console.log(
+        `[Workers Recovery] Skipped ${skippedDemoLeads} demo leads (demo-seed) in AUDITED status.`,
+      );
     }
 
     const stalledLeads = await Lead.find(stalledAuditedLeadFilter()).exec();
     if (stalledLeads.length === 0) return 0;
 
-    console.log(`[Workers Recovery] Found ${stalledLeads.length} leads in AUDITED status. Checking for completed audits to auto-enqueue...`);
+    console.log(
+      `[Workers Recovery] Found ${stalledLeads.length} leads in AUDITED status. Checking for completed audits to auto-enqueue...`,
+    );
     let enqueuedCount = 0;
 
     for (const lead of stalledLeads) {
@@ -31,11 +35,15 @@ export async function recoverStalledAuditedLeads(): Promise<number> {
           auditId: audit._id.toString(),
         });
         enqueuedCount++;
-        console.log(`[Workers Recovery] Auto-enqueued stalled lead: ${lead.businessName} (${lead._id}) -> AI Generation Queue`);
+        console.log(
+          `[Workers Recovery] Auto-enqueued stalled lead: ${lead.businessName} (${lead._id}) -> AI Generation Queue`,
+        );
       }
     }
 
-    console.log(`[Workers Recovery] Auto-enqueued ${enqueuedCount} leads for AI content synthesis.`);
+    console.log(
+      `[Workers Recovery] Auto-enqueued ${enqueuedCount} leads for AI content synthesis.`,
+    );
     return enqueuedCount;
   } catch (error) {
     console.error('[Workers Recovery] Error recovering stalled audited leads:', error);

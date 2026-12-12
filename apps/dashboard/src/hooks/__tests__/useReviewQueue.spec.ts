@@ -13,7 +13,12 @@ import { LEADS_QUERY_KEY } from '../useLeads.js';
 import { useReviewQueue } from '../useReviewQueue.js';
 import { renderHook } from './renderHook.js';
 
-const lead = (id: string, status: ILeadItem['status'], createdAt: string, businessName = `Lead ${id}`): ILeadItem => ({
+const lead = (
+  id: string,
+  status: ILeadItem['status'],
+  createdAt: string,
+  businessName = `Lead ${id}`,
+): ILeadItem => ({
   id,
   businessName,
   domain: `${id}.example`,
@@ -48,15 +53,17 @@ describe('useReviewQueue (REV-79, REV-86, REV-247)', () => {
   const ids = () => hook!.result.current.leads.map((l) => l.id);
 
   const mount = (entry = '/') =>
-    renderHook(
-      useReviewQueue,
-      undefined,
-      (child) =>
+    renderHook(useReviewQueue, undefined, (child) =>
+      React.createElement(
+        QueryClientProvider,
+        { client },
         React.createElement(
-          QueryClientProvider,
-          { client },
-          React.createElement(MemoryRouter, { initialEntries: [entry] }, React.createElement(Probe), child),
+          MemoryRouter,
+          { initialEntries: [entry] },
+          React.createElement(Probe),
+          child,
         ),
+      ),
     );
 
   const start = async (entry = '/') => {
@@ -74,12 +81,19 @@ describe('useReviewQueue (REV-79, REV-86, REV-247)', () => {
 
   const key = (k: string) =>
     act(async () => {
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }),
+      );
     });
 
   beforeEach(() => {
     useAuthStore.setState({
-      session: { token: 'tok', user: { id: 'u1', email: 'owner@studio.test' }, organization: { id: 'o1', name: 'Pixel Studio' }, role: 'owner' },
+      session: {
+        token: 'tok',
+        user: { id: 'u1', email: 'owner@studio.test' },
+        organization: { id: 'o1', name: 'Pixel Studio' },
+        role: 'owner',
+      },
     });
     vi.spyOn(apiClient, 'getLeads').mockResolvedValue({ leads: LEADS, total: LEADS.length });
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -99,7 +113,12 @@ describe('useReviewQueue (REV-79, REV-86, REV-247)', () => {
     expect(hook!.result.current.selectedId).toBe('n1');
     expect(query().get('bucket')).toBe('needs_you');
     expect(query().get('lead')).toBe('n1');
-    expect(hook!.result.current.counts).toMatchObject({ needs_you: 3, in_progress: 1, outreach: 1, closed: 0 });
+    expect(hook!.result.current.counts).toMatchObject({
+      needs_you: 3,
+      in_progress: 1,
+      outreach: 1,
+      closed: 0,
+    });
   });
 
   it('takes the bucket from the URL', async () => {
@@ -152,7 +171,9 @@ describe('useReviewQueue (REV-79, REV-86, REV-247)', () => {
     await start();
     expect(hook!.result.current.selectedId).toBe('n1');
 
-    await refetchWith(LEADS.map((l) => (l.id === 'n1' ? { ...l, status: 'GENERATING' as const } : l)));
+    await refetchWith(
+      LEADS.map((l) => (l.id === 'n1' ? { ...l, status: 'GENERATING' as const } : l)),
+    );
     expect(hook!.result.current.bucket).toBe('needs_you');
     expect(hook!.result.current.selectedId).toBe('n1');
     expect(ids()).toEqual(['n1', 'n2', 'n3']);
@@ -170,9 +191,13 @@ describe('useReviewQueue (REV-79, REV-86, REV-247)', () => {
   it('selects the next lead after a decision once the decided lead leaves, and names the business in the notice', async () => {
     await start();
     act(() => hook!.result.current.onDecision('approved'));
-    expect(hook!.result.current.notice).toBe(en.queue.approved.replace('{{name}}', 'Harbor Dental'));
+    expect(hook!.result.current.notice).toBe(
+      en.queue.approved.replace('{{name}}', 'Harbor Dental'),
+    );
 
-    await refetchWith(LEADS.map((l) => (l.id === 'n1' ? { ...l, status: 'SCHEDULED' as const } : l)));
+    await refetchWith(
+      LEADS.map((l) => (l.id === 'n1' ? { ...l, status: 'SCHEDULED' as const } : l)),
+    );
     expect(ids()).toEqual(['n2', 'n3']);
     expect(hook!.result.current.selectedId).toBe('n2');
 

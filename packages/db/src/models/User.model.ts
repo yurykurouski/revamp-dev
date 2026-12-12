@@ -35,4 +35,5 @@ const UserSchema = new Schema<IUserDocument>(
 );
 
 export const User: Model<IUserDocument> =
-  (mongoose.models.User as Model<IUserDocument>) || mongoose.model<IUserDocument>('User', UserSchema);
+  (mongoose.models.User as Model<IUserDocument>) ||
+  mongoose.model<IUserDocument>('User', UserSchema);

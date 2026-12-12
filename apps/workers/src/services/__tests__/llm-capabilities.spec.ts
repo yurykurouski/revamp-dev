@@ -32,7 +32,9 @@ describe('LLM capabilities (REV-32)', () => {
 
     it('checks an explicit path as-is', () => {
       expect(findExecutable(claudeOnPath, '', onlyClaude)).toBe(claudeOnPath);
-      expect(findExecutable(path.join(path.sep, 'nope', 'claude'), binDir, onlyClaude)).toBeUndefined();
+      expect(
+        findExecutable(path.join(path.sep, 'nope', 'claude'), binDir, onlyClaude),
+      ).toBeUndefined();
     });
 
     it('finds nothing for an empty command', () => {
@@ -51,28 +53,54 @@ describe('LLM capabilities (REV-32)', () => {
       });
 
       const providers = byId(capabilities);
-      expect(providers['anthropic']).toEqual({ id: 'anthropic', available: false, reason: 'missing_api_key' });
+      expect(providers['anthropic']).toEqual({
+        id: 'anthropic',
+        available: false,
+        reason: 'missing_api_key',
+      });
       expect(providers['openai']).toEqual({ id: 'openai', available: true });
-      expect(providers['gemini']).toEqual({ id: 'gemini', available: false, reason: 'missing_api_key' });
+      expect(providers['gemini']).toEqual({
+        id: 'gemini',
+        available: false,
+        reason: 'missing_api_key',
+      });
       expect(providers['claude-cli']).toEqual({ id: 'claude-cli', available: true });
       expect(providers['mock']).toBeUndefined();
       expect(Date.parse(capabilities.checkedAt)).not.toBeNaN();
     });
 
     it('reports a missing CLI binary', () => {
-      const capabilities = detectLlmCapabilities({ claudeCliPath: 'claude', nodeEnv: 'development', pathEnv: binDir, isExecutable: nothing });
-      expect(byId(capabilities)['claude-cli']).toEqual({ id: 'claude-cli', available: false, reason: 'cli_not_found' });
+      const capabilities = detectLlmCapabilities({
+        claudeCliPath: 'claude',
+        nodeEnv: 'development',
+        pathEnv: binDir,
+        isExecutable: nothing,
+      });
+      expect(byId(capabilities)['claude-cli']).toEqual({
+        id: 'claude-cli',
+        available: false,
+        reason: 'cli_not_found',
+      });
     });
 
     it('reports no default provider when none is configured (REV-45)', () => {
-      const capabilities = detectLlmCapabilities({ claudeCliPath: 'claude', nodeEnv: 'test', isExecutable: nothing });
+      const capabilities = detectLlmCapabilities({
+        claudeCliPath: 'claude',
+        nodeEnv: 'test',
+        isExecutable: nothing,
+      });
       expect(capabilities.defaultProvider).toBeUndefined();
       expect(capabilities.defaultModel).toBeUndefined();
       expect(capabilities.providers.every((p) => !p.available)).toBe(true);
     });
 
     it('reports the env-based default provider and its model', () => {
-      const capabilities = detectLlmCapabilities({ geminiApiKey: 'g', claudeCliPath: 'claude', nodeEnv: 'test', isExecutable: nothing });
+      const capabilities = detectLlmCapabilities({
+        geminiApiKey: 'g',
+        claudeCliPath: 'claude',
+        nodeEnv: 'test',
+        isExecutable: nothing,
+      });
       expect(capabilities.defaultProvider).toBe('gemini');
       expect(capabilities.defaultModel).toBe('gemini-1.5-pro');
     });
@@ -81,7 +109,11 @@ describe('LLM capabilities (REV-32)', () => {
   describe('publishing', () => {
     it('stores the report under the shared key with a TTL', async () => {
       const redis = { set: vi.fn().mockResolvedValue('OK') };
-      const capabilities = detectLlmCapabilities({ claudeCliPath: 'claude', nodeEnv: 'test', isExecutable: nothing });
+      const capabilities = detectLlmCapabilities({
+        claudeCliPath: 'claude',
+        nodeEnv: 'test',
+        isExecutable: nothing,
+      });
 
       await publishLlmCapabilities(redis, capabilities);
 
@@ -96,7 +128,9 @@ describe('LLM capabilities (REV-32)', () => {
     it('publishes right away and on an interval until stopped, logging failures', async () => {
       vi.useFakeTimers();
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      const redis = { set: vi.fn().mockRejectedValueOnce(new Error('Redis down')).mockResolvedValue('OK') };
+      const redis = {
+        set: vi.fn().mockRejectedValueOnce(new Error('Redis down')).mockResolvedValue('OK'),
+      };
 
       const stop = startLlmCapabilitiesReporter(redis);
       await vi.advanceTimersByTimeAsync(0);

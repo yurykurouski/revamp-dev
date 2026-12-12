@@ -8,7 +8,10 @@ import { readFileSync } from 'node:fs';
  * secret as a file under /run/secrets, so the value never appears in `docker inspect` or in the environment of
  * the image. Returns the names it filled. An unreadable file is an error: a service must not start half configured.
  */
-export function loadFileSecrets(env: NodeJS.ProcessEnv = process.env, read: (path: string) => string = (p) => readFileSync(p, 'utf8')): string[] {
+export function loadFileSecrets(
+  env: NodeJS.ProcessEnv = process.env,
+  read: (path: string) => string = (p) => readFileSync(p, 'utf8'),
+): string[] {
   const loaded: string[] = [];
   for (const key of Object.keys(env)) {
     if (!key.endsWith('_FILE')) continue;
@@ -19,7 +22,9 @@ export function loadFileSecrets(env: NodeJS.ProcessEnv = process.env, read: (pat
     try {
       value = read(path);
     } catch (error) {
-      throw new Error(`${key} points to ${path}, which cannot be read: ${(error as Error).message}`);
+      throw new Error(
+        `${key} points to ${path}, which cannot be read: ${(error as Error).message}`,
+      );
     }
     env[name] = value.replace(/\r?\n$/, '');
     loaded.push(name);

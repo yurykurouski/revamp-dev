@@ -92,7 +92,10 @@ describe('priceFromAudit', () => {
     expect(priceFromAudit(audit({ lcp: 100 })).need).toBe(0);
     expect(priceFromAudit(audit({ standards: 140 })).need).toBe(0);
     expect(priceFromAudit(audit({ standards: -20 })).need).toBe(1);
-    for (const a of [audit({ lcp: 100, standards: 140 }), audit({ standards: -20, era: 99, violations: 999 })]) {
+    for (const a of [
+      audit({ lcp: 100, standards: 140 }),
+      audit({ standards: -20, era: 99, violations: 999 }),
+    ]) {
       const amount = priceFromAudit(a).amountCents;
       expect(amount).toBeGreaterThanOrEqual(1500);
       expect(amount).toBeLessThanOrEqual(9900);
@@ -160,7 +163,10 @@ describe('lotPriceSettingsFromEnv', () => {
   });
 
   it('reads the weights', () => {
-    const s = lotPriceSettingsFromEnv({ LOT_PRICE_WEIGHT_LCP: '5', LOT_PRICE_WEIGHT_SITE_ERA: '1' });
+    const s = lotPriceSettingsFromEnv({
+      LOT_PRICE_WEIGHT_LCP: '5',
+      LOT_PRICE_WEIGHT_SITE_ERA: '1',
+    });
     expect(s.weights).toEqual({ siteEra: 1, accessibility: 25, standards: 20, lcp: 5 });
   });
 
@@ -186,7 +192,9 @@ describe('lotPriceSettingsFromEnv', () => {
 
 describe('LotPriceSettingsSchema', () => {
   it('rejects an unknown key', () => {
-    expect(() => LotPriceSettingsSchema.parse({ ...DEFAULT_LOT_PRICE_SETTINGS, extra: 1 })).toThrow();
+    expect(() =>
+      LotPriceSettingsSchema.parse({ ...DEFAULT_LOT_PRICE_SETTINGS, extra: 1 }),
+    ).toThrow();
   });
 });
 
@@ -227,7 +235,9 @@ describe('REV-231 follow-ups', () => {
       }
       return undefined;
     };
-    expect(issuePath(() => lotPriceSettingsFromEnv({ LOT_PRICE_CAP_CENTS: '1000' }))).toEqual(['capCents']);
+    expect(issuePath(() => lotPriceSettingsFromEnv({ LOT_PRICE_CAP_CENTS: '1000' }))).toEqual([
+      'capCents',
+    ]);
     expect(
       issuePath(() =>
         lotPriceSettingsFromEnv({
@@ -250,7 +260,9 @@ describe('price step (REV-233)', () => {
 
   it('a step of 1 reproduces the exact price', () => {
     const a = audit({ era: 3, violations: 0, standards: 100, lcp: 2500 });
-    expect(priceFromAudit(a, { ...DEFAULT_LOT_PRICE_SETTINGS, stepCents: 1 }).amountCents).toBe(2970);
+    expect(priceFromAudit(a, { ...DEFAULT_LOT_PRICE_SETTINGS, stepCents: 1 }).amountCents).toBe(
+      2970,
+    );
   });
 
   it('keeps need, signals and band from the unrounded need, and the clamp wins over the step (cap 9900)', () => {
@@ -308,10 +320,18 @@ describe('decayedLotPrice / currentLotPrice (REV-242)', () => {
   it('currentLotPrice counts slots after the release up to now', () => {
     const base = { storedCents: 4000, hoursUtc: [9, 17], ...o };
     const releaseAt = new Date('2026-11-29T09:00:00Z');
-    expect(currentLotPrice({ ...base, releaseAt, now: new Date('2026-11-29T16:59:00Z') })).toBe(4000);
-    expect(currentLotPrice({ ...base, releaseAt, now: new Date('2026-11-29T17:00:00Z') })).toBe(3500);
+    expect(currentLotPrice({ ...base, releaseAt, now: new Date('2026-11-29T16:59:00Z') })).toBe(
+      4000,
+    );
+    expect(currentLotPrice({ ...base, releaseAt, now: new Date('2026-11-29T17:00:00Z') })).toBe(
+      3500,
+    );
     expect(
-      currentLotPrice({ ...base, releaseAt: new Date('2026-12-01T09:00:00Z'), now: new Date('2026-11-29T17:00:00Z') }),
+      currentLotPrice({
+        ...base,
+        releaseAt: new Date('2026-12-01T09:00:00Z'),
+        now: new Date('2026-11-29T17:00:00Z'),
+      }),
     ).toBe(4000);
   });
   it('matches the old simulation loop', () => {

@@ -44,9 +44,10 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
         <Typography
           variant="caption"
           sx={{
-            color: "text.secondary",
-            fontWeight: 700
-          }}>
+            color: 'text.secondary',
+            fontWeight: 700,
+          }}
+        >
           {t('completeness.score', { score: report.score })}
         </Typography>
       )}
@@ -57,9 +58,12 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
     return (
       <Card sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1, flexShrink: 0 }}>
         {header}
-        <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {t('completeness.notChecked')}
         </Typography>
       </Card>
@@ -79,7 +83,8 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
 
   const criticalFields = criticalIssueFields(report);
   const methodInfo = completenessMethodInfo(report);
-  const fieldLabel = (field: string) => t(`completeness.fields.${field}` as 'completeness.fields.phone');
+  const fieldLabel = (field: string) =>
+    t(`completeness.fields.${field}` as 'completeness.fields.phone');
 
   return (
     <Card sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, flexShrink: 0 }}>
@@ -87,7 +92,13 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
 
       {/* Who judged the fields (REV-37) */}
       {methodInfo && (
-        <Tooltip title={methodInfo.fallbackError ? t('completeness.llmFallback', { error: methodInfo.fallbackError }) : ''}>
+        <Tooltip
+          title={
+            methodInfo.fallbackError
+              ? t('completeness.llmFallback', { error: methodInfo.fallbackError })
+              : ''
+          }
+        >
           <Typography
             variant="caption"
             color={methodInfo.fallbackError ? 'warning.main' : 'text.secondary'}
@@ -128,14 +139,19 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
                 <Typography
                   variant="caption"
                   sx={{
-                    color: "text.secondary",
-                    fontSize: '0.65rem'
-                  }}>
+                    color: 'text.secondary',
+                    fontSize: '0.65rem',
+                  }}
+                >
                   {t(`completeness.tiers.${check.tier}`)}
                 </Typography>
               </TableCell>
-              <TableCell sx={{ wordBreak: 'break-word', maxWidth: 160 }}>{check.originalValue || '—'}</TableCell>
-              <TableCell sx={{ wordBreak: 'break-word', maxWidth: 160 }}>{check.mvpValue || '—'}</TableCell>
+              <TableCell sx={{ wordBreak: 'break-word', maxWidth: 160 }}>
+                {check.originalValue || '—'}
+              </TableCell>
+              <TableCell sx={{ wordBreak: 'break-word', maxWidth: 160 }}>
+                {check.mvpValue || '—'}
+              </TableCell>
               <TableCell>
                 <Tooltip
                   title={[
@@ -158,11 +174,12 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
                   <Typography
                     variant="caption"
                     sx={{
-                      color: "text.secondary",
+                      color: 'text.secondary',
                       display: 'block',
                       fontSize: '0.6rem',
-                      mt: 0.3
-                    }}>
+                      mt: 0.3,
+                    }}
+                  >
                     {t(`completeness.judgedBy.${check.judgedBy}`)}
                   </Typography>
                 )}
@@ -172,11 +189,19 @@ export const CompletenessChecklist: React.FC<CompletenessChecklistProps> = ({ re
         </TableBody>
       </Table>
 
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         {t('completeness.checkedAt', {
-          date: formatDate(report.checkedAt, language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
+          date: formatDate(report.checkedAt, language, {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
         })}
       </Typography>
     </Card>

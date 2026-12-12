@@ -11,13 +11,32 @@ afterEach(() => {
 
 describe('parseSimulateArgs', () => {
   it('uses the defaults', () => {
-    expect(parseSimulateArgs([])).toEqual({ params: { seed: 42, lots: 600, studios: 20, releases: 60 } });
+    expect(parseSimulateArgs([])).toEqual({
+      params: { seed: 42, lots: 600, studios: 20, releases: 60 },
+    });
   });
 
   it('reads every option', () => {
     expect(
-      parseSimulateArgs(['--seed', '7', '--lots', '100', '--studios', '5', '--releases', '10', '--out', 'a.md', '--json', 'a.json']),
-    ).toEqual({ params: { seed: 7, lots: 100, studios: 5, releases: 10 }, out: 'a.md', json: 'a.json' });
+      parseSimulateArgs([
+        '--seed',
+        '7',
+        '--lots',
+        '100',
+        '--studios',
+        '5',
+        '--releases',
+        '10',
+        '--out',
+        'a.md',
+        '--json',
+        'a.json',
+      ]),
+    ).toEqual({
+      params: { seed: 7, lots: 100, studios: 5, releases: 10 },
+      out: 'a.md',
+      json: 'a.json',
+    });
   });
 
   it('rejects an unknown option, a missing value and an out-of-range number', () => {
@@ -39,10 +58,18 @@ describe('runSimulateCli', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sim-'));
     dirs.push(dir);
     const args = ['--lots', '60', '--studios', '4', '--releases', '5'];
-    runSimulateCli([...args, '--out', join(dir, 'a.md'), '--json', join(dir, 'a.json')], () => undefined);
-    runSimulateCli([...args, '--out', join(dir, 'b.md'), '--json', join(dir, 'b.json')], () => undefined);
+    runSimulateCli(
+      [...args, '--out', join(dir, 'a.md'), '--json', join(dir, 'a.json')],
+      () => undefined,
+    );
+    runSimulateCli(
+      [...args, '--out', join(dir, 'b.md'), '--json', join(dir, 'b.json')],
+      () => undefined,
+    );
     expect(readFileSync(join(dir, 'a.md'), 'utf8')).toBe(readFileSync(join(dir, 'b.md'), 'utf8'));
-    expect(readFileSync(join(dir, 'a.json'), 'utf8')).toBe(readFileSync(join(dir, 'b.json'), 'utf8'));
+    expect(readFileSync(join(dir, 'a.json'), 'utf8')).toBe(
+      readFileSync(join(dir, 'b.json'), 'utf8'),
+    );
     expect(JSON.parse(readFileSync(join(dir, 'a.json'), 'utf8')).scenarios).toHaveLength(16);
   });
 });

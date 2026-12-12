@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { Alert, Box, Button, Card, IconButton, Skeleton, TextField, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  IconButton,
+  Skeleton,
+  TextField,
+  Typography,
+} from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import { useTranslation } from 'react-i18next';
 import { MAX_INTERESTS_PER_STUDIO, type NicheType } from '@revamp/shared-types';
@@ -32,19 +41,33 @@ export const InterestsPanel: React.FC = () => {
       return;
     }
     setProblem(null);
-    add.mutate(parsed.data, { onSuccess: () => setCity(''), onError: (error) => setProblem(marketErrorMessage(t, error)) });
+    add.mutate(parsed.data, {
+      onSuccess: () => setCity(''),
+      onError: (error) => setProblem(marketErrorMessage(t, error)),
+    });
   };
 
   return (
-    <Card component="section" aria-label={t('market.interests.title')} sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-      <Typography variant="overline" component="h2" sx={{
-        color: "text.secondary"
-      }}>
+    <Card
+      component="section"
+      aria-label={t('market.interests.title')}
+      sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}
+    >
+      <Typography
+        variant="overline"
+        component="h2"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         {t('market.interests.title')}
       </Typography>
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         {t('market.interests.hint', { max: MAX_INTERESTS_PER_STUDIO })}
       </Typography>
 
@@ -53,21 +76,40 @@ export const InterestsPanel: React.FC = () => {
       ) : interests.isError ? (
         <Alert severity="error">{marketErrorMessage(t, interests.error)}</Alert>
       ) : interests.data.length === 0 ? (
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {t('market.interests.empty')}
         </Typography>
       ) : (
-        <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column' }}>
+        <Box
+          component="ul"
+          sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column' }}
+        >
           {interests.data.map((interest) => (
-            <Box component="li" key={interest.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, py: 0.5 }}>
+            <Box
+              component="li"
+              key={interest.id}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1,
+                py: 0.5,
+              }}
+            >
               <Typography variant="body2">{`${nicheLabel(t, interest.niche)} · ${interest.city}`}</Typography>
               {canWrite && (
                 <IconButton
                   size="small"
                   disabled={remove.isPending}
-                  aria-label={t('market.interests.remove', { niche: nicheLabel(t, interest.niche), city: interest.city })}
+                  aria-label={t('market.interests.remove', {
+                    niche: nicheLabel(t, interest.niche),
+                    city: interest.city,
+                  })}
                   onClick={() => remove.mutate(interest.id)}
                 >
                   <DeleteOutlineIcon fontSize="small" />
@@ -79,13 +121,21 @@ export const InterestsPanel: React.FC = () => {
       )}
 
       {canWrite && (
-        <Box component="form" onSubmit={submit} noValidate sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Box
+          component="form"
+          onSubmit={submit}
+          noValidate
+          sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}
+        >
           <TextField
             select
             size="small"
             value={niche}
             onChange={(event) => setNiche(event.target.value as NicheType)}
-            slotProps={{ select: { native: true }, htmlInput: { 'aria-label': t('market.interests.niche') } }}
+            slotProps={{
+              select: { native: true },
+              htmlInput: { 'aria-label': t('market.interests.niche') },
+            }}
           >
             {NICHES.map((n) => (
               <option key={n} value={n}>

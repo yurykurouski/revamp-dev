@@ -28,7 +28,13 @@ import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { marketErrorMessage } from '../../utils/marketErrors.js';
 import { nicheLabel } from '../../utils/marketFormat.js';
 
-const STATUS_COLOR: Record<LotStatus, 'default' | 'info' | 'success' | 'warning'> = { DRAFT: 'default', OPEN: 'success', RESERVED: 'warning', SOLD: 'info', WITHDRAWN: 'default' };
+const STATUS_COLOR: Record<LotStatus, 'default' | 'info' | 'success' | 'warning'> = {
+  DRAFT: 'default',
+  OPEN: 'success',
+  RESERVED: 'warning',
+  SOLD: 'info',
+  WITHDRAWN: 'default',
+};
 const PAGE_SIZE = 20;
 
 /**
@@ -43,7 +49,9 @@ export const AdminLotsTab: React.FC = () => {
   const lots = useAdminLots({ status, page, limit: PAGE_SIZE });
   const open = useOpenLot();
   const withdraw = useWithdrawLot();
-  const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | null>(
+    null,
+  );
   const [withdrawing, setWithdrawing] = useState<string | null>(null);
 
   const openLot = (id: string) => {
@@ -51,7 +59,11 @@ export const AdminLotsTab: React.FC = () => {
     open.mutate(id, {
       onSuccess: (lot) => {
         const releaseAt = (lot as { releaseAt?: string }).releaseAt;
-        if (releaseAt) setNotice({ severity: 'success', text: t('admin.lots.opened', { date: formatDateTime(releaseAt, language) }) });
+        if (releaseAt)
+          setNotice({
+            severity: 'success',
+            text: t('admin.lots.opened', { date: formatDateTime(releaseAt, language) }),
+          });
       },
       onError: (error) => setNotice({ severity: 'error', text: marketErrorMessage(t, error) }),
     });
@@ -81,7 +93,10 @@ export const AdminLotsTab: React.FC = () => {
           setStatus((event.target.value || undefined) as LotStatus | undefined);
           setPage(1);
         }}
-        slotProps={{ select: { native: true }, htmlInput: { 'aria-label': t('admin.lots.status') } }}
+        slotProps={{
+          select: { native: true },
+          htmlInput: { 'aria-label': t('admin.lots.status') },
+        }}
         sx={{ width: 200 }}
       >
         <option value="">{t('admin.lots.allStatuses')}</option>
@@ -98,9 +113,13 @@ export const AdminLotsTab: React.FC = () => {
       ) : lots.isError ? (
         <Alert severity="error">{marketErrorMessage(t, lots.error)}</Alert>
       ) : lots.data.items.length === 0 ? (
-        <Typography sx={{
-          color: "text.secondary"
-        }}>{t('admin.lots.empty')}</Typography>
+        <Typography
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
+          {t('admin.lots.empty')}
+        </Typography>
       ) : (
         <Box sx={{ overflowX: 'auto' }}>
           <Table size="small">
@@ -125,13 +144,23 @@ export const AdminLotsTab: React.FC = () => {
                   <TableCell>{lot.band}</TableCell>
                   <TableCell>{formatMoney(lot.priceCents, lot.currency, language)}</TableCell>
                   <TableCell data-testid="admin-lot-current-price">
-                    {lot.currentPriceCents === undefined ? '' : formatMoney(lot.currentPriceCents, lot.currency, language)}
+                    {lot.currentPriceCents === undefined
+                      ? ''
+                      : formatMoney(lot.currentPriceCents, lot.currency, language)}
                   </TableCell>
                   <TableCell>
-                    <Chip size="small" color={STATUS_COLOR[lot.status]} label={t(`admin.lots.statuses.${lot.status}`)} />
+                    <Chip
+                      size="small"
+                      color={STATUS_COLOR[lot.status]}
+                      label={t(`admin.lots.statuses.${lot.status}`)}
+                    />
                   </TableCell>
-                  <TableCell>{lot.releaseAt ? formatDateTime(lot.releaseAt, language) : ''}</TableCell>
-                  <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>{lot.businessId}</TableCell>
+                  <TableCell>
+                    {lot.releaseAt ? formatDateTime(lot.releaseAt, language) : ''}
+                  </TableCell>
+                  <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>
+                    {lot.businessId}
+                  </TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                     {LOT_ADMIN_OPENABLE.includes(lot.status) && (
                       <Button size="small" disabled={busy} onClick={() => openLot(lot._id)}>
@@ -139,7 +168,12 @@ export const AdminLotsTab: React.FC = () => {
                       </Button>
                     )}
                     {canLotTransition(lot.status, 'WITHDRAWN') && (
-                      <Button size="small" color="error" disabled={busy} onClick={() => setWithdrawing(lot._id)}>
+                      <Button
+                        size="small"
+                        color="error"
+                        disabled={busy}
+                        onClick={() => setWithdrawing(lot._id)}
+                      >
                         {t('admin.lots.withdraw')}
                       </Button>
                     )}
@@ -156,11 +190,23 @@ export const AdminLotsTab: React.FC = () => {
           page={page}
           onChange={(_event, next) => setPage(next)}
           aria-label={t('admin.pages')}
-          getItemAriaLabel={(type, n) => (type === 'page' ? t('market.pageNumber', { page: n }) : type === 'previous' ? t('market.previousPage') : type === 'next' ? t('market.nextPage') : '')}
+          getItemAriaLabel={(type, n) =>
+            type === 'page'
+              ? t('market.pageNumber', { page: n })
+              : type === 'previous'
+                ? t('market.previousPage')
+                : type === 'next'
+                  ? t('market.nextPage')
+                  : ''
+          }
         />
       )}
 
-      <Dialog open={withdrawing !== null} onClose={() => setWithdrawing(null)} aria-labelledby="withdraw-lot-title">
+      <Dialog
+        open={withdrawing !== null}
+        onClose={() => setWithdrawing(null)}
+        aria-labelledby="withdraw-lot-title"
+      >
         <DialogTitle id="withdraw-lot-title">{t('admin.lots.withdrawTitle')}</DialogTitle>
         <DialogContent>
           <DialogContentText>{t('admin.lots.withdrawBody')}</DialogContentText>

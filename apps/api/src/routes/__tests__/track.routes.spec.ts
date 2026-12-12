@@ -6,7 +6,9 @@ import { createApp } from '../../app.js';
 import { trackingService } from '../../services/tracking.service.js';
 import { env } from '../../config/env.js';
 
-vi.mock('../../data/tenant-scope.js', async () => (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock());
+vi.mock('../../data/tenant-scope.js', async () =>
+  (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock(),
+);
 vi.mock('../../services/tracking.service.js', () => ({
   trackingService: {
     recordEmailOpen: vi.fn().mockResolvedValue({ success: true, leadId: 'lead-1' }),
@@ -111,13 +113,11 @@ describe('Track Routes Integration Tests (REV-18 Telemetry)', () => {
     });
 
     it('should return 400 when payload fails validation', async () => {
-      const res = await request(app)
-        .post('/api/v1/track/mvp-event')
-        .send({
-          // Missing token, leadId, mvpProjectId
-          eventType: 'invalid_event',
-          dwellTimeSeconds: -10,
-        });
+      const res = await request(app).post('/api/v1/track/mvp-event').send({
+        // Missing token, leadId, mvpProjectId
+        eventType: 'invalid_event',
+        dwellTimeSeconds: -10,
+      });
 
       expect(res.status).toBe(400);
       expect(res.body.success).toBe(false);
@@ -205,7 +205,10 @@ describe('Track Routes Integration Tests (REV-18 Telemetry)', () => {
 
   describe('/api/v1/track/unsubscribe/:token (REV-73)', () => {
     it('GET shows a confirmation form and does not unsubscribe, so link scanners cannot opt anyone out', async () => {
-      vi.mocked(trackingService.findUnsubscribeCampaign).mockResolvedValue({ found: true, unsubscribed: false });
+      vi.mocked(trackingService.findUnsubscribeCampaign).mockResolvedValue({
+        found: true,
+        unsubscribed: false,
+      });
 
       const res = await request(app).get('/api/v1/track/unsubscribe/tok-1');
 
@@ -218,7 +221,10 @@ describe('Track Routes Integration Tests (REV-18 Telemetry)', () => {
     });
 
     it('GET tells an already unsubscribed recipient so, without a form', async () => {
-      vi.mocked(trackingService.findUnsubscribeCampaign).mockResolvedValue({ found: true, unsubscribed: true });
+      vi.mocked(trackingService.findUnsubscribeCampaign).mockResolvedValue({
+        found: true,
+        unsubscribed: true,
+      });
 
       const res = await request(app).get('/api/v1/track/unsubscribe/tok-1');
 
@@ -228,11 +234,24 @@ describe('Track Routes Integration Tests (REV-18 Telemetry)', () => {
     });
 
     it('the unsubscribe pages link nowhere, never to the owner check (REV-259)', async () => {
-      vi.mocked(trackingService.findUnsubscribeCampaign).mockResolvedValue({ found: true, unsubscribed: false });
+      vi.mocked(trackingService.findUnsubscribeCampaign).mockResolvedValue({
+        found: true,
+        unsubscribed: false,
+      });
       const confirmPage = await request(app).get('/api/v1/track/unsubscribe/tok-1');
-      vi.mocked(trackingService.recordUnsubscribe).mockResolvedValue({ found: true, alreadyUnsubscribed: false, leadId: 'lead-1' });
-      const unsubscribed = await request(app).post('/api/v1/track/unsubscribe/tok-1').type('form').send('List-Unsubscribe=One-Click');
-      vi.mocked(trackingService.findUnsubscribeCampaign).mockResolvedValue({ found: false, unsubscribed: false });
+      vi.mocked(trackingService.recordUnsubscribe).mockResolvedValue({
+        found: true,
+        alreadyUnsubscribed: false,
+        leadId: 'lead-1',
+      });
+      const unsubscribed = await request(app)
+        .post('/api/v1/track/unsubscribe/tok-1')
+        .type('form')
+        .send('List-Unsubscribe=One-Click');
+      vi.mocked(trackingService.findUnsubscribeCampaign).mockResolvedValue({
+        found: false,
+        unsubscribed: false,
+      });
       const unknown = await request(app).get('/api/v1/track/unsubscribe/unknown-token');
       for (const page of [confirmPage, unsubscribed, unknown]) {
         expect(page.text.length).toBeGreaterThan(0);
@@ -241,14 +260,20 @@ describe('Track Routes Integration Tests (REV-18 Telemetry)', () => {
       }
     });
 
-    it.each(['unknown-token', 'test-send'])('GET answers 404 for the unknown token %s', async (token) => {
-      vi.mocked(trackingService.findUnsubscribeCampaign).mockResolvedValue({ found: false, unsubscribed: false });
+    it.each(['unknown-token', 'test-send'])(
+      'GET answers 404 for the unknown token %s',
+      async (token) => {
+        vi.mocked(trackingService.findUnsubscribeCampaign).mockResolvedValue({
+          found: false,
+          unsubscribed: false,
+        });
 
-      const res = await request(app).get(`/api/v1/track/unsubscribe/${token}`);
+        const res = await request(app).get(`/api/v1/track/unsubscribe/${token}`);
 
-      expect(res.status).toBe(404);
-      expect(res.text).toContain('Link not recognised');
-    });
+        expect(res.status).toBe(404);
+        expect(res.text).toContain('Link not recognised');
+      },
+    );
 
     it('POST with the RFC 8058 one-click body unsubscribes and answers 200', async () => {
       vi.mocked(trackingService.recordUnsubscribe).mockResolvedValue({
@@ -284,7 +309,10 @@ describe('Track Routes Integration Tests (REV-18 Telemetry)', () => {
     });
 
     it('POST answers 404 for an unknown token', async () => {
-      vi.mocked(trackingService.recordUnsubscribe).mockResolvedValue({ found: false, alreadyUnsubscribed: false });
+      vi.mocked(trackingService.recordUnsubscribe).mockResolvedValue({
+        found: false,
+        alreadyUnsubscribed: false,
+      });
 
       const res = await request(app).post('/api/v1/track/unsubscribe/test-send');
 

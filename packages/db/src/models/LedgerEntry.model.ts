@@ -74,7 +74,20 @@ LedgerEntrySchema.index({ stripeEventId: 1 }, { unique: true, sparse: true });
 // A reservation has one PaymentIntent: its creation, success and refund are written once (a retried job writes nothing twice)
 LedgerEntrySchema.index(
   { reservationId: 1, type: 1 },
-  { unique: true, partialFilterExpression: { type: { $in: ['PAYMENT_CREATED', 'PAYMENT_SUCCEEDED', 'BUSINESS_INVALID', 'REFUND_CREATED', 'REFUND_SUCCEEDED'] } } },
+  {
+    unique: true,
+    partialFilterExpression: {
+      type: {
+        $in: [
+          'PAYMENT_CREATED',
+          'PAYMENT_SUCCEEDED',
+          'BUSINESS_INVALID',
+          'REFUND_CREATED',
+          'REFUND_SUCCEEDED',
+        ],
+      },
+    },
+  },
 );
 
 // REV-258: the partial refund of one reservation, once each. A second index with another key order, because Mongoose
@@ -84,7 +97,11 @@ LedgerEntrySchema.index(
   {
     name: 'partial_refund_once',
     unique: true,
-    partialFilterExpression: { type: { $in: ['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED', 'PARTIAL_REFUND_FAILED'] } },
+    partialFilterExpression: {
+      type: {
+        $in: ['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED', 'PARTIAL_REFUND_FAILED'],
+      },
+    },
   },
 );
 

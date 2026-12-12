@@ -62,7 +62,9 @@ const render = (status: LeadStatus, step: ReviewStep = 'email') => {
 /** Whether the button whose text contains `label` is rendered disabled */
 const isDisabled = (html: string, label: string): boolean => {
   const text = label.replace(/&/g, '&amp;').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const button = html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${text}(?:(?!</button>).)*</button>`))?.[0];
+  const button = html.match(
+    new RegExp(`<button[^>]*>(?:(?!</button>).)*${text}(?:(?!</button>).)*</button>`),
+  )?.[0];
   if (!button) throw new Error(`No button labelled ${label}`);
   return /<button[^>]*\sdisabled=""/.test(button);
 };
@@ -87,23 +89,31 @@ describe('review action bar outreach actions by lead status (REV-59, REV-77)', (
     },
   );
 
-  it.each<LeadStatus>(['SCHEDULED', 'SENT', 'OPENED', 'CLICKED', 'ENGAGED', 'REJECTED', 'UNSUBSCRIBED'])(
-    'offers neither approve nor reject for a %s lead',
-    (status) => {
-      const html = render(status);
-      expect(isDisabled(html, en.email.approve)).toBe(true);
-      expect(isDisabled(html, en.email.reject)).toBe(true);
-      expect(html).toContain(en.email.outreachClosed.replace('{{status}}', status));
+  it.each<LeadStatus>([
+    'SCHEDULED',
+    'SENT',
+    'OPENED',
+    'CLICKED',
+    'ENGAGED',
+    'REJECTED',
+    'UNSUBSCRIBED',
+  ])('offers neither approve nor reject for a %s lead', (status) => {
+    const html = render(status);
+    expect(isDisabled(html, en.email.approve)).toBe(true);
+    expect(isDisabled(html, en.email.reject)).toBe(true);
+    expect(html).toContain(en.email.outreachClosed.replace('{{status}}', status));
+  });
+
+  it.each<ReviewStep>(['audit', 'prototype'])(
+    'offers reject but no approve on the %s step',
+    (step) => {
+      const html = render('NEEDS_APPROVAL', step);
+      expect(html).not.toContain(en.email.approve.replace(/&/g, '&amp;'));
+      expect(html).not.toContain(en.email.sendTestToMe);
+      expect(isDisabled(html, en.email.reject)).toBe(false);
+      expect(notice(html)).toBe(false);
     },
   );
-
-  it.each<ReviewStep>(['audit', 'prototype'])('offers reject but no approve on the %s step', (step) => {
-    const html = render('NEEDS_APPROVAL', step);
-    expect(html).not.toContain(en.email.approve.replace(/&/g, '&amp;'));
-    expect(html).not.toContain(en.email.sendTestToMe);
-    expect(isDisabled(html, en.email.reject)).toBe(false);
-    expect(notice(html)).toBe(false);
-  });
 
   it('arms Approve only a moment after the email step opens', () => {
     act(() => {

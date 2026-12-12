@@ -7,7 +7,8 @@ export const useOpenLead = () => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   return useCallback(
-    (leadId: string) => navigate(leadPath(leadId), { state: { from: pathname } satisfies LeadLocationState }),
+    (leadId: string) =>
+      navigate(leadPath(leadId), { state: { from: pathname } satisfies LeadLocationState }),
     [navigate, pathname],
   );
 };

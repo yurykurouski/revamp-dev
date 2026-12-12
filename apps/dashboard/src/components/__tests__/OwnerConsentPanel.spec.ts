@@ -12,7 +12,10 @@ import { OwnerConsentPanel } from '../owner/OwnerConsentPanel.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const OFFER = { textVersion: 'v2' as const, text: 'I speak for this business.\nOnly at a@b.test, "quoted" & <b>.' };
+const OFFER = {
+  textVersion: 'v2' as const,
+  text: 'I speak for this business.\nOnly at a@b.test, "quoted" & <b>.',
+};
 
 describe('OwnerConsentPanel (REV-259)', () => {
   let container: HTMLDivElement;
@@ -27,24 +30,43 @@ describe('OwnerConsentPanel (REV-259)', () => {
     container.remove();
   });
 
-  const mount = (props: { onConsent?: () => void; busy?: boolean; error?: string | null; textChanged?: boolean; offer?: typeof OFFER } = {}) =>
+  const mount = (
+    props: {
+      onConsent?: () => void;
+      busy?: boolean;
+      error?: string | null;
+      textChanged?: boolean;
+      offer?: typeof OFFER;
+    } = {},
+  ) =>
     act(() =>
       root.render(
         React.createElement(
           ThemeProvider,
           { theme: getTheme('light') },
-          React.createElement(OwnerConsentPanel, { offer: props.offer ?? OFFER, onConsent: props.onConsent ?? vi.fn(), busy: props.busy ?? false, error: props.error ?? null, textChanged: props.textChanged ?? false }),
+          React.createElement(OwnerConsentPanel, {
+            offer: props.offer ?? OFFER,
+            onConsent: props.onConsent ?? vi.fn(),
+            busy: props.busy ?? false,
+            error: props.error ?? null,
+            textChanged: props.textChanged ?? false,
+          }),
         ),
       ),
     );
-  const agree = () => [...container.querySelectorAll('button')].find((b) => b.textContent === en.ownerCheck.consent.agree) as HTMLButtonElement;
+  const agree = () =>
+    [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === en.ownerCheck.consent.agree,
+    ) as HTMLButtonElement;
   const tick = () => container.querySelector('input[type="checkbox"]') as HTMLInputElement;
 
   it('shows the offered text exactly, its version, and marks it English', () => {
     mount();
     const block = container.querySelector('blockquote[lang="en"]')!;
     expect(block.textContent).toBe(OFFER.text);
-    expect(container.textContent).toContain(en.ownerCheck.consent.textLabel.replace('{{version}}', 'v2'));
+    expect(container.textContent).toContain(
+      en.ownerCheck.consent.textLabel.replace('{{version}}', 'v2'),
+    );
   });
 
   it('I agree is disabled until the checkbox is ticked, then calls onConsent once', () => {
@@ -83,6 +105,8 @@ describe('OwnerConsentPanel (REV-259)', () => {
 
   it('shows an error in an alert', () => {
     mount({ error: 'Consent is not possible' });
-    expect(container.querySelector('[role="alert"]')!.textContent).toContain('Consent is not possible');
+    expect(container.querySelector('[role="alert"]')!.textContent).toContain(
+      'Consent is not possible',
+    );
   });
 });

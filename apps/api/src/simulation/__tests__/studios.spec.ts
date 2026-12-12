@@ -15,7 +15,9 @@ describe('generateStudios', () => {
     const a = generateStudios(mulberry32(3), 10, 0.4, 2500);
     const b = generateStudios(mulberry32(3), 10, 0.4, 7500);
     expect(b.map((s) => s.valuationMultiplier)).toEqual(a.map((s) => s.valuationMultiplier));
-    b.forEach((s, i) => expect(s.budgetPerReleaseCents / a[i]!.budgetPerReleaseCents).toBeCloseTo(3, 2));
+    b.forEach((s, i) =>
+      expect(s.budgetPerReleaseCents / a[i]!.budgetPerReleaseCents).toBeCloseTo(3, 2),
+    );
   });
 
   it('is deterministic', () => {

@@ -23,9 +23,6 @@ export const aiGenerationQueue = new Queue<IAiGenerationJobData, unknown, string
   },
 );
 
-export const addAiGenerationJob = async (
-  data: IAiGenerationJobData,
-  options?: JobsOptions,
-) => {
+export const addAiGenerationJob = async (data: IAiGenerationJobData, options?: JobsOptions) => {
   return await aiGenerationQueue.add('generate-content', data, options);
 };

@@ -18,12 +18,17 @@ import { isFinalAuditAttempt } from './audit-failure.js';
  */
 export async function processPlatformAudit(job: Job<IPlatformAuditJobData>) {
   const { auditId, businessId, url, niche, scanId } = job.data;
-  console.log(`[PlatformAudit] Received job ${job.id} for business ${businessId}, URL: ${url}, niche: ${niche}`);
+  console.log(
+    `[PlatformAudit] Received job ${job.id} for business ${businessId}, URL: ${url}, niche: ${niche}`,
+  );
 
   // The audit of this business, with no lead, still waiting or running: a stale retry never overwrites a finished
   // audit and a studio's own lead audit is never touched
   const own = { _id: auditId, businessId, leadId: { $exists: false } } as const;
-  const claimed = await Audit.findOneAndUpdate({ ...own, status: { $in: ['QUEUED', 'PROCESSING'] } }, { status: 'PROCESSING' }).exec();
+  const claimed = await Audit.findOneAndUpdate(
+    { ...own, status: { $in: ['QUEUED', 'PROCESSING'] } },
+    { status: 'PROCESSING' },
+  ).exec();
   if (!claimed) {
     const reason = `Platform audit ${auditId} is missing or no longer waiting; skipping it.`;
     console.warn(`[PlatformAudit] ${reason}`);
@@ -32,7 +37,11 @@ export async function processPlatformAudit(job: Job<IPlatformAuditJobData>) {
 
   try {
     const business = await Business.findById(businessId, { businessName: 1 }).lean();
-    const recordTokens = async (stage: string, model: string | undefined, usage: LlmUsage | undefined) => {
+    const recordTokens = async (
+      stage: string,
+      model: string | undefined,
+      usage: LlmUsage | undefined,
+    ) => {
       if (!usage) return;
       try {
         await AnalyticsEvent.create({
@@ -48,7 +57,10 @@ export async function processPlatformAudit(job: Job<IPlatformAuditJobData>) {
           },
         });
       } catch (eventErr) {
-        console.warn(`[PlatformAudit] Failed to record token_usage event for business ${businessId}:`, eventErr);
+        console.warn(
+          `[PlatformAudit] Failed to record token_usage event for business ${businessId}:`,
+          eventErr,
+        );
       }
     };
     const measured = await measureSite({
@@ -60,15 +72,23 @@ export async function processPlatformAudit(job: Job<IPlatformAuditJobData>) {
       recordTokens,
     });
 
-    const written = await Audit.findOneAndUpdate({ ...own, status: 'PROCESSING' }, measured.update).exec();
-    console.log(`[PlatformAudit] Completed audit ${auditId} of business ${businessId}:\n${measured.summary}`);
+    const written = await Audit.findOneAndUpdate(
+      { ...own, status: 'PROCESSING' },
+      measured.update,
+    ).exec();
+    console.log(
+      `[PlatformAudit] Completed audit ${auditId} of business ${businessId}:\n${measured.summary}`,
+    );
     // REV-237: an audit a scan queued becomes a lot that opens at the next release slot. A lot that cannot be made never
     // fails the finished audit: the scan counts it as skipped and an admin can still open a lot by hand
     if (scanId && written) {
       try {
         await createScanLot(auditId, scanId);
       } catch (lotError) {
-        console.error(`[PlatformAudit] Could not make the lot of audit ${auditId} (scan ${scanId}):`, lotError);
+        console.error(
+          `[PlatformAudit] Could not make the lot of audit ${auditId} (scan ${scanId}):`,
+          lotError,
+        );
         await incrementScanCounts(scanId, { skipped: 1 }).catch(() => undefined);
       }
     }
@@ -85,11 +105,17 @@ export async function processPlatformAudit(job: Job<IPlatformAuditJobData>) {
   } catch (error: unknown) {
     const errorMessage = sanitizeAuditError(error);
     const permanent = isPermanentAuditError(errorMessage);
-    console.error(`[PlatformAudit] Error processing audit ${auditId} of business ${businessId}:`, error);
+    console.error(
+      `[PlatformAudit] Error processing audit ${auditId} of business ${businessId}:`,
+      error,
+    );
 
     // Same retry policy as the lead audit: the audit stays PROCESSING while retries remain, so the retry can claim it
     if (isFinalAuditAttempt(job, permanent)) {
-      await Audit.findOneAndUpdate({ ...own, status: { $in: ['QUEUED', 'PROCESSING'] } }, { status: 'FAILED', errorMessage }).exec();
+      await Audit.findOneAndUpdate(
+        { ...own, status: { $in: ['QUEUED', 'PROCESSING'] } },
+        { status: 'FAILED', errorMessage },
+      ).exec();
       if (scanId) await incrementScanCounts(scanId, { skipped: 1 }).catch(() => undefined);
     }
     if (permanent) throw new UnrecoverableError(errorMessage);

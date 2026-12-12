@@ -10,14 +10,25 @@ export interface OwnerConfirmationEmailInput {
 }
 
 const escapeHtml = (value: string): string =>
-  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 /** `2026-12-01 10:00 UTC` */
-const utc = (date: Date): string => `${date.toISOString().slice(0, 10)} ${date.toISOString().slice(11, 16)} UTC`;
+const utc = (date: Date): string =>
+  `${date.toISOString().slice(0, 10)} ${date.toISOString().slice(11, 16)} UTC`;
 
-export const ownerConfirmationSubject = (domain: string): string => `Confirm your address for ${domain}`;
+export const ownerConfirmationSubject = (domain: string): string =>
+  `Confirm your address for ${domain}`;
 
-export function renderOwnerConfirmationEmail(input: OwnerConfirmationEmailInput): { subject: string; text: string; html: string } {
+export function renderOwnerConfirmationEmail(input: OwnerConfirmationEmailInput): {
+  subject: string;
+  text: string;
+  html: string;
+} {
   const { link, withdrawLink, domain, expiresAt } = input;
   const subject = ownerConfirmationSubject(domain);
   const lines = [

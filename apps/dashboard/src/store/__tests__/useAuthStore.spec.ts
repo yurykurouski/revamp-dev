@@ -113,8 +113,12 @@ describe('platformAdmin in the session (REV-238)', () => {
   });
 
   it('reads only a boolean flag from storage', () => {
-    expect(parseStoredSession(JSON.stringify({ ...session, platformAdmin: true }))?.platformAdmin).toBe(true);
-    expect(parseStoredSession(JSON.stringify({ ...session, platformAdmin: 'yes' }))?.platformAdmin).toBeUndefined();
+    expect(
+      parseStoredSession(JSON.stringify({ ...session, platformAdmin: true }))?.platformAdmin,
+    ).toBe(true);
+    expect(
+      parseStoredSession(JSON.stringify({ ...session, platformAdmin: 'yes' }))?.platformAdmin,
+    ).toBeUndefined();
   });
 });
 

@@ -14,13 +14,18 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
   const newestCompleted = { _id: 'newest', leadId, status: 'COMPLETED' };
 
   const mockLead = (value: unknown = { businessId }) =>
-    vi.mocked(Lead.findById).mockReturnValue({ lean: () => ({ exec: () => Promise.resolve(value) }) } as never);
-  const mockExact = (exact: unknown) => vi.mocked(Audit.findById).mockReturnValue({ exec: () => Promise.resolve(exact) } as never);
+    vi
+      .mocked(Lead.findById)
+      .mockReturnValue({ lean: () => ({ exec: () => Promise.resolve(value) }) } as never);
+  const mockExact = (exact: unknown) =>
+    vi.mocked(Audit.findById).mockReturnValue({ exec: () => Promise.resolve(exact) } as never);
 
   beforeEach(() => {
     vi.mocked(Audit.findById).mockReset();
     vi.mocked(Lead.findById).mockReset();
-    vi.mocked(findAuditForLead).mockReset().mockResolvedValue(newestCompleted as never);
+    vi.mocked(findAuditForLead)
+      .mockReset()
+      .mockResolvedValue(newestCompleted as never);
     vi.mocked(auditBelongsToLead).mockReset().mockResolvedValue(true);
     mockLead();
   });
@@ -33,11 +38,17 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
     expect(findAuditForLead).not.toHaveBeenCalled();
   });
 
-  it.each(['FAILED', 'PROCESSING', 'QUEUED'])('falls back to the completed audit of the lead when the given one is %s', async (status) => {
-    mockExact({ _id: auditId, leadId, status });
-    expect(await findGenerationAudit(leadId, auditId)).toBe(newestCompleted);
-    expect(findAuditForLead).toHaveBeenCalledWith({ _id: leadId, businessId }, { completedOnly: true });
-  });
+  it.each(['FAILED', 'PROCESSING', 'QUEUED'])(
+    'falls back to the completed audit of the lead when the given one is %s',
+    async (status) => {
+      mockExact({ _id: auditId, leadId, status });
+      expect(await findGenerationAudit(leadId, auditId)).toBe(newestCompleted);
+      expect(findAuditForLead).toHaveBeenCalledWith(
+        { _id: leadId, businessId },
+        { completedOnly: true },
+      );
+    },
+  );
 
   it('refuses the given audit when it belongs to neither the lead nor its business, and falls back', async () => {
     mockExact({ _id: auditId, leadId: 'x', status: 'COMPLETED' });
@@ -50,10 +61,13 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
     expect(await findGenerationAudit(leadId, auditId)).toBe(newestCompleted);
   });
 
-  it.each([undefined, 'lead-or-garbage'])('skips the exact lookup for a missing or non-ObjectId id (%s)', async (id) => {
-    expect(await findGenerationAudit(leadId, id)).toBe(newestCompleted);
-    expect(Audit.findById).not.toHaveBeenCalled();
-  });
+  it.each([undefined, 'lead-or-garbage'])(
+    'skips the exact lookup for a missing or non-ObjectId id (%s)',
+    async (id) => {
+      expect(await findGenerationAudit(leadId, id)).toBe(newestCompleted);
+      expect(Audit.findById).not.toHaveBeenCalled();
+    },
+  );
 
   it("gives a lead that took another studio's audit the completed audit of its business", async () => {
     const shared = { _id: 'shared', leadId: 'other-studio-lead', status: 'COMPLETED' };
@@ -64,7 +78,10 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
   it('works for a lead made before the split: no business, its own audits only', async () => {
     mockLead({});
     await findGenerationAudit(leadId);
-    expect(findAuditForLead).toHaveBeenCalledWith({ _id: leadId, businessId: undefined }, { completedOnly: true });
+    expect(findAuditForLead).toHaveBeenCalledWith(
+      { _id: leadId, businessId: undefined },
+      { completedOnly: true },
+    );
   });
 
   it('returns null when there is no completed audit', async () => {

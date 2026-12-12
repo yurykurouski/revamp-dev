@@ -40,7 +40,7 @@ describe('EmailQueue & Throttling Pacing Helpers (@revamp/workers)', () => {
     it('should compute 180s interval + jitter for second job (index 1) between 195s and 225s', () => {
       const delay = calculateDispatchDelay(1, 180, 15, 45);
       expect(delay).toBeGreaterThanOrEqual(195000); // (180 + 15) * 1000
-      expect(delay).toBeLessThanOrEqual(225000);   // (180 + 45) * 1000
+      expect(delay).toBeLessThanOrEqual(225000); // (180 + 45) * 1000
     });
 
     it('should scale linearly for nth queued job to pace cold outreach', () => {

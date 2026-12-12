@@ -6,10 +6,17 @@ const findAuditForLead = vi.fn();
 const addAiGenerationJob = vi.fn();
 
 vi.mock('../../models/Lead.model.js', () => ({
-  Lead: { find: (...a: unknown[]) => leadFind(...a), countDocuments: (...a: unknown[]) => leadCount(...a) },
+  Lead: {
+    find: (...a: unknown[]) => leadFind(...a),
+    countDocuments: (...a: unknown[]) => leadCount(...a),
+  },
 }));
-vi.mock('../../models/Audit.model.js', () => ({ findAuditForLead: (...a: unknown[]) => findAuditForLead(...a) }));
-vi.mock('../../queues/ai.queue.js', () => ({ addAiGenerationJob: (...a: unknown[]) => addAiGenerationJob(...a) }));
+vi.mock('../../models/Audit.model.js', () => ({
+  findAuditForLead: (...a: unknown[]) => findAuditForLead(...a),
+}));
+vi.mock('../../queues/ai.queue.js', () => ({
+  addAiGenerationJob: (...a: unknown[]) => addAiGenerationJob(...a),
+}));
 
 const { recoverStalledAuditedLeads } = await import('../stalled-lead-recovery.js');
 const { skippedDemoLeadFilter, stalledAuditedLeadFilter } = await import('@revamp/db');
@@ -40,19 +47,32 @@ describe('recoverStalledAuditedLeads (REV-204, REV-210)', () => {
 
   it('queues a lead with a completed audit and skips one without', async () => {
     leadFind.mockReturnValue(exec([lead('a'), lead('b')]));
-    findAuditForLead.mockResolvedValueOnce({ _id: { toString: () => 'audit-a' } }).mockResolvedValueOnce(null);
+    findAuditForLead
+      .mockResolvedValueOnce({ _id: { toString: () => 'audit-a' } })
+      .mockResolvedValueOnce(null);
     expect(await recoverStalledAuditedLeads()).toBe(1);
-    expect(findAuditForLead).toHaveBeenCalledWith(expect.objectContaining({ businessName: 'Lead a' }), { completedOnly: true });
+    expect(findAuditForLead).toHaveBeenCalledWith(
+      expect.objectContaining({ businessName: 'Lead a' }),
+      { completedOnly: true },
+    );
     expect(addAiGenerationJob).toHaveBeenCalledTimes(1);
-    expect(addAiGenerationJob).toHaveBeenCalledWith({ leadId: 'a', tenantId: TENANT, auditId: 'audit-a' });
+    expect(addAiGenerationJob).toHaveBeenCalledWith({
+      leadId: 'a',
+      tenantId: TENANT,
+      auditId: 'audit-a',
+    });
   });
 
-  it("queues each lead with its own studio and leaves a lead with no studio for the migration", async () => {
+  it('queues each lead with its own studio and leaves a lead with no studio for the migration', async () => {
     leadFind.mockReturnValue(exec([lead('l1'), lead('l2', 'No studio', null)]));
     findAuditForLead.mockResolvedValue({ _id: { toString: () => 'audit-1' } });
     expect(await recoverStalledAuditedLeads()).toBe(1);
     expect(addAiGenerationJob).toHaveBeenCalledTimes(1);
-    expect(addAiGenerationJob).toHaveBeenCalledWith({ leadId: 'l1', tenantId: TENANT, auditId: 'audit-1' });
+    expect(addAiGenerationJob).toHaveBeenCalledWith({
+      leadId: 'l1',
+      tenantId: TENANT,
+      auditId: 'audit-1',
+    });
   });
 
   it('logs how many demo leads it left alone', async () => {
@@ -60,7 +80,9 @@ describe('recoverStalledAuditedLeads (REV-204, REV-210)', () => {
     leadCount.mockReturnValue(exec(2));
     expect(await recoverStalledAuditedLeads()).toBe(0);
     expect(leadCount).toHaveBeenCalledWith(skippedDemoLeadFilter());
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('Skipped 2 demo leads (demo-seed)'));
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringContaining('Skipped 2 demo leads (demo-seed)'),
+    );
     expect(addAiGenerationJob).not.toHaveBeenCalled();
   });
 

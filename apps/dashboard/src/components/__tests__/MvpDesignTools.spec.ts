@@ -8,7 +8,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material';
 import '../../i18n/index.js';
 import { en } from '../../i18n/locales/en.js';
-import { ApiError, apiClient, IAuditDetail, ILeadItem, IMvpPageResult, IMvpProjectDetail } from '../../api/client.js';
+import {
+  ApiError,
+  apiClient,
+  IAuditDetail,
+  ILeadItem,
+  IMvpPageResult,
+  IMvpProjectDetail,
+} from '../../api/client.js';
 import { getTheme } from '../../theme/theme.js';
 import { PrototypeStep } from '../leadReview/PrototypeStep.js';
 import { useMvpQuery } from '../../hooks/useLeads.js';
@@ -58,8 +65,19 @@ const mvp: IMvpProjectDetail = {
   generatedAt: '2026-10-10T10:00:00.000Z',
   theme,
   versions: [
-    { n: 1, kind: 'generate', storagePath: 'v/s/versions/1.html', createdAt: '2026-10-10T10:00:00.000Z' },
-    { n: 2, kind: 'change', instruction: 'Shorter heading', storagePath: 'v/s/versions/2.html', createdAt: '2026-10-10T11:00:00.000Z' },
+    {
+      n: 1,
+      kind: 'generate',
+      storagePath: 'v/s/versions/1.html',
+      createdAt: '2026-10-10T10:00:00.000Z',
+    },
+    {
+      n: 2,
+      kind: 'change',
+      instruction: 'Shorter heading',
+      storagePath: 'v/s/versions/2.html',
+      createdAt: '2026-10-10T11:00:00.000Z',
+    },
   ],
 };
 
@@ -85,12 +103,17 @@ describe('Design tools for a model-designed page (REV-140)', () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
-    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
     vi.spyOn(apiClient, 'generateMvp');
-    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({ defaultProvider: 'claude', providers: [] } as never);
+    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({
+      defaultProvider: 'claude',
+      providers: [],
+    } as never);
   });
 
   afterEach(() => {
@@ -102,14 +125,21 @@ describe('Design tools for a model-designed page (REV-140)', () => {
   });
 
   const render = (leadOverrides: Partial<ILeadItem> = {}, current: IMvpProjectDetail = mvp) => {
-    for (const id of ['lead-1', 'lead-2']) queryClient.setQueryData(['mvp', id], { ...current, leadId: id });
-    vi.spyOn(apiClient, 'getMvp').mockImplementation(async (id) => queryClient.getQueryData(['mvp', id]) ?? null);
+    for (const id of ['lead-1', 'lead-2'])
+      queryClient.setQueryData(['mvp', id], { ...current, leadId: id });
+    vi.spyOn(apiClient, 'getMvp').mockImplementation(
+      async (id) => queryClient.getQueryData(['mvp', id]) ?? null,
+    );
     act(() => {
       root.render(
         React.createElement(
           QueryClientProvider,
           { client: queryClient },
-          React.createElement(ThemeProvider, { theme: getTheme('light') }, React.createElement(Harness, { lead: { ...lead, ...leadOverrides } })),
+          React.createElement(
+            ThemeProvider,
+            { theme: getTheme('light') },
+            React.createElement(Harness, { lead: { ...lead, ...leadOverrides } }),
+          ),
         ),
       );
     });
@@ -117,30 +147,43 @@ describe('Design tools for a model-designed page (REV-140)', () => {
 
   const panel = () => container.querySelector<HTMLElement>('[data-testid="mvp-tools-panel"]')!;
   const prompt = () => container.querySelector<HTMLElement>('[data-testid="mvp-edit-prompt"]')!;
-  const textarea = () => prompt().querySelector<HTMLTextAreaElement>('textarea#mvp-edit-instruction')!;
+  const textarea = () =>
+    prompt().querySelector<HTMLTextAreaElement>('textarea#mvp-edit-instruction')!;
   const applyButton = () => prompt().querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const outcome = () => container.querySelector<HTMLElement>('[data-testid="mvp-page-outcome"]');
   const error = () => container.querySelector<HTMLElement>('[data-testid="mvp-page-error"]');
   const iframeSrc = () => container.querySelector('iframe')!.getAttribute('src');
   const type = (value: string) =>
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea(), value);
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        textarea(),
+        value,
+      );
       textarea().dispatchEvent(new Event('input', { bubbles: true }));
     });
-  const fontSelect = () => container.querySelector<HTMLSelectElement>('[data-testid="mvp-font-control"] select')!;
+  const fontSelect = () =>
+    container.querySelector<HTMLSelectElement>('[data-testid="mvp-font-control"] select')!;
   /** Every control of the four tools; the panel's own handle and MUI's hidden autosize textarea are not tools */
   const controls = () =>
-    ['mvp-edit-prompt', 'mvp-color-controls', 'mvp-font-control', 'mvp-version-list'].flatMap((testId) =>
-      Array.from(
-        panel().querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
-          `[data-testid="${testId}"] :is(button, input, textarea, select):not([aria-hidden="true"])`,
+    ['mvp-edit-prompt', 'mvp-color-controls', 'mvp-font-control', 'mvp-version-list'].flatMap(
+      (testId) =>
+        Array.from(
+          panel().querySelectorAll<
+            HTMLButtonElement | HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+          >(
+            `[data-testid="${testId}"] :is(button, input, textarea, select):not([aria-hidden="true"])`,
+          ),
         ),
-      ),
     );
 
   it('disables every tool for a viewer, who can still see the preview (REV-207)', async () => {
     useAuthStore.setState({
-      session: { token: 't', user: { id: 'u', email: 'v@studio.test' }, organization: { id: 'o', name: 'S' }, role: 'viewer' },
+      session: {
+        token: 't',
+        user: { id: 'u', email: 'v@studio.test' },
+        organization: { id: 'o', name: 'S' },
+        role: 'viewer',
+      },
     });
     render();
     await vi.waitFor(() => expect(controls().length).toBeGreaterThan(4));
@@ -150,7 +193,12 @@ describe('Design tools for a model-designed page (REV-140)', () => {
 
   it('keeps the tools enabled for an operator (REV-207)', async () => {
     useAuthStore.setState({
-      session: { token: 't', user: { id: 'u', email: 'o@studio.test' }, organization: { id: 'o', name: 'S' }, role: 'operator' },
+      session: {
+        token: 't',
+        user: { id: 'u', email: 'o@studio.test' },
+        organization: { id: 'o', name: 'S' },
+        role: 'operator',
+      },
     });
     render();
     await vi.waitFor(() => expect(controls().length).toBeGreaterThan(4));
@@ -191,7 +239,12 @@ describe('Design tools for a model-designed page (REV-140)', () => {
 
   it('says why a change was refused, and keeps the instruction', async () => {
     render();
-    vi.spyOn(apiClient, 'editMvp').mockResolvedValue({ applied: false, reason: 'invalid_page', message: 'page:h1', mvp });
+    vi.spyOn(apiClient, 'editMvp').mockResolvedValue({
+      applied: false,
+      reason: 'invalid_page',
+      message: 'page:h1',
+      mvp,
+    });
     type('Make the headline shorter');
     await act(async () => applyButton().click());
     await vi.waitFor(() => expect(outcome()!.textContent).toContain('did not pass the checks'));
@@ -202,10 +255,21 @@ describe('Design tools for a model-designed page (REV-140)', () => {
   it('publishes colors and fonts', async () => {
     render();
     const tokens = vi.spyOn(apiClient, 'updateMvpTokens').mockResolvedValue({ applied: true, mvp });
-    act(() => container.querySelector<HTMLButtonElement>('[data-testid="mvp-color-role-accent"]')!.click());
-    act(() => container.querySelector<HTMLButtonElement>('[data-testid="mvp-brand-color-0"]')!.click());
-    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mvp-colors-apply"]')!.click());
-    expect(tokens).toHaveBeenCalledWith('mvp-1', { colors: { ...{ primary: theme.primary, bg: theme.bg, surface: theme.surface, text: theme.text }, accent: '#0a5c8a' } });
+    act(() =>
+      container.querySelector<HTMLButtonElement>('[data-testid="mvp-color-role-accent"]')!.click(),
+    );
+    act(() =>
+      container.querySelector<HTMLButtonElement>('[data-testid="mvp-brand-color-0"]')!.click(),
+    );
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="mvp-colors-apply"]')!.click(),
+    );
+    expect(tokens).toHaveBeenCalledWith('mvp-1', {
+      colors: {
+        ...{ primary: theme.primary, bg: theme.bg, surface: theme.surface, text: theme.text },
+        accent: '#0a5c8a',
+      },
+    });
     await vi.waitFor(() => expect(outcome()!.textContent).toContain('Colors and fonts published.'));
 
     await act(async () => {
@@ -217,16 +281,24 @@ describe('Design tools for a model-designed page (REV-140)', () => {
 
   it('restores a version', async () => {
     render();
-    const restore = vi.spyOn(apiClient, 'restoreMvpVersion').mockResolvedValue({ applied: true, version: 3, mvp });
-    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mvp-version-restore-1"]')!.click());
+    const restore = vi
+      .spyOn(apiClient, 'restoreMvpVersion')
+      .mockResolvedValue({ applied: true, version: 3, mvp });
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="mvp-version-restore-1"]')!.click(),
+    );
     expect(restore).toHaveBeenCalledWith('mvp-1', 1);
-    await vi.waitFor(() => expect(outcome()!.textContent).toContain('Restored and published as version 3.'));
+    await vi.waitFor(() =>
+      expect(outcome()!.textContent).toContain('Restored and published as version 3.'),
+    );
   });
 
   it('disables every control while an action runs', async () => {
     render();
     vi.spyOn(apiClient, 'restoreMvpVersion').mockReturnValue(deferred<IMvpPageResult>().promise);
-    act(() => container.querySelector<HTMLButtonElement>('[data-testid="mvp-version-restore-1"]')!.click());
+    act(() =>
+      container.querySelector<HTMLButtonElement>('[data-testid="mvp-version-restore-1"]')!.click(),
+    );
     await vi.waitFor(() => expect(textarea().disabled).toBe(true));
     expect(controls().length).toBeGreaterThan(10);
     const enabled = controls().filter((el) => !el.disabled);
@@ -237,14 +309,18 @@ describe('Design tools for a model-designed page (REV-140)', () => {
     render({ status: 'SCHEDULED' });
     expect(textarea().disabled).toBe(true);
     expect(fontSelect().disabled).toBe(true);
-    expect(container.querySelector<HTMLButtonElement>('[data-testid="mvp-version-restore-1"]')!.disabled).toBe(true);
+    expect(
+      container.querySelector<HTMLButtonElement>('[data-testid="mvp-version-restore-1"]')!.disabled,
+    ).toBe(true);
   });
 
   it('keeps an answer with the lead it was asked for', async () => {
     render();
     const pending = deferred<IMvpPageResult>();
     vi.spyOn(apiClient, 'restoreMvpVersion').mockReturnValue(pending.promise);
-    act(() => container.querySelector<HTMLButtonElement>('[data-testid="mvp-version-restore-1"]')!.click());
+    act(() =>
+      container.querySelector<HTMLButtonElement>('[data-testid="mvp-version-restore-1"]')!.click(),
+    );
 
     render({ id: 'lead-2', businessName: 'Other' });
     await act(async () => pending.resolve({ applied: true, version: 3, mvp }));
@@ -254,7 +330,13 @@ describe('Design tools for a model-designed page (REV-140)', () => {
 
   it("shows the API's message on a 504", async () => {
     render();
-    vi.spyOn(apiClient, 'editMvp').mockRejectedValue(new ApiError('The change is taking longer than expected and may still be published.', 504, 'MVP_EDIT_TIMEOUT'));
+    vi.spyOn(apiClient, 'editMvp').mockRejectedValue(
+      new ApiError(
+        'The change is taking longer than expected and may still be published.',
+        504,
+        'MVP_EDIT_TIMEOUT',
+      ),
+    );
     type('Make the headline shorter');
     await act(async () => applyButton().click());
     await vi.waitFor(() => expect(error()!.textContent).toContain('may still be published'));
@@ -263,7 +345,13 @@ describe('Design tools for a model-designed page (REV-140)', () => {
   });
 
   it('lists the facts to check under the preview, and Show in preview posts the fact to the frame', () => {
-    render({}, { ...mvp, grounding: [{ kind: 'number', text: '15', context: 'Ponad 15 lat doświadczenia' }] });
+    render(
+      {},
+      {
+        ...mvp,
+        grounding: [{ kind: 'number', text: '15', context: 'Ponad 15 lat doświadczenia' }],
+      },
+    );
     const flags = container.querySelector<HTMLElement>('[data-testid="mvp-grounding-flags"]')!;
     expect(flags.textContent).toContain('Check these facts (1)');
     const frame = container.querySelector('iframe')!;
@@ -285,7 +373,12 @@ describe('Design tools for a model-designed page (REV-140)', () => {
     render({}, previous);
     expect(panel().textContent).toContain(en.mvpPage.previousGenerator);
     expect(panel().querySelector('[data-testid="mvp-regenerate"]')).not.toBeNull();
-    for (const testId of ['mvp-edit-prompt', 'mvp-color-controls', 'mvp-font-control', 'mvp-version-list']) {
+    for (const testId of [
+      'mvp-edit-prompt',
+      'mvp-color-controls',
+      'mvp-font-control',
+      'mvp-version-list',
+    ]) {
       expect(panel().querySelector(`[data-testid="${testId}"]`), testId).toBeNull();
     }
   });

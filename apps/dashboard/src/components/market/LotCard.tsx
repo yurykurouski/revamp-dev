@@ -8,7 +8,12 @@ import { nicheLabel } from '../../utils/marketFormat.js';
 import { SignalLevels } from './SignalLevels.js';
 import { VerifiedOwnerChip } from './VerifiedOwnerChip.js';
 
-const BAND_COLOR: Record<LotBandCode, 'success' | 'info' | 'warning' | 'default'> = { A: 'success', B: 'info', C: 'warning', D: 'default' };
+const BAND_COLOR: Record<LotBandCode, 'success' | 'info' | 'warning' | 'default'> = {
+  A: 'success',
+  B: 'info',
+  C: 'warning',
+  D: 'default',
+};
 
 interface LotCardProps {
   lot: Serialized<IMaskedLot>;
@@ -28,30 +33,50 @@ export const LotCard: React.FC<LotCardProps> = ({ lot, matchesInterest, onBuy })
   const niche = nicheLabel(t, lot.niche);
   return (
     <Card data-testid="lot-card" sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+      <Box
+        sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}
+      >
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
             {niche}
           </Typography>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {lot.city}
           </Typography>
         </Box>
-        <Chip size="small" color={BAND_COLOR[lot.band]} label={t('market.lot.band', { band: lot.band })} />
+        <Chip
+          size="small"
+          color={BAND_COLOR[lot.band]}
+          label={t('market.lot.band', { band: lot.band })}
+        />
       </Box>
       <Typography variant="h6" component="p">
         {formatMoney(lot.priceCents, lot.currency, language)}
       </Typography>
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         {t('market.lot.opens', { date: formatDateTime(lot.releaseAt, language) })}
       </Typography>
       <SignalLevels signals={lot.signals} />
       {lot.verifiedOwnerRequest === true && <VerifiedOwnerChip />}
-      {matchesInterest && <Chip size="small" color="primary" variant="outlined" label={t('market.lot.matchesInterest')} sx={{ alignSelf: 'flex-start' }} />}
+      {matchesInterest && (
+        <Chip
+          size="small"
+          color="primary"
+          variant="outlined"
+          label={t('market.lot.matchesInterest')}
+          sx={{ alignSelf: 'flex-start' }}
+        />
+      )}
       {onBuy && (
         <Button
           variant="contained"

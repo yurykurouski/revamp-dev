@@ -19,9 +19,12 @@ describe('password hashing (REV-206)', () => {
     expect(await verifyPassword('', stored)).toBe(false);
   });
 
-  it.each(['', 'plain', 'scrypt$onlysalt', 'scrypt$zz$zz', 'bcrypt$aa$bb'])('rejects a malformed stored value %j without throwing', async (stored) => {
-    expect(await verifyPassword('anything', stored)).toBe(false);
-  });
+  it.each(['', 'plain', 'scrypt$onlysalt', 'scrypt$zz$zz', 'bcrypt$aa$bb'])(
+    'rejects a malformed stored value %j without throwing',
+    async (stored) => {
+      expect(await verifyPassword('anything', stored)).toBe(false);
+    },
+  );
 
   it('has a dummy hash in the stored format, for the unknown-email path', async () => {
     expect(DUMMY_PASSWORD_HASH).toMatch(/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/);

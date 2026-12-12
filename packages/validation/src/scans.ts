@@ -71,8 +71,13 @@ export function scanSettingsFromEnv(env: Record<string, string | undefined>): Sc
     releaseHoursUtc:
       hoursRaw === undefined
         ? DEFAULT_SCAN_SETTINGS.releaseHoursUtc
-        : hoursRaw.split(',').map((part) => (part.trim() === '' ? Number.NaN : Number(part.trim()))),
-    releaseMinLeadMinutes: num('LOT_RELEASE_MIN_LEAD_MINUTES', DEFAULT_SCAN_SETTINGS.releaseMinLeadMinutes),
+        : hoursRaw
+            .split(',')
+            .map((part) => (part.trim() === '' ? Number.NaN : Number(part.trim()))),
+    releaseMinLeadMinutes: num(
+      'LOT_RELEASE_MIN_LEAD_MINUTES',
+      DEFAULT_SCAN_SETTINGS.releaseMinLeadMinutes,
+    ),
     failedBackoffHours: num('SCAN_FAILED_BACKOFF_HOURS', DEFAULT_SCAN_SETTINGS.failedBackoffHours),
     staleMinutes: num('SCAN_STALE_MINUTES', DEFAULT_SCAN_SETTINGS.staleMinutes),
   });

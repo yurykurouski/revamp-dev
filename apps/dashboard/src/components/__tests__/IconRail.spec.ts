@@ -21,12 +21,24 @@ const render = ({
     React.createElement(
       MemoryRouter,
       null,
-      React.createElement(IconRail, { activePage, needsYouCount, discovery, onOpenDiscovery: () => {}, onOpenShortcuts: () => {}, account, onSignOut: () => {}, canWrite, canManageMembers, isPlatformAdmin }),
+      React.createElement(IconRail, {
+        activePage,
+        needsYouCount,
+        discovery,
+        onOpenDiscovery: () => {},
+        onOpenShortcuts: () => {},
+        account,
+        onSignOut: () => {},
+        canWrite,
+        canManageMembers,
+        isPlatformAdmin,
+      }),
     ),
   );
 
 /** The opening tag of the rail entry with this data-rail value */
-const entry = (html: string, key: string) => html.match(new RegExp(`<[a-z]+[^>]*data-rail="${key}"[^>]*>`))?.[0] ?? '';
+const entry = (html: string, key: string) =>
+  html.match(new RegExp(`<[a-z]+[^>]*data-rail="${key}"[^>]*>`))?.[0] ?? '';
 
 describe('IconRail (REV-76)', () => {
   it('is a 64px labelled navigation landmark', () => {
@@ -60,7 +72,9 @@ describe('IconRail (REV-76)', () => {
     const html = render({ isPlatformAdmin: true });
     expect(entry(html, 'admin')).toContain('href="/admin"');
     expect(entry(html, 'admin')).toContain(`aria-label="${en.rail.admin}"`);
-    expect(entry(render({ isPlatformAdmin: true, activePage: 'admin' }), 'admin')).toContain('aria-current="page"');
+    expect(entry(render({ isPlatformAdmin: true, activePage: 'admin' }), 'admin')).toContain(
+      'aria-current="page"',
+    );
   });
 
   it('gives every entry an aria-label, including Discovery, which is a button', () => {
@@ -72,11 +86,14 @@ describe('IconRail (REV-76)', () => {
     expect(entry(html, 'discovery')).toContain(`aria-label="${en.rail.discovery}"`);
   });
 
-  it.each(['queue', 'leads', 'settings'] as const)('marks only %s as the current page when it is active', (page) => {
-    const html = render({ activePage: page });
-    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(entry(html, page)).toContain('aria-current="page"');
-  });
+  it.each(['queue', 'leads', 'settings'] as const)(
+    'marks only %s as the current page when it is active',
+    (page) => {
+      const html = render({ activePage: page });
+      expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+      expect(entry(html, page)).toContain('aria-current="page"');
+    },
+  );
 
   it('marks nothing when the page is not on the rail', () => {
     expect(render({ activePage: null })).not.toContain('aria-current');
@@ -84,7 +101,9 @@ describe('IconRail (REV-76)', () => {
 
   it('shows the Needs-you count on the Review queue entry', () => {
     const html = render({ needsYouCount: 4 });
-    expect(entry(html, 'queue')).toContain(`aria-label="${en.rail.queueWithCount.replace('{{count}}', '4')}"`);
+    expect(entry(html, 'queue')).toContain(
+      `aria-label="${en.rail.queueWithCount.replace('{{count}}', '4')}"`,
+    );
     expect(html).toMatch(/MuiBadge-badge[^"]*"[^>]*>4</);
   });
 
@@ -96,8 +115,12 @@ describe('IconRail (REV-76)', () => {
 
   it('reports a background discovery search', () => {
     expect(render({ discovery: 'running' })).toContain('MuiCircularProgress');
-    expect(entry(render({ discovery: 'ready' }), 'discovery')).toContain(`aria-label="${en.rail.discoveryReady}"`);
-    expect(entry(render({ discovery: 'failed' }), 'discovery')).toContain(`aria-label="${en.header.discoveryFailed}"`);
+    expect(entry(render({ discovery: 'ready' }), 'discovery')).toContain(
+      `aria-label="${en.rail.discoveryReady}"`,
+    );
+    expect(entry(render({ discovery: 'failed' }), 'discovery')).toContain(
+      `aria-label="${en.header.discoveryFailed}"`,
+    );
   });
 
   it('offers the keyboard shortcuts overlay as a labelled button (REV-47)', () => {
@@ -140,7 +163,9 @@ describe('IconRail (REV-76)', () => {
     });
 
     it('uses the first letters of the email when the user has no name', () => {
-      expect(render({ account: { email: 'owner@studio.test', organization: 'Pixel Studio' } })).toContain('>OW</div>');
+      expect(
+        render({ account: { email: 'owner@studio.test', organization: 'Pixel Studio' } }),
+      ).toContain('>OW</div>');
     });
   });
   describe('by role (REV-207)', () => {

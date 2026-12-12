@@ -11,14 +11,23 @@ import { RequireAdmin } from '../RequireAdmin.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const base = { token: 'tok', user: { id: 'u1', email: 'a@studio.test' }, organization: { id: 'o1', name: 'Pixel' }, role: 'owner' as const };
+const base = {
+  token: 'tok',
+  user: { id: 'u1', email: 'a@studio.test' },
+  organization: { id: 'o1', name: 'Pixel' },
+  role: 'owner' as const,
+};
 
 describe('RequireAdmin (REV-238)', () => {
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -40,8 +49,18 @@ describe('RequireAdmin (REV-238)', () => {
           React.createElement(
             Routes,
             null,
-            React.createElement(Route, { element: React.createElement(RequireAdmin) }, React.createElement(Route, { path: '/admin', element: React.createElement('p', null, 'admin page') })),
-            React.createElement(Route, { path: '/', element: React.createElement('p', null, 'queue') }),
+            React.createElement(
+              Route,
+              { element: React.createElement(RequireAdmin) },
+              React.createElement(Route, {
+                path: '/admin',
+                element: React.createElement('p', null, 'admin page'),
+              }),
+            ),
+            React.createElement(Route, {
+              path: '/',
+              element: React.createElement('p', null, 'queue'),
+            }),
           ),
         ),
       );
@@ -66,7 +85,12 @@ describe('RequireAdmin (REV-238)', () => {
 
   it('asks /auth/me when the flag is unknown, then follows the answer', async () => {
     useAuthStore.setState({ session: base });
-    const me = vi.spyOn(authApi, 'me').mockResolvedValue({ user: base.user, organization: base.organization, role: 'owner', platformAdmin: true });
+    const me = vi.spyOn(authApi, 'me').mockResolvedValue({
+      user: base.user,
+      organization: base.organization,
+      role: 'owner',
+      platformAdmin: true,
+    });
     await mount();
     expect(me).toHaveBeenCalledTimes(1);
     expect(container.textContent).toBe('admin page');
@@ -78,7 +102,14 @@ describe('RequireAdmin (REV-238)', () => {
     vi.spyOn(authApi, 'me').mockReturnValue(new Promise((resolve) => (answer = resolve)));
     await mount();
     expect(container.textContent).toBe('');
-    await act(async () => answer({ user: base.user, organization: base.organization, role: 'owner', platformAdmin: false }));
+    await act(async () =>
+      answer({
+        user: base.user,
+        organization: base.organization,
+        role: 'owner',
+        platformAdmin: false,
+      }),
+    );
     await flush();
     expect(container.textContent).toBe('queue');
   });

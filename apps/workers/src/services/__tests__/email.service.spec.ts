@@ -26,7 +26,9 @@ describe('simulated email delivery (REV-221)', () => {
 
       expect(message.from).toBe('"Studio A" <a@studio-a.test>');
       expect(message.to).toBe('director@listonosz.site');
-      expect(message.headers['List-Unsubscribe']).toContain(`${base}/track/unsubscribe/token-abc-123`);
+      expect(message.headers['List-Unsubscribe']).toContain(
+        `${base}/track/unsubscribe/token-abc-123`,
+      );
       expect(message.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
       expect(message.html).toContain('Unsubscribe in one click');
       expect(message.html).toContain(`${base}/track/open/token-abc-123.gif`);
@@ -34,7 +36,15 @@ describe('simulated email delivery (REV-221)', () => {
     });
 
     it('leaves out the open pixel but keeps the footer when trackOpens is false (REV-60)', () => {
-      const message = simulateDelivery({ sender, to: 'op@revamp.io', subject: 'Test', html: '<p>Hello</p>', text: 'Hello', trackingToken: 'test-send', trackOpens: false });
+      const message = simulateDelivery({
+        sender,
+        to: 'op@revamp.io',
+        subject: 'Test',
+        html: '<p>Hello</p>',
+        text: 'Hello',
+        trackingToken: 'test-send',
+        trackOpens: false,
+      });
       expect(message.html).not.toContain('/track/open/');
       expect(message.html).toContain('Unsubscribe in one click');
     });
@@ -42,7 +52,13 @@ describe('simulated email delivery (REV-221)', () => {
     it('does not call the network', () => {
       const fetch = vi.fn();
       vi.stubGlobal('fetch', fetch);
-      simulateDelivery({ sender, to: 'a@b.test', subject: 's', html: '<p>h</p>', trackingToken: 't' });
+      simulateDelivery({
+        sender,
+        to: 'a@b.test',
+        subject: 's',
+        html: '<p>h</p>',
+        trackingToken: 't',
+      });
       expect(fetch).not.toHaveBeenCalled();
       vi.unstubAllGlobals();
     });
@@ -51,7 +67,9 @@ describe('simulated email delivery (REV-221)', () => {
   describe('loadStudioSender', () => {
     const tenant = new Types.ObjectId();
     const mockOrganization = (organization: unknown) =>
-      vi.mocked(Organization.findById).mockReturnValue({ lean: () => ({ exec: vi.fn().mockResolvedValue(organization) }) } as never);
+      vi.mocked(Organization.findById).mockReturnValue({
+        lean: () => ({ exec: vi.fn().mockResolvedValue(organization) }),
+      } as never);
     beforeEach(() => vi.clearAllMocks());
 
     it("reads the studio's own organization and returns its sender", async () => {
@@ -60,12 +78,13 @@ describe('simulated email delivery (REV-221)', () => {
       expect(Organization.findById).toHaveBeenCalledWith(tenant, { sender: 1 });
     });
 
-    it.each([['no organization', null], ['no sender', {}], ['a half-set sender', { sender: { name: 'Studio A' } }]])(
-      'returns null for %s',
-      async (_label, organization) => {
-        mockOrganization(organization);
-        await expect(loadStudioSender(tenant)).resolves.toBeNull();
-      },
-    );
+    it.each([
+      ['no organization', null],
+      ['no sender', {}],
+      ['a half-set sender', { sender: { name: 'Studio A' } }],
+    ])('returns null for %s', async (_label, organization) => {
+      mockOrganization(organization);
+      await expect(loadStudioSender(tenant)).resolves.toBeNull();
+    });
   });
 });

@@ -1,5 +1,11 @@
 import mongoose, { Types, type ClientSession } from 'mongoose';
-import type { LeadStatus, LotStatus, OwnerConsentPlacement, OwnerConsentTextVersion, OwnerRequestStatus } from '@revamp/shared-types';
+import type {
+  LeadStatus,
+  LotStatus,
+  OwnerConsentPlacement,
+  OwnerConsentTextVersion,
+  OwnerRequestStatus,
+} from '@revamp/shared-types';
 import { hashAddress } from './address-hash.js';
 import { Business } from './models/Business.model.js';
 import { ContactRight } from './models/ContactRight.model.js';
@@ -45,20 +51,33 @@ const PENDING: OwnerConsentPlacement = 'PENDING_RESERVATION';
  * 7. an INBOUND lot is created OPEN at the next slot, after the cooldown when there is one: LOT_CREATED.
  * Never throws for a known state. The business document is always written, so concurrent registry writers serialize.
  */
-export async function placeOwnerConsent(requestId: Types.ObjectId | string, opts: PlaceOptions): Promise<OwnerConsentPlacement | null> {
+export async function placeOwnerConsent(
+  requestId: Types.ObjectId | string,
+  opts: PlaceOptions,
+): Promise<OwnerConsentPlacement | null> {
   const { session, now, settings } = opts;
-  const request = await OwnerRequest.findOne({ _id: requestId, status: 'CONSENTED', 'consent.placement': PENDING }, null, { session });
+  const request = await OwnerRequest.findOne(
+    { _id: requestId, status: 'CONSENTED', 'consent.placement': PENDING },
+    null,
+    { session },
+  );
   const consent = request?.consent;
   if (!request || !consent) return null;
 
   // Reads the business and writes it (the same write every registry writer makes), so a concurrent grant, lot or opt-out conflicts
-  const business = await Business.findOneAndUpdate({ _id: request.businessId }, { $set: { updatedAt: now } }, { new: true, session, timestamps: false });
+  const business = await Business.findOneAndUpdate(
+    { _id: request.businessId },
+    { $set: { updatedAt: now } },
+    { new: true, session, timestamps: false },
+  );
   if (!business) return null;
 
   let placement: OwnerConsentPlacement;
   const set: Record<string, unknown> = {};
 
-  const suppressed = await SuppressedAddress.exists({ hash: hashAddress(consent.email) }).session(session);
+  const suppressed = await SuppressedAddress.exists({ hash: hashAddress(consent.email) }).session(
+    session,
+  );
   const hold = business.contactHold;
   if (business.optedOutAt || suppressed) {
     placement = 'BLOCKED_OPTED_OUT';
@@ -74,12 +93,20 @@ export async function placeOwnerConsent(requestId: Types.ObjectId | string, opts
     if (linked) {
       await Lead.updateOne(
         { _id: linked.leadId },
-        { $set: { ownerRequestId: request._id, ownerConsentedAt: consent.at, ownerConsentEmail: consent.email } },
+        {
+          $set: {
+            ownerRequestId: request._id,
+            ownerConsentedAt: consent.at,
+            ownerConsentEmail: consent.email,
+          },
+        },
         { session },
       );
     }
   } else {
-    const live = await Lot.findOne({ businessId: request.businessId, live: true }, null, { session });
+    const live = await Lot.findOne({ businessId: request.businessId, live: true }, null, {
+      session,
+    });
     if (live?.origin === 'INBOUND') {
       placement = 'JOINED_INBOUND_LOT';
       set['lotId'] = live._id;
@@ -89,13 +116,28 @@ export async function placeOwnerConsent(requestId: Types.ObjectId | string, opts
       if (live) {
         // One atomic filter on the lot's id and a status it may be replaced from; a concurrent change conflicts and retries
         const withdrawn = await Lot.updateOne(
-          { _id: live._id, status: { $in: [...settings.supersedable] }, origin: { $ne: 'INBOUND' } },
-          { $set: { status: 'WITHDRAWN', withdrawnAt: now, withdrawReason: 'superseded_by_inbound' }, $unset: { live: '', reservation: '' } },
+          {
+            _id: live._id,
+            status: { $in: [...settings.supersedable] },
+            origin: { $ne: 'INBOUND' },
+          },
+          {
+            $set: {
+              status: 'WITHDRAWN',
+              withdrawnAt: now,
+              withdrawReason: 'superseded_by_inbound',
+            },
+            $unset: { live: '', reservation: '' },
+          },
           { session },
         );
-        if (withdrawn.modifiedCount !== 1) throw new Error(`The live lot of business ${String(request.businessId)} changed during the placement`);
+        if (withdrawn.modifiedCount !== 1)
+          throw new Error(
+            `The live lot of business ${String(request.businessId)} changed during the placement`,
+          );
       }
-      const cooldownUntil = hold && hold.cooldownUntil.getTime() > now.getTime() ? hold.cooldownUntil : undefined;
+      const cooldownUntil =
+        hold && hold.cooldownUntil.getTime() > now.getTime() ? hold.cooldownUntil : undefined;
       const lot = await createLot({
         businessId: request.businessId,
         auditId: request.auditId,
@@ -118,7 +160,8 @@ export async function placeOwnerConsent(requestId: Types.ObjectId | string, opts
       { session },
     );
     // A request that was placed or withdrawn meanwhile conflicts earlier; if it did not, abort rather than leave a lot behind
-    if (written.modifiedCount !== 1) throw new Error(`The consent of request ${String(request._id)} changed during the placement`);
+    if (written.modifiedCount !== 1)
+      throw new Error(`The consent of request ${String(request._id)} changed during the placement`);
   }
   return placement;
 }
@@ -148,7 +191,9 @@ export type RecordOwnerConsentResult =
  * `recorded: false`); the business's opt-out is lifted and the confirmed address (that one only) leaves the suppression
  * list; then `placeOwnerConsent` decides the lot. No lot exists without this consent: `createLot` checks it in-session.
  */
-export async function recordOwnerConsent(input: RecordOwnerConsentInput): Promise<RecordOwnerConsentResult> {
+export async function recordOwnerConsent(
+  input: RecordOwnerConsentInput,
+): Promise<RecordOwnerConsentResult> {
   const now = input.now ?? new Date();
   let recorded = false;
 
@@ -196,14 +241,21 @@ export async function recordOwnerConsent(input: RecordOwnerConsentInput): Promis
       { new: false, session, timestamps: false },
     );
     if (before?.optedOutAt) {
-      await OwnerRequest.updateOne({ _id: won._id }, { $set: { 'consent.liftedOptOutAt': before.optedOutAt } }, { session });
+      await OwnerRequest.updateOne(
+        { _id: won._id },
+        { $set: { 'consent.liftedOptOutAt': before.optedOutAt } },
+        { session },
+      );
     }
     await SuppressedAddress.deleteOne({ hash: hashAddress(email) }, { session });
 
     await placeOwnerConsent(won._id, { session, now, settings: input.settings });
   });
 
-  return { recorded, request: await OwnerRequest.findById(input.requestId) } as RecordOwnerConsentResult;
+  return {
+    recorded,
+    request: await OwnerRequest.findById(input.requestId),
+  } as RecordOwnerConsentResult;
 }
 
 /**
@@ -211,11 +263,18 @@ export async function recordOwnerConsent(input: RecordOwnerConsentInput): Promis
  * the caller's purchase transaction. Called wherever a lot leaves RESERVED. A no-op without a pending consent. Returns
  * how many consents it placed.
  */
-export async function applyPendingOwnerConsent(businessId: Types.ObjectId | string, opts: PlaceOptions): Promise<number> {
+export async function applyPendingOwnerConsent(
+  businessId: Types.ObjectId | string,
+  opts: PlaceOptions,
+): Promise<number> {
   // Write skew: a consent transaction that saw the lot RESERVED and this transaction that moved it out write different
   // documents, so neither conflicts and the consent would wait for a reservation that already ended. Every hook call writes
   // the business, which every consent placement writes too, so exactly one of the two retries and sees the other's result.
-  await Business.updateOne({ _id: businessId }, { $set: { updatedAt: opts.now } }, { session: opts.session, timestamps: false });
+  await Business.updateOne(
+    { _id: businessId },
+    { $set: { updatedAt: opts.now } },
+    { session: opts.session, timestamps: false },
+  );
   const pending = await OwnerRequest.find(
     { businessId, status: 'CONSENTED', 'consent.placement': PENDING },
     { _id: 1 },

@@ -1,7 +1,12 @@
 import crypto from 'crypto';
 import { isValidObjectId } from 'mongoose';
 import { recordBusinessOptOut } from '@revamp/db';
-import { LOT_LIVE_STATUSES, MvpTrackEventDto, canTransition, leadStatusesInto } from '@revamp/validation';
+import {
+  LOT_LIVE_STATUSES,
+  MvpTrackEventDto,
+  canTransition,
+  leadStatusesInto,
+} from '@revamp/validation';
 import { bySecret, scopeFor, type TenantScope } from '../data/tenant-scope.js';
 import { queuePartialRefund } from './partial-refund-enqueue.js';
 
@@ -202,20 +207,24 @@ export class TrackingService {
     if (!campaign) {
       const existing = named;
       // Make sure the lead is opted out too, in case the first call failed before updating it
-      await scope.leads.findOneAndUpdate(
-        { _id: existing.leadId, status: { $in: leadStatusesInto('UNSUBSCRIBED') } },
-        { $set: { status: 'UNSUBSCRIBED' } },
-      ).exec();
+      await scope.leads
+        .findOneAndUpdate(
+          { _id: existing.leadId, status: { $in: leadStatusesInto('UNSUBSCRIBED') } },
+          { $set: { status: 'UNSUBSCRIBED' } },
+        )
+        .exec();
       // A first call may have stopped before the business write: the repeat completes it (idempotent, REV-227)
       await this.optBusinessOut(scope, existing);
       return { found: true, alreadyUnsubscribed: true, leadId: existing.leadId?.toString() };
     }
 
     // An opt-out applies whatever stage the lead reached; approve and dispatch refuse it from now on
-    await scope.leads.findOneAndUpdate(
-      { _id: campaign.leadId, status: { $in: leadStatusesInto('UNSUBSCRIBED') } },
-      { $set: { status: 'UNSUBSCRIBED' }, $addToSet: { tags: 'unsubscribed' } },
-    ).exec();
+    await scope.leads
+      .findOneAndUpdate(
+        { _id: campaign.leadId, status: { $in: leadStatusesInto('UNSUBSCRIBED') } },
+        { $set: { status: 'UNSUBSCRIBED' }, $addToSet: { tags: 'unsubscribed' } },
+      )
+      .exec();
 
     await this.optBusinessOut(scope, campaign);
 
@@ -277,7 +286,10 @@ export class TrackingService {
     const campaign = token ? await bySecret.campaignByToken(token).exec() : null;
     // Without a campaign the event may still carry an MVP id; either names the studio. A lead id in the request is
     // never trusted: the lead is the campaign's or the MVP's own (REV-209)
-    const project = campaign || !eventData.mvpProjectId || !isValidObjectId(eventData.mvpProjectId) ? null : await bySecret.mvpById(eventData.mvpProjectId).exec();
+    const project =
+      campaign || !eventData.mvpProjectId || !isValidObjectId(eventData.mvpProjectId)
+        ? null
+        : await bySecret.mvpById(eventData.mvpProjectId).exec();
     const scope = scopeOf(campaign ?? project);
 
     const leadId = campaign?.leadId?.toString() ?? project?.leadId?.toString();

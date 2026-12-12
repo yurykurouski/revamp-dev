@@ -2,21 +2,19 @@
  * Revamp SaaS — Real-time Landing Telemetry Tracker (revamp-tracker.js)
  * Measures Dwell Time, Scroll Depth, and CTA interactions via Beacon API.
  */
-(function() {
+(function () {
   'use strict';
 
   var currentScript = document.currentScript;
   var token =
     (currentScript && currentScript.getAttribute('data-token')) ||
-    (window.__REVAMP_TRACKING_TOKEN__) ||
-    (new URLSearchParams(window.location.search).get('token')) ||
-    (new URLSearchParams(window.location.search).get('t')) ||
+    window.__REVAMP_TRACKING_TOKEN__ ||
+    new URLSearchParams(window.location.search).get('token') ||
+    new URLSearchParams(window.location.search).get('t') ||
     '';
 
   var apiBase =
-    (currentScript && currentScript.getAttribute('data-api')) ||
-    (window.__REVAMP_API_BASE__) ||
-    '';
+    (currentScript && currentScript.getAttribute('data-api')) || window.__REVAMP_API_BASE__ || '';
 
   var endpoint = (apiBase.replace(/\/$/, '') || '') + '/api/v1/track/mvp-event';
 
@@ -36,7 +34,7 @@
         eventType: eventType,
         timestamp: new Date().toISOString(),
       },
-      payload || {}
+      payload || {},
     );
 
     var jsonStr = JSON.stringify(data);
@@ -55,7 +53,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: jsonStr,
         keepalive: true,
-      }).catch(function() {});
+      }).catch(function () {});
     } catch (e) {}
   }
 
@@ -81,7 +79,7 @@
 
   setInterval(updateDwellTime, 1000);
 
-  document.addEventListener('visibilitychange', function() {
+  document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') {
       updateDwellTime();
       isVisible = false;
@@ -92,65 +90,82 @@
     }
   });
 
-  window.addEventListener('pagehide', function() {
+  window.addEventListener('pagehide', function () {
     updateDwellTime();
     sendEvent('dwell_time', { dwellTimeSeconds: totalActiveSeconds });
   });
 
   // 3. CTA and Booking Interactions
-  document.addEventListener('click', function(event) {
-    var target = event.target;
-    var ctaEl = target.closest(
-      'a[href^="tel:"], a[href^="mailto:"], [data-revamp-cta], button[type="submit"], .cta-btn, .cta-button'
-    );
+  document.addEventListener(
+    'click',
+    function (event) {
+      var target = event.target;
+      var ctaEl = target.closest(
+        'a[href^="tel:"], a[href^="mailto:"], [data-revamp-cta], button[type="submit"], .cta-btn, .cta-button',
+      );
 
-    if (ctaEl) {
-      var ctaType = ctaEl.getAttribute('data-revamp-cta') || (ctaEl.tagName === 'A' ? 'link' : 'button');
-      var label = (ctaEl.innerText || ctaEl.textContent || '').trim().slice(0, 80);
-      var href = ctaEl.getAttribute('href') || '';
+      if (ctaEl) {
+        var ctaType =
+          ctaEl.getAttribute('data-revamp-cta') || (ctaEl.tagName === 'A' ? 'link' : 'button');
+        var label = (ctaEl.innerText || ctaEl.textContent || '').trim().slice(0, 80);
+        var href = ctaEl.getAttribute('href') || '';
 
-      sendEvent('cta_click', {
-        metadata: {
-          ctaType: ctaType,
-          label: label,
-          href: href,
-        },
-      });
-    }
-  }, true);
+        sendEvent('cta_click', {
+          metadata: {
+            ctaType: ctaType,
+            label: label,
+            href: href,
+          },
+        });
+      }
+    },
+    true,
+  );
 
   // Form Submissions (Booking Intent)
-  document.addEventListener('submit', function(event) {
-    var form = event.target;
-    var formId = form.id || form.getAttribute('name') || 'booking-form';
-    sendEvent('booking_intent', {
-      metadata: {
-        formId: formId,
-      },
-    });
-  }, true);
+  document.addEventListener(
+    'submit',
+    function (event) {
+      var form = event.target;
+      var formId = form.id || form.getAttribute('name') || 'booking-form';
+      sendEvent('booking_intent', {
+        metadata: {
+          formId: formId,
+        },
+      });
+    },
+    true,
+  );
 
   // 4. Scroll Depth Tracking
-  window.addEventListener('scroll', function() {
-    var scrollHeight = document.documentElement.scrollHeight - window.innerHeight;
-    if (scrollHeight <= 0) return;
-    var scrollPercent = Math.min(100, Math.round((window.scrollY / scrollHeight) * 100));
+  window.addEventListener(
+    'scroll',
+    function () {
+      var scrollHeight = document.documentElement.scrollHeight - window.innerHeight;
+      if (scrollHeight <= 0) return;
+      var scrollPercent = Math.min(100, Math.round((window.scrollY / scrollHeight) * 100));
 
-    if (scrollPercent > maxScrollReached) {
-      maxScrollReached = scrollPercent;
-    }
-
-    [25, 50, 75, 100].forEach(function(m) {
-      if (maxScrollReached >= m && !scrollMilestones[m]) {
-        scrollMilestones[m] = true;
-        sendEvent('scroll_depth', { scrollDepthPercent: m });
+      if (scrollPercent > maxScrollReached) {
+        maxScrollReached = scrollPercent;
       }
-    });
-  }, { passive: true });
+
+      [25, 50, 75, 100].forEach(function (m) {
+        if (maxScrollReached >= m && !scrollMilestones[m]) {
+          scrollMilestones[m] = true;
+          sendEvent('scroll_depth', { scrollDepthPercent: m });
+        }
+      });
+    },
+    { passive: true },
+  );
 
   window.__REVAMP_TRACKER__ = {
-    getToken: function() { return token; },
-    getDwellTime: function() { return totalActiveSeconds; },
+    getToken: function () {
+      return token;
+    },
+    getDwellTime: function () {
+      return totalActiveSeconds;
+    },
     sendEvent: sendEvent,
   };
 })();

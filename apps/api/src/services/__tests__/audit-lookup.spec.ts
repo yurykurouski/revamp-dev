@@ -5,7 +5,9 @@ import { Lead } from '../../models/Lead.model.js';
 import { findGenerationAudit } from '../audit-lookup.js';
 import { scopeFor } from '../../data/tenant-scope.js';
 
-vi.mock('../../data/tenant-scope.js', async () => (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock());
+vi.mock('../../data/tenant-scope.js', async () =>
+  (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock(),
+);
 vi.mock('../../models/Audit.model.js');
 vi.mock('../../models/Lead.model.js');
 
@@ -30,7 +32,7 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
     vi.mocked(Lead.find).mockReset();
   });
 
-  it('treats an id that is a lead as a lead: its own completed audit, else its business\'s, and returns that lead', async () => {
+  it("treats an id that is a lead as a lead: its own completed audit, else its business's, and returns that lead", async () => {
     vi.mocked(Lead.findById).mockReturnValue(exec(lead) as never);
     vi.mocked(findAuditForLead).mockResolvedValue(newestCompleted as never);
     const found = await findGenerationAudit(scope, leadId.toString());
@@ -49,7 +51,11 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
   it('returns the asking lead, not the lead that ran a shared audit', async () => {
     const owner = { _id: new mongoose.Types.ObjectId(), businessId };
     vi.mocked(Lead.findById).mockReturnValue(exec(lead) as never);
-    vi.mocked(findAuditForLead).mockResolvedValue({ _id: 'shared', leadId: owner._id, status: 'COMPLETED' } as never);
+    vi.mocked(findAuditForLead).mockResolvedValue({
+      _id: 'shared',
+      leadId: owner._id,
+      status: 'COMPLETED',
+    } as never);
     const found = await findGenerationAudit(scope, leadId.toString());
     expect(String(found!.lead._id)).toBe(String(leadId));
     expect(String(found!.audit.leadId)).toBe(String(owner._id));
@@ -67,7 +73,9 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
   it("takes the newest completed audit for a failed audit's lead", async () => {
     vi.mocked(Lead.findById).mockReturnValue(exec(null) as never);
     vi.mocked(Lead.find).mockReturnValue(readers([lead]) as never);
-    vi.mocked(Audit.findById).mockReturnValue(exec({ _id: auditId, leadId, status: 'FAILED' }) as never);
+    vi.mocked(Audit.findById).mockReturnValue(
+      exec({ _id: auditId, leadId, status: 'FAILED' }) as never,
+    );
     vi.mocked(findAuditForLead).mockResolvedValue(newestCompleted as never);
     expect(await findGenerationAudit(scope, auditId)).toEqual({ audit: newestCompleted, lead });
     expect(findAuditForLead).toHaveBeenCalledWith(lead, { completedOnly: true });
@@ -88,17 +96,21 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
     expect(await findGenerationAudit(scope, leadId.toString())).toBeNull();
   });
 
-  it('returns null when the audit\'s lead is gone', async () => {
+  it("returns null when the audit's lead is gone", async () => {
     vi.mocked(Lead.findById).mockReturnValue(exec(null) as never);
     vi.mocked(Lead.find).mockReturnValue(readers([]) as never);
-    vi.mocked(Audit.findById).mockReturnValue(exec({ _id: auditId, leadId, status: 'COMPLETED' }) as never);
+    vi.mocked(Audit.findById).mockReturnValue(
+      exec({ _id: auditId, leadId, status: 'COMPLETED' }) as never,
+    );
     expect(await findGenerationAudit(scope, auditId)).toBeNull();
   });
 
   it("answers an audit that no lead of the studio reads like a missing one: another studio's audit is not reachable by id (REV-209)", async () => {
     vi.mocked(Lead.findById).mockReturnValue(exec(null) as never);
     vi.mocked(Lead.find).mockReturnValue(readers([]) as never);
-    vi.mocked(Audit.findById).mockReturnValue(exec({ _id: auditId, leadId, businessId, status: 'COMPLETED' }) as never);
+    vi.mocked(Audit.findById).mockReturnValue(
+      exec({ _id: auditId, leadId, businessId, status: 'COMPLETED' }) as never,
+    );
     expect(await findGenerationAudit(scope, auditId)).toBeNull();
     expect(Lead.find).toHaveBeenCalledWith({ $or: [{ _id: leadId }, { businessId }] });
     expect(findAuditForLead).not.toHaveBeenCalled();
@@ -107,7 +119,7 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
     const sharedAuditId = new mongoose.Types.ObjectId().toString();
     const ownerLead = new mongoose.Types.ObjectId();
 
-    it('returns the asking lead for an audit id another lead ran, when the audit is the lead\'s own or its business\'s', async () => {
+    it("returns the asking lead for an audit id another lead ran, when the audit is the lead's own or its business's", async () => {
       vi.mocked(Lead.findById).mockReturnValue(exec(lead) as never);
       const shared = { _id: sharedAuditId, leadId: ownerLead, status: 'COMPLETED' };
       vi.mocked(Audit.findById).mockReturnValue(exec(shared) as never);
@@ -117,12 +129,17 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
       expect(auditBelongsToLead).toHaveBeenCalledWith(sharedAuditId, lead);
     });
 
-    it('does not build a lead from an audit that belongs to neither it nor its business: the lead\'s own completed audit instead', async () => {
+    it("does not build a lead from an audit that belongs to neither it nor its business: the lead's own completed audit instead", async () => {
       vi.mocked(Lead.findById).mockReturnValue(exec(lead) as never);
-      vi.mocked(Audit.findById).mockReturnValue(exec({ _id: sharedAuditId, leadId: ownerLead, status: 'COMPLETED' }) as never);
+      vi.mocked(Audit.findById).mockReturnValue(
+        exec({ _id: sharedAuditId, leadId: ownerLead, status: 'COMPLETED' }) as never,
+      );
       vi.mocked(auditBelongsToLead).mockResolvedValue(false);
       vi.mocked(findAuditForLead).mockResolvedValue(newestCompleted as never);
-      expect(await findGenerationAudit(scope, sharedAuditId, leadId.toString())).toEqual({ audit: newestCompleted, lead });
+      expect(await findGenerationAudit(scope, sharedAuditId, leadId.toString())).toEqual({
+        audit: newestCompleted,
+        lead,
+      });
     });
 
     it('is null when the lead does not exist', async () => {
@@ -133,7 +150,10 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
     it('answers a lead id in the audit position with the same lead as when it is given as the lead', async () => {
       vi.mocked(Lead.findById).mockReturnValue(exec(lead) as never);
       vi.mocked(findAuditForLead).mockResolvedValue(newestCompleted as never);
-      expect(await findGenerationAudit(scope, leadId.toString(), leadId.toString())).toEqual({ audit: newestCompleted, lead });
+      expect(await findGenerationAudit(scope, leadId.toString(), leadId.toString())).toEqual({
+        audit: newestCompleted,
+        lead,
+      });
     });
   });
 
@@ -144,7 +164,9 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
       vi.mocked(Lead.findById).mockReturnValue(exec(null) as never);
       vi.mocked(Lead.find).mockReturnValue(readers([lead]) as never);
       vi.mocked(Audit.findById).mockReturnValue(exec(shared) as never);
-      vi.mocked(Lead.find).mockReturnValue(readers([lead, { _id: new mongoose.Types.ObjectId(), businessId }]) as never);
+      vi.mocked(Lead.find).mockReturnValue(
+        readers([lead, { _id: new mongoose.Types.ObjectId(), businessId }]) as never,
+      );
       expect(await findGenerationAudit(scope, auditId)).toBeNull();
       expect(Lead.find).toHaveBeenCalledWith({ $or: [{ _id: leadId }, { businessId }] });
     });
@@ -158,7 +180,7 @@ describe('findGenerationAudit (REV-55, REV-208)', () => {
       expect(await findGenerationAudit(scope, auditId)).toEqual({ audit: own, lead });
     });
 
-    it('looks only for the audit\'s own lead when it has no business (made before the split)', async () => {
+    it("looks only for the audit's own lead when it has no business (made before the split)", async () => {
       const legacy = { _id: auditId, leadId, status: 'COMPLETED' };
       vi.mocked(Lead.findById).mockReturnValue(exec(null) as never);
       vi.mocked(Lead.find).mockReturnValue(readers([lead]) as never);

@@ -16,7 +16,12 @@ import {
 import { AUDIT_MEASUREMENTS, MVP_FONT_CHOICES } from '@revamp/shared-types';
 
 const fullBrief = {
-  business: { name: 'Falco-Dent', niche: 'DENTAL', city: 'Kraków', originalUrl: 'https://falco-dent.pl' },
+  business: {
+    name: 'Falco-Dent',
+    niche: 'DENTAL',
+    city: 'Kraków',
+    originalUrl: 'https://falco-dent.pl',
+  },
   language: 'pl',
   services: ['Implanty', 'Ortodoncja'],
   copy: {
@@ -30,7 +35,13 @@ const fullBrief = {
     rating: { value: 4.9, count: 120 },
     foundingYear: 2004,
   },
-  brand: { primary: '#0a5c8a', secondary: '#ffffff', accent: '#f2a900', fonts: ['Lato'], logoUrl: 'https://falco-dent.pl/logo.png' },
+  brand: {
+    primary: '#0a5c8a',
+    secondary: '#ffffff',
+    accent: '#f2a900',
+    fonts: ['Lato'],
+    logoUrl: 'https://falco-dent.pl/logo.png',
+  },
   images: ['https://falco-dent.pl/a.jpg'],
   placeholders: ['phone', 'email', 'booking'],
 };
@@ -64,7 +75,9 @@ describe('MvpSourceBriefSchema (REV-136)', () => {
   });
 
   it('rejects an unknown placeholder', () => {
-    expect(MvpSourceBriefSchema.safeParse({ ...fullBrief, placeholders: ['fax'] }).success).toBe(false);
+    expect(MvpSourceBriefSchema.safeParse({ ...fullBrief, placeholders: ['fax'] }).success).toBe(
+      false,
+    );
   });
 
   it('rejects more than 30 services', () => {
@@ -78,7 +91,10 @@ describe('MvpSourceBriefSchema (REV-136)', () => {
   });
 
   it('rejects contact values smuggled in as an extra key', () => {
-    expect(MvpSourceBriefSchema.safeParse({ ...fullBrief, contacts: { phone: '+48 600 100 200' } }).success).toBe(false);
+    expect(
+      MvpSourceBriefSchema.safeParse({ ...fullBrief, contacts: { phone: '+48 600 100 200' } })
+        .success,
+    ).toBe(false);
   });
 });
 
@@ -107,14 +123,20 @@ describe('MvpThemeSchema / MvpThemeControlsSchema (REV-136)', () => {
 
 describe('MvpGroundingFlagSchema (REV-136)', () => {
   it('accepts a number flag and rejects an unknown kind', () => {
-    expect(MvpGroundingFlagSchema.safeParse({ kind: 'number', text: '15', context: 'Ponad 15 lat' }).success).toBe(true);
-    expect(MvpGroundingFlagSchema.safeParse({ kind: 'date', text: '15', context: 'x' }).success).toBe(false);
+    expect(
+      MvpGroundingFlagSchema.safeParse({ kind: 'number', text: '15', context: 'Ponad 15 lat' })
+        .success,
+    ).toBe(true);
+    expect(
+      MvpGroundingFlagSchema.safeParse({ kind: 'date', text: '15', context: 'x' }).success,
+    ).toBe(false);
   });
 });
 
 describe('MvpPageFailureSchema (REV-137)', () => {
   it('accepts the three failure codes and rejects others', () => {
-    for (const code of ['not_configured', 'call_failed', 'invalid_page']) expect(MvpPageFailureSchema.safeParse(code).success).toBe(true);
+    for (const code of ['not_configured', 'call_failed', 'invalid_page'])
+      expect(MvpPageFailureSchema.safeParse(code).success).toBe(true);
     expect(MvpPageFailureSchema.safeParse('timeout').success).toBe(false);
   });
 });
@@ -122,21 +144,54 @@ describe('MvpPageFailureSchema (REV-137)', () => {
 describe('page failure and versions (REV-138)', () => {
   it('records a page the model could not make as a render failure', () => {
     const at = new Date('2026-10-10T10:00:00Z');
-    expect(MvpRenderFailureSchema.safeParse({ code: 'MVP_PAGE_UNAVAILABLE', reason: 'invalid_page', message: 'rejected twice', at }).success).toBe(true);
-    expect(MvpRenderFailureSchema.safeParse({ code: 'MVP_PAGE_UNAVAILABLE', reason: 'grouping:call_failed', at }).success).toBe(false);
+    expect(
+      MvpRenderFailureSchema.safeParse({
+        code: 'MVP_PAGE_UNAVAILABLE',
+        reason: 'invalid_page',
+        message: 'rejected twice',
+        at,
+      }).success,
+    ).toBe(true);
+    expect(
+      MvpRenderFailureSchema.safeParse({
+        code: 'MVP_PAGE_UNAVAILABLE',
+        reason: 'grouping:call_failed',
+        at,
+      }).success,
+    ).toBe(false);
   });
 
   it('accepts a page version and rejects an unknown kind or number 0', () => {
-    const version = { n: 1, kind: 'generate', jobId: '42', provider: 'claude-cli', model: 'sonnet', storagePath: 'v/s/versions/1.html', createdAt: '2026-10-10T10:00:00Z' };
+    const version = {
+      n: 1,
+      kind: 'generate',
+      jobId: '42',
+      provider: 'claude-cli',
+      model: 'sonnet',
+      storagePath: 'v/s/versions/1.html',
+      createdAt: '2026-10-10T10:00:00Z',
+    };
     expect(MvpPageVersionSchema.safeParse(version).success).toBe(true);
-    expect(MvpPageVersionSchema.safeParse({ ...version, instruction: 'Make the hero darker', kind: 'change' }).success).toBe(true);
+    expect(
+      MvpPageVersionSchema.safeParse({
+        ...version,
+        instruction: 'Make the hero darker',
+        kind: 'change',
+      }).success,
+    ).toBe(true);
     expect(MvpPageVersionSchema.safeParse({ ...version, kind: 'edit' }).success).toBe(false);
     expect(MvpPageVersionSchema.safeParse({ ...version, n: 0 }).success).toBe(false);
   });
 });
 
 describe('changes, controls and restore (REV-139)', () => {
-  const colors = { primary: '#0a5c8a', accent: '#f2a900', bg: '#ffffff', surface: '#ffffff', text: '#767676' };
+  const colors = {
+    primary: '#0a5c8a',
+    accent: '#f2a900',
+    bg: '#ffffff',
+    surface: '#ffffff',
+    text: '#767676',
+  };
 
   it('measures WCAG contrast at the AA boundary', () => {
     expect(contrastRatio('#767676', '#ffffff')).toBeCloseTo(4.54, 2);
@@ -156,13 +211,17 @@ describe('changes, controls and restore (REV-139)', () => {
   });
 
   it('rejects text below 4.5:1 on the surface', () => {
-    const result = UpdateMvpTokensSchema.safeParse({ colors: { ...colors, text: '#111111', surface: '#555555' } });
+    const result = UpdateMvpTokensSchema.safeParse({
+      colors: { ...colors, text: '#111111', surface: '#555555' },
+    });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.path).toEqual(['colors', 'text']);
   });
 
   it('accepts only a listed font pairing', () => {
-    expect(UpdateMvpTokensSchema.safeParse({ fonts: { heading: 'Lora', body: 'Lato' } }).success).toBe(true);
+    expect(
+      UpdateMvpTokensSchema.safeParse({ fonts: { heading: 'Lora', body: 'Lato' } }).success,
+    ).toBe(true);
     const off = UpdateMvpTokensSchema.safeParse({ fonts: { heading: 'Lora', body: 'Inter' } });
     expect(off.success).toBe(false);
     expect(off.error?.issues[0]?.path).toEqual(['fonts']);
@@ -173,7 +232,9 @@ describe('changes, controls and restore (REV-139)', () => {
     expect(UpdateMvpTokensSchema.safeParse({ fonts: null }).success).toBe(true);
     expect(UpdateMvpTokensSchema.safeParse({}).success).toBe(false);
     expect(UpdateMvpTokensSchema.safeParse({ primaryColor: '#000000' }).success).toBe(false);
-    expect(UpdateMvpTokensSchema.safeParse({ colors: { ...colors, text: 'red' } }).success).toBe(false);
+    expect(UpdateMvpTokensSchema.safeParse({ colors: { ...colors, text: 'red' } }).success).toBe(
+      false,
+    );
   });
 
   it('lists font pairings whose names are safe in CSS', () => {
@@ -186,7 +247,13 @@ describe('changes, controls and restore (REV-139)', () => {
   });
 
   it('versions: a restore names its source; controls are no longer a kind', () => {
-    const version = { n: 3, kind: 'restore', from: 1, storagePath: 'v/s/versions/3.html', createdAt: '2026-10-10T10:00:00Z' };
+    const version = {
+      n: 3,
+      kind: 'restore',
+      from: 1,
+      storagePath: 'v/s/versions/3.html',
+      createdAt: '2026-10-10T10:00:00Z',
+    };
     expect(MvpPageVersionSchema.safeParse(version).success).toBe(true);
     expect(MvpPageVersionSchema.safeParse({ ...version, kind: 'controls' }).success).toBe(false);
     expect(MvpPageVersionSchema.safeParse({ ...version, from: 0 }).success).toBe(false);
@@ -210,7 +277,12 @@ describe('MvpDesignChangeSchema (REV-162)', () => {
   const ok = (value: unknown) => MvpDesignChangeSchema.safeParse(value).success;
 
   it('accepts a plain entry and trims it', () => {
-    expect(MvpDesignChangeSchema.parse({ change: '  Moved services up ', reason: ' Visitors see the offer first. ' })).toEqual({
+    expect(
+      MvpDesignChangeSchema.parse({
+        change: '  Moved services up ',
+        reason: ' Visitors see the offer first. ',
+      }),
+    ).toEqual({
       change: 'Moved services up',
       reason: 'Visitors see the offer first.',
     });
@@ -236,7 +308,15 @@ describe('MvpDesignChangeSchema (REV-162)', () => {
   });
 
   it('refuses contacts, placeholders, links and markup', () => {
-    for (const text of ['mail us at a@b.pl', 'call {{phone}}', 'see https://x.pl', 'see http://x.pl', 'www.x.pl', '<b>bold</b>', 'a > b']) {
+    for (const text of [
+      'mail us at a@b.pl',
+      'call {{phone}}',
+      'see https://x.pl',
+      'see http://x.pl',
+      'www.x.pl',
+      '<b>bold</b>',
+      'a > b',
+    ]) {
       expect(ok({ ...entry, reason: text })).toBe(false);
     }
   });
@@ -250,8 +330,18 @@ describe('MvpDesignChangeSchema (REV-162)', () => {
   });
 
   it('a stored version may carry its design changes', () => {
-    const version = { n: 1, kind: 'generate', storagePath: 'v/x/versions/1.html', createdAt: new Date().toISOString() };
+    const version = {
+      n: 1,
+      kind: 'generate',
+      storagePath: 'v/x/versions/1.html',
+      createdAt: new Date().toISOString(),
+    };
     expect(MvpPageVersionSchema.safeParse({ ...version, changes: [entry] }).success).toBe(true);
-    expect(MvpPageVersionSchema.safeParse({ ...version, changes: Array.from({ length: 9 }, () => entry) }).success).toBe(false);
+    expect(
+      MvpPageVersionSchema.safeParse({
+        ...version,
+        changes: Array.from({ length: 9 }, () => entry),
+      }).success,
+    ).toBe(false);
   });
 });

@@ -22,7 +22,9 @@ const indexKey = (provider: string, domain: string) => `${provider}|${domain}`;
  * Indexes the listings of finished discovery jobs by provider and domain, so a lead imported
  * before REV-35 can get back the listing id it came from. Ambiguous domains are not recovered.
  */
-export function indexDiscoveredIds(results: Array<IDiscoveryJobResult | null | undefined>): DiscoveredIdIndex {
+export function indexDiscoveredIds(
+  results: Array<IDiscoveryJobResult | null | undefined>,
+): DiscoveredIdIndex {
   const index: DiscoveredIdIndex = new Map();
   for (const result of results) {
     for (const candidate of result?.candidates ?? []) {
@@ -57,7 +59,10 @@ function domainOf(lead: BackfillLead): string | undefined {
  * the E.164 phone, the source and, where discovery results still hold it, the listing id.
  * Returns null when the lead is already up to date.
  */
-export function planLeadIdentityUpdate(lead: BackfillLead, discovered: DiscoveredIdIndex): Record<string, string> | null {
+export function planLeadIdentityUpdate(
+  lead: BackfillLead,
+  discovered: DiscoveredIdIndex,
+): Record<string, string> | null {
   const set: Record<string, string> = {};
 
   const domain = domainOf(lead);

@@ -46,7 +46,14 @@ export const TopBar: React.FC<TopBarProps> = ({ discovery, discoveryNewCount, se
 
   return (
     <AppBar position="static">
-      <Toolbar sx={{ justifyContent: 'space-between', gap: 2, px: { xs: 2, md: 3 }, minHeight: { xs: TOP_BAR_HEIGHT, sm: TOP_BAR_HEIGHT } }}>
+      <Toolbar
+        sx={{
+          justifyContent: 'space-between',
+          gap: 2,
+          px: { xs: 2, md: 3 },
+          minHeight: { xs: TOP_BAR_HEIGHT, sm: TOP_BAR_HEIGHT },
+        }}
+      >
         <TextField
           type="search"
           placeholder={t('topBar.searchPlaceholder')}
@@ -73,27 +80,35 @@ export const TopBar: React.FC<TopBarProps> = ({ discovery, discoveryNewCount, se
                 ) : undefined,
             },
 
-            htmlInput: { 'aria-label': t('topBar.searchLabel'), 'aria-keyshortcuts': ariaKeyShortcuts(getShortcut('focusSearch')) }
-          }} />
+            htmlInput: {
+              'aria-label': t('topBar.searchLabel'),
+              'aria-keyshortcuts': ariaKeyShortcuts(getShortcut('focusSearch')),
+            },
+          }}
+        />
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
           {/* A viewer reads only (REV-207): discovery and adding leads are for owners and operators */}
           {canWrite && (
             <>
-            {/* Local business discovery (REV-27) with background search progress (REV-40) */}
-            <DiscoveryButton indicator={discovery} newCount={discoveryNewCount} onClick={openDiscovery} />
-            <Tooltip title={<ShortcutTitle label={t('topBar.addLead')} shortcut="addLead" />}>
-              <Button
-                variant="contained"
-                color="primary"
-                startIcon={<AddIcon />}
-                onClick={openAddModal}
-                aria-keyshortcuts={ariaKeyShortcuts(getShortcut('addLead'))}
-                sx={{ whiteSpace: 'nowrap' }}
-              >
-                {t('topBar.addLead')}
-              </Button>
-            </Tooltip>
+              {/* Local business discovery (REV-27) with background search progress (REV-40) */}
+              <DiscoveryButton
+                indicator={discovery}
+                newCount={discoveryNewCount}
+                onClick={openDiscovery}
+              />
+              <Tooltip title={<ShortcutTitle label={t('topBar.addLead')} shortcut="addLead" />}>
+                <Button
+                  variant="contained"
+                  color="primary"
+                  startIcon={<AddIcon />}
+                  onClick={openAddModal}
+                  aria-keyshortcuts={ariaKeyShortcuts(getShortcut('addLead'))}
+                  sx={{ whiteSpace: 'nowrap' }}
+                >
+                  {t('topBar.addLead')}
+                </Button>
+              </Tooltip>
             </>
           )}
         </Box>

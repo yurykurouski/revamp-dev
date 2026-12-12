@@ -6,7 +6,13 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { IAuditDetail, ILeadItem } from '../../api/client.js';
 import { renderEmailDraft } from '../../utils/emailTemplate.js';
-import { defaultEmailDraft, draftSignOff, draftSignerName, useEmailDraft, type EmailDraft } from '../useEmailDraft.js';
+import {
+  defaultEmailDraft,
+  draftSignOff,
+  draftSignerName,
+  useEmailDraft,
+  type EmailDraft,
+} from '../useEmailDraft.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,7 +33,10 @@ const lead: ILeadItem = {
 /** A rebuild of the original page (REV-110) and an MVP from the old Bento template both get this draft */
 const leads: Array<[string, ILeadItem]> = [
   ['a rebuilt MVP', lead],
-  ['a Bento MVP', { ...lead, id: 'lead-2', previewUrl: 'https://demos.example/v/bento/index.html' }],
+  [
+    'a Bento MVP',
+    { ...lead, id: 'lead-2', previewUrl: 'https://demos.example/v/bento/index.html' },
+  ],
 ];
 
 const audit = { lcpSeconds: 4.2 } as IAuditDetail;
@@ -46,7 +55,9 @@ describe('defaultEmailDraft (REV-128)', () => {
 
       it('describes the prototype neutrally', () => {
         const draft = defaultEmailDraft(item, audit);
-        expect(draft.preheader).toBe('We built an interactive prototype of your updated website for Warszawa');
+        expect(draft.preheader).toBe(
+          'We built an interactive prototype of your updated website for Warszawa',
+        );
         expect(draft.body).toContain('a prototype of your updated website');
         expect(draft.body).toContain('{{demoUrl}}');
       });
@@ -70,7 +81,11 @@ describe('defaultEmailDraft (REV-128)', () => {
 
       it('renders the demo link into the body', () => {
         const draft = defaultEmailDraft(item, audit);
-        const rendered = renderEmailDraft(draft, { businessName: item.businessName, city: item.city, demoUrl: item.previewUrl });
+        const rendered = renderEmailDraft(draft, {
+          businessName: item.businessName,
+          city: item.city,
+          demoUrl: item.previewUrl,
+        });
         expect(rendered.body).toContain(item.previewUrl);
       });
     });
@@ -85,7 +100,9 @@ describe('defaultEmailDraft (REV-128)', () => {
 
 describe('the studio signs the default draft (REV-223)', () => {
   it('ends with the signer name', () => {
-    expect(defaultEmailDraft(lead, audit, 'Studio Kraków').body.endsWith('Best regards,\nStudio Kraków')).toBe(true);
+    expect(
+      defaultEmailDraft(lead, audit, 'Studio Kraków').body.endsWith('Best regards,\nStudio Kraków'),
+    ).toBe(true);
   });
 
   it('ends with a plain sign-off without a signer', () => {
@@ -104,7 +121,9 @@ describe('the studio signs the default draft (REV-223)', () => {
   }
 
   it('speaks as the studio about the prototype', () => {
-    expect(defaultEmailDraft(lead, audit).body).toContain('we built a prototype of your updated website:');
+    expect(defaultEmailDraft(lead, audit).body).toContain(
+      'we built a prototype of your updated website:',
+    );
   });
 
   it('picks the signer: the configured sender, else the organization, else none', () => {

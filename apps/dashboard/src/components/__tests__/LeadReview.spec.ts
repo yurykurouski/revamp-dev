@@ -39,7 +39,13 @@ const audit: IAuditDetail = {
   lcpSeconds: 4.8,
   a11yViolationsCount: 17,
   mobileFriendlinessRating: 35,
-  criticalFlaws: [{ title: 'No call to action above the fold', impact: 'Visitors leave', recommendation: 'Add a booking button' }],
+  criticalFlaws: [
+    {
+      title: 'No call to action above the fold',
+      impact: 'Visitors leave',
+      recommendation: 'Add a booking button',
+    },
+  ],
   quickWins: ['Compress the hero image'],
   colorPalette: { primary: '#123456' },
   measurementErrors: [],
@@ -66,9 +72,21 @@ describe('LeadReview (REV-77)', () => {
   beforeEach(() => {
     vi.spyOn(apiClient, 'getAudit').mockResolvedValue(audit);
     vi.spyOn(apiClient, 'getMvp').mockResolvedValue(null);
-    vi.spyOn(senderApi, 'get').mockResolvedValue({ configured: true, name: 'Studio A', address: 'a@studio-a.test' });
-    vi.spyOn(apiClient, 'approveOutreach').mockResolvedValue({ success: true, leadId: 'lead-1', status: 'SCHEDULED' });
-    vi.spyOn(apiClient, 'rejectLead').mockResolvedValue({ success: true, leadId: 'lead-1', status: 'REJECTED' });
+    vi.spyOn(senderApi, 'get').mockResolvedValue({
+      configured: true,
+      name: 'Studio A',
+      address: 'a@studio-a.test',
+    });
+    vi.spyOn(apiClient, 'approveOutreach').mockResolvedValue({
+      success: true,
+      leadId: 'lead-1',
+      status: 'SCHEDULED',
+    });
+    vi.spyOn(apiClient, 'rejectLead').mockResolvedValue({
+      success: true,
+      leadId: 'lead-1',
+      status: 'REJECTED',
+    });
     onClose = vi.fn<() => void>();
     onDecision = vi.fn<(decision: ReviewDecision) => void>();
     container = document.createElement('div');
@@ -103,12 +121,16 @@ describe('LeadReview (REV-77)', () => {
     await flush();
   };
 
-  it('shows the studio\'s contact right in the header (REV-228)', async () => {
+  it("shows the studio's contact right in the header (REV-228)", async () => {
     const expiresAt = new Date(Date.now() + 10 * 86_400_000).toISOString();
     await mount({ ...lead, contactRight: { expiresAt, active: true } });
-    expect(document.body.querySelector('[data-testid="contact-right-chip"]')!.textContent).toContain('Contact right until');
+    expect(
+      document.body.querySelector('[data-testid="contact-right-chip"]')!.textContent,
+    ).toContain('Contact right until');
     await mount({ ...lead, contactRight: { expiresAt, active: false } });
-    expect(document.body.querySelector('[data-testid="contact-right-chip"]')!.textContent).toBe(en.contactRight.expired);
+    expect(document.body.querySelector('[data-testid="contact-right-chip"]')!.textContent).toBe(
+      en.contactRight.expired,
+    );
     await mount({ ...lead, contactRight: null });
     expect(document.body.querySelector('[data-testid="contact-right-chip"]')).toBeNull();
   });
@@ -123,7 +145,9 @@ describe('LeadReview (REV-77)', () => {
     expect(alert.textContent).toContain('Storage is down');
     expect(apiClient.getMvp).toHaveBeenCalledTimes(1);
     vi.mocked(apiClient.getMvp).mockResolvedValue(null);
-    await act(async () => document.body.querySelector<HTMLButtonElement>('[data-testid="mvp-load-retry"]')!.click());
+    await act(async () =>
+      document.body.querySelector<HTMLButtonElement>('[data-testid="mvp-load-retry"]')!.click(),
+    );
     await flush();
     expect(apiClient.getMvp).toHaveBeenCalledTimes(2);
     expect(document.body.querySelector('[data-testid="mvp-load-error"]')).toBeNull();
@@ -137,18 +161,30 @@ describe('LeadReview (REV-77)', () => {
           React.createElement(
             QueryClientProvider,
             { client: queryClient },
-            React.createElement(ThemeProvider, { theme: getTheme('dark', 'en') }, React.createElement(LeadReview, { lead: reviewed, onClose, onDecision })),
+            React.createElement(
+              ThemeProvider,
+              { theme: getTheme('dark', 'en') },
+              React.createElement(LeadReview, { lead: reviewed, onClose, onDecision }),
+            ),
           ),
         );
       });
     await renderLead({ ...lead, status: 'AUDITED', mvpGeneratedAt: undefined });
     await flush();
     expect(apiClient.getMvp).toHaveBeenCalledTimes(1);
-    await renderLead({ ...lead, status: 'NEEDS_APPROVAL', mvpGeneratedAt: '2026-10-04T15:30:00.000Z' });
+    await renderLead({
+      ...lead,
+      status: 'NEEDS_APPROVAL',
+      mvpGeneratedAt: '2026-10-04T15:30:00.000Z',
+    });
     await flush();
     expect(apiClient.getMvp).toHaveBeenCalledTimes(2);
     // The same version is not fetched again on every render
-    await renderLead({ ...lead, status: 'NEEDS_APPROVAL', mvpGeneratedAt: '2026-10-04T15:30:00.000Z' });
+    await renderLead({
+      ...lead,
+      status: 'NEEDS_APPROVAL',
+      mvpGeneratedAt: '2026-10-04T15:30:00.000Z',
+    });
     await flush();
     expect(apiClient.getMvp).toHaveBeenCalledTimes(2);
   });
@@ -157,10 +193,12 @@ describe('LeadReview (REV-77)', () => {
   const armApprove = () => act(() => new Promise((r) => setTimeout(r, APPROVE_ARM_DELAY_MS + 20)));
   const button = (label: string) =>
     [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
-  const tab = (step: ReviewStep) => document.querySelector<HTMLElement>(`#lead-review-tab-${step}`)!;
+  const tab = (step: ReviewStep) =>
+    document.querySelector<HTMLElement>(`#lead-review-tab-${step}`)!;
   const currentStep = () =>
     REVIEW_STEPS.find((s) => tab(s).getAttribute('aria-selected') === 'true');
-  const panel = (step: ReviewStep) => document.querySelector<HTMLElement>(`#lead-review-panel-${step}`)!;
+  const panel = (step: ReviewStep) =>
+    document.querySelector<HTMLElement>(`#lead-review-panel-${step}`)!;
   const click = (el: HTMLElement | undefined) => act(async () => el!.click());
   const subject = () => panel('email').querySelector<HTMLInputElement>('input[required]')!;
 
@@ -242,7 +280,9 @@ describe('LeadReview (REV-77)', () => {
 
   it('shows no fact chip without flags', async () => {
     await mount();
-    expect(container.querySelector<HTMLElement>('#lead-review-tab-prototype')!.textContent).not.toContain('to check');
+    expect(
+      container.querySelector<HTMLElement>('#lead-review-tab-prototype')!.textContent,
+    ).not.toContain('to check');
   });
 
   it('keeps the prototype in a sandboxed iframe', async () => {
@@ -260,7 +300,9 @@ describe('LeadReview (REV-77)', () => {
     await click(button(en.review.next.prototype));
     expect(button(en.email.approve)).toBeDefined();
     expect(document.body.textContent).toContain(en.inspector.hitlNotice);
-    expect(button(en.email.approve)!.getAttribute('aria-keyshortcuts')).toBe(isMacPlatform() ? 'Meta+Enter' : 'Control+Enter');
+    expect(button(en.email.approve)!.getAttribute('aria-keyshortcuts')).toBe(
+      isMacPlatform() ? 'Meta+Enter' : 'Control+Enter',
+    );
   });
 
   it('does not send when a click meant for Next lands on Approve', async () => {
@@ -295,12 +337,26 @@ describe('LeadReview (REV-77)', () => {
     const wrongModifier = isMacPlatform() ? { ctrlKey: true } : { metaKey: true };
 
     await act(async () => {
-      subject().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...wrongModifier }));
+      subject().dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          bubbles: true,
+          cancelable: true,
+          ...wrongModifier,
+        }),
+      );
     });
     expect(apiClient.approveOutreach).not.toHaveBeenCalled();
 
     await act(async () => {
-      subject().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...modifier }));
+      subject().dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          bubbles: true,
+          cancelable: true,
+          ...modifier,
+        }),
+      );
     });
     await flush();
     expect(apiClient.approveOutreach).toHaveBeenCalledTimes(1);
@@ -308,9 +364,18 @@ describe('LeadReview (REV-77)', () => {
   });
 
   it("the email step's draft and inbox preview end with the studio sender name (REV-223)", async () => {
-    vi.mocked(senderApi.get).mockResolvedValue({ configured: true, name: 'Studio Kraków', address: 'hello@studio-krakow.test' });
+    vi.mocked(senderApi.get).mockResolvedValue({
+      configured: true,
+      name: 'Studio Kraków',
+      address: 'hello@studio-krakow.test',
+    });
     useAuthStore.setState({
-      session: { token: 't', user: { id: 'u', email: 'a@org.test' }, organization: { id: 'o', name: 'Org Name' }, role: 'owner' },
+      session: {
+        token: 't',
+        user: { id: 'u', email: 'a@org.test' },
+        organization: { id: 'o', name: 'Org Name' },
+        role: 'owner',
+      },
     });
     await mount();
     await goToEmail();
@@ -346,17 +411,20 @@ describe('LeadReview (REV-77)', () => {
     expect(onDecision).toHaveBeenCalledExactlyOnceWith('approved');
   });
 
-  it.each<ReviewStep>(['audit', 'prototype', 'email'])('rejects the lead from the %s step and closes', async (step) => {
-    await mount();
-    await click(tab(step));
+  it.each<ReviewStep>(['audit', 'prototype', 'email'])(
+    'rejects the lead from the %s step and closes',
+    async (step) => {
+      await mount();
+      await click(tab(step));
 
-    await rejectFromHere();
+      await rejectFromHere();
 
-    expect(apiClient.rejectLead).toHaveBeenCalledWith('lead-1', en.email.defaultRejectReason);
-    expect(apiClient.approveOutreach).not.toHaveBeenCalled();
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onDecision).toHaveBeenCalledExactlyOnceWith('rejected');
-  });
+      expect(apiClient.rejectLead).toHaveBeenCalledWith('lead-1', en.email.defaultRejectReason);
+      expect(apiClient.approveOutreach).not.toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onDecision).toHaveBeenCalledExactlyOnceWith('rejected');
+    },
+  );
 
   it('shows a failed reject and stays open', async () => {
     vi.mocked(apiClient.rejectLead).mockRejectedValue(new Error('Lead can no longer be rejected'));

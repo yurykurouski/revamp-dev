@@ -32,13 +32,21 @@ const baseLead: ILeadItem = {
   createdAt: NOW.toISOString(),
 };
 
-const EmailStep: React.FC<Omit<React.ComponentProps<typeof ReviewActionBar>, 'step' | 'onBack' | 'onNext' | 'getDraft'>> = (props) => {
+const EmailStep: React.FC<
+  Omit<React.ComponentProps<typeof ReviewActionBar>, 'step' | 'onBack' | 'onNext' | 'getDraft'>
+> = (props) => {
   const draft = useEmailDraft(props.lead);
   return React.createElement(
     React.Fragment,
     null,
     React.createElement(EmailDraftEditor, { lead: props.lead, draft }),
-    React.createElement(ReviewActionBar, { ...props, step: 'email', onBack: () => {}, onNext: () => {}, getDraft: draft.rendered }),
+    React.createElement(ReviewActionBar, {
+      ...props,
+      step: 'email',
+      onBack: () => {},
+      onNext: () => {},
+      getDraft: draft.rendered,
+    }),
   );
 };
 
@@ -61,18 +69,28 @@ describe('lead review and the contact right (REV-228)', () => {
     vi.useRealTimers();
   });
 
-  const mount = (lead: ILeadItem, props: Partial<React.ComponentProps<typeof ReviewActionBar>> = {}) =>
+  const mount = (
+    lead: ILeadItem,
+    props: Partial<React.ComponentProps<typeof ReviewActionBar>> = {},
+  ) =>
     act(async () => {
       root.render(
         React.createElement(
           MemoryRouter,
           null,
-          React.createElement(EmailStep, { lead, onApprove: async () => {}, onSendTest: async () => {}, onReject: async () => {}, ...props }),
+          React.createElement(EmailStep, {
+            lead,
+            onApprove: async () => {},
+            onSendTest: async () => {},
+            onReject: async () => {},
+            ...props,
+          }),
         ),
       );
     });
   const armApprove = () => act(() => new Promise((r) => setTimeout(r, APPROVE_ARM_DELAY_MS + 20)));
-  const button = (label: string) => [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+  const button = (label: string) =>
+    [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
   const blocked = () => document.body.querySelector('[data-testid="contact-right-blocked-notice"]');
 
   it('disables Approve with the reason for an ended right and for a lead with no right', async () => {
@@ -85,7 +103,15 @@ describe('lead review and the contact right (REV-228)', () => {
   });
 
   it('says the business opted out when the right ended for that reason', async () => {
-    await mount({ ...baseLead, contactRight: { expiresAt: iso(20 * DAY), active: false, endedAt: iso(-DAY), endReason: 'opted_out' } });
+    await mount({
+      ...baseLead,
+      contactRight: {
+        expiresAt: iso(20 * DAY),
+        active: false,
+        endedAt: iso(-DAY),
+        endReason: 'opted_out',
+      },
+    });
     await armApprove();
     expect(button(en.email.approve)!.disabled).toBe(true);
     expect(blocked()!.textContent).toBe(en.contactRight.approveBlockedOptedOut);
@@ -121,23 +147,38 @@ describe('lead review and the contact right (REV-228)', () => {
 
   it('an approve refused with CONTACT_RIGHT_REQUIRED shows the localized text and asks for the lead again', async () => {
     const expiredAt = iso(-DAY);
-    const onApprove = vi.fn().mockRejectedValue(new ApiError('raw server text', 409, 'CONTACT_RIGHT_REQUIRED', { expiredAt }));
+    const onApprove = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError('raw server text', 409, 'CONTACT_RIGHT_REQUIRED', { expiredAt }),
+      );
     const onRightRefused = vi.fn();
-    await mount({ ...baseLead, contactRight: { expiresAt: iso(10 * DAY), active: true } }, { onApprove, onRightRefused });
+    await mount(
+      { ...baseLead, contactRight: { expiresAt: iso(10 * DAY), active: true } },
+      { onApprove, onRightRefused },
+    );
     await armApprove();
 
     await act(async () => button(en.email.approve)!.click());
 
     expect(onApprove).toHaveBeenCalledTimes(1);
     expect(onRightRefused).toHaveBeenCalledTimes(1);
-    expect(document.body.textContent).toContain(`Your studio's right to contact this business ended on ${formatDate(expiredAt, 'en', DATE_FORMAT)}.`);
+    expect(document.body.textContent).toContain(
+      `Your studio's right to contact this business ended on ${formatDate(expiredAt, 'en', DATE_FORMAT)}.`,
+    );
     expect(document.body.textContent).not.toContain('raw server text');
   });
 
   it('an opt-out refusal explains itself; other errors keep their text and do not reload the lead', async () => {
     const onRightRefused = vi.fn();
-    const onApprove = vi.fn().mockRejectedValueOnce(new ApiError('x', 409, 'BUSINESS_OPTED_OUT')).mockRejectedValueOnce(new Error('boom'));
-    await mount({ ...baseLead, contactRight: { expiresAt: iso(10 * DAY), active: true } }, { onApprove, onRightRefused });
+    const onApprove = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError('x', 409, 'BUSINESS_OPTED_OUT'))
+      .mockRejectedValueOnce(new Error('boom'));
+    await mount(
+      { ...baseLead, contactRight: { expiresAt: iso(10 * DAY), active: true } },
+      { onApprove, onRightRefused },
+    );
     await armApprove();
     await act(async () => button(en.email.approve)!.click());
     expect(document.body.textContent).toContain(en.refusals.optedOut);
@@ -153,11 +194,18 @@ describe('lead review and the contact right (REV-228)', () => {
     const at = iso(-60_000);
     for (const code of ['CONTACT_RIGHT_EXPIRED', 'CONTACT_OPTED_OUT'] as const) {
       await mount({ ...baseLead, contactRight: active, outreachError: { code, message: 'm', at } });
-      const text = document.body.querySelector('[data-testid="outreach-error-notice"]')!.textContent!;
+      const text = document.body.querySelector(
+        '[data-testid="outreach-error-notice"]',
+      )!.textContent!;
       expect(text).toContain(en.outreachError[code]);
       expect(text).toContain(formatDate(at, 'en', DATE_FORMAT));
     }
-    await mount({ ...baseLead, status: 'SENT', contactRight: active, outreachError: { code: 'CONTACT_OPTED_OUT', message: 'm', at } });
+    await mount({
+      ...baseLead,
+      status: 'SENT',
+      contactRight: active,
+      outreachError: { code: 'CONTACT_OPTED_OUT', message: 'm', at },
+    });
     expect(document.body.querySelector('[data-testid="outreach-error-notice"]')).toBeNull();
     await mount({ ...baseLead, contactRight: active });
     expect(document.body.querySelector('[data-testid="outreach-error-notice"]')).toBeNull();

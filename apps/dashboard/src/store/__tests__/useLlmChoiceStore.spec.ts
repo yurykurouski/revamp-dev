@@ -39,7 +39,10 @@ describe('useLlmChoiceStore (REV-32)', () => {
     store.getState().setProvider('claude-cli');
 
     expect(store.getState()).toMatchObject({ provider: 'claude-cli', model: 'sonnet' });
-    expect(JSON.parse(storage.data.get(LLM_CHOICE_STORAGE_KEY)!)).toEqual({ provider: 'claude-cli', model: 'sonnet' });
+    expect(JSON.parse(storage.data.get(LLM_CHOICE_STORAGE_KEY)!)).toEqual({
+      provider: 'claude-cli',
+      model: 'sonnet',
+    });
   });
 
   it('changes the model within the provider and ignores models it does not offer', async () => {
@@ -71,7 +74,9 @@ describe('useLlmChoiceStore (REV-32)', () => {
   });
 
   it("restores the operator's last choice on load", async () => {
-    storage = memoryStorage({ [LLM_CHOICE_STORAGE_KEY]: JSON.stringify({ provider: 'claude-cli', model: 'opus' }) });
+    storage = memoryStorage({
+      [LLM_CHOICE_STORAGE_KEY]: JSON.stringify({ provider: 'claude-cli', model: 'opus' }),
+    });
     vi.stubGlobal('localStorage', storage);
 
     const store = await loadStore();
@@ -93,7 +98,10 @@ describe('useLlmChoiceStore (REV-32)', () => {
 
   describe('sanitizeLlmChoice', () => {
     it('drops unknown providers and replaces unknown models with the default', () => {
-      expect(sanitizeLlmChoice({ provider: 'llama', model: 'x' })).toEqual({ provider: null, model: null });
+      expect(sanitizeLlmChoice({ provider: 'llama', model: 'x' })).toEqual({
+        provider: null,
+        model: null,
+      });
       expect(sanitizeLlmChoice({ provider: 'gemini', model: 'retired-model' })).toEqual({
         provider: 'gemini',
         model: 'gemini-1.5-pro',

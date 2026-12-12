@@ -1,6 +1,13 @@
 import mongoose from 'mongoose';
 import { env } from './config/env.js';
-import { checkBusinessLinks, checkContactRights, checkTenantLinks, checkLeadChildIndexes, configureLogging, redactMongoUri } from '@revamp/db';
+import {
+  checkBusinessLinks,
+  checkContactRights,
+  checkTenantLinks,
+  checkLeadChildIndexes,
+  configureLogging,
+  redactMongoUri,
+} from '@revamp/db';
 import { createAuditWorker } from './workers/audit.worker.js';
 import { createAiWorker } from './workers/ai.worker.js';
 import { createDeployWorker } from './workers/deploy.worker.js';
@@ -8,8 +15,15 @@ import { createEmailWorker } from './workers/email.worker.js';
 import { createEmailTestWorker } from './workers/email-test.worker.js';
 import { createDiscoveryWorker } from './workers/discovery.worker.js';
 import { createMvpPageWorker } from './workers/mvp-page.worker.js';
-import { createLotReservationWorker, sweepLotReservations } from './workers/lot-reservation.worker.js';
-import { createOwnerPreviewWorker, recoverOwnerPreviews, sweepOwnerPreviews } from './workers/owner-preview.worker.js';
+import {
+  createLotReservationWorker,
+  sweepLotReservations,
+} from './workers/lot-reservation.worker.js';
+import {
+  createOwnerPreviewWorker,
+  recoverOwnerPreviews,
+  sweepOwnerPreviews,
+} from './workers/owner-preview.worker.js';
 import { redisConnection } from './queues/connection.js';
 import { browserService } from './services/browser.service.js';
 import { recoverStalledAuditedLeads } from './services/stalled-lead-recovery.js';
@@ -58,7 +72,18 @@ async function startWorkers(): Promise<void> {
 
     // REV-220: job counters and durations for Prometheus, on their own port
     const { registry, track } = createWorkerMetrics();
-    for (const worker of [auditWorker, aiWorker, deployWorker, emailWorker, emailTestWorker, discoveryWorker, mvpPageWorker, lotReservationWorker, ownerPreviewWorker]) track(worker);
+    for (const worker of [
+      auditWorker,
+      aiWorker,
+      deployWorker,
+      emailWorker,
+      emailTestWorker,
+      discoveryWorker,
+      mvpPageWorker,
+      lotReservationWorker,
+      ownerPreviewWorker,
+    ])
+      track(worker);
     const metricsServer = await startMetricsServer(registry, env.METRICS_PORT);
 
     console.log('[Workers] All background workers are active and listening.');
@@ -71,12 +96,18 @@ async function startWorkers(): Promise<void> {
     await recoverStalledAuditedLeads();
 
     // REV-234: expire the reservations that ran out while the workers were down, and queue the others' expiry again
-    await sweepLotReservations().catch((error: unknown) => console.error('[Workers] Reservation sweep failed:', error));
+    await sweepLotReservations().catch((error: unknown) =>
+      console.error('[Workers] Reservation sweep failed:', error),
+    );
 
     // REV-256: queue again the owner prototypes a lost Redis dropped (never a business with seeded demo data, REV-204), then
     // expire the requests that ran out while the workers were down and delete their prototypes
-    await recoverOwnerPreviews().catch((error: unknown) => console.error('[Workers] Owner preview recovery failed:', error));
-    await sweepOwnerPreviews().catch((error: unknown) => console.error('[Workers] Owner preview sweep failed:', error));
+    await recoverOwnerPreviews().catch((error: unknown) =>
+      console.error('[Workers] Owner preview recovery failed:', error),
+    );
+    await sweepOwnerPreviews().catch((error: unknown) =>
+      console.error('[Workers] Owner preview sweep failed:', error),
+    );
 
     // REV-217: the container HEALTHCHECK reads this file; it goes stale when MongoDB or Redis is lost
     const stopHeartbeat = startHeartbeat({
@@ -95,7 +126,11 @@ async function startWorkers(): Promise<void> {
       { name: QUEUE_NAMES.MVP_PAGE, worker: mvpPageWorker },
       { name: QUEUE_NAMES.LOT_RESERVATION, worker: lotReservationWorker },
       { name: QUEUE_NAMES.OWNER_PREVIEW, worker: ownerPreviewWorker },
-    ].map(({ name, worker }) => ({ name, pause: () => worker.pause(), close: (force?: boolean) => worker.close(force) }));
+    ].map(({ name, worker }) => ({
+      name,
+      pause: () => worker.pause(),
+      close: (force?: boolean) => worker.close(force),
+    }));
     let shuttingDown = false;
     const shutdown = async (signal: string) => {
       if (shuttingDown) {
@@ -103,7 +138,9 @@ async function startWorkers(): Promise<void> {
         return;
       }
       shuttingDown = true;
-      console.log(`[Workers] Received ${signal}. Waiting up to ${env.WORKERS_SHUTDOWN_TIMEOUT_MS} ms for active jobs...`);
+      console.log(
+        `[Workers] Received ${signal}. Waiting up to ${env.WORKERS_SHUTDOWN_TIMEOUT_MS} ms for active jobs...`,
+      );
       stopHeartbeat();
       metricsServer?.close();
       stopLlmCapabilitiesReporter();
@@ -112,7 +149,9 @@ async function startWorkers(): Promise<void> {
         // Not closing the browser, Redis or MongoDB here: under a still-running job that would make its processor fail,
         // and on its last attempt mark the lead failed, instead of leaving the job for BullMQ's stalled check to return
         // to the queue. The process ends now; the browser and the connections go with it.
-        console.warn(`[Workers] Exiting with ${forced.join(', ')} still running; BullMQ returns their jobs to the queue once their lock expires.`);
+        console.warn(
+          `[Workers] Exiting with ${forced.join(', ')} still running; BullMQ returns their jobs to the queue once their lock expires.`,
+        );
         process.exit(0);
       }
       console.log('[Workers] All active jobs finished.');

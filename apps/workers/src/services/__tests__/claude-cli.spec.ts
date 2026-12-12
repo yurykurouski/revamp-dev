@@ -96,7 +96,9 @@ describe('Claude CLI runner (REV-30)', () => {
   });
 
   it('rejects when the CLI reports an error in its envelope', async () => {
-    await expect(runWith('error-envelope')).rejects.toThrow(/error_during_execution.*Not logged in/);
+    await expect(runWith('error-envelope')).rejects.toThrow(
+      /error_during_execution.*Not logged in/,
+    );
   });
 
   it('rejects with stderr when the CLI exits with a non-zero code', async () => {
@@ -114,10 +116,14 @@ describe('Claude CLI runner (REV-30)', () => {
   it("waits for a call's own longer timeout, never a shorter one (REV-137)", async () => {
     process.env.FAKE_CLAUDE_MODE = 'slow';
     const runner = createClaudeCliRunner({ cliPath: fakeCli, model: 'sonnet', timeoutMs: 200 });
-    await expect(runner({ systemPrompt: 'S', userPrompt: 'U', timeoutMs: 5000 })).resolves.toBe('slow answer');
+    await expect(runner({ systemPrompt: 'S', userPrompt: 'U', timeoutMs: 5000 })).resolves.toBe(
+      'slow answer',
+    );
     process.env.FAKE_CLAUDE_MODE = 'hang';
     const strict = createClaudeCliRunner({ cliPath: fakeCli, model: 'sonnet', timeoutMs: 300 });
-    await expect(strict({ systemPrompt: 'S', userPrompt: 'U', timeoutMs: 50 })).rejects.toThrow(/timed out after 300ms/);
+    await expect(strict({ systemPrompt: 'S', userPrompt: 'U', timeoutMs: 50 })).rejects.toThrow(
+      /timed out after 300ms/,
+    );
   });
 
   it('rejects when the executable does not exist', async () => {
@@ -126,7 +132,9 @@ describe('Claude CLI runner (REV-30)', () => {
       model: 'sonnet',
       timeoutMs: 5000,
     });
-    await expect(runner({ systemPrompt: 'S', userPrompt: 'U' })).rejects.toThrow(/Failed to start Claude CLI/);
+    await expect(runner({ systemPrompt: 'S', userPrompt: 'U' })).rejects.toThrow(
+      /Failed to start Claude CLI/,
+    );
   });
 
   describe('parseClaudeCliOutput', () => {
@@ -176,8 +184,22 @@ describe('Claude CLI runner (REV-30)', () => {
           role: 'user',
           content: [
             { type: 'text', text: 'PROMPT' },
-            { type: 'image', source: { type: 'base64', media_type: 'image/webp', data: Buffer.from('mobile').toString('base64') } },
-            { type: 'image', source: { type: 'base64', media_type: 'image/webp', data: Buffer.from('desktop').toString('base64') } },
+            {
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: 'image/webp',
+                data: Buffer.from('mobile').toString('base64'),
+              },
+            },
+            {
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: 'image/webp',
+                data: Buffer.from('desktop').toString('base64'),
+              },
+            },
           ],
         },
       });
@@ -185,7 +207,11 @@ describe('Claude CLI runner (REV-30)', () => {
 
     it('sends the images through stdin from a temp cwd and returns the result with usage', async () => {
       process.env.FAKE_CLAUDE_MODE = 'stream-echo';
-      const runner = createClaudeCliVisionRunner({ cliPath: fakeCli, model: 'sonnet', timeoutMs: 10000 });
+      const runner = createClaudeCliVisionRunner({
+        cliPath: fakeCli,
+        model: 'sonnet',
+        timeoutMs: 10000,
+      });
 
       const result = await runner({ systemPrompt: 'SYSTEM', userPrompt: 'PROMPT', images });
       const received = JSON.parse(result.text);
@@ -193,13 +219,23 @@ describe('Claude CLI runner (REV-30)', () => {
       expect(received.args).toEqual(buildClaudeCliVisionArgs('SYSTEM', 'sonnet'));
       expect(received.stdin).toBe(buildClaudeCliVisionInput('PROMPT', images));
       expect(fs.realpathSync(received.cwd)).toBe(fs.realpathSync(os.tmpdir()));
-      expect(result.usage).toEqual({ promptTokens: 1200, completionTokens: 300, totalTokens: 1500 });
+      expect(result.usage).toEqual({
+        promptTokens: 1200,
+        completionTokens: 300,
+        totalTokens: 1500,
+      });
     });
 
     it('rejects when the CLI reports an error in its result event', async () => {
       process.env.FAKE_CLAUDE_MODE = 'error-envelope';
-      const runner = createClaudeCliVisionRunner({ cliPath: fakeCli, model: 'sonnet', timeoutMs: 10000 });
-      await expect(runner({ systemPrompt: 'S', userPrompt: 'U', images })).rejects.toThrow(/Not logged in/);
+      const runner = createClaudeCliVisionRunner({
+        cliPath: fakeCli,
+        model: 'sonnet',
+        timeoutMs: 10000,
+      });
+      await expect(runner({ systemPrompt: 'S', userPrompt: 'U', images })).rejects.toThrow(
+        /Not logged in/,
+      );
     });
 
     it('reads the last result event and skips other lines', () => {
@@ -213,7 +249,9 @@ describe('Claude CLI runner (REV-30)', () => {
     });
 
     it('rejects a stream without a result event', () => {
-      expect(() => parseClaudeCliStreamOutput('{"type":"system"}\n')).toThrow(/did not contain a result event/);
+      expect(() => parseClaudeCliStreamOutput('{"type":"system"}\n')).toThrow(
+        /did not contain a result event/,
+      );
     });
   });
 });

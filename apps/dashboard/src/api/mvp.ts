@@ -53,7 +53,10 @@ export const mvpApi = {
 
   /** Publishes version `n` of the page again, with the current colors and fonts, as a new version (REV-139) */
   async restoreMvpVersion(mvpId: string, n: number): Promise<IMvpPageResult> {
-    const res = await authFetch(`${API_BASE_URL}/mvp/${encodeURIComponent(mvpId)}/versions/${n}/restore`, { method: 'POST' });
+    const res = await authFetch(
+      `${API_BASE_URL}/mvp/${encodeURIComponent(mvpId)}/versions/${n}/restore`,
+      { method: 'POST' },
+    );
     return readDataOrThrow<IMvpPageResult>(res);
   },
 
@@ -71,7 +74,12 @@ export const mvpApi = {
    */
   async generateMvp(
     auditId: string,
-    options: { forceRegenerate?: boolean; provider?: LlmProviderId; model?: string; leadId?: string } = {},
+    options: {
+      forceRegenerate?: boolean;
+      provider?: LlmProviderId;
+      model?: string;
+      leadId?: string;
+    } = {},
   ): Promise<{ success: boolean; status: LeadStatus }> {
     // Validated before the request, so an invalid provider/model never reaches the API
     const payload = GenerateMvpSchema.parse({
@@ -94,7 +102,9 @@ export const mvpApi = {
 
   /** LLM providers/models for MVP generation and which the workers can run right now (REV-32) */
   async getLlmProviders(): Promise<ILlmProvidersResponse> {
-    const res = await authFetch(`${API_BASE_URL}/mvp/providers`, { headers: { Accept: 'application/json' } });
+    const res = await authFetch(`${API_BASE_URL}/mvp/providers`, {
+      headers: { Accept: 'application/json' },
+    });
     return readDataOrThrow<ILlmProvidersResponse>(res);
   },
 };

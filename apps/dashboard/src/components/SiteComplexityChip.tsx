@@ -15,7 +15,9 @@ const CHIP_COLOR: Record<SiteComplexityClass, 'success' | 'default' | 'warning'>
  * How complex the original site is (REV-38). One-page brochure sites are the easiest to replace
  * with an MVP, so their badge stands out; unknown (not yet audited) renders nothing.
  */
-export const SiteComplexityChip: React.FC<{ complexity: SiteComplexityClass | undefined }> = ({ complexity }) => {
+export const SiteComplexityChip: React.FC<{ complexity: SiteComplexityClass | undefined }> = ({
+  complexity,
+}) => {
   const { t } = useTranslation();
   if (!complexity || complexity === 'UNKNOWN') return null;
 

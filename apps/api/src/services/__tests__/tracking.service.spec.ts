@@ -8,14 +8,20 @@ import { MvpProject } from '../../models/MvpProject.model.js';
 import { AnalyticsEvent } from '../../models/AnalyticsEvent.model.js';
 import { queuePartialRefund } from '../partial-refund-enqueue.js';
 
-vi.mock('../../data/tenant-scope.js', async () => (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock());
+vi.mock('../../data/tenant-scope.js', async () =>
+  (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock(),
+);
 vi.mock('../../models/Lead.model.js');
 vi.mock('../../models/EmailCampaign.model.js');
 vi.mock('../../models/MvpProject.model.js');
 vi.mock('../../models/AnalyticsEvent.model.js');
-vi.mock('../partial-refund-enqueue.js', () => ({ queuePartialRefund: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('@revamp/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('@revamp/db')>()), recordBusinessOptOut: vi.fn() }));
-
+vi.mock('../partial-refund-enqueue.js', () => ({
+  queuePartialRefund: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('@revamp/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@revamp/db')>()),
+  recordBusinessOptOut: vi.fn(),
+}));
 
 describe('TrackingService (REV-18 Telemetry & Tracking)', () => {
   let service: TrackingService;
@@ -280,7 +286,12 @@ describe('TrackingService (REV-18 Telemetry & Tracking)', () => {
     const execOf = (value: unknown) => ({ exec: vi.fn().mockResolvedValue(value) }) as any;
 
     const track = async (status: string) => {
-      const lead = { _id: 'lead-1', status, tags: [] as string[], save: vi.fn().mockResolvedValue(true) };
+      const lead = {
+        _id: 'lead-1',
+        status,
+        tags: [] as string[],
+        save: vi.fn().mockResolvedValue(true),
+      };
       const campaign = { _id: 'camp-1', leadId: 'lead-1', metrics: {}, save: vi.fn() };
       vi.spyOn(EmailCampaign, 'findOne').mockReturnValue(execOf(campaign));
       vi.spyOn(Lead, 'findById').mockReturnValue(execOf(lead));
@@ -327,26 +338,51 @@ describe('TrackingService (REV-18 Telemetry & Tracking)', () => {
     beforeEach(() => {
       vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue(execOf({}));
       vi.spyOn(Lead, 'findById').mockReturnValue(execOf({ _id: 'lead-1', businessId: 'biz-1' }));
-      vi.mocked(recordBusinessOptOut).mockResolvedValue({ newlyOptedOut: true, rightEnded: false, leadsUnsubscribed: 2, campaignsClosed: 1, addressSuppressed: true });
+      vi.mocked(recordBusinessOptOut).mockResolvedValue({
+        newlyOptedOut: true,
+        rightEnded: false,
+        leadsUnsubscribed: 2,
+        campaignsClosed: 1,
+        addressSuppressed: true,
+      });
       vi.spyOn(AnalyticsEvent, 'create').mockResolvedValue({} as any);
     });
 
     it('findUnsubscribeCampaign reports whether the token exists and is already unsubscribed', async () => {
       vi.spyOn(EmailCampaign, 'findOne').mockReturnValueOnce(execOf({ status: 'DELIVERED' }));
-      await expect(service.findUnsubscribeCampaign('tok')).resolves.toEqual({ found: true, unsubscribed: false });
+      await expect(service.findUnsubscribeCampaign('tok')).resolves.toEqual({
+        found: true,
+        unsubscribed: false,
+      });
 
       vi.spyOn(EmailCampaign, 'findOne').mockReturnValueOnce(execOf({ status: 'UNSUBSCRIBED' }));
-      await expect(service.findUnsubscribeCampaign('tok')).resolves.toEqual({ found: true, unsubscribed: true });
+      await expect(service.findUnsubscribeCampaign('tok')).resolves.toEqual({
+        found: true,
+        unsubscribed: true,
+      });
 
       vi.spyOn(EmailCampaign, 'findOne').mockReturnValueOnce(execOf(null));
-      await expect(service.findUnsubscribeCampaign('tok')).resolves.toEqual({ found: false, unsubscribed: false });
+      await expect(service.findUnsubscribeCampaign('tok')).resolves.toEqual({
+        found: false,
+        unsubscribed: false,
+      });
     });
 
     it('marks the campaign and lead UNSUBSCRIBED and records one unsubscribe event', async () => {
-      const campaign = { _id: 'camp-1', leadId: 'lead-1', mvpProjectId: 'mvp-1', status: 'UNSUBSCRIBED' };
-      const campaignUpdate = vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValue(execOf(campaign));
+      const campaign = {
+        _id: 'camp-1',
+        leadId: 'lead-1',
+        mvpProjectId: 'mvp-1',
+        status: 'UNSUBSCRIBED',
+      };
+      const campaignUpdate = vi
+        .spyOn(EmailCampaign, 'findOneAndUpdate')
+        .mockReturnValue(execOf(campaign));
 
-      const result = await service.recordUnsubscribe('tok-1', { ip: '1.2.3.4', userAgent: 'Gmail' });
+      const result = await service.recordUnsubscribe('tok-1', {
+        ip: '1.2.3.4',
+        userAgent: 'Gmail',
+      });
 
       expect(result).toEqual({ found: true, alreadyUnsubscribed: false, leadId: 'lead-1' });
       expect(campaignUpdate).toHaveBeenCalledWith(
@@ -360,13 +396,20 @@ describe('TrackingService (REV-18 Telemetry & Tracking)', () => {
       );
       expect(AnalyticsEvent.create).toHaveBeenCalledTimes(1);
       expect(AnalyticsEvent.create).toHaveBeenCalledWith(
-        expect.objectContaining({ eventType: 'unsubscribe', trackingToken: 'tok-1', leadId: 'lead-1', campaignId: 'camp-1' }),
+        expect.objectContaining({
+          eventType: 'unsubscribe',
+          trackingToken: 'tok-1',
+          leadId: 'lead-1',
+          campaignId: 'camp-1',
+        }),
       );
     });
 
     it('is idempotent: a repeat call keeps the lead opted out and records no new event', async () => {
       vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValue(execOf(null));
-      vi.spyOn(EmailCampaign, 'findOne').mockReturnValue(execOf({ _id: 'camp-1', leadId: 'lead-1', status: 'UNSUBSCRIBED' }));
+      vi.spyOn(EmailCampaign, 'findOne').mockReturnValue(
+        execOf({ _id: 'camp-1', leadId: 'lead-1', status: 'UNSUBSCRIBED' }),
+      );
 
       const result = await service.recordUnsubscribe('tok-1');
 
@@ -380,30 +423,58 @@ describe('TrackingService (REV-18 Telemetry & Tracking)', () => {
 
     it('opts the business out for every studio, on the first call and on a repeat (REV-227)', async () => {
       const recipient = { recipientEmail: 'owner@example.com' };
-      vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValueOnce(execOf({ _id: 'camp-1', leadId: 'lead-1', ...recipient }));
-      vi.spyOn(EmailCampaign, 'findOne').mockReturnValue(execOf({ _id: 'camp-1', leadId: 'lead-1', status: 'UNSUBSCRIBED', ...recipient }));
+      vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValueOnce(
+        execOf({ _id: 'camp-1', leadId: 'lead-1', ...recipient }),
+      );
+      vi.spyOn(EmailCampaign, 'findOne').mockReturnValue(
+        execOf({ _id: 'camp-1', leadId: 'lead-1', status: 'UNSUBSCRIBED', ...recipient }),
+      );
       // REV-232: a lot of the business that can still change is withdrawn with the opt-out
-      const expected = { businessId: 'biz-1', recipientEmail: 'owner@example.com', unsubscribableStatuses: NOT_OPTED_OUT, withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'] };
+      const expected = {
+        businessId: 'biz-1',
+        recipientEmail: 'owner@example.com',
+        unsubscribableStatuses: NOT_OPTED_OUT,
+        withdrawLotStatuses: ['DRAFT', 'OPEN', 'RESERVED'],
+      };
 
-      expect(await service.recordUnsubscribe('tok-1')).toEqual({ found: true, alreadyUnsubscribed: false, leadId: 'lead-1' });
+      expect(await service.recordUnsubscribe('tok-1')).toEqual({
+        found: true,
+        alreadyUnsubscribed: false,
+        leadId: 'lead-1',
+      });
       expect(recordBusinessOptOut).toHaveBeenLastCalledWith(expected);
 
       vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValueOnce(execOf(null));
-      expect(await service.recordUnsubscribe('tok-1')).toEqual({ found: true, alreadyUnsubscribed: true, leadId: 'lead-1' });
+      expect(await service.recordUnsubscribe('tok-1')).toEqual({
+        found: true,
+        alreadyUnsubscribed: true,
+        leadId: 'lead-1',
+      });
       expect(recordBusinessOptOut).toHaveBeenCalledTimes(2);
       expect(recordBusinessOptOut).toHaveBeenLastCalledWith(expected);
     });
 
     it('an unsubscribe that ended a purchased right queues the partial refund with the studio of the row (REV-258)', async () => {
       const rightRefund = { id: 'rr1', tenantId: 'studio-1' };
-      vi.mocked(recordBusinessOptOut).mockResolvedValueOnce({ newlyOptedOut: true, rightEnded: true, leadsUnsubscribed: 1, campaignsClosed: 1, addressSuppressed: true, rightRefund });
-      vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValueOnce(execOf({ _id: 'camp-1', leadId: 'lead-1', recipientEmail: 'owner@example.com' }));
+      vi.mocked(recordBusinessOptOut).mockResolvedValueOnce({
+        newlyOptedOut: true,
+        rightEnded: true,
+        leadsUnsubscribed: 1,
+        campaignsClosed: 1,
+        addressSuppressed: true,
+        rightRefund,
+      });
+      vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValueOnce(
+        execOf({ _id: 'camp-1', leadId: 'lead-1', recipientEmail: 'owner@example.com' }),
+      );
       await service.recordUnsubscribe('tok-1');
       expect(queuePartialRefund).toHaveBeenCalledWith(rightRefund);
     });
 
     it('an unsubscribe without a refund queues nothing (REV-258)', async () => {
-      vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValueOnce(execOf({ _id: 'camp-1', leadId: 'lead-1', recipientEmail: 'owner@example.com' }));
+      vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValueOnce(
+        execOf({ _id: 'camp-1', leadId: 'lead-1', recipientEmail: 'owner@example.com' }),
+      );
       await service.recordUnsubscribe('tok-1');
       expect(queuePartialRefund).toHaveBeenCalledWith(undefined);
     });
@@ -414,16 +485,19 @@ describe('TrackingService (REV-18 Telemetry & Tracking)', () => {
       expect(recordBusinessOptOut).not.toHaveBeenCalled();
     });
 
-    it.each(['unknown-token', 'test-send'])('changes nothing for the unknown token %s', async (token) => {
-      vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValue(execOf(null));
-      vi.spyOn(EmailCampaign, 'findOne').mockReturnValue(execOf(null));
+    it.each(['unknown-token', 'test-send'])(
+      'changes nothing for the unknown token %s',
+      async (token) => {
+        vi.spyOn(EmailCampaign, 'findOneAndUpdate').mockReturnValue(execOf(null));
+        vi.spyOn(EmailCampaign, 'findOne').mockReturnValue(execOf(null));
 
-      const result = await service.recordUnsubscribe(token);
+        const result = await service.recordUnsubscribe(token);
 
-      expect(result).toEqual({ found: false, alreadyUnsubscribed: false });
-      expect(Lead.findOneAndUpdate).not.toHaveBeenCalled();
-      expect(AnalyticsEvent.create).not.toHaveBeenCalled();
-    });
+        expect(result).toEqual({ found: false, alreadyUnsubscribed: false });
+        expect(Lead.findOneAndUpdate).not.toHaveBeenCalled();
+        expect(AnalyticsEvent.create).not.toHaveBeenCalled();
+      },
+    );
 
     it('leaves an unsubscribed lead alone when later opens and clicks arrive', async () => {
       const lead = { _id: 'lead-1', status: 'UNSUBSCRIBED', tags: [], save: vi.fn() };

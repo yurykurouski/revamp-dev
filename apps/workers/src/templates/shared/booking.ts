@@ -7,7 +7,12 @@ import { resolveTrackerUrls, scriptJson } from './page.js';
  * The booking form and its confirmation state, shared by every MVP renderer (REV-110).
  * `heading` is inserted as-is: the caller must escape it.
  */
-export function bookingFormHtml(opts: { t: MvpStrings; businessName: string; heading: string; serviceOptionsHtml: string }): string {
+export function bookingFormHtml(opts: {
+  t: MvpStrings;
+  businessName: string;
+  heading: string;
+  serviceOptionsHtml: string;
+}): string {
   const { t } = opts;
   return `<div class="booking-wrapper">
           <div class="section-header" style="margin-bottom: 2rem;">
@@ -101,7 +106,13 @@ export function bookingScript(opts: {
   tracker: ReturnType<typeof resolveTrackerUrls>;
   trackingToken?: string;
   /** `onPrimary`: the text color on the primary, set to near-black or white by contrast (`onColor` in `mvp-page-finish.ts`) */
-  themeVars: { primary: string; primaryRgb?: string; onPrimary?: string; secondary?: string; accent?: string };
+  themeVars: {
+    primary: string;
+    primaryRgb?: string;
+    onPrimary?: string;
+    secondary?: string;
+    accent?: string;
+  };
 }): string {
   const { t, tracker, trackingToken, themeVars } = opts;
   // Only the properties the page has are set; each optional block starts with its own newline

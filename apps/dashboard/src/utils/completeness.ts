@@ -20,7 +20,11 @@ export const COMPLETENESS_STATUS_COLOR: Record<
   not_in_source: 'default',
 };
 
-const TIER_ORDER: Record<CompletenessTier, number> = { critical: 0, important: 1, informational: 2 };
+const TIER_ORDER: Record<CompletenessTier, number> = {
+  critical: 0,
+  important: 1,
+  informational: 2,
+};
 const STATUS_ORDER: Record<CompletenessStatus, number> = {
   unsourced: 0,
   missing: 1,
@@ -32,7 +36,8 @@ const STATUS_ORDER: Record<CompletenessStatus, number> = {
 /** Critical first, and within a tier the problems before what's fine */
 export function sortCompletenessChecks(checks: ICompletenessCheck[]): ICompletenessCheck[] {
   return [...checks].sort(
-    (a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || STATUS_ORDER[a.status] - STATUS_ORDER[b.status],
+    (a, b) =>
+      TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || STATUS_ORDER[a.status] - STATUS_ORDER[b.status],
   );
 }
 
@@ -45,7 +50,9 @@ export function criticalIssueFields(
   summary?: IMvpCompletenessSummary | null,
 ): CompletenessField[] {
   if (report) {
-    return report.status === 'verified' ? (criticalCompletenessIssues(report.checks) as CompletenessField[]) : [];
+    return report.status === 'verified'
+      ? (criticalCompletenessIssues(report.checks) as CompletenessField[])
+      : [];
   }
   return summary?.status === 'verified' ? summary.criticalIssues : [];
 }

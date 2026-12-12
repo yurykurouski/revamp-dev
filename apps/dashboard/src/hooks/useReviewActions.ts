@@ -81,7 +81,10 @@ export function useReviewActions({
   // Approval needs the studio's active contact right (REV-226). A lead without the field is not loaded from the API
   // and blocks nothing; the API refuses with CONTACT_RIGHT_REQUIRED anyway
   const rightState = contactRightState(lead.contactRight, now);
-  const rightBlocked = canApprove && lead.contactRight !== undefined && (rightState === 'ended' || rightState === 'none');
+  const rightBlocked =
+    canApprove &&
+    lead.contactRight !== undefined &&
+    (rightState === 'ended' || rightState === 'none');
   const optedOut = lead.contactRight?.endReason === 'opted_out';
 
   /** Runs an action and shows its failure instead of reporting a success that did not happen (REV-45) */
@@ -101,10 +104,16 @@ export function useReviewActions({
       const refusal = refusalMessage(t, err, language);
       if (refusal) {
         setErrorAlert(refusal);
-        if (err instanceof ApiError && (err.code === 'CONTACT_RIGHT_REQUIRED' || err.code === 'BUSINESS_OPTED_OUT')) onRightRefused?.();
+        if (
+          err instanceof ApiError &&
+          (err.code === 'CONTACT_RIGHT_REQUIRED' || err.code === 'BUSINESS_OPTED_OUT')
+        )
+          onRightRefused?.();
         return false;
       }
-      setErrorAlert(t('email.actionFailed', { error: err instanceof Error ? err.message : String(err) }));
+      setErrorAlert(
+        t('email.actionFailed', { error: err instanceof Error ? err.message : String(err) }),
+      );
       return false;
     }
   };
@@ -122,7 +131,16 @@ export function useReviewActions({
 
   // Missing or changed critical business data needs an explicit extra confirmation (REV-36)
   const approveSubmit = async () => {
-    if (!canWrite || !isEmailStep || !approveArmed || !canApprove || senderMissing || rightBlocked || isActionLoading) return;
+    if (
+      !canWrite ||
+      !isEmailStep ||
+      !approveArmed ||
+      !canApprove ||
+      senderMissing ||
+      rightBlocked ||
+      isActionLoading
+    )
+      return;
     if (criticalDataIssues.length > 0) {
       setDataConfirmOpen(true);
       return;

@@ -2,7 +2,10 @@
  * REV-105 migration: vitals that were stored without being measured. `speedIndex` was the load event
  * time or LCP × 1.1, and `fidOrInp` was never written; both were removed from the audit's vitals.
  */
-export const REMOVED_VITALS_FIELDS = ['lighthouseMetrics.speedIndex', 'lighthouseMetrics.fidOrInp'] as const;
+export const REMOVED_VITALS_FIELDS = [
+  'lighthouseMetrics.speedIndex',
+  'lighthouseMetrics.fidOrInp',
+] as const;
 
 /** Audits that still hold one of the removed vitals */
 export const auditsWithRemovedVitals = () => ({

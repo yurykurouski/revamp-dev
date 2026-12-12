@@ -33,20 +33,27 @@ describe('RegisterSchema (REV-206)', () => {
   });
 
   it('accepts a password of exactly 10 and exactly 128 characters', () => {
-    expect(RegisterSchema.safeParse({ ...validRegister, password: 'x'.repeat(10) }).success).toBe(true);
-    expect(RegisterSchema.safeParse({ ...validRegister, password: 'x'.repeat(128) }).success).toBe(true);
+    expect(RegisterSchema.safeParse({ ...validRegister, password: 'x'.repeat(10) }).success).toBe(
+      true,
+    );
+    expect(RegisterSchema.safeParse({ ...validRegister, password: 'x'.repeat(128) }).success).toBe(
+      true,
+    );
   });
 
   it('keeps spaces inside the password', () => {
-    expect(RegisterSchema.parse({ ...validRegister, password: '  spaced out pass  ' }).password).toBe(
-      '  spaced out pass  ',
-    );
+    expect(
+      RegisterSchema.parse({ ...validRegister, password: '  spaced out pass  ' }).password,
+    ).toBe('  spaced out pass  ');
   });
 });
 
 describe('LoginSchema (REV-206)', () => {
   it('accepts an email and a password and lowercases the email', () => {
-    expect(LoginSchema.parse({ email: 'A@B.CO', password: 'x' })).toEqual({ email: 'a@b.co', password: 'x' });
+    expect(LoginSchema.parse({ email: 'A@B.CO', password: 'x' })).toEqual({
+      email: 'a@b.co',
+      password: 'x',
+    });
   });
 
   it('does not apply the registration length rule to a login password', () => {

@@ -28,7 +28,8 @@ export const en = {
     errors: {
       INVALID_CREDENTIALS: 'Email or password is incorrect.',
       EMAIL_TAKEN: 'An account with this email already exists.',
-      REGISTRATION_CLOSED: 'Sign-up is by invitation only. Ask the studio owner for an invitation link.',
+      REGISTRATION_CLOSED:
+        'Sign-up is by invitation only. Ask the studio owner for an invitation link.',
       RATE_LIMITED: 'Too many attempts. Try again in a few minutes.',
       AUTH_UNAVAILABLE: 'Sign-in is temporarily unavailable. Try again shortly.',
       email: 'Enter a valid email address.',
@@ -58,7 +59,8 @@ export const en = {
     createInvitation: 'Create invitation',
     creating: 'Creating…',
     linkTitle: 'Invitation link',
-    linkHint: 'Send this link to the invited person. It is shown only once, works once and expires in 7 days.',
+    linkHint:
+      'Send this link to the invited person. It is shown only once, works once and expires in 7 days.',
     copy: 'Copy',
     copied: 'Copied',
     pending: 'Pending invitations',
@@ -100,8 +102,14 @@ export const en = {
   },
   ownerCheck: {
     title: 'Check your website',
-    intro: 'See how your site does on speed, accessibility and web standards. Free, no account needed.',
-    fields: { url: 'Your website', urlHint: 'For example example.com', niche: 'Type of business', city: 'City' },
+    intro:
+      'See how your site does on speed, accessibility and web standards. Free, no account needed.',
+    fields: {
+      url: 'Your website',
+      urlHint: 'For example example.com',
+      niche: 'Type of business',
+      city: 'City',
+    },
     submit: 'Check my site',
     submitting: 'Starting the check…',
     loading: 'Loading…',
@@ -138,7 +146,8 @@ export const en = {
     },
     address: {
       title: 'See your prototype',
-      explain: 'Confirm an address of this business. We will show you a prototype of a better site.',
+      explain:
+        'Confirm an address of this business. We will show you a prototype of a better site.',
       siteEmail: 'The address on your site: {{email}}',
       other: 'Another address at {{domain}}',
       otherLabel: 'Email address',
@@ -174,11 +183,14 @@ export const en = {
     },
     consented: {
       title: 'Consent recorded',
-      neutral: 'Your consent is recorded. At most one web design studio may contact you, only at {{email}}. It will give its name in its first email.',
-      neutralNoEmail: 'Your consent is recorded. At most one web design studio may contact you, only at the address you confirmed. It will give its name in its first email.',
+      neutral:
+        'Your consent is recorded. At most one web design studio may contact you, only at {{email}}. It will give its name in its first email.',
+      neutralNoEmail:
+        'Your consent is recorded. At most one web design studio may contact you, only at the address you confirmed. It will give its name in its first email.',
       on: 'You agreed on {{date}}.',
       storedLabel: 'The text you agreed to (version {{version}}):',
-      withdrawHint: 'To withdraw, open the withdrawal link in the confirmation message to {{email}}.',
+      withdrawHint:
+        'To withdraw, open the withdrawal link in the confirmation message to {{email}}.',
     },
     withdrawn: {
       noDate: 'You withdrew your consent. No studio will contact you through Revamp.',
@@ -189,7 +201,8 @@ export const en = {
       done: 'Your address is confirmed.',
       goBack: 'Go back to the page where you started the check to see your prototype.',
       openRequest: 'Open your request',
-      invalid: 'This link is not valid. It may have expired or been used. Send a new one from your request page.',
+      invalid:
+        'This link is not valid. It may have expired or been used. Send a new one from your request page.',
     },
     errors: {
       network: 'The server could not be reached.',
@@ -224,7 +237,8 @@ export const en = {
     goSignIn: 'Go to sign in',
     errors: {
       INVITATION_NOT_FOUND: 'This invitation link is not valid.',
-      INVITATION_EXPIRED: 'This invitation has expired or was already used. Ask the owner for a new one.',
+      INVITATION_EXPIRED:
+        'This invitation has expired or was already used. Ask the owner for a new one.',
       INVITATION_EMAIL_MISMATCH: 'This invitation is for another email address.',
       ALREADY_MEMBER: 'You already belong to this studio.',
       EMAIL_TAKEN: 'An account with this email already exists. Choose "I already have an account".',
@@ -456,7 +470,8 @@ export const en = {
   regenerate: {
     action: 'Regenerate MVP',
     confirmTitle: 'Regenerate this MVP?',
-    confirmBody: 'A new version of the MVP for {{name}} will be generated and will replace the current one at the same preview link. The lead goes back to review; no email is sent.',
+    confirmBody:
+      'A new version of the MVP for {{name}} will be generated and will replace the current one at the same preview link. The lead goes back to review; no email is sent.',
     confirm: 'Regenerate',
     cancel: 'Cancel',
     failed: 'Could not start regeneration: {{message}}',
@@ -466,14 +481,16 @@ export const en = {
     retry: 'Retry audit',
     reject: 'Reject lead',
     rejectTitle: 'Reject this lead?',
-    rejectBody: 'The site of {{name}} could not be audited. The lead will be archived as REJECTED and no outreach will be sent.',
+    rejectBody:
+      'The site of {{name}} could not be audited. The lead will be archived as REJECTED and no outreach will be sent.',
     confirmReject: 'Reject',
     cancel: 'Cancel',
     failed: 'Could not update the lead: {{message}}',
   },
   generate: {
     confirmTitle: 'Generate the MVP?',
-    confirmBody: 'An MVP landing page for {{name}} will be generated from its audit. It then waits for your review; no email is sent.',
+    confirmBody:
+      'An MVP landing page for {{name}} will be generated from its audit. It then waits for your review; no email is sent.',
     confirm: 'Generate',
     failed: 'Could not start generation: {{message}}',
   },
@@ -484,12 +501,13 @@ export const en = {
     page: {
       not_configured: 'No AI provider is configured for page generation.',
       call_failed: 'The AI model did not answer.',
-      invalid_page: 'The AI\'s page did not pass the checks twice, so nothing was published.',
+      invalid_page: "The AI's page did not pass the checks twice, so nothing was published.",
       previous: 'The previous generator could not make the page.',
     },
   },
   mvpPage: {
-    previousGenerator: 'This MVP was made with the previous generator. Regenerate it to change it here.',
+    previousGenerator:
+      'This MVP was made with the previous generator. Regenerate it to change it here.',
     colors: {
       title: 'Colors',
       roles: {
@@ -502,14 +520,14 @@ export const en = {
       brand: 'Brand colors',
       hex: 'Hex',
       apply: 'Apply colors',
-      reset: 'Use the page\'s colors',
+      reset: "Use the page's colors",
       contrast: 'Text contrast {{bg}}:1 on background, {{surface}}:1 on surface',
       invalid: 'Enter each color as #rrggbb',
       contrastLow: 'Text needs at least {{min}}:1 on the background and the surface',
     },
     fonts: {
       title: 'Fonts',
-      pageOwn: 'The page\'s own fonts',
+      pageOwn: "The page's own fonts",
       pair: '{{heading}} / {{body}}',
     },
     versions: {
@@ -543,7 +561,8 @@ export const en = {
       refused: {
         not_configured: 'No AI provider is configured, so nothing was changed.',
         call_failed: 'The AI model did not answer: {{message}}',
-        invalid_page: 'The AI\'s page did not pass the checks, so nothing was published: {{message}}',
+        invalid_page:
+          "The AI's page did not pass the checks, so nothing was published: {{message}}",
         unusable_version: 'This version no longer fits the audit: {{message}}',
       },
     },
@@ -554,7 +573,8 @@ export const en = {
     serverDefault: 'Server default ({{name}})',
     serverDefaultUnknown: 'Server default',
     local: 'Local',
-    workersOffline: "The workers haven't reported which providers they can run, so the server default is used.",
+    workersOffline:
+      "The workers haven't reported which providers they can run, so the server default is used.",
     deterministic: 'Deterministic copy (no LLM)',
     generatedBy: 'Copy written by {{name}}',
     requested: 'chosen: {{name}}',
@@ -571,11 +591,14 @@ export const en = {
     expired: 'Right expired',
     optedOut: 'Business opted out',
     optedOutShort: 'Opted out',
-    approveBlocked: 'Your studio\'s right to contact this business has ended, so outreach can\'t be approved.',
-    approveBlockedOptedOut: 'This business asked not to be contacted, so outreach can\'t be approved.',
+    approveBlocked:
+      "Your studio's right to contact this business has ended, so outreach can't be approved.",
+    approveBlockedOptedOut:
+      "This business asked not to be contacted, so outreach can't be approved.",
     column: 'Contact right',
     ownerConsented: 'Owner consented',
-    ownerConsentedTooltip: 'The owner of this business asked to be contacted at {{email}} on {{date}}.',
+    ownerConsentedTooltip:
+      'The owner of this business asked to be contacted at {{email}} on {{date}}.',
   },
   refusals: {
     heldNoDate: 'Another studio holds this business.',
@@ -583,11 +606,12 @@ export const en = {
     held: 'Another studio holds this business until {{date}}.',
     cooldown: 'This business can be added again from {{date}}.',
     optedOut: 'This business or its contact address asked not to be contacted.',
-    rightRequired: 'Your studio\'s right to contact this business ended on {{date}}.',
+    rightRequired: "Your studio's right to contact this business ended on {{date}}.",
     rightRequiredNoDate: 'Your studio has no active right to contact this business.',
   },
   outreachError: {
-    CONTACT_RIGHT_EXPIRED: 'The right to contact this business ended before the email was sent. Nothing was sent.',
+    CONTACT_RIGHT_EXPIRED:
+      'The right to contact this business ended before the email was sent. Nothing was sent.',
     CONTACT_OPTED_OUT: 'The contact address asked not to be contacted. Nothing was sent.',
     at: 'Returned to review on {{date}}.',
   },
@@ -606,7 +630,8 @@ export const en = {
   },
   addLead: {
     title: 'Add a site to audit',
-    subtitle: 'Runs the Playwright crawler, the Vision LLM critique and the MVP page design automatically',
+    subtitle:
+      'Runs the Playwright crawler, the Vision LLM critique and the MVP page design automatically',
     urlLabel: 'Business website URL',
     urlHelper: 'Any HTTP/HTTPS link to a real small-business website',
     nicheLabel: 'Industry (niche)',
@@ -620,7 +645,8 @@ export const en = {
   },
   discovery: {
     title: 'Find local businesses',
-    subtitle: 'Searches a maps provider for businesses with a website; you choose which to import as leads',
+    subtitle:
+      'Searches a maps provider for businesses with a website; you choose which to import as leads',
     providerLabel: 'Maps provider',
     providers: {
       osm: 'OpenStreetMap (free)',
@@ -647,7 +673,8 @@ export const en = {
     },
     changeSearch: 'Change search',
     searchAgain: 'Search again, skip checked',
-    searchAgainHint: 'Runs the same search and leaves out the businesses already checked ({{count}})',
+    searchAgainHint:
+      'Runs the same search and leaves out the businesses already checked ({{count}})',
     skippedChecked: 'Already checked: {{count}}',
     back: 'Back',
     close: 'Close',
@@ -658,7 +685,8 @@ export const en = {
       skipped: 'Not imported',
       failed: 'Failed',
     },
-    importNextHint: 'Imported leads wait under In progress in the review queue while their audits run.',
+    importNextHint:
+      'Imported leads wait under In progress in the review queue while their audits run.',
     backgroundReady: 'Background search finished · new businesses: {{count}}',
     backgroundReview: 'Review',
     backgroundNothingNew: 'Background search finished: no new businesses to import.',
@@ -666,7 +694,8 @@ export const en = {
     backgroundDetails: 'Details',
     backgroundDismiss: 'Dismiss',
     searchSummary: '{{what}} in {{location}} · {{provider}}',
-    runningHint: 'Searching the map and importing businesses. You can close this window; the search keeps running.',
+    runningHint:
+      'Searching the map and importing businesses. You can close this window; the search keeps running.',
     states: {
       queued: 'Queued',
       running: 'Searching',
@@ -688,20 +717,31 @@ export const en = {
       invalid: 'Invalid',
     },
     assessment: {
-      verdict: { good: 'Good candidate', maybe: 'Maybe', poor: 'Poor candidate', failed: 'Could not assess' },
+      verdict: {
+        good: 'Good candidate',
+        maybe: 'Maybe',
+        poor: 'Poor candidate',
+        failed: 'Could not assess',
+      },
       filterLabel: 'Site verdict',
       all: 'All',
       sortBest: 'Best candidates first',
       simple: 'Simple site',
       noSigns: 'No redesign signs found',
       hint: 'Each home page was checked with one quick request. The verdict only informs your choice.',
-      scoring: 'Scoring: no HTTPS, a bad certificate, not mobile-friendly, table or frame layout and Flash count 2, other signs 1.',
+      scoring:
+        'Scoring: no HTTPS, a bad certificate, not mobile-friendly, table or frame layout and Flash count 2, other signs 1.',
       verdictReason: {
-        simple_with_signs: 'Why: a simple site whose redesign signs score {{score}}, so a one-page MVP is a realistic offer.',
-        simple_few_signs: 'Why: a simple site, but its redesign signs score only {{score}} of the {{needed}} a good candidate needs.',
-        simple_no_signs: 'Why: a simple site with no redesign signs. It already looks up to date, so a redesign is a hard sell.',
-        complex_with_signs: 'Why: outdated (signs score {{score}}), but too big or complex for a one-page MVP.',
-        complex_few_signs: 'Why: too big or complex for a one-page MVP, and its redesign signs score only {{score}} of the {{needed}} a complex site needs.',
+        simple_with_signs:
+          'Why: a simple site whose redesign signs score {{score}}, so a one-page MVP is a realistic offer.',
+        simple_few_signs:
+          'Why: a simple site, but its redesign signs score only {{score}} of the {{needed}} a good candidate needs.',
+        simple_no_signs:
+          'Why: a simple site with no redesign signs. It already looks up to date, so a redesign is a hard sell.',
+        complex_with_signs:
+          'Why: outdated (signs score {{score}}), but too big or complex for a one-page MVP.',
+        complex_few_signs:
+          'Why: too big or complex for a one-page MVP, and its redesign signs score only {{score}} of the {{needed}} a complex site needs.',
       },
       complexitySign: {
         many_pages: 'Many pages ({{count}})',
@@ -742,18 +782,23 @@ export const en = {
     showSkipped: 'Show skipped ({{skipped}})',
     existingSummary: '{{existing}} already in your leads',
     openLead: 'Open lead',
-    searchExhausted: 'No more businesses in this area: {{new}} new of the {{limit}} requested. Try a nearby area or another keyword.',
-    searchCapped: 'The search stopped at its request limit with {{new}} new of the {{limit}} requested. Try a keyword or a nearby area.',
+    searchExhausted:
+      'No more businesses in this area: {{new}} new of the {{limit}} requested. Try a nearby area or another keyword.',
+    searchCapped:
+      'The search stopped at its request limit with {{new}} new of the {{limit}} requested. Try a keyword or a nearby area.',
     selectAll: 'Select all new',
     import: 'Import selected ({{selected}})',
     importing: 'Importing...',
-    reviewHint: 'Pick the businesses to import as leads. Audits start after import, and each lead stops at your approval before any outreach.',
-    nothingNewHint: 'Nothing new to import: every business found is already a lead or has no website of its own. Try another area or keyword.',
+    reviewHint:
+      'Pick the businesses to import as leads. Audits start after import, and each lead stops at your approval before any outreach.',
+    nothingNewHint:
+      'Nothing new to import: every business found is already a lead or has no website of its own. Try another area or keyword.',
     importDone: 'Imported: {{imported}}. Their audits have started.',
     importSkipped: 'Not imported: {{skipped}} (already leads or no longer available).',
     importUnavailable: '{{count}} not imported: another studio holds them, or they opted out.',
     importFailedCount: 'Failed: {{failed}}.',
-    legacyResult: 'This search ran before review was available, so its businesses were imported automatically.',
+    legacyResult:
+      'This search ran before review was available, so its businesses were imported automatically.',
     errors: {
       location: 'Enter a city or area (at least 2 characters)',
       keyword: 'A keyword is required for the "other" niche',
@@ -762,11 +807,12 @@ export const en = {
       submitFailed: 'Failed to start the search',
       statusFailed: 'Could not load the search status',
       importFailed: 'Failed to import the selected businesses',
-      geoDenied: 'Location access was denied. Allow it in the browser\'s site settings or type the city.',
+      geoDenied:
+        "Location access was denied. Allow it in the browser's site settings or type the city.",
       geoUnavailable: 'Your location is unavailable right now. Type the city instead.',
       geoTimeout: 'Detecting your location took too long. Try again or type the city.',
-      geoUnsupported: 'This browser can\'t detect location. Type the city instead.',
-      geoLookupFailed: 'Couldn\'t find a place name for your location. Type the city instead.',
+      geoUnsupported: "This browser can't detect location. Type the city instead.",
+      geoLookupFailed: "Couldn't find a place name for your location. Type the city instead.",
     },
   },
   inspector: {
@@ -782,13 +828,15 @@ export const en = {
     metricHint: {
       lcp: 'Time until the largest element of the first screen renders on a phone (375px). Good: up to 2.5s.',
       a11y: 'WCAG 2.1 A/AA rules the page breaks, found by axe-core on the phone layout. Counts rules, not elements; 0 is best.',
-      mobile: 'The Vision model\'s rating of the phone layout from screenshots: readability and a visible call to action. Higher is better.',
+      mobile:
+        "The Vision model's rating of the phone layout from screenshots: readability and a visible call to action. Higher is better.",
     },
     measurementErrors: 'Not measured. The total score counts only the measured parts:',
     measurement: {
       performance: 'Performance (LCP, CLS)',
       accessibility: 'Accessibility (axe)',
-      standards: 'Web standards and SEO (HTTPS, viewport, title, description, h1, favicon, Schema.org, OpenGraph)',
+      standards:
+        'Web standards and SEO (HTTPS, viewport, title, description, h1, favicon, Schema.org, OpenGraph)',
       design: 'Design critique (Vision model)',
     },
     fullPage: 'Full-page capture · scroll to view the whole site',
@@ -798,7 +846,8 @@ export const en = {
     noScreenshot: 'No screenshot of the original site is available for this audit.',
     auditLoadError: 'Could not load the audit: {{error}}',
     criticalFlaws: '3 critical flaws (Design Critique Agent)',
-    critiqueFallback: 'Template, not the Vision model\'s critique: generic suggestions for this niche. The design ratings are not scored.',
+    critiqueFallback:
+      "Template, not the Vision model's critique: generic suggestions for this niche. The design ratings are not scored.",
     impact: 'Impact:',
     fix: 'Fix:',
     quickWins: 'Quick wins in the new prototype',
@@ -811,11 +860,14 @@ export const en = {
     building: 'Prototype is being built...',
     iframeTitle: 'MVP interactive sandbox preview',
     generatingTitle: 'Generating and deploying the interactive MVP...',
-    generatingBody: 'The AI model is designing the page; it is then checked, finished and uploaded to isolated MinIO storage.',
+    generatingBody:
+      'The AI model is designing the page; it is then checked, finished and uploaded to isolated MinIO storage.',
     regenerating: 'Regenerating: the current version stays visible until the new one is ready',
     regeneratingTitle: 'AI is rebuilding the MVP…',
-    regeneratingBody: 'Rewriting the copy and redeploying the page. The new version appears here as soon as it is ready.',
-    hitlNotice: '🔒 Human-in-the-loop mode: outreach is blocked until the operator explicitly approves',
+    regeneratingBody:
+      'Rewriting the copy and redeploying the page. The new version appears here as soon as it is ready.',
+    hitlNotice:
+      '🔒 Human-in-the-loop mode: outreach is blocked until the operator explicitly approves',
   },
   review: {
     close: 'Close the lead',
@@ -847,9 +899,12 @@ export const en = {
       UNKNOWN: 'Not estimated',
     },
     hints: {
-      ONE_PAGE_BROCHURE: 'A one-page brochure site: the MVP can replace it outright. These leads are shown first.',
-      SMALL_MULTI_PAGE: 'A few pages, online booking or search: part of the site may not fit on one MVP page.',
-      COMPLEX: 'A shop, customer accounts, a web app or many pages: hard to replace with a one-page MVP.',
+      ONE_PAGE_BROCHURE:
+        'A one-page brochure site: the MVP can replace it outright. These leads are shown first.',
+      SMALL_MULTI_PAGE:
+        'A few pages, online booking or search: part of the site may not fit on one MVP page.',
+      COMPLEX:
+        'A shop, customer accounts, a web app or many pages: hard to replace with a one-page MVP.',
       UNKNOWN: 'The audit could not estimate how complex this site is.',
     },
   },
@@ -860,7 +915,8 @@ export const en = {
     notChecked: 'Not checked yet. The check runs when the MVP is generated.',
     unverified: 'The check could not run for this MVP',
     unverifiedBody: 'Compare the contact details by eye before approving.',
-    criticalWarning: 'Critical business data is missing, changed or not from the original site: {{fields}}',
+    criticalWarning:
+      'Critical business data is missing, changed or not from the original site: {{fields}}',
     allCriticalPresent: 'All critical business data from the original site is in the MVP',
     kanbanChip: 'Data gaps',
     kanbanTooltip: 'Missing or changed: {{fields}}',
@@ -869,7 +925,8 @@ export const en = {
     mvp: 'MVP',
     status: 'Status',
     confirmTitle: 'Approve with missing business data?',
-    confirmBody: 'The MVP is missing, changed or made up critical data from the original site: {{fields}}. Check the preview before sending it to the business owner.',
+    confirmBody:
+      'The MVP is missing, changed or made up critical data from the original site: {{fields}}. Check the preview before sending it to the business owner.',
     confirmApprove: 'Approve anyway',
     cancel: 'Cancel',
     judgedByColumn: 'Judged by',
@@ -919,10 +976,12 @@ export const en = {
     passed: 'Passes',
     failed: 'Fails',
     unknown: 'Not checked',
-    notMeasured: 'The original site\'s standards were not measured.',
-    olderAudit: 'This audit was made before the meta description and h1 checks, so its score is not compared with the MVP\'s.',
+    notMeasured: "The original site's standards were not measured.",
+    olderAudit:
+      "This audit was made before the meta description and h1 checks, so its score is not compared with the MVP's.",
     noMvp: 'The MVP is checked by the same rules when it is published.',
-    httpsNote: 'The MVP\'s HTTPS mark means its page loads nothing over plain HTTP; whether it is served over HTTPS depends on where it is deployed.',
+    httpsNote:
+      "The MVP's HTTPS mark means its page loads nothing over plain HTTP; whether it is served over HTTPS depends on where it is deployed.",
     hostingDependent: 'Ready for HTTPS; served over HTTPS depending on where it is deployed',
     fixed: 'The MVP fixes: {{checks}}',
     regressed: 'The MVP fails where the original passed: {{checks}}',
@@ -937,14 +996,18 @@ export const en = {
       openGraph: 'OpenGraph tags',
     },
     hints: {
-      https: 'Served over a secure connection. Browsers warn on plain HTTP and search engines prefer HTTPS.',
+      https:
+        'Served over a secure connection. Browsers warn on plain HTTP and search engines prefer HTTPS.',
       viewport: 'Sized for phones. Without it the page opens zoomed out on mobile.',
       title: 'The text of the search result link and of the browser tab.',
-      metaDescription: 'The snippet under the search result. Without it the search engine picks text from the page.',
+      metaDescription:
+        'The snippet under the search result. Without it the search engine picks text from the page.',
       singleH1: 'One main heading tells search engines what the page is about.',
       favicon: 'The icon in browser tabs, bookmarks and some search results.',
-      structuredData: 'The business name, phone and address in a form search engines read for maps and rich results.',
-      openGraph: 'The title, text and image shown when the link is shared in messengers and social networks.',
+      structuredData:
+        'The business name, phone and address in a form search engines read for maps and rich results.',
+      openGraph:
+        'The title, text and image shown when the link is shared in messengers and social networks.',
     },
   },
   mvpChanges: {
@@ -964,11 +1027,11 @@ export const en = {
     lcp: 'Largest content shown (s): original → MVP',
     cls: 'Layout shift: original → MVP',
     measuredOn: 'MVP measured on {{host}}',
-    perfNotMeasured: 'The MVP\'s speed was not measured: {{error}}',
+    perfNotMeasured: "The MVP's speed was not measured: {{error}}",
     design: {
       title: 'Design changes',
       caption: 'Written by the page model',
-      controlsApplied: 'Your colors and fonts replace the model\'s choices.',
+      controlsApplied: "Your colors and fonts replace the model's choices.",
     },
     tags: {
       improved: 'Improved',
@@ -983,7 +1046,8 @@ export const en = {
   },
   mvpLoad: {
     failed: 'Could not load the prototype: {{message}}',
-    detailsFailed: 'Could not load the prototype details (versions, flags, change summary): {{message}}',
+    detailsFailed:
+      'Could not load the prototype details (versions, flags, change summary): {{message}}',
     unreachable: 'the server could not be reached',
     retry: 'Retry',
   },
@@ -998,7 +1062,8 @@ export const en = {
     label: 'Describe a change',
     placeholder: 'e.g. Reviews above services, serif headings, a dark hero, pill buttons',
     hint: '{{count}}/{{max}} · Enter to apply, Shift+Enter for a new line',
-    grounding: 'AI rewrites and restyles what the site already says; it never adds facts or contacts.',
+    grounding:
+      'AI rewrites and restyles what the site already says; it never adds facts or contacts.',
     apply: 'Apply',
     applying: 'Applying…',
     failed: 'Could not apply the change: {{message}}',
@@ -1015,10 +1080,13 @@ export const en = {
       criticalFlaws: 'Issues',
     },
     defaultRejectReason: 'Off-target niche / site closed',
-    approvedSimulated: 'Lead approved and moved to SCHEDULED. The email will be recorded in the outbox as simulated, not delivered.',
+    approvedSimulated:
+      'Lead approved and moved to SCHEDULED. The email will be recorded in the outbox as simulated, not delivered.',
     actionFailed: 'Action failed: {{error}}',
-    approveUnavailable: 'Outreach can be approved once the MVP is ready for review. Current status: {{status}}.',
-    outreachClosed: 'Outreach for this lead is already approved or closed (status: {{status}}). It can no longer be approved or rejected.',
+    approveUnavailable:
+      'Outreach can be approved once the MVP is ready for review. Current status: {{status}}.',
+    outreachClosed:
+      'Outreach for this lead is already approved or closed (status: {{status}}). It can no longer be approved or rejected.',
     testSimulated: 'Test email to {{email}} simulated – not delivered.',
     sender: {
       notConfigured: 'This studio has no sender yet, so outreach cannot be approved or tested.',
@@ -1058,12 +1126,14 @@ export const en = {
     sendTestToMe: 'Send a test to myself',
     approve: 'Approve & send (HITL)',
     testDialogTitle: 'Send test email',
-    testDialogBody: 'The email is simulated, not delivered: it is rendered from your studio sender, exactly as it would be sent, and nothing leaves the platform.',
+    testDialogBody:
+      'The email is simulated, not delivered: it is rendered from your studio sender, exactly as it would be sent, and nothing leaves the platform.',
     recipient: 'Recipient email',
     cancel: 'Cancel',
     sendTest: 'Send test',
     rejectDialogTitle: 'Reject lead',
-    rejectDialogBody: 'Give a reason. The lead will be archived as REJECTED and no outreach will be sent.',
+    rejectDialogBody:
+      'Give a reason. The lead will be archived as REJECTED and no outreach will be sent.',
     rejectReason: 'Rejection reason',
     confirmReject: 'Confirm rejection',
   },
@@ -1071,7 +1141,8 @@ export const en = {
     generic: 'Something went wrong. Try again.',
     rateLimitedShortly: 'Too many requests. Try again in a moment.',
     LOT_NOT_AVAILABLE: 'This lot is no longer available.',
-    RIGHTS_LIMIT_REACHED: 'Your studio holds the most contact rights it may have. Wait until one ends.',
+    RIGHTS_LIMIT_REACHED:
+      'Your studio holds the most contact rights it may have. Wait until one ends.',
     PAYMENTS_NOT_CONFIGURED: 'Payments are not set up on this platform yet.',
     PAYMENT_PROVIDER_ERROR: 'The payment provider did not answer. Try again in a moment.',
     RATE_LIMITED: 'Too many requests. Try again in {{seconds}} s.',
@@ -1081,7 +1152,8 @@ export const en = {
     RESERVATION_NOT_PENDING: 'This reservation has already ended.',
     SCAN_ALREADY_ACTIVE: 'A scan of this niche and city is already queued or running.',
     RELEASE_TIME_NOT_ALLOWED: 'That time is not a release slot.',
-    LOT_NOT_ELIGIBLE: 'The business cannot be offered: it is opted out, held by a studio or in cooldown.',
+    LOT_NOT_ELIGIBLE:
+      'The business cannot be offered: it is opted out, held by a studio or in cooldown.',
     LOT_ALREADY_LIVE: 'This lot is already open.',
     NO_COMPLETED_PLATFORM_AUDIT: 'The business has no finished audit yet.',
     LOT_NOT_PRICEABLE: 'The audit gives no price for this lot.',
@@ -1111,7 +1183,8 @@ export const en = {
       opens: 'Opens {{date}}',
       matchesInterest: 'Matches your interest',
       verifiedOwner: 'Verified owner request',
-      verifiedOwnerHint: 'The owner confirmed an address of the business and asked to be contacted.',
+      verifiedOwnerHint:
+        'The owner confirmed an address of the business and asked to be contacted.',
       buy: 'Buy',
       buyLabel: 'Buy the {{niche}} lot in {{city}}',
       signal: '{{name}}: {{level}}',
@@ -1190,7 +1263,8 @@ export const en = {
         blocked: 'The site blocked our check; your payment is refunded.',
         verification_failed: 'We could not check the site; your payment is refunded.',
       },
-      timeout: 'Still checking. You can close this window; the lead appears under All leads when the check finishes.',
+      timeout:
+        'Still checking. You can close this window; the lead appears under All leads when the check finishes.',
     },
   },
   admin: {
@@ -1258,21 +1332,25 @@ export const en = {
       kinds: { OWNER_CONFIRMATION: 'Owner address confirmation' },
     },
     simulation: {
-      intro: 'A synthetic model of studios buying lots under three pricing rules. It is not market data and nothing is stored.',
+      intro:
+        'A synthetic model of studios buying lots under three pricing rules. It is not market data and nothing is stored.',
       seed: 'Seed',
       lots: 'Lots',
       studios: 'Studios',
       releases: 'Release slots',
       run: 'Run simulation',
       running: 'Running…',
-      invalid: 'Check the values: seed 0 to {{seedMax}}, lots {{lotsMin}} to {{lotsMax}}, studios {{studiosMin}} to {{studiosMax}}, release slots {{releasesMin}} to {{releasesMax}}.',
+      invalid:
+        'Check the values: seed 0 to {{seedMax}}, lots {{lotsMin}} to {{lotsMax}}, studios {{studiosMin}} to {{studiosMax}}, release slots {{releasesMin}} to {{releasesMax}}.',
       assumptions: 'Assumptions',
       summary: 'Summary',
-      scenario: 'Value spread {{value}}, estimate noise {{mask}}, rights limit {{limit}}, budget per slot {{budget}}',
+      scenario:
+        'Value spread {{value}}, estimate noise {{mask}}, rights limit {{limit}}, budget per slot {{budget}}',
       thin: 'Thin result: few sales or one buyer',
       noLimit: 'none',
       capBound: 'Share of buying turns cut short by the rights limit',
-      cutOff: 'Lots released too late for their full listing window are not counted as unsold: {{count}}.',
+      cutOff:
+        'Lots released too late for their full listing window are not counted as unsold: {{count}}.',
       rule: 'Rule',
       revenue: 'Revenue',
       sold: 'Sold',
@@ -1287,7 +1365,8 @@ export const en = {
         flat: 'Flat price',
         declining: 'Falling price',
       },
-      cliNote: 'The Markdown report is written by the command line: npm run simulate:market --workspace=@revamp/api.',
+      cliNote:
+        'The Markdown report is written by the command line: npm run simulate:market --workspace=@revamp/api.',
       englishNote: 'The assumptions and the summary are written by the server in English.',
     },
     lots: {

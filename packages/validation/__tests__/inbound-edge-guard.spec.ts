@@ -35,7 +35,10 @@ describe('the UNSUBSCRIBED to AUDITED edge (REV-257)', () => {
       .filter((f) => !f.endsWith(join('packages', 'validation', 'src', 'lead-status.ts')))
       .filter((f) => {
         const text = readFileSync(f, 'utf8');
-        return /leadStatusesInto\(\s*['"]AUDITED['"]/.test(text) || /canTransition\([^)]*['"]AUDITED['"]\s*\)/.test(text);
+        return (
+          /leadStatusesInto\(\s*['"]AUDITED['"]/.test(text) ||
+          /canTransition\([^)]*['"]AUDITED['"]\s*\)/.test(text)
+        );
       })
       .map((f) => relative(root, f));
     expect(offenders).toEqual([]);

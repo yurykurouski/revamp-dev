@@ -11,10 +11,12 @@ import { useOwnerConfirm } from '../useOwnerConfirm.js';
 import { renderHook } from './renderHook.js';
 
 const TOKEN = 'k'.repeat(43);
-const wrap = (path: string, strict = false) => (child: React.ReactElement) => {
-  const tree = React.createElement(MemoryRouter, { initialEntries: [path] }, child);
-  return strict ? React.createElement(React.StrictMode, null, tree) : tree;
-};
+const wrap =
+  (path: string, strict = false) =>
+  (child: React.ReactElement) => {
+    const tree = React.createElement(MemoryRouter, { initialEntries: [path] }, child);
+    return strict ? React.createElement(React.StrictMode, null, tree) : tree;
+  };
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 
 describe('useOwnerConfirm (REV-259)', () => {
@@ -41,15 +43,20 @@ describe('useOwnerConfirm (REV-259)', () => {
     expect(hook.result.current.state).toBe('confirming');
   });
 
-  it.each(['/check/confirm', '/check/confirm#short', `/check/confirm#${TOKEN}x`])('a bad fragment (%s) is invalid and makes no request', async (path) => {
-    const hook = renderHook(useOwnerConfirm, undefined, wrap(path));
-    await settle();
-    expect(hook.result.current.state).toBe('invalid');
-    expect(ownerCheckApi.confirm).not.toHaveBeenCalled();
-  });
+  it.each(['/check/confirm', '/check/confirm#short', `/check/confirm#${TOKEN}x`])(
+    'a bad fragment (%s) is invalid and makes no request',
+    async (path) => {
+      const hook = renderHook(useOwnerConfirm, undefined, wrap(path));
+      await settle();
+      expect(hook.result.current.state).toBe('invalid');
+      expect(ownerCheckApi.confirm).not.toHaveBeenCalled();
+    },
+  );
 
   it('400 OWNER_CONFIRMATION_INVALID is invalid', async () => {
-    vi.mocked(ownerCheckApi.confirm).mockRejectedValue(new ApiError('used', 400, 'OWNER_CONFIRMATION_INVALID'));
+    vi.mocked(ownerCheckApi.confirm).mockRejectedValue(
+      new ApiError('used', 400, 'OWNER_CONFIRMATION_INVALID'),
+    );
     const hook = renderHook(useOwnerConfirm, undefined, wrap(`/check/confirm#${TOKEN}`));
     await settle();
     expect(hook.result.current.state).toBe('invalid');

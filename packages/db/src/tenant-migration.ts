@@ -16,7 +16,10 @@ export const MIGRATE_TENANTS_COMMAND = 'npm run migrate:tenants --workspace=@rev
 
 /** The named organization does not exist, or there is none to give the records to */
 export class TenantMigrationError extends Error {
-  constructor(message: string, readonly conflicts: TenantMigrationReport['conflicts'] = []) {
+  constructor(
+    message: string,
+    readonly conflicts: TenantMigrationReport['conflicts'] = [],
+  ) {
     super(message);
     this.name = 'TenantMigrationError';
   }
@@ -41,35 +44,81 @@ const missingOfLead = { ...missing, leadId: { $exists: true, $ne: null } };
 
 async function pickOrganization(organizationId?: string): Promise<Types.ObjectId> {
   if (organizationId) {
-    if (!Types.ObjectId.isValid(organizationId)) throw new TenantMigrationError(`"${organizationId}" is not an organization id`);
+    if (!Types.ObjectId.isValid(organizationId))
+      throw new TenantMigrationError(`"${organizationId}" is not an organization id`);
     const found = await Organization.findById(organizationId, { _id: 1 }).lean();
     if (!found) throw new TenantMigrationError(`Organization ${organizationId} does not exist`);
     return found._id;
   }
   const oldest = await Organization.findOne({}, { _id: 1 }).sort({ createdAt: 1, _id: 1 }).lean();
-  if (!oldest) throw new TenantMigrationError('No organization exists yet: register one, then run the migration');
+  if (!oldest)
+    throw new TenantMigrationError(
+      'No organization exists yet: register one, then run the migration',
+    );
   return oldest._id;
 }
 
 /** Leads without a studio that share a business with each other, or with a lead the target organization already has */
-async function findConflicts(organization: Types.ObjectId): Promise<TenantMigrationReport['conflicts']> {
-  const legacy = await Lead.find({ ...missing, businessId: { $exists: true, $ne: null } }, { businessId: 1 }).lean();
+async function findConflicts(
+  organization: Types.ObjectId,
+): Promise<TenantMigrationReport['conflicts']> {
+  const legacy = await Lead.find(
+    { ...missing, businessId: { $exists: true, $ne: null } },
+    { businessId: 1 },
+  ).lean();
   const byBusiness = new Map<string, string[]>();
-  for (const lead of legacy) byBusiness.set(String(lead.businessId), [...(byBusiness.get(String(lead.businessId)) ?? []), String(lead._id)]);
-  const owned = await Lead.find({ tenantId: organization, businessId: { $in: [...byBusiness.keys()].map((id) => new Types.ObjectId(id)) } }, { businessId: 1 }).lean();
-  for (const lead of owned) byBusiness.set(String(lead.businessId), [...(byBusiness.get(String(lead.businessId)) ?? []), String(lead._id)]);
-  return [...byBusiness].filter(([, ids]) => ids.length > 1).map(([businessId, leadIds]) => ({ businessId, leadIds }));
+  for (const lead of legacy)
+    byBusiness.set(String(lead.businessId), [
+      ...(byBusiness.get(String(lead.businessId)) ?? []),
+      String(lead._id),
+    ]);
+  const owned = await Lead.find(
+    {
+      tenantId: organization,
+      businessId: { $in: [...byBusiness.keys()].map((id) => new Types.ObjectId(id)) },
+    },
+    { businessId: 1 },
+  ).lean();
+  for (const lead of owned)
+    byBusiness.set(String(lead.businessId), [
+      ...(byBusiness.get(String(lead.businessId)) ?? []),
+      String(lead._id),
+    ]);
+  return [...byBusiness]
+    .filter(([, ids]) => ids.length > 1)
+    .map(([businessId, leadIds]) => ({ businessId, leadIds }));
 }
 
 /** Plans and, with `apply`, runs the migration. Idempotent: a second run finds nothing to do */
-export async function migrateTenants(options: { apply: boolean; organizationId?: string }): Promise<TenantMigrationReport> {
+export async function migrateTenants(options: {
+  apply: boolean;
+  organizationId?: string;
+}): Promise<TenantMigrationReport> {
   const organization = await pickOrganization(options.organizationId);
   // One entry per child model; the closures keep each call on its own model's typed overloads
   type Filter = Record<string, unknown>;
   const children = [
-    { key: 'mvpsToAssign', filter: missing as Filter, count: (f: Filter) => MvpProject.countDocuments(f), assign: (f: Filter, tenantId: Types.ObjectId) => MvpProject.updateMany(f, { $set: { tenantId } }) },
-    { key: 'campaignsToAssign', filter: missing as Filter, count: (f: Filter) => EmailCampaign.countDocuments(f), assign: (f: Filter, tenantId: Types.ObjectId) => EmailCampaign.updateMany(f, { $set: { tenantId } }) },
-    { key: 'eventsToAssign', filter: missingOfLead as Filter, count: (f: Filter) => AnalyticsEvent.countDocuments(f), assign: (f: Filter, tenantId: Types.ObjectId) => AnalyticsEvent.updateMany(f, { $set: { tenantId } }) },
+    {
+      key: 'mvpsToAssign',
+      filter: missing as Filter,
+      count: (f: Filter) => MvpProject.countDocuments(f),
+      assign: (f: Filter, tenantId: Types.ObjectId) =>
+        MvpProject.updateMany(f, { $set: { tenantId } }),
+    },
+    {
+      key: 'campaignsToAssign',
+      filter: missing as Filter,
+      count: (f: Filter) => EmailCampaign.countDocuments(f),
+      assign: (f: Filter, tenantId: Types.ObjectId) =>
+        EmailCampaign.updateMany(f, { $set: { tenantId } }),
+    },
+    {
+      key: 'eventsToAssign',
+      filter: missingOfLead as Filter,
+      count: (f: Filter) => AnalyticsEvent.countDocuments(f),
+      assign: (f: Filter, tenantId: Types.ObjectId) =>
+        AnalyticsEvent.updateMany(f, { $set: { tenantId } }),
+    },
   ] as const;
 
   const report: TenantMigrationReport = {
@@ -97,7 +146,8 @@ export async function migrateTenants(options: { apply: boolean; organizationId?:
   const studios = (await Lead.distinct('tenantId')) as Types.ObjectId[];
   for (const studio of studios) {
     const leadIds = await Lead.distinct('_id', { tenantId: studio });
-    for (const child of children) await child.assign({ ...child.filter, leadId: { $in: leadIds } }, studio);
+    for (const child of children)
+      await child.assign({ ...child.filter, leadId: { $in: leadIds } }, studio);
   }
   // What names a lead that no longer exists goes to the chosen organization, so nothing stays unowned
   for (const child of children) await child.assign(child.filter, organization);

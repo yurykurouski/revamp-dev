@@ -10,7 +10,9 @@ import { RESERVATION_STATUSES, type ReservationStatus } from '@revamp/shared-typ
  * - EXPIRED / CANCELED: the reservation ended unpaid; a payment that arrives later goes to REFUNDING.
  * - REFUNDING: a paid reservation that could not grant; REFUNDED (final) once Stripe confirmed.
  */
-export const RESERVATION_TRANSITIONS: Readonly<Record<ReservationStatus, readonly ReservationStatus[]>> = {
+export const RESERVATION_TRANSITIONS: Readonly<
+  Record<ReservationStatus, readonly ReservationStatus[]>
+> = {
   PENDING: ['PAID', 'EXPIRED', 'CANCELED', 'REFUNDING'],
   PAID: ['SUCCEEDED', 'REFUNDING'],
   SUCCEEDED: [],
@@ -24,7 +26,10 @@ const isReservationStatus = (status: unknown): status is ReservationStatus =>
   (RESERVATION_STATUSES as readonly unknown[]).includes(status);
 
 /** True when a reservation in `from` may move to `to` */
-export function canReservationTransition(from: string | null | undefined, to: ReservationStatus): boolean {
+export function canReservationTransition(
+  from: string | null | undefined,
+  to: ReservationStatus,
+): boolean {
   return isReservationStatus(from) && RESERVATION_TRANSITIONS[from].includes(to);
 }
 
@@ -68,7 +73,10 @@ export interface PurchaseSettings {
   maxPurchasedRights: number;
 }
 
-export const DEFAULT_PURCHASE_SETTINGS: PurchaseSettings = { reservationMinutes: 10, maxPurchasedRights: 10 };
+export const DEFAULT_PURCHASE_SETTINGS: PurchaseSettings = {
+  reservationMinutes: 10,
+  maxPurchasedRights: 10,
+};
 
 const PurchaseSettingsSchema = z.object({
   reservationMinutes: z.number().int().min(2).max(60),
@@ -82,7 +90,13 @@ export function purchaseSettingsFromEnv(env: Record<string, string | undefined>)
     return v === undefined || v === '' ? fallback : Number(v);
   };
   return PurchaseSettingsSchema.parse({
-    reservationMinutes: num('LOT_RESERVATION_MINUTES', DEFAULT_PURCHASE_SETTINGS.reservationMinutes),
-    maxPurchasedRights: num('MAX_PURCHASED_RIGHTS_PER_STUDIO', DEFAULT_PURCHASE_SETTINGS.maxPurchasedRights),
+    reservationMinutes: num(
+      'LOT_RESERVATION_MINUTES',
+      DEFAULT_PURCHASE_SETTINGS.reservationMinutes,
+    ),
+    maxPurchasedRights: num(
+      'MAX_PURCHASED_RIGHTS_PER_STUDIO',
+      DEFAULT_PURCHASE_SETTINGS.maxPurchasedRights,
+    ),
   });
 }

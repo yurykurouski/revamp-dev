@@ -46,7 +46,10 @@ const RESERVED: IReserveLotResponse = {
   amountCents: 4900,
   currency: 'USD',
 };
-const view = (status: IReservationView['status'], extra: Partial<Serialized<IReservationView>> = {}): Serialized<IReservationView> => ({
+const view = (
+  status: IReservationView['status'],
+  extra: Partial<Serialized<IReservationView>> = {},
+): Serialized<IReservationView> => ({
   id: 'r1',
   lotId: maskedLot().id,
   status,
@@ -65,8 +68,15 @@ describe('BuyLotDialog (REV-238)', () => {
   let onClose: ReturnType<typeof vi.fn<() => void>>;
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'], now: T0 });
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+      now: T0,
+    });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     onClose = vi.fn<() => void>();
     stripe.confirmPayment.mockReset();
     stripe.loadStripe.mockClear();
@@ -85,14 +95,23 @@ describe('BuyLotDialog (REV-238)', () => {
 
   const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
   const open = async () => {
-    app = await mountApp(React.createElement(BuyLotDialog, { lot: maskedLot(), onClose }), '/market', false);
+    app = await mountApp(
+      React.createElement(BuyLotDialog, { lot: maskedLot(), onClose }),
+      '/market',
+      false,
+    );
     await tick(0);
     await tick(0);
   };
   const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
   const text = () => dialog().textContent ?? '';
   const pay = async () => {
-    await act(async () => buttonByText(dialog(), en.market.buy.pay.replace('{{amount}}', formatMoney(4900, 'USD', 'en')))!.click());
+    await act(async () =>
+      buttonByText(
+        dialog(),
+        en.market.buy.pay.replace('{{amount}}', formatMoney(4900, 'USD', 'en')),
+      )!.click(),
+    );
     await tick(0);
   };
 
@@ -108,7 +127,14 @@ describe('BuyLotDialog (REV-238)', () => {
   });
 
   it('shows the Verified owner request marker for an inbound lot and none for a platform lot (REV-259)', async () => {
-    app = await mountApp(React.createElement(BuyLotDialog, { lot: maskedLot({ verifiedOwnerRequest: true }), onClose }), '/market', false);
+    app = await mountApp(
+      React.createElement(BuyLotDialog, {
+        lot: maskedLot({ verifiedOwnerRequest: true }),
+        onClose,
+      }),
+      '/market',
+      false,
+    );
     await tick(0);
     await tick(0);
     expect(text()).toContain(en.market.lot.verifiedOwner);
@@ -119,9 +145,14 @@ describe('BuyLotDialog (REV-238)', () => {
 
   it('gives Stripe the client secret and an appearance built from the theme, not literals', async () => {
     await open();
-    const options = stripe.elementsOptions[0] as { clientSecret: string; appearance: { variables: Record<string, string> } };
+    const options = stripe.elementsOptions[0] as {
+      clientSecret: string;
+      appearance: { variables: Record<string, string> };
+    };
     expect(options.clientSecret).toBe('pi_secret_x');
-    const colors = Object.entries(options.appearance.variables).filter(([key]) => key.startsWith('color'));
+    const colors = Object.entries(options.appearance.variables).filter(([key]) =>
+      key.startsWith('color'),
+    );
     expect(colors.length).toBeGreaterThan(0);
     for (const [, value] of colors) expect(value).toMatch(/^(#|rgb|hsl)/i);
   });
@@ -145,7 +176,11 @@ describe('BuyLotDialog (REV-238)', () => {
   });
 
   const lotInvalidations = (spy: { mock: { calls: unknown[][] } }) =>
-    spy.mock.calls.filter(([filters]) => JSON.stringify((filters as { queryKey: unknown[] }).queryKey) === JSON.stringify(LOTS_QUERY_KEY)).length;
+    spy.mock.calls.filter(
+      ([filters]) =>
+        JSON.stringify((filters as { queryKey: unknown[] }).queryKey) ===
+        JSON.stringify(LOTS_QUERY_KEY),
+    ).length;
 
   it('refreshes the listing when the dialog closes, whatever state it was in', async () => {
     await open();
@@ -178,11 +213,13 @@ describe('BuyLotDialog (REV-238)', () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 
-  it('a declined card keeps the form, shows Stripe\'s message, keeps Pay working and reserves nothing again', async () => {
+  it("a declined card keeps the form, shows Stripe's message, keeps Pay working and reserves nothing again", async () => {
     stripe.confirmPayment.mockResolvedValue({ error: { message: 'Your card was declined.' } });
     await open();
     await pay();
-    expect(stripe.confirmPayment).toHaveBeenCalledWith(expect.objectContaining({ redirect: 'if_required' }));
+    expect(stripe.confirmPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ redirect: 'if_required' }),
+    );
     expect(text()).toContain('Your card was declined.');
     expect(dialog().querySelector('[data-testid="payment-element"]')).not.toBeNull();
     const payButton = buttonByText(dialog(), /^Pay /)!;
@@ -196,8 +233,10 @@ describe('BuyLotDialog (REV-238)', () => {
     expect(stripe.confirmPayment).toHaveBeenCalledTimes(2);
   });
 
-  it('a failed 3-D Secure check is a decline: the form stays with Stripe\'s message', async () => {
-    stripe.confirmPayment.mockResolvedValue({ error: { type: 'card_error', message: 'We are unable to authenticate your payment method.' } });
+  it("a failed 3-D Secure check is a decline: the form stays with Stripe's message", async () => {
+    stripe.confirmPayment.mockResolvedValue({
+      error: { type: 'card_error', message: 'We are unable to authenticate your payment method.' },
+    });
     await open();
     await pay();
     expect(text()).toContain('We are unable to authenticate your payment method.');
@@ -257,12 +296,16 @@ describe('BuyLotDialog (REV-238)', () => {
 
   it('refreshes the leads and the listing when the purchase completes, and says when the prototype was not queued', async () => {
     stripe.confirmPayment.mockResolvedValue({});
-    vi.mocked(marketApi.reservation).mockResolvedValue(view('SUCCEEDED', { leadId: 'lead42', mvpQueued: false }));
+    vi.mocked(marketApi.reservation).mockResolvedValue(
+      view('SUCCEEDED', { leadId: 'lead42', mvpQueued: false }),
+    );
     await open();
     const invalidate = vi.spyOn(app!.queryClient, 'invalidateQueries');
     await pay();
     await tick(0);
-    const keys = invalidate.mock.calls.map(([filters]) => (filters as { queryKey: unknown[] }).queryKey);
+    const keys = invalidate.mock.calls.map(
+      ([filters]) => (filters as { queryKey: unknown[] }).queryKey,
+    );
     expect(keys).toContainEqual(LEADS_QUERY_KEY);
     expect(keys).toContainEqual(LOTS_QUERY_KEY);
     expect(text()).toContain(en.market.buy.generateHint);
@@ -273,17 +316,24 @@ describe('BuyLotDialog (REV-238)', () => {
     ['unreachable', { invalidReason: 'unreachable' as const }, en.market.buy.refunds.unreachable],
     ['redesigned', { invalidReason: 'redesigned' as const }, en.market.buy.refunds.redesigned],
     ['blocked', { invalidReason: 'blocked' as const }, en.market.buy.refunds.blocked],
-    ['verification failed', { refundReason: 'verification_failed' as const }, en.market.buy.refunds.verification_failed],
+    [
+      'verification failed',
+      { refundReason: 'verification_failed' as const },
+      en.market.buy.refunds.verification_failed,
+    ],
     ['another reason', { refundReason: 'lot_unavailable' as const }, en.market.buy.refunds.generic],
-  ])('says the payment is refunded when the re-check ends with %s', async (_label, extra, expected) => {
-    stripe.confirmPayment.mockResolvedValue({});
-    vi.mocked(marketApi.reservation).mockResolvedValue(view('REFUNDED', extra));
-    await open();
-    await pay();
-    await tick(0);
-    expect(text()).toContain(expected);
-    expect(text()).not.toContain(en.market.buy.openLead);
-  });
+  ])(
+    'says the payment is refunded when the re-check ends with %s',
+    async (_label, extra, expected) => {
+      stripe.confirmPayment.mockResolvedValue({});
+      vi.mocked(marketApi.reservation).mockResolvedValue(view('REFUNDED', extra));
+      await open();
+      await pay();
+      await tick(0);
+      expect(text()).toContain(expected);
+      expect(text()).not.toContain(en.market.buy.openLead);
+    },
+  );
 
   it('treats an expired or canceled reservation after a payment as refunded (a late payment)', async () => {
     stripe.confirmPayment.mockResolvedValue({});
@@ -296,7 +346,9 @@ describe('BuyLotDialog (REV-238)', () => {
 
   it('stops polling after a final status and after the dialog is closed', async () => {
     stripe.confirmPayment.mockResolvedValue({});
-    vi.mocked(marketApi.reservation).mockResolvedValue(view('SUCCEEDED', { leadId: 'lead42', mvpQueued: true }));
+    vi.mocked(marketApi.reservation).mockResolvedValue(
+      view('SUCCEEDED', { leadId: 'lead42', mvpQueued: true }),
+    );
     await open();
     await pay();
     await tick(0);
@@ -335,13 +387,16 @@ describe('BuyLotDialog (REV-238)', () => {
     ['RIGHTS_LIMIT_REACHED', 409],
     ['PAYMENTS_NOT_CONFIGURED', 503],
     ['PAYMENT_PROVIDER_ERROR', 502],
-  ] as const)('shows %s in words from error.code when the reservation is refused', async (code, status) => {
-    vi.mocked(marketApi.reserve).mockRejectedValue(new ApiError('server text', status, code));
-    await open();
-    expect(text()).toContain(en.marketErrors[code]);
-    expect(dialog().querySelector('[data-testid="payment-element"]')).toBeNull();
-    expect(stripe.loadStripe).not.toHaveBeenCalled();
-  });
+  ] as const)(
+    'shows %s in words from error.code when the reservation is refused',
+    async (code, status) => {
+      vi.mocked(marketApi.reserve).mockRejectedValue(new ApiError('server text', status, code));
+      await open();
+      expect(text()).toContain(en.marketErrors[code]);
+      expect(dialog().querySelector('[data-testid="payment-element"]')).toBeNull();
+      expect(stripe.loadStripe).not.toHaveBeenCalled();
+    },
+  );
 
   it('refuses a reservation answer without the publishable key as not configured', async () => {
     vi.mocked(marketApi.reserve).mockResolvedValue({ ...RESERVED, publishableKey: undefined });

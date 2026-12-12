@@ -21,7 +21,11 @@ export function withHtmlDocument<T>(html: string, read: (doc: Document) => T): T
       disableJavaScriptFileLoading: true,
       disableCSSFileLoading: true,
       disableComputedStyleRendering: true,
-      navigation: { disableMainFrameNavigation: true, disableChildFrameNavigation: true, disableChildPageNavigation: true },
+      navigation: {
+        disableMainFrameNavigation: true,
+        disableChildFrameNavigation: true,
+        disableChildPageNavigation: true,
+      },
     },
   });
   try {

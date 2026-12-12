@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { AdminLotsQuerySchema, CreateLotSchema, CreatePlatformAuditSchema, OpenLotSchema } from '../src/index';
+import {
+  AdminLotsQuerySchema,
+  CreateLotSchema,
+  CreatePlatformAuditSchema,
+  OpenLotSchema,
+} from '../src/index';
 
 const ok = { url: 'https://example.com', businessName: 'Example', niche: 'other', city: 'Vilnius' };
 
@@ -18,7 +23,9 @@ describe('CreatePlatformAuditSchema', () => {
     expect(CreatePlatformAuditSchema.safeParse({ ...ok, ...patch }).success).toBe(false);
   });
   it('accepts a 100-character name', () => {
-    expect(CreatePlatformAuditSchema.safeParse({ ...ok, businessName: 'x'.repeat(100) }).success).toBe(true);
+    expect(
+      CreatePlatformAuditSchema.safeParse({ ...ok, businessName: 'x'.repeat(100) }).success,
+    ).toBe(true);
   });
 });
 

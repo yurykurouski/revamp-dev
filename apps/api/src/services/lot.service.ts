@@ -15,7 +15,15 @@ import {
   type CreatePlatformAuditInput,
 } from '@revamp/validation';
 import type { LotOrigin, LotStatus } from '@revamp/shared-types';
-import { LotError, createLot, createPlatformAudit, listMaskedLots, transitionLot, type MaskedLotRow, type ReuseCompletedAudits } from '@revamp/db';
+import {
+  LotError,
+  createLot,
+  createPlatformAudit,
+  listMaskedLots,
+  transitionLot,
+  type MaskedLotRow,
+  type ReuseCompletedAudits,
+} from '@revamp/db';
 import { env, lotPriceDecayPercent, lotPriceSettings, scanSettings } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { Audit } from '../models/Audit.model.js';
@@ -63,15 +71,38 @@ export async function requestPlatformAudit(
   if (queued) {
     try {
       if (redisStatus() !== 'ready') throw new Error(`Redis is ${redisStatus()}`);
-      await withTimeout(addPlatformAuditJob({ auditId, businessId, url: business.originalUrl, niche: business.niche }), timeoutMs, 'Audit queue');
+      await withTimeout(
+        addPlatformAuditJob({
+          auditId,
+          businessId,
+          url: business.originalUrl,
+          niche: business.niche,
+        }),
+        timeoutMs,
+        'Audit queue',
+      );
     } catch (queueError) {
-      console.error(`[AuditQueue] Could not queue the platform audit of business ${businessId}:`, queueError);
+      console.error(
+        `[AuditQueue] Could not queue the platform audit of business ${businessId}:`,
+        queueError,
+      );
       try {
-        await Audit.updateOne({ _id: auditId, status: 'QUEUED' }, { $set: { status: 'FAILED', errorMessage: PLATFORM_AUDIT_QUEUE_ERROR } }).exec();
+        await Audit.updateOne(
+          { _id: auditId, status: 'QUEUED' },
+          { $set: { status: 'FAILED', errorMessage: PLATFORM_AUDIT_QUEUE_ERROR } },
+        ).exec();
       } catch (updateError) {
-        console.error(`[AuditQueue] Could not mark platform audit ${auditId} as failed:`, updateError);
+        console.error(
+          `[AuditQueue] Could not mark platform audit ${auditId} as failed:`,
+          updateError,
+        );
       }
-      throw new AppError(503, 'AUDIT_QUEUE_UNAVAILABLE', 'The audit could not be queued; try again', { auditId });
+      throw new AppError(
+        503,
+        'AUDIT_QUEUE_UNAVAILABLE',
+        'The audit could not be queued; try again',
+        { auditId },
+      );
     }
   }
   return { auditId, businessId, status: audit.status, queued };
@@ -80,7 +111,9 @@ export async function requestPlatformAudit(
 /** A platform audit by id; an unknown id and an audit that a studio's lead ran answer the same 404 */
 export async function getPlatformAudit(id: string) {
   const audit = mongoose.isValidObjectId(id)
-    ? await Audit.findOne({ _id: id, leadId: { $exists: false } }).lean().exec()
+    ? await Audit.findOne({ _id: id, leadId: { $exists: false } })
+        .lean()
+        .exec()
     : null;
   if (!audit) throw new AppError(404, 'PLATFORM_AUDIT_NOT_FOUND', 'Platform audit not found');
   return {
@@ -100,11 +133,16 @@ export async function getPlatformAudit(id: string) {
  * price signal is not priceable (409).
  */
 export async function createLotForBusiness(businessId: string) {
-  const audit = await Audit.findOne({ businessId, status: 'COMPLETED' }).sort({ createdAt: -1 }).lean().exec();
-  if (!audit) throw new AppError(409, 'NO_COMPLETED_PLATFORM_AUDIT', 'The business has no completed audit');
+  const audit = await Audit.findOne({ businessId, status: 'COMPLETED' })
+    .sort({ createdAt: -1 })
+    .lean()
+    .exec();
+  if (!audit)
+    throw new AppError(409, 'NO_COMPLETED_PLATFORM_AUDIT', 'The business has no completed audit');
   const price = priceFromAudit(audit, lotPriceSettings);
   const band = lotBandFromNeed(price.need);
-  if (price.need === null || !band) throw new AppError(409, 'LOT_NOT_PRICEABLE', 'The audit measured no price signal');
+  if (price.need === null || !band)
+    throw new AppError(409, 'LOT_NOT_PRICEABLE', 'The audit measured no price signal');
   try {
     return await createLot({
       businessId,
@@ -126,7 +164,11 @@ export async function createLotForBusiness(businessId: string) {
 async function notFoundOrNotAllowed(id: string): Promise<AppError> {
   const exists = mongoose.isValidObjectId(id) && (await Lot.exists({ _id: id }));
   return exists
-    ? new AppError(409, 'LOT_TRANSITION_NOT_ALLOWED', 'The lot is not in a status that allows this change')
+    ? new AppError(
+        409,
+        'LOT_TRANSITION_NOT_ALLOWED',
+        'The lot is not in a status that allows this change',
+      )
     : new AppError(404, 'LOT_NOT_FOUND', 'Lot not found');
 }
 
@@ -138,7 +180,12 @@ export function releaseSchedule(now: Date = new Date()): IReleaseSchedule {
   const hoursUtc = [...scanSettings.releaseHoursUtc];
   return {
     hoursUtc,
-    next: nextReleaseTimes({ now, hoursUtc, count: PUBLISHED_RELEASE_COUNT, minLeadMinutes: 0 }).map((slot) => slot.toISOString()),
+    next: nextReleaseTimes({
+      now,
+      hoursUtc,
+      count: PUBLISHED_RELEASE_COUNT,
+      minLeadMinutes: 0,
+    }).map((slot) => slot.toISOString()),
   };
 }
 
@@ -151,22 +198,46 @@ export async function openLot(id: string, releaseAt?: string) {
   let release: Date;
   if (releaseAt) {
     release = new Date(releaseAt);
-    if (!isReleaseSlot(release, scanSettings.releaseHoursUtc) || release.getTime() < now.getTime()) {
-      throw new AppError(400, 'RELEASE_TIME_NOT_ALLOWED', 'The release time must be a published release slot that is not in the past', {
-        hoursUtc: scanSettings.releaseHoursUtc,
-      });
+    if (
+      !isReleaseSlot(release, scanSettings.releaseHoursUtc) ||
+      release.getTime() < now.getTime()
+    ) {
+      throw new AppError(
+        400,
+        'RELEASE_TIME_NOT_ALLOWED',
+        'The release time must be a published release slot that is not in the past',
+        {
+          hoursUtc: scanSettings.releaseHoursUtc,
+        },
+      );
     }
   } else {
-    release = nextReleaseTimes({ now, hoursUtc: scanSettings.releaseHoursUtc, count: 1, minLeadMinutes: 0 })[0]!;
+    release = nextReleaseTimes({
+      now,
+      hoursUtc: scanSettings.releaseHoursUtc,
+      count: 1,
+      minLeadMinutes: 0,
+    })[0]!;
   }
   if (!mongoose.isValidObjectId(id)) throw await notFoundOrNotAllowed(id);
   // A business that opted out or was claimed since the lot was made is not offered (REV-232 review)
-  const draft = await Lot.findOne({ _id: id, status: { $in: [...LOT_ADMIN_OPENABLE] } }, { businessId: 1 }).lean().exec();
+  const draft = await Lot.findOne(
+    { _id: id, status: { $in: [...LOT_ADMIN_OPENABLE] } },
+    { businessId: 1 },
+  )
+    .lean()
+    .exec();
   if (draft) {
-    const business = await Business.findById(draft.businessId, { optedOutAt: 1, contactHold: 1 }).lean().exec();
+    const business = await Business.findById(draft.businessId, { optedOutAt: 1, contactHold: 1 })
+      .lean()
+      .exec();
     const held = business?.contactHold && business.contactHold.cooldownUntil.getTime() > Date.now();
     if (!business || business.optedOutAt || held) {
-      throw new AppError(409, 'LOT_NOT_ELIGIBLE', 'The business is opted out, held by a studio or in cooldown');
+      throw new AppError(
+        409,
+        'LOT_NOT_ELIGIBLE',
+        'The business is opted out, held by a studio or in cooldown',
+      );
     }
   }
   const lot = await transitionLot(id, 'OPEN', {
@@ -180,7 +251,10 @@ export async function openLot(id: string, releaseAt?: string) {
 /** Any live lot to WITHDRAWN (reason `admin`) */
 export async function withdrawLot(id: string) {
   if (!mongoose.isValidObjectId(id)) throw await notFoundOrNotAllowed(id);
-  const lot = await transitionLot(id, 'WITHDRAWN', { allowedFrom: lotStatusesInto('WITHDRAWN'), set: { withdrawReason: 'admin' } });
+  const lot = await transitionLot(id, 'WITHDRAWN', {
+    allowedFrom: lotStatusesInto('WITHDRAWN'),
+    set: { withdrawReason: 'admin' },
+  });
   if (!lot) throw await notFoundOrNotAllowed(id);
   return lot;
 }
@@ -203,7 +277,15 @@ export async function listLots(query: { status?: LotStatus; page: number; limit:
       ? { ...lot, currentPriceCents: currentPriceOfLot(lot, now) }
       : lot,
   );
-  return { data: rows, pagination: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
+  return {
+    data: rows,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.ceil(total / query.limit),
+    },
+  };
 }
 
 // REV-233: masked listings for studios
@@ -277,5 +359,10 @@ export async function listMaskedLotsForStudio(
   if (parsed.some((p) => !p.success)) {
     throw new AppError(500, 'INTERNAL', 'The listing could not be produced');
   }
-  return { items: parsed.map((p) => p.data as IMaskedLot), total, page: query.page, limit: query.limit };
+  return {
+    items: parsed.map((p) => p.data as IMaskedLot),
+    total,
+    page: query.page,
+    limit: query.limit,
+  };
 }

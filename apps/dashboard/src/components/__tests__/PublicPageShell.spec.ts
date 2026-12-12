@@ -17,7 +17,11 @@ describe('PublicPageShell (REV-259)', () => {
   let root: Root;
 
   beforeEach(() => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
     useLanguageStore.setState({ language: 'en' });
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -35,7 +39,11 @@ describe('PublicPageShell (REV-259)', () => {
         React.createElement(
           ThemeProvider,
           { theme: getTheme('light') },
-          React.createElement(PublicPageShell, { title: props.title ?? 'A title', focusKey: props.focusKey, wide: props.wide }, React.createElement('p', null, 'body text')),
+          React.createElement(
+            PublicPageShell,
+            { title: props.title ?? 'A title', focusKey: props.focusKey, wide: props.wide },
+            React.createElement('p', null, 'body text'),
+          ),
         ),
       );
     });

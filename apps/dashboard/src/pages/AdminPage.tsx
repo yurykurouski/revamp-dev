@@ -23,15 +23,28 @@ export const AdminPage: React.FC = () => {
         <Typography variant="h5" component="h1">
           {t('admin.title')}
         </Typography>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {t('admin.subtitle')}
         </Typography>
       </Box>
-      <Tabs value={tab} onChange={(_event, value: AdminTab) => setTab(value)} aria-label={t('admin.tabs.label')}>
+      <Tabs
+        value={tab}
+        onChange={(_event, value: AdminTab) => setTab(value)}
+        aria-label={t('admin.tabs.label')}
+      >
         {TABS.map((name) => (
-          <Tab key={name} value={name} label={t(`admin.tabs.${name}`)} id={`admin-tab-${name}`} aria-controls={`admin-panel-${name}`} />
+          <Tab
+            key={name}
+            value={name}
+            label={t(`admin.tabs.${name}`)}
+            id={`admin-tab-${name}`}
+            aria-controls={`admin-panel-${name}`}
+          />
         ))}
       </Tabs>
       <Box role="tabpanel" id={`admin-panel-${tab}`} aria-labelledby={`admin-tab-${tab}`}>

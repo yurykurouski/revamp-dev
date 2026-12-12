@@ -24,11 +24,16 @@ export const LEAD_STATUS_STAGE: Readonly<Record<LeadStatus, Stage>> = {
 
 /** The lead's Kanban column; undefined for a status the dashboard does not know */
 export const leadStage = (status: string): Stage | undefined =>
-  (LEAD_STATUSES as readonly string[]).includes(status) ? LEAD_STATUS_STAGE[status as LeadStatus] : undefined;
+  (LEAD_STATUSES as readonly string[]).includes(status)
+    ? LEAD_STATUS_STAGE[status as LeadStatus]
+    : undefined;
 
 /** The leads of each Kanban column, in their original order; a lead with an unknown status is in none */
 export function groupLeadsByStage(leads: ReadonlyArray<ILeadItem>): Record<Stage, ILeadItem[]> {
-  const groups = Object.fromEntries(STAGES.map((stage) => [stage, [] as ILeadItem[]])) as Record<Stage, ILeadItem[]>;
+  const groups = Object.fromEntries(STAGES.map((stage) => [stage, [] as ILeadItem[]])) as Record<
+    Stage,
+    ILeadItem[]
+  >;
   for (const lead of leads) {
     const stage = leadStage(lead.status);
     if (stage) groups[stage].push(lead);
@@ -37,7 +42,8 @@ export function groupLeadsByStage(leads: ReadonlyArray<ILeadItem>): Record<Stage
 }
 
 /** MUI palette color of a status chip */
-export type StatusChipColor = 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning';
+export type StatusChipColor =
+  'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning';
 
 /** The chip color of every lead status, shared by the table and the review queue (REV-62, REV-79) */
 export const LEAD_STATUS_CHIP_COLOR: Readonly<Record<LeadStatus, StatusChipColor>> = {
@@ -87,7 +93,9 @@ export const LEAD_STATUS_BUCKET: Readonly<Record<LeadStatus, LeadBucket>> = {
 
 /** The lead's bucket; undefined for a status the dashboard does not know */
 export const leadBucket = (status: string): LeadBucket | undefined =>
-  (LEAD_STATUSES as readonly string[]).includes(status) ? LEAD_STATUS_BUCKET[status as LeadStatus] : undefined;
+  (LEAD_STATUSES as readonly string[]).includes(status)
+    ? LEAD_STATUS_BUCKET[status as LeadStatus]
+    : undefined;
 
 /** Whether a lead with this status passes the bucket filter */
 export const matchesBucket = (status: string, bucket: BucketFilter): boolean =>

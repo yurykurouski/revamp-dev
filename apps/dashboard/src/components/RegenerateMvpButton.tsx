@@ -18,7 +18,10 @@ interface RegenerateMvpButtonProps {
  * that already has an MVP; the lead returns to review, and no outreach is ever sent from here.
  * The operator picks the provider/model for the new version (REV-32).
  */
-export const RegenerateMvpButton: React.FC<RegenerateMvpButtonProps> = ({ lead, variant = 'icon' }) => {
+export const RegenerateMvpButton: React.FC<RegenerateMvpButtonProps> = ({
+  lead,
+  variant = 'icon',
+}) => {
   const { t } = useTranslation();
   const { canWrite } = usePermissions();
   const generateMvpMutation = useGenerateMvpMutation();
@@ -27,7 +30,8 @@ export const RegenerateMvpButton: React.FC<RegenerateMvpButtonProps> = ({ lead, 
 
   if (!canRegenerateMvp(lead.status)) return null;
 
-  const isPending = generateMvpMutation.isPending && generateMvpMutation.variables?.leadId === lead.id;
+  const isPending =
+    generateMvpMutation.isPending && generateMvpMutation.variables?.leadId === lead.id;
 
   const handleConfirm = (choice: MvpGenerationChoice) => {
     setConfirmOpen(false);

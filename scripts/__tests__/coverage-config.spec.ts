@@ -19,18 +19,24 @@ const coverage = (config.test?.coverage ?? {}) as {
 const workspaces = ['apps', 'packages'].flatMap((dir) =>
   fs
     .readdirSync(path.join(rootDir, dir), { withFileTypes: true })
-    .filter((e) => e.isDirectory() && fs.existsSync(path.join(rootDir, dir, e.name, 'package.json')))
+    .filter(
+      (e) => e.isDirectory() && fs.existsSync(path.join(rootDir, dir, e.name, 'package.json')),
+    )
     .map((e) => `${dir}/${e.name}`),
 );
 
 describe('coverage configuration (REV-179)', () => {
   it('uses the v8 provider and writes a text summary, an HTML report and a JSON summary', () => {
     expect(coverage.provider).toBe('v8');
-    expect(coverage.reporter).toEqual(expect.arrayContaining(['text-summary', 'html', 'json-summary']));
+    expect(coverage.reporter).toEqual(
+      expect.arrayContaining(['text-summary', 'html', 'json-summary']),
+    );
   });
 
   it('counts every source file, so a file no test imports shows as uncovered', () => {
-    expect(coverage.include).toEqual(expect.arrayContaining(['apps/*/src/**', 'packages/*/src/**']));
+    expect(coverage.include).toEqual(
+      expect.arrayContaining(['apps/*/src/**', 'packages/*/src/**']),
+    );
   });
 
   it('keeps each exclusion to test files, type declarations and test-only helpers', () => {
@@ -67,6 +73,8 @@ describe('coverage configuration (REV-179)', () => {
   it('ignores the coverage output in git, ESLint and the Docker context', () => {
     expect(fs.readFileSync(path.join(rootDir, '.gitignore'), 'utf-8')).toMatch(/^coverage\/?$/m);
     expect(fs.readFileSync(path.join(rootDir, '.dockerignore'), 'utf-8')).toMatch(/coverage/);
-    expect(fs.readFileSync(path.join(rootDir, 'eslint.config.js'), 'utf-8')).toContain('**/coverage/**');
+    expect(fs.readFileSync(path.join(rootDir, 'eslint.config.js'), 'utf-8')).toContain(
+      '**/coverage/**',
+    );
   });
 });

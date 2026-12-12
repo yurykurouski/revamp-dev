@@ -39,7 +39,9 @@ export const MvpGenerationFailure: React.FC<MvpGenerationFailureProps> = ({ lead
         sx={{ textAlign: 'left', alignItems: 'flex-start' }}
       >
         <AlertTitle sx={{ fontWeight: 700 }}>{t('mvpFailure.title')}</AlertTitle>
-        <Typography variant="body2">{String(t(text.key as never, text.values as never))}</Typography>
+        <Typography variant="body2">
+          {String(t(text.key as never, text.values as never))}
+        </Typography>
         {/* A viewer reads the reason but cannot regenerate (REV-207) */}
         {canWrite && (
           <Box

@@ -70,7 +70,10 @@ describe('checkDocker', () => {
     const run = (_cmd: string, args: string[], options?: { timeout?: number }) => {
       calls.push(options);
       if (args[0] !== 'info') return { status: 0 };
-      return { status: null, error: Object.assign(new Error('spawnSync docker ETIMEDOUT'), { code: 'ETIMEDOUT' }) };
+      return {
+        status: null,
+        error: Object.assign(new Error('spawnSync docker ETIMEDOUT'), { code: 'ETIMEDOUT' }),
+      };
     };
     expect(() => checkDocker(run)).toThrow(/did not answer within 20 s/);
     expect(calls).toContainEqual({ timeout: 20000 });
@@ -79,13 +82,19 @@ describe('checkDocker', () => {
   it("passes the daemon's own error on in the hint", () => {
     const run = (cmd: string, args: string[]) =>
       args[0] === 'info'
-        ? { status: 1, stderr: 'Server:\nERROR: Error response from daemon: Docker Desktop is unable to start\n' }
+        ? {
+            status: 1,
+            stderr:
+              'Server:\nERROR: Error response from daemon: Docker Desktop is unable to start\n',
+          }
         : { status: 0 };
     try {
       checkDocker(run);
       expect.unreachable();
     } catch (error: any) {
-      expect(error.hint).toContain('Docker says: ERROR: Error response from daemon: Docker Desktop is unable to start');
+      expect(error.hint).toContain(
+        'Docker says: ERROR: Error response from daemon: Docker Desktop is unable to start',
+      );
       expect(error.hint).toContain('restart');
     }
   });
@@ -124,7 +133,9 @@ describe('parseEnv', () => {
 
 describe('llmAdvice', () => {
   it('lists the providers with a key, then the CLI, with no warning', () => {
-    expect(llmAdvice({ ANTHROPIC_API_KEY: 'sk', OPENAI_API_KEY: '', GEMINI_API_KEY: 'g' }, true)).toEqual({
+    expect(
+      llmAdvice({ ANTHROPIC_API_KEY: 'sk', OPENAI_API_KEY: '', GEMINI_API_KEY: 'g' }, true),
+    ).toEqual({
       providers: ['anthropic', 'gemini', 'claude-cli'],
       warnings: [],
     });
@@ -169,7 +180,10 @@ describe('file helpers', () => {
     expect(fs.readFileSync(path.join(root, '.env'), 'utf8')).toBe('PORT=5000\n');
   });
 
-  const writePackage = (name: string, { built, srcAge, distAge }: { built: boolean; srcAge: number; distAge: number }) => {
+  const writePackage = (
+    name: string,
+    { built, srcAge, distAge }: { built: boolean; srcAge: number; distAge: number },
+  ) => {
     const dir = path.join(root, 'packages', name);
     fs.mkdirSync(path.join(dir, 'src', 'nested'), { recursive: true });
     const src = path.join(dir, 'src', 'nested', 'index.ts');
@@ -215,7 +229,9 @@ describe('prefixLines', () => {
 
 describe('appPrefix', () => {
   it('pads every app name to the same width', () => {
-    const plain = APPS.map((app: (typeof APPS)[number]) => appPrefix(app).replace(/\x1b\[[0-9;]*m/g, ''));
+    const plain = APPS.map((app: (typeof APPS)[number]) =>
+      appPrefix(app).replace(/\x1b\[[0-9;]*m/g, ''),
+    );
     expect(plain).toEqual(['[api      ]', '[workers  ]', '[dashboard]']);
   });
 });
@@ -298,7 +314,10 @@ describe('MongoDB users in .env (REV-198)', () => {
   });
 
   it('keeps existing passwords', () => {
-    fs.writeFileSync(envFile(), 'MONGODB_URI=mongodb://localhost:27017/revamp\nMONGO_APP_PASSWORD=keep\n');
+    fs.writeFileSync(
+      envFile(),
+      'MONGODB_URI=mongodb://localhost:27017/revamp\nMONGO_APP_PASSWORD=keep\n',
+    );
     const result = stack.ensureMongoSecrets(root, () => 'generated');
     expect(result.added).not.toContain('MONGO_APP_PASSWORD');
     expect(readEnv().MONGO_APP_PASSWORD).toBe('keep');
@@ -328,9 +347,22 @@ describe('ensureMongoReady (REV-198)', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].cmd).toBe('docker');
     expect(calls[0].args).toEqual([
-      'compose', 'exec', '-T',
-      '-e', 'MONGO_ROOT_PASSWORD', '-e', 'MONGO_APP_PASSWORD', '-e', 'MONGO_READ_PASSWORD', '-e', 'MONGO_ADMIN_PASSWORD',
-      'mongo', 'mongosh', '--quiet', '--norc', '/revamp-scripts/ensure-ready.js',
+      'compose',
+      'exec',
+      '-T',
+      '-e',
+      'MONGO_ROOT_PASSWORD',
+      '-e',
+      'MONGO_APP_PASSWORD',
+      '-e',
+      'MONGO_READ_PASSWORD',
+      '-e',
+      'MONGO_ADMIN_PASSWORD',
+      'mongo',
+      'mongosh',
+      '--quiet',
+      '--norc',
+      '/revamp-scripts/ensure-ready.js',
     ]);
     for (const arg of calls[0].args) {
       expect(arg).not.toContain('=');
@@ -428,7 +460,9 @@ describe('ensureJwtSecret (REV-206)', () => {
   it('generates a secret of at least 32 characters by default', () => {
     fs.writeFileSync(envFile(), '');
     stack.ensureJwtSecret(root);
-    expect(stack.parseEnv(fs.readFileSync(envFile(), 'utf8')).JWT_SECRET.length).toBeGreaterThanOrEqual(32);
+    expect(
+      stack.parseEnv(fs.readFileSync(envFile(), 'utf8')).JWT_SECRET.length,
+    ).toBeGreaterThanOrEqual(32);
   });
 });
 
@@ -445,10 +479,19 @@ describe('ensureStackSecrets (REV-218)', () => {
   it('fills the empty lines copied from .env.example, without a second line', () => {
     fs.writeFileSync(envFile(), 'STACK_S3_ACCESS_KEY=\nSTACK_S3_SECRET_KEY=\nPORT=4000\n');
     let n = 0;
-    expect(stack.ensureStackSecrets(root, () => `v${++n}`)).toEqual(['STACK_S3_ACCESS_KEY', 'STACK_S3_SECRET_KEY', 'STACK_GRAFANA_ADMIN_PASSWORD']);
+    expect(stack.ensureStackSecrets(root, () => `v${++n}`)).toEqual([
+      'STACK_S3_ACCESS_KEY',
+      'STACK_S3_SECRET_KEY',
+      'STACK_GRAFANA_ADMIN_PASSWORD',
+    ]);
     const text = fs.readFileSync(envFile(), 'utf8');
     expect(text.match(/^STACK_S3_ACCESS_KEY=/gm)).toHaveLength(1);
-    expect(stack.parseEnv(text)).toMatchObject({ STACK_S3_ACCESS_KEY: 'v1', STACK_S3_SECRET_KEY: 'v2', STACK_GRAFANA_ADMIN_PASSWORD: 'v3', PORT: '4000' });
+    expect(stack.parseEnv(text)).toMatchObject({
+      STACK_S3_ACCESS_KEY: 'v1',
+      STACK_S3_SECRET_KEY: 'v2',
+      STACK_GRAFANA_ADMIN_PASSWORD: 'v3',
+      PORT: '4000',
+    });
   });
 
   it('appends the values when .env has no such lines', () => {
@@ -460,7 +503,10 @@ describe('ensureStackSecrets (REV-218)', () => {
   });
 
   it('keeps existing values and leaves the file untouched', () => {
-    fs.writeFileSync(envFile(), 'STACK_S3_ACCESS_KEY=keep1\nSTACK_S3_SECRET_KEY=keep2\nSTACK_GRAFANA_ADMIN_PASSWORD=keep3\n');
+    fs.writeFileSync(
+      envFile(),
+      'STACK_S3_ACCESS_KEY=keep1\nSTACK_S3_SECRET_KEY=keep2\nSTACK_GRAFANA_ADMIN_PASSWORD=keep3\n',
+    );
     const before = fs.readFileSync(envFile(), 'utf8');
     expect(stack.ensureStackSecrets(root, () => 'never')).toEqual([]);
     expect(fs.readFileSync(envFile(), 'utf8')).toBe(before);
@@ -477,7 +523,11 @@ describe('ensureStackSecrets (REV-218)', () => {
   it('adds the Grafana admin password (REV-269) to an .env that has the MinIO values, and keeps those', () => {
     fs.writeFileSync(envFile(), 'STACK_S3_ACCESS_KEY=a1\nSTACK_S3_SECRET_KEY=b2\n');
     expect(stack.ensureStackSecrets(root, () => 'gen')).toEqual(['STACK_GRAFANA_ADMIN_PASSWORD']);
-    expect(stack.parseEnv(fs.readFileSync(envFile(), 'utf8'))).toMatchObject({ STACK_S3_ACCESS_KEY: 'a1', STACK_S3_SECRET_KEY: 'b2', STACK_GRAFANA_ADMIN_PASSWORD: 'gen' });
+    expect(stack.parseEnv(fs.readFileSync(envFile(), 'utf8'))).toMatchObject({
+      STACK_S3_ACCESS_KEY: 'a1',
+      STACK_S3_SECRET_KEY: 'b2',
+      STACK_GRAFANA_ADMIN_PASSWORD: 'gen',
+    });
   });
 
   it('generates a Grafana admin password of 24 random bytes (32 base64url characters)', () => {
@@ -506,20 +556,35 @@ describe('writeStackSecretFiles (REV-220)', () => {
   afterEach(() => {
     fs.rmSync(root, { recursive: true, force: true });
   });
-  const env = { JWT_SECRET: 'j'.repeat(40), MONGO_APP_PASSWORD: 'p@ss/word+1', STACK_S3_SECRET_KEY: 's3-secret' };
+  const env = {
+    JWT_SECRET: 'j'.repeat(40),
+    MONGO_APP_PASSWORD: 'p@ss/word+1',
+    STACK_S3_SECRET_KEY: 's3-secret',
+  };
 
   it('writes the three secret files with the values the containers expect', () => {
-    expect(stack.writeStackSecretFiles(root, env)).toEqual(['jwt_secret', 'mongodb_uri', 's3_secret_key']);
+    expect(stack.writeStackSecretFiles(root, env)).toEqual([
+      'jwt_secret',
+      'mongodb_uri',
+      's3_secret_key',
+    ]);
     const read = (name: string) => fs.readFileSync(path.join(root, '.stack-secrets', name), 'utf8');
     expect(read('jwt_secret')).toBe(`${'j'.repeat(40)}\n`);
     expect(read('s3_secret_key')).toBe('s3-secret\n');
     // The password is URL-encoded and the URI points at the mongo container with the replica set options
-    expect(read('mongodb_uri')).toBe('mongodb://revamp_app:p%40ss%2Fword%2B1@mongo:27017/revamp?authSource=admin&replicaSet=rs0&directConnection=true\n');
+    expect(read('mongodb_uri')).toBe(
+      'mongodb://revamp_app:p%40ss%2Fword%2B1@mongo:27017/revamp?authSource=admin&replicaSet=rs0&directConnection=true\n',
+    );
   });
 
   it('writes grafana_admin_password (REV-269) when .env has the password, with the same content', () => {
     const withGrafana = { ...env, STACK_GRAFANA_ADMIN_PASSWORD: 'graf-pass' };
-    expect(stack.writeStackSecretFiles(root, withGrafana)).toEqual(['jwt_secret', 'mongodb_uri', 's3_secret_key', 'grafana_admin_password']);
+    expect(stack.writeStackSecretFiles(root, withGrafana)).toEqual([
+      'jwt_secret',
+      'mongodb_uri',
+      's3_secret_key',
+      'grafana_admin_password',
+    ]);
     const file = path.join(root, '.stack-secrets', 'grafana_admin_password');
     expect(fs.readFileSync(file, 'utf8')).toBe('graf-pass\n');
     // Same mode as the other secret files: the Grafana user (472) reads the bind mount as it is
@@ -530,11 +595,15 @@ describe('writeStackSecretFiles (REV-220)', () => {
     stack.writeStackSecretFiles(root, env);
     stack.writeStackSecretFiles(root, { ...env, STACK_S3_SECRET_KEY: 'rotated' });
     expect(fs.statSync(path.join(root, '.stack-secrets')).mode & 0o777).toBe(0o700);
-    expect(fs.readFileSync(path.join(root, '.stack-secrets', 's3_secret_key'), 'utf8')).toBe('rotated\n');
+    expect(fs.readFileSync(path.join(root, '.stack-secrets', 's3_secret_key'), 'utf8')).toBe(
+      'rotated\n',
+    );
   });
 
   it('refuses to write a file for a missing value', () => {
-    expect(() => stack.writeStackSecretFiles(root, { ...env, JWT_SECRET: '' })).toThrow('Cannot write the jwt_secret secret.');
+    expect(() => stack.writeStackSecretFiles(root, { ...env, JWT_SECRET: '' })).toThrow(
+      'Cannot write the jwt_secret secret.',
+    );
     expect(fs.existsSync(path.join(root, '.stack-secrets'))).toBe(false);
   });
 });

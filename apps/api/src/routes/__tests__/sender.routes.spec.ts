@@ -14,15 +14,31 @@ import { setMemberRole } from './authed-request.js';
 
 // REV-221: the studio sender on a real MongoDB. The role comes from the mocked membership lookup, so one owner token can
 // act as owner, operator or viewer; the queues are mocked and nothing reaches Redis or a worker.
-vi.mock('../../services/membership.service.js', async () => (await import('./authed-request.js')).membershipServiceMock());
+vi.mock('../../services/membership.service.js', async () =>
+  (await import('./authed-request.js')).membershipServiceMock(),
+);
 vi.mock('../../queues/audit.queue.js', () => ({ addAuditJob: vi.fn(), auditQueue: {} }));
 vi.mock('../../queues/ai.queue.js', () => ({ addAiGenerationJob: vi.fn(), aiGenerationQueue: {} }));
 vi.mock('../../queues/deploy.queue.js', () => ({ deployQueue: {} }));
-vi.mock('../../queues/email.queue.js', () => ({ addEmailDispatchJob: vi.fn(), calculateDispatchDelay: vi.fn(), emailQueue: {} }));
+vi.mock('../../queues/email.queue.js', () => ({
+  addEmailDispatchJob: vi.fn(),
+  calculateDispatchDelay: vi.fn(),
+  emailQueue: {},
+}));
 vi.mock('../../queues/email-test.queue.js', () => ({ sendTestEmailJob: vi.fn() }));
-vi.mock('../../queues/mvp-page.queue.js', () => ({ runMvpPageJob: vi.fn(), MVP_PAGE_CHANGE_WAIT_MS: 1, MVP_PAGE_PUBLISH_WAIT_MS: 1 }));
-vi.mock('../../queues/discovery.queue.js', () => ({ addDiscoveryJob: vi.fn(), getDiscoveryJob: vi.fn(), discoveryQueue: {} }));
-vi.mock('../../queues/connection.js', () => ({ redisConnection: { status: 'ready', get: vi.fn(), disconnect: vi.fn() } }));
+vi.mock('../../queues/mvp-page.queue.js', () => ({
+  runMvpPageJob: vi.fn(),
+  MVP_PAGE_CHANGE_WAIT_MS: 1,
+  MVP_PAGE_PUBLISH_WAIT_MS: 1,
+}));
+vi.mock('../../queues/discovery.queue.js', () => ({
+  addDiscoveryJob: vi.fn(),
+  getDiscoveryJob: vi.fn(),
+  discoveryQueue: {},
+}));
+vi.mock('../../queues/connection.js', () => ({
+  redisConnection: { status: 'ready', get: vi.fn(), disconnect: vi.fn() },
+}));
 
 const PREFIX = env.API_PREFIX;
 let mongo: MongoMemoryReplSet;
@@ -38,11 +54,16 @@ async function studio(name: string) {
     organizationName: name,
   });
   const id = String(organization._id);
-  return { id, token: signSessionToken({ userId: String(user._id), organizationId: id, role: 'owner' }) };
+  return {
+    id,
+    token: signSessionToken({ userId: String(user._id), organizationId: id, role: 'owner' }),
+  };
 }
 const as = (s: { token: string }) => ({
-  get: (url: string) => request(server).get(`${PREFIX}${url}`).set('Authorization', `Bearer ${s.token}`),
-  put: (url: string) => request(server).put(`${PREFIX}${url}`).set('Authorization', `Bearer ${s.token}`),
+  get: (url: string) =>
+    request(server).get(`${PREFIX}${url}`).set('Authorization', `Bearer ${s.token}`),
+  put: (url: string) =>
+    request(server).put(`${PREFIX}${url}`).set('Authorization', `Bearer ${s.token}`),
 });
 
 beforeAll(async () => {
@@ -73,15 +94,28 @@ describe('studio sender routes (REV-221)', () => {
   });
 
   it("the owner's PUT stores the sender, and a viewer reads it", async () => {
-    const put = await as(A).put('/organization/sender').send({ name: ' Studio A ', address: 'Hello@Studio-A.test' });
+    const put = await as(A)
+      .put('/organization/sender')
+      .send({ name: ' Studio A ', address: 'Hello@Studio-A.test' });
     expect(put.status).toBe(200);
-    expect(put.body.data).toEqual({ configured: true, name: 'Studio A', address: 'hello@studio-a.test' });
-    expect((await Organization.findById(A.id).lean())?.sender).toEqual({ name: 'Studio A', address: 'hello@studio-a.test' });
+    expect(put.body.data).toEqual({
+      configured: true,
+      name: 'Studio A',
+      address: 'hello@studio-a.test',
+    });
+    expect((await Organization.findById(A.id).lean())?.sender).toEqual({
+      name: 'Studio A',
+      address: 'hello@studio-a.test',
+    });
 
     setMemberRole('viewer');
     const get = await as(A).get('/outreach/sender');
     expect(get.status).toBe(200);
-    expect(get.body.data).toEqual({ configured: true, name: 'Studio A', address: 'hello@studio-a.test' });
+    expect(get.body.data).toEqual({
+      configured: true,
+      name: 'Studio A',
+      address: 'hello@studio-a.test',
+    });
   });
 
   it('an invalid address is 400 and writes nothing', async () => {
@@ -93,7 +127,9 @@ describe('studio sender routes (REV-221)', () => {
   it('an operator and a viewer get 403 and nothing is written', async () => {
     for (const role of ['operator', 'viewer'] as const) {
       setMemberRole(role);
-      const res = await as(A).put('/organization/sender').send({ name: 'Mallory', address: 'm@evil.test' });
+      const res = await as(A)
+        .put('/organization/sender')
+        .send({ name: 'Mallory', address: 'm@evil.test' });
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('FORBIDDEN');
     }
@@ -109,14 +145,22 @@ describe('studio sender routes (REV-221)', () => {
   });
 
   it('a body that names an organization cannot move the write to another studio', async () => {
-    await as(B).put('/organization/sender').send({ name: 'Studio B', address: 'b@studio-b.test', organizationId: A.id, _id: A.id });
+    await as(B)
+      .put('/organization/sender')
+      .send({ name: 'Studio B', address: 'b@studio-b.test', organizationId: A.id, _id: A.id });
     expect((await Organization.findById(A.id).lean())?.sender).toBeUndefined();
     expect((await Organization.findById(B.id).lean())?.sender?.address).toBe('b@studio-b.test');
   });
 
   it('requireSender refuses a studio without a sender with 409 SENDER_NOT_CONFIGURED and returns one that has it', async () => {
-    await expect(requireSender(A.id)).rejects.toMatchObject({ statusCode: 409, code: 'SENDER_NOT_CONFIGURED' });
+    await expect(requireSender(A.id)).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'SENDER_NOT_CONFIGURED',
+    });
     await as(A).put('/organization/sender').send({ name: 'Studio A', address: 'a@studio-a.test' });
-    await expect(requireSender(A.id)).resolves.toEqual({ name: 'Studio A', address: 'a@studio-a.test' });
+    await expect(requireSender(A.id)).resolves.toEqual({
+      name: 'Studio A',
+      address: 'a@studio-a.test',
+    });
   });
 });

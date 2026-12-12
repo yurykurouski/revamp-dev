@@ -204,7 +204,10 @@ describe('Zustand Dashboard Stores', () => {
 
     describe('verdict filter and sort (REV-98)', () => {
       it('should start with every candidate shown, best first', () => {
-        expect(useDiscoveryStore.getState()).toMatchObject({ assessmentFilter: 'all', sortByAssessment: true });
+        expect(useDiscoveryStore.getState()).toMatchObject({
+          assessmentFilter: 'all',
+          sortByAssessment: true,
+        });
       });
 
       it('should change the filter and the sort, and keep them while the drawer is closed', () => {
@@ -214,7 +217,10 @@ describe('Zustand Dashboard Stores', () => {
         s.setSortByAssessment(false);
         s.close();
         s.open();
-        expect(useDiscoveryStore.getState()).toMatchObject({ assessmentFilter: 'poor', sortByAssessment: false });
+        expect(useDiscoveryStore.getState()).toMatchObject({
+          assessmentFilter: 'poor',
+          sortByAssessment: false,
+        });
       });
 
       it('should reset them for a new job and on a new search', () => {
@@ -222,11 +228,17 @@ describe('Zustand Dashboard Stores', () => {
         s.setAssessmentFilter('good');
         s.setSortByAssessment(false);
         s.setActiveJob('disc-8');
-        expect(useDiscoveryStore.getState()).toMatchObject({ assessmentFilter: 'all', sortByAssessment: true });
+        expect(useDiscoveryStore.getState()).toMatchObject({
+          assessmentFilter: 'all',
+          sortByAssessment: true,
+        });
 
         s.setAssessmentFilter('failed');
         s.startNewSearch();
-        expect(useDiscoveryStore.getState()).toMatchObject({ assessmentFilter: 'all', sortByAssessment: true });
+        expect(useDiscoveryStore.getState()).toMatchObject({
+          assessmentFilter: 'all',
+          sortByAssessment: true,
+        });
       });
 
       it('should keep them when moving between Review and Import', () => {
@@ -275,7 +287,10 @@ describe('Zustand Dashboard Stores', () => {
       expect(useDiscoveryStore.getState().resultsSeen).toBe(true);
       // Closing the drawer keeps the job and the seen flag
       useDiscoveryStore.getState().close();
-      expect(useDiscoveryStore.getState()).toMatchObject({ activeJobId: 'disc-7', resultsSeen: true });
+      expect(useDiscoveryStore.getState()).toMatchObject({
+        activeJobId: 'disc-7',
+        resultsSeen: true,
+      });
     });
 
     it('should reset the seen flag for a new job and on a new search (REV-40)', () => {
@@ -292,7 +307,10 @@ describe('Zustand Dashboard Stores', () => {
     it('should record a background job as notified without opening the drawer (REV-41)', () => {
       useDiscoveryStore.getState().setActiveJob('disc-7');
       useDiscoveryStore.getState().markJobNotified('disc-7');
-      expect(useDiscoveryStore.getState()).toMatchObject({ isOpen: false, notifiedJobId: 'disc-7' });
+      expect(useDiscoveryStore.getState()).toMatchObject({
+        isOpen: false,
+        notifiedJobId: 'disc-7',
+      });
     });
 
     it('should ignore a notification for a job that is no longer active (REV-41)', () => {
@@ -360,7 +378,10 @@ describe('Zustand Dashboard Stores', () => {
         s.setActiveJob('disc-7');
         // "Run in background" closes the drawer; the job and its step stay
         s.close();
-        expect(useDiscoveryStore.getState()).toMatchObject({ isOpen: false, activeJobId: 'disc-7' });
+        expect(useDiscoveryStore.getState()).toMatchObject({
+          isOpen: false,
+          activeJobId: 'disc-7',
+        });
         s.open();
         expect(step()).toBe('review');
 

@@ -9,12 +9,17 @@ export async function desktopCapture(url: string | undefined): Promise<Buffer | 
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(CAPTURE_TIMEOUT_MS) });
     if (!res.ok) {
-      console.warn(`[DesktopCapture] The desktop capture was not loaded (HTTP ${res.status}); generating without it`);
+      console.warn(
+        `[DesktopCapture] The desktop capture was not loaded (HTTP ${res.status}); generating without it`,
+      );
       return undefined;
     }
     return Buffer.from(await res.arrayBuffer());
   } catch (error) {
-    console.warn('[DesktopCapture] The desktop capture was not loaded; generating without it:', error);
+    console.warn(
+      '[DesktopCapture] The desktop capture was not loaded; generating without it:',
+      error,
+    );
     return undefined;
   }
 }

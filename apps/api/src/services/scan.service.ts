@@ -1,6 +1,16 @@
-import { SCAN_QUEUE_ERROR, ScanError, failScan, requestScan, type IPlatformScanDocument } from '@revamp/db';
+import {
+  SCAN_QUEUE_ERROR,
+  ScanError,
+  failScan,
+  requestScan,
+  type IPlatformScanDocument,
+} from '@revamp/db';
 import type { NicheType } from '@revamp/shared-types';
-import { normalizeCityKey, type AdminScansQuerySchema, type CreateScanInput } from '@revamp/validation';
+import {
+  normalizeCityKey,
+  type AdminScansQuerySchema,
+  type CreateScanInput,
+} from '@revamp/validation';
 import type { z } from 'zod';
 import { scanSettings } from '../config/env.js';
 import { demandFor } from '../data/interest-demand.js';
@@ -43,7 +53,17 @@ export async function maybeTriggerDemandScan(
   if (studios < scanSettings.demandThreshold) return null;
   let scan: IPlatformScanDocument;
   try {
-    scan = await requestScan({ niche, city, cityKey, trigger: 'demand', demandStudios: studios, now: new Date(), repeatDays: scanSettings.repeatDays, failedBackoffHours: scanSettings.failedBackoffHours, staleMinutes: scanSettings.staleMinutes });
+    scan = await requestScan({
+      niche,
+      city,
+      cityKey,
+      trigger: 'demand',
+      demandStudios: studios,
+      now: new Date(),
+      repeatDays: scanSettings.repeatDays,
+      failedBackoffHours: scanSettings.failedBackoffHours,
+      staleMinutes: scanSettings.staleMinutes,
+    });
   } catch (error) {
     if (error instanceof ScanError) return null;
     throw error;
@@ -58,10 +78,15 @@ const pending = new Set<Promise<unknown>>();
  * Runs the demand trigger without holding the studio's request: the interest is already saved and its answer does not
  * depend on a scan, so an error here is logged and never reaches the studio.
  */
-export function triggerDemandScanInBackground(niche: NicheType, cityKey: string, city: string): void {
+export function triggerDemandScanInBackground(
+  niche: NicheType,
+  cityKey: string,
+  city: string,
+): void {
   const run = maybeTriggerDemandScan(niche, cityKey, city).then(
     () => undefined,
-    (error: unknown) => console.error(`[Scan] Demand check for ${niche} in "${city}" failed:`, error),
+    (error: unknown) =>
+      console.error(`[Scan] Demand check for ${niche} in "${city}" failed:`, error),
   );
   pending.add(run);
   void run.finally(() => pending.delete(run));
@@ -73,7 +98,11 @@ export async function settleScanTriggers(): Promise<void> {
 }
 
 /** A platform admin's scan of one niche and city: `409 SCAN_ALREADY_ACTIVE` while one runs, `503` when it cannot be queued */
-export async function requestAdminScan(input: CreateScanInput, adminUserId: string, timeoutMs: number = AUDIT_ENQUEUE_TIMEOUT_MS) {
+export async function requestAdminScan(
+  input: CreateScanInput,
+  adminUserId: string,
+  timeoutMs: number = AUDIT_ENQUEUE_TIMEOUT_MS,
+) {
   let scan: IPlatformScanDocument;
   try {
     scan = await requestScan({
@@ -88,13 +117,21 @@ export async function requestAdminScan(input: CreateScanInput, adminUserId: stri
       staleMinutes: scanSettings.staleMinutes,
     });
   } catch (error) {
-    if (error instanceof ScanError) throw new AppError(409, error.code, error.message, error.details ? { availableAt: error.details.availableAt.toISOString() } : undefined);
+    if (error instanceof ScanError)
+      throw new AppError(
+        409,
+        error.code,
+        error.message,
+        error.details ? { availableAt: error.details.availableAt.toISOString() } : undefined,
+      );
     throw error;
   }
   try {
     await queueScan(scan, timeoutMs);
   } catch {
-    throw new AppError(503, 'AUDIT_QUEUE_UNAVAILABLE', 'The scan could not be queued; try again', { scanId: String(scan._id) });
+    throw new AppError(503, 'AUDIT_QUEUE_UNAVAILABLE', 'The scan could not be queued; try again', {
+      scanId: String(scan._id),
+    });
   }
   return scan.toObject();
 }
@@ -110,5 +147,13 @@ export async function listScans(query: z.infer<typeof AdminScansQuerySchema>) {
       .exec(),
     PlatformScan.countDocuments(filter).exec(),
   ]);
-  return { data, pagination: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
+  return {
+    data,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.ceil(total / query.limit),
+    },
+  };
 }

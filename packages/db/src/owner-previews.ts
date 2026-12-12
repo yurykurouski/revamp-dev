@@ -1,5 +1,9 @@
 import type { QueryFilter, Types } from 'mongoose';
-import type { OwnerPreviewFailureCode, OwnerPreviewStatus, OwnerRequestStatus } from '@revamp/shared-types';
+import type {
+  OwnerPreviewFailureCode,
+  OwnerPreviewStatus,
+  OwnerRequestStatus,
+} from '@revamp/shared-types';
 import { OwnerRequest, type IOwnerRequestDocument } from './models/OwnerRequest.model.js';
 import { Lead } from './models/Lead.model.js';
 import { DEMO_SEED_TAG } from './demo-tag.js';
@@ -27,11 +31,20 @@ const ERROR_MESSAGE_MAX = 300;
 /** Sets `preview = QUEUED` once: only when the request has no preview, is in `requestStatuses` and is not past `expiresAt` */
 export async function queueOwnerPreview(
   requestId: RequestId,
-  opts: { requestStatuses: readonly OwnerRequestStatus[]; expirable: readonly OwnerRequestStatus[]; now?: Date },
+  opts: {
+    requestStatuses: readonly OwnerRequestStatus[];
+    expirable: readonly OwnerRequestStatus[];
+    now?: Date;
+  },
 ): Promise<IOwnerRequestDocument | null> {
   const now = opts.now ?? new Date();
   return OwnerRequest.findOneAndUpdate(
-    { _id: requestId, preview: { $exists: false }, status: { $in: [...opts.requestStatuses] }, ...liveRequest(now, opts.expirable) },
+    {
+      _id: requestId,
+      preview: { $exists: false },
+      status: { $in: [...opts.requestStatuses] },
+      ...liveRequest(now, opts.expirable),
+    },
     { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: now } } },
     { new: true },
   ).exec();
@@ -40,7 +53,13 @@ export async function queueOwnerPreview(
 /** The owner's retry: FAILED (a status of `into`) to QUEUED below `maxAttempts`; a `demo_data` failure never retries */
 export async function retryOwnerPreview(
   requestId: RequestId,
-  opts: { into: PreviewInto; requestStatuses: readonly OwnerRequestStatus[]; expirable: readonly OwnerRequestStatus[]; maxAttempts: number; now?: Date },
+  opts: {
+    into: PreviewInto;
+    requestStatuses: readonly OwnerRequestStatus[];
+    expirable: readonly OwnerRequestStatus[];
+    maxAttempts: number;
+    now?: Date;
+  },
 ): Promise<IOwnerRequestDocument | null> {
   const now = opts.now ?? new Date();
   return OwnerRequest.findOneAndUpdate(
@@ -52,7 +71,10 @@ export async function retryOwnerPreview(
       status: { $in: [...opts.requestStatuses] },
       ...liveRequest(now, opts.expirable),
     },
-    { $set: { 'preview.status': 'QUEUED', 'preview.queuedAt': now }, $unset: { 'preview.error': '', 'preview.waitingUntil': '' } },
+    {
+      $set: { 'preview.status': 'QUEUED', 'preview.queuedAt': now },
+      $unset: { 'preview.error': '', 'preview.waitingUntil': '' },
+    },
     { new: true },
   ).exec();
 }
@@ -60,12 +82,26 @@ export async function retryOwnerPreview(
 /** A run starts: to GENERATING, one more attempt */
 export async function claimOwnerPreview(
   requestId: RequestId,
-  opts: { into: PreviewInto; requestStatuses: readonly OwnerRequestStatus[]; expirable: readonly OwnerRequestStatus[]; now?: Date },
+  opts: {
+    into: PreviewInto;
+    requestStatuses: readonly OwnerRequestStatus[];
+    expirable: readonly OwnerRequestStatus[];
+    now?: Date;
+  },
 ): Promise<IOwnerRequestDocument | null> {
   const now = opts.now ?? new Date();
   return OwnerRequest.findOneAndUpdate(
-    { _id: requestId, 'preview.status': { $in: [...opts.into] }, status: { $in: [...opts.requestStatuses] }, ...liveRequest(now, opts.expirable) },
-    { $set: { 'preview.status': 'GENERATING', 'preview.startedAt': now }, $inc: { 'preview.attempts': 1 }, $unset: { 'preview.waitingUntil': '' } },
+    {
+      _id: requestId,
+      'preview.status': { $in: [...opts.into] },
+      status: { $in: [...opts.requestStatuses] },
+      ...liveRequest(now, opts.expirable),
+    },
+    {
+      $set: { 'preview.status': 'GENERATING', 'preview.startedAt': now },
+      $inc: { 'preview.attempts': 1 },
+      $unset: { 'preview.waitingUntil': '' },
+    },
     { new: true },
   ).exec();
 }
@@ -98,14 +134,21 @@ export async function finishOwnerPreview(
 ): Promise<IOwnerRequestDocument | null> {
   const now = opts.now ?? new Date();
   return OwnerRequest.findOneAndUpdate(
-    { _id: requestId, 'preview.status': { $in: [...opts.into] }, status: { $in: [...opts.requestStatuses] }, ...liveRequest(now, opts.expirable) },
+    {
+      _id: requestId,
+      'preview.status': { $in: [...opts.into] },
+      status: { $in: [...opts.requestStatuses] },
+      ...liveRequest(now, opts.expirable),
+    },
     {
       $set: {
         'preview.status': 'READY',
         'preview.readyAt': now,
         'preview.storagePath': opts.storagePath,
         'preview.url': opts.url,
-        ...(opts.reusedFromRequestId ? { 'preview.reusedFromRequestId': opts.reusedFromRequestId } : {}),
+        ...(opts.reusedFromRequestId
+          ? { 'preview.reusedFromRequestId': opts.reusedFromRequestId }
+          : {}),
       },
       $unset: { 'preview.error': '', 'preview.waitingUntil': '' },
     },
@@ -122,7 +165,14 @@ export async function failOwnerPreview(
   return OwnerRequest.findOneAndUpdate(
     { _id: requestId, 'preview.status': { $in: [...opts.into] } },
     {
-      $set: { 'preview.status': 'FAILED', 'preview.error': { code: opts.code, message: opts.message.slice(0, ERROR_MESSAGE_MAX), at: now } },
+      $set: {
+        'preview.status': 'FAILED',
+        'preview.error': {
+          code: opts.code,
+          message: opts.message.slice(0, ERROR_MESSAGE_MAX),
+          at: now,
+        },
+      },
       $unset: { 'preview.waitingUntil': '' },
     },
     { new: true },
@@ -154,7 +204,10 @@ export async function findReusableOwnerPreview(opts: {
 }
 
 /** Marks every request in `expirable` past `expiresAt` as EXPIRED; returns how many. A CONSENTED request never expires. */
-export async function expireOwnerRequests(opts: { expirable: readonly OwnerRequestStatus[]; now?: Date }): Promise<number> {
+export async function expireOwnerRequests(opts: {
+  expirable: readonly OwnerRequestStatus[];
+  now?: Date;
+}): Promise<number> {
   const now = opts.now ?? new Date();
   const result = await OwnerRequest.updateMany(
     { status: { $in: [...opts.expirable] }, expiresAt: { $lte: now } },
@@ -164,7 +217,10 @@ export async function expireOwnerRequests(opts: { expirable: readonly OwnerReque
 }
 
 /** Requests in `requestStatuses` (`OWNER_PREVIEW_DELETABLE_REQUEST_STATUSES`: EXPIRED and WITHDRAWN, REV-258) whose files are still in storage */
-export async function ownerPreviewsToDelete(limit: number, opts: { requestStatuses: readonly OwnerRequestStatus[] }): Promise<IOwnerRequestDocument[]> {
+export async function ownerPreviewsToDelete(
+  limit: number,
+  opts: { requestStatuses: readonly OwnerRequestStatus[] },
+): Promise<IOwnerRequestDocument[]> {
   return OwnerRequest.find({
     status: { $in: [...opts.requestStatuses] },
     'preview.storagePath': { $exists: true },
@@ -183,7 +239,10 @@ export async function markOwnerPreviewDeleted(
   const now = opts.now ?? new Date();
   return OwnerRequest.findOneAndUpdate(
     { _id: requestId, 'preview.status': { $in: [...opts.into] } },
-    { $set: { 'preview.status': 'DELETED', 'preview.deletedAt': now }, $unset: { 'preview.url': '', 'preview.waitingUntil': '' } },
+    {
+      $set: { 'preview.status': 'DELETED', 'preview.deletedAt': now },
+      $unset: { 'preview.url': '', 'preview.waitingUntil': '' },
+    },
     { new: true },
   ).exec();
 }
@@ -197,7 +256,11 @@ export function ownerPreviewRecoveryFilter(
     expirable: readonly OwnerRequestStatus[];
   },
 ): QueryFilter<IOwnerRequestDocument> {
-  return { status: { $in: [...opts.requestStatuses] }, 'preview.status': { $in: [...opts.previewStatuses] }, ...liveRequest(now, opts.expirable) };
+  return {
+    status: { $in: [...opts.requestStatuses] },
+    'preview.status': { $in: [...opts.previewStatuses] },
+    ...liveRequest(now, opts.expirable),
+  };
 }
 
 /** True when a studio's seeded demo lead (`demo-seed`, REV-204) exists for the business: no paid model call for it */

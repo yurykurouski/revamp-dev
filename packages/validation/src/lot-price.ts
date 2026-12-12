@@ -8,7 +8,13 @@
  */
 import { z } from 'zod';
 import { releaseSlotsBetween } from './lot-release.js';
-import { LOT_BANDS, type IAudit, type IAuditScores, type LotBandCode, type NeedLevel } from '@revamp/shared-types';
+import {
+  LOT_BANDS,
+  type IAudit,
+  type IAuditScores,
+  type LotBandCode,
+  type NeedLevel,
+} from '@revamp/shared-types';
 
 export const LOT_PRICE_SIGNALS = ['siteEra', 'accessibility', 'standards', 'lcp'] as const;
 export type LotPriceSignal = (typeof LOT_PRICE_SIGNALS)[number];
@@ -106,7 +112,8 @@ export interface LotPrice {
 }
 
 /** Nearest multiple of `step`, half up (REV-233) */
-export const roundToStep = (amount: number, step: number): number => Math.round(amount / step) * step;
+export const roundToStep = (amount: number, step: number): number =>
+  Math.round(amount / step) * step;
 
 const roundNeed = (n: number): number => Number(n.toFixed(12));
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
@@ -154,11 +161,19 @@ export function priceFromAudit(
 
   const totalWeight = measured.reduce((sum, m) => sum + m.rawWeight, 0);
   if (measured.length === 0 || totalWeight <= 0) {
-    return { amountCents: settings.floorCents, currency: settings.currency, need: null, signals: [], missing };
+    return {
+      amountCents: settings.floorCents,
+      currency: settings.currency,
+      need: null,
+      signals: [],
+      missing,
+    };
   }
 
   // 12 decimals: 0.1 * 7.5 style float noise must not push a need of exactly 0.75 under the band edge
-  const need = roundNeed(clamp01(measured.reduce((sum, m) => sum + m.rawWeight * m.need, 0) / totalWeight));
+  const need = roundNeed(
+    clamp01(measured.reduce((sum, m) => sum + m.rawWeight * m.need, 0) / totalWeight),
+  );
   const exact = settings.floorCents + Math.round((settings.capCents - settings.floorCents) * need);
   const amountCents = roundToStep(exact, settings.stepCents);
   return {
@@ -231,13 +246,20 @@ export interface LotPriceDecayOptions {
  * REV-242: the price of a lot after `slots` unsold release slots. Per slot: minus `decayPercent`, rounded to the
  * step, never below the floor or one price step; compounding from the stored price, never above it. Stops when the price stops moving.
  */
-export function decayedLotPrice(storedCents: number, slots: number, opts: LotPriceDecayOptions): number {
+export function decayedLotPrice(
+  storedCents: number,
+  slots: number,
+  opts: LotPriceDecayOptions,
+): number {
   if (slots <= 0 || opts.decayPercent === 0) return storedCents;
   // Never below one price step (a zero price cannot be charged), nor above the stored price
   const floor = Math.min(storedCents, Math.max(opts.floorCents, opts.stepCents));
   let price = storedCents;
   for (let k = 0; k < slots; k++) {
-    const next = Math.min(price, Math.max(floor, roundToStep(price * (1 - opts.decayPercent / 100), opts.stepCents)));
+    const next = Math.min(
+      price,
+      Math.max(floor, roundToStep(price * (1 - opts.decayPercent / 100), opts.stepCents)),
+    );
     if (next === price) break;
     price = next;
   }

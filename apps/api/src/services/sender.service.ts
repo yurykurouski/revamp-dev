@@ -6,14 +6,19 @@ import { Organization } from '../models/Organization.model.js';
 // id from the request, so a studio can only read and change its own sender.
 
 const toView = (sender?: { name?: string | null; address?: string | null } | null): ISenderView =>
-  sender?.name && sender.address ? { configured: true, name: sender.name, address: sender.address } : { configured: false };
+  sender?.name && sender.address
+    ? { configured: true, name: sender.name, address: sender.address }
+    : { configured: false };
 
 export async function readSender(organizationId: string): Promise<ISenderView> {
   const organization = await Organization.findById(organizationId, { sender: 1 }).lean().exec();
   return toView(organization?.sender);
 }
 
-export async function saveSender(organizationId: string, sender: IStudioSender): Promise<ISenderView> {
+export async function saveSender(
+  organizationId: string,
+  sender: IStudioSender,
+): Promise<ISenderView> {
   const organization = await Organization.findByIdAndUpdate(
     organizationId,
     { $set: { sender: { name: sender.name, address: sender.address } } },

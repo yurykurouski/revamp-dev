@@ -8,7 +8,13 @@ import {
   withTimeout,
 } from '../mvp-completeness-judge.js';
 
-const mvp = { text: 'Smile Dental +48 22 555 12 34', telLinks: ['tel:+48225551234'], mailtoLinks: [], links: [], imageSources: [] };
+const mvp = {
+  text: 'Smile Dental +48 22 555 12 34',
+  telLinks: ['tel:+48225551234'],
+  mailtoLinks: [],
+  links: [],
+  imageSources: [],
+};
 const source = [{ field: 'phone' as const, value: '+48 22 555 12 34' }];
 const validAnswer = JSON.stringify({
   fields: [{ field: 'phone', status: 'present', mvpQuote: '+48 22 555 12 34' }],
@@ -16,7 +22,10 @@ const validAnswer = JSON.stringify({
 });
 
 const judgeWith = (runner: ReturnType<typeof vi.fn>, timeoutMs = 1000) =>
-  new CompletenessJudge({ client: new LlmClient({ provider: 'claude-cli', claudeCliRunner: runner }), timeoutMs });
+  new CompletenessJudge({
+    client: new LlmClient({ provider: 'claude-cli', claudeCliRunner: runner }),
+    timeoutMs,
+  });
 
 describe('CompletenessJudge (REV-37)', () => {
   afterEach(() => {
@@ -27,7 +36,9 @@ describe('CompletenessJudge (REV-37)', () => {
     expect(COMPLETENESS_JUDGE_SYSTEM_PROMPT).toMatch(/copied EXACTLY/);
     expect(COMPLETENESS_JUDGE_SYSTEM_PROMPT).toMatch(/Never output numbers, scores or percentages/);
     // Same meaning as the code check: reusing any image or testimonial counts
-    expect(COMPLETENESS_JUDGE_SYSTEM_PROMPT).toMatch(/images and testimonials: "present" when AT LEAST ONE/);
+    expect(COMPLETENESS_JUDGE_SYSTEM_PROMPT).toMatch(
+      /images and testimonials: "present" when AT LEAST ONE/,
+    );
   });
 
   it('sends only the source fields and the MVP view, within the size budget', () => {
@@ -37,7 +48,11 @@ describe('CompletenessJudge (REV-37)', () => {
           { field: 'services', items: Array.from({ length: 30 }, (_, i) => `Service ${i}`) },
           { field: 'address', value: 'x'.repeat(1000) },
         ],
-        { ...mvp, text: 'y'.repeat(JUDGE_MVP_TEXT_BUDGET + 500), links: Array.from({ length: 100 }, (_, i) => `https://a.pl/${i}`) },
+        {
+          ...mvp,
+          text: 'y'.repeat(JUDGE_MVP_TEXT_BUDGET + 500),
+          links: Array.from({ length: 100 }, (_, i) => `https://a.pl/${i}`),
+        },
       ),
     );
     expect(prompt.source[0].items).toHaveLength(20);
@@ -49,9 +64,15 @@ describe('CompletenessJudge (REV-37)', () => {
   it('returns the validated verdicts', async () => {
     const runner = vi.fn().mockResolvedValue(`Here you go:\n${validAnswer}`);
     const result = await judgeWith(runner).judge(source, mvp);
-    expect(result.fields[0]).toMatchObject({ field: 'phone', status: 'present', mvpQuote: '+48 22 555 12 34' });
+    expect(result.fields[0]).toMatchObject({
+      field: 'phone',
+      status: 'present',
+      mvpQuote: '+48 22 555 12 34',
+    });
     expect(result.unsourced).toEqual([]);
-    expect(runner).toHaveBeenCalledWith(expect.objectContaining({ systemPrompt: COMPLETENESS_JUDGE_SYSTEM_PROMPT }));
+    expect(runner).toHaveBeenCalledWith(
+      expect.objectContaining({ systemPrompt: COMPLETENESS_JUDGE_SYSTEM_PROMPT }),
+    );
   });
 
   it('retries once on an invalid answer', async () => {
@@ -78,7 +99,11 @@ describe('CompletenessJudge (REV-37)', () => {
       JSON.stringify({
         fields: [
           { field: 'phone', status: 'missing', mvpQuote: '', reason: null },
-          { field: 'services', status: 'missing', items: [{ value: 'Implants', found: false, mvpQuote: '  ' }] },
+          {
+            field: 'services',
+            status: 'missing',
+            items: [{ value: 'Implants', found: false, mvpQuote: '  ' }],
+          },
         ],
         unsourced: [
           { field: 'email', mvpQuote: '' },
@@ -95,8 +120,12 @@ describe('CompletenessJudge (REV-37)', () => {
 
   it('explains an invalid answer briefly, as path and message', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const runner = vi.fn().mockResolvedValue(JSON.stringify({ fields: [{ field: 'phone', status: 'maybe' }] }));
-    const error = await judgeWith(runner).judge(source, mvp).catch((e: Error) => e);
+    const runner = vi
+      .fn()
+      .mockResolvedValue(JSON.stringify({ fields: [{ field: 'phone', status: 'maybe' }] }));
+    const error = await judgeWith(runner)
+      .judge(source, mvp)
+      .catch((e: Error) => e);
     expect((error as Error).message).toMatch(/^LLM answer invalid: fields\.0\.status: /);
     expect((error as Error).message).not.toContain('"code"');
   });
@@ -116,11 +145,18 @@ describe('CompletenessJudge (REV-37)', () => {
 
   it('times out a model that never answers', async () => {
     const runner = vi.fn().mockReturnValue(new Promise(() => undefined));
-    await expect(judgeWith(runner, 30).judge(source, mvp)).rejects.toThrow('LLM timed out after 30 ms');
+    await expect(judgeWith(runner, 30).judge(source, mvp)).rejects.toThrow(
+      'LLM timed out after 30 ms',
+    );
   });
 
   it('reports availability and the model from its client', () => {
-    expect(new CompletenessJudge({ client: new LlmClient({ provider: 'mock' }), timeoutMs: 10 }).isAvailable()).toBe(false);
+    expect(
+      new CompletenessJudge({
+        client: new LlmClient({ provider: 'mock' }),
+        timeoutMs: 10,
+      }).isAvailable(),
+    ).toBe(false);
     expect(judgeWith(vi.fn()).modelName).toMatch(/^claude-cli:/);
   });
 

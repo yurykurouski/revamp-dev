@@ -25,12 +25,21 @@ const flag = (name) => {
 
 const started = Date.now();
 try {
-  const ignores = loadIgnoreFile(fs.readFileSync(path.resolve(root, flag('--ignore-file') ?? IGNORE_FILE), 'utf-8'));
+  const ignores = loadIgnoreFile(
+    fs.readFileSync(path.resolve(root, flag('--ignore-file') ?? IGNORE_FILE), 'utf-8'),
+  );
   // an absolute path: a relative one would be taken for the name of a Docker volume
   const cacheDir = flag('--cache-dir') ? path.resolve(flag('--cache-dir')) : undefined;
   if (cacheDir) fs.mkdirSync(cacheDir, { recursive: true });
   const { code, results } = await runDockerScan(
-    { root, tag: flag('--tag') ?? 'local', only: flag('--only'), ignores, today: new Date(), scanOptions: { cacheDir } },
+    {
+      root,
+      tag: flag('--tag') ?? 'local',
+      only: flag('--only'),
+      ignores,
+      today: new Date(),
+      scanOptions: { cacheDir },
+    },
     { onProgress: (line) => console.error(line) },
   );
 
@@ -40,14 +49,26 @@ try {
       continue;
     }
     const status = r.failing.length > 0 ? 'FAIL   ' : 'ok     ';
-    console.log(`${status} ${r.image}: ${r.failing.length} failing, ${r.ignored.length} ignored, ${r.unfixed.length} unfixed HIGH/CRITICAL`);
-    for (const f of r.failing) console.log(`          ${f.severity} ${f.id} ${f.pkg} ${f.installed} -> ${f.fixed} (${f.target})`);
-    for (const e of r.expiredIgnores) console.log(`          expired ignore entry ${e.id} (expired ${e.expires}) no longer suppresses it`);
+    console.log(
+      `${status} ${r.image}: ${r.failing.length} failing, ${r.ignored.length} ignored, ${r.unfixed.length} unfixed HIGH/CRITICAL`,
+    );
+    for (const f of r.failing)
+      console.log(
+        `          ${f.severity} ${f.id} ${f.pkg} ${f.installed} -> ${f.fixed} (${f.target})`,
+      );
+    for (const e of r.expiredIgnores)
+      console.log(
+        `          expired ignore entry ${e.id} (expired ${e.expires}) no longer suppresses it`,
+      );
   }
   const markdown = summaryMarkdown(results);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
   const seconds = Math.round((Date.now() - started) / 1000);
-  console.log(code === 0 ? `\nImage scan passed (${results.length} images, ${seconds}s).` : `\nImage scan FAILED (${results.length} images, ${seconds}s).`);
+  console.log(
+    code === 0
+      ? `\nImage scan passed (${results.length} images, ${seconds}s).`
+      : `\nImage scan FAILED (${results.length} images, ${seconds}s).`,
+  );
   process.exit(code);
 } catch (error) {
   console.error(error.message);

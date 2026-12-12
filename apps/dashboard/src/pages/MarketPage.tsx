@@ -29,15 +29,32 @@ export const MarketPage: React.FC = () => {
   const [onlyInterests, setOnlyInterests] = useState(false);
   const [buying, setBuying] = useState<Serialized<IMaskedLot> | null>(null);
 
-  const lots = useLots({ niche: filters.niche, city: filters.city, band: filters.band, page: filters.page, limit: MARKET_PAGE_SIZE });
+  const lots = useLots({
+    niche: filters.niche,
+    city: filters.city,
+    band: filters.band,
+    page: filters.page,
+    limit: MARKET_PAGE_SIZE,
+  });
   const interests = useInterests();
 
-  const update = (changes: { niche?: NicheType | null; city?: string | null; band?: LotBandCode | null; page?: number | null }) =>
+  const update = (changes: {
+    niche?: NicheType | null;
+    city?: string | null;
+    band?: LotBandCode | null;
+    page?: number | null;
+  }) =>
     setSearchParams(
       (previous) => {
         const next = new URLSearchParams(previous);
         for (const [key, value] of Object.entries({ page: null, ...changes })) {
-          if (value === null || value === undefined || value === '' || (key === 'page' && value === 1)) next.delete(key);
+          if (
+            value === null ||
+            value === undefined ||
+            value === '' ||
+            (key === 'page' && value === 1)
+          )
+            next.delete(key);
           else next.set(key, String(value));
         }
         return next;
@@ -53,8 +70,12 @@ export const MarketPage: React.FC = () => {
     return () => clearTimeout(id);
   }, [cityText, filters.city]);
 
-  const interestKeys = useMemo(() => new Set((interests.data ?? []).map((i) => interestKey(i.niche, i.city))), [interests.data]);
-  const matches = (lot: Serialized<IMaskedLot>) => interestKeys.has(interestKey(lot.niche, lot.city));
+  const interestKeys = useMemo(
+    () => new Set((interests.data ?? []).map((i) => interestKey(i.niche, i.city))),
+    [interests.data],
+  );
+  const matches = (lot: Serialized<IMaskedLot>) =>
+    interestKeys.has(interestKey(lot.niche, lot.city));
 
   const items = lots.data?.items ?? [];
   // Documented limit: the toggle filters the lots of the current page only; the API has no interest filter
@@ -67,9 +88,12 @@ export const MarketPage: React.FC = () => {
         <Typography variant="h5" component="h1">
           {t('market.title')}
         </Typography>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {t('market.subtitle')}
         </Typography>
       </Box>
@@ -77,7 +101,14 @@ export const MarketPage: React.FC = () => {
       <ReleaseStrip />
       {!canWrite && <Alert severity="info">{t('market.readOnly')}</Alert>}
 
-      <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 320px' }, alignItems: 'start' }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 3,
+          gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 320px' },
+          alignItems: 'start',
+        }}
+      >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           <LotFilters
             niche={filters.niche}
@@ -102,19 +133,42 @@ export const MarketPage: React.FC = () => {
               {marketErrorMessage(t, lots.error)}
             </Alert>
           ) : lots.isPending ? (
-            <Box aria-label={t('market.loading')} role="status" sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
+            <Box
+              aria-label={t('market.loading')}
+              role="status"
+              sx={{
+                display: 'grid',
+                gap: 2,
+                gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+              }}
+            >
               {[0, 1, 2].map((n) => (
                 <Skeleton key={n} variant="rounded" height={190} />
               ))}
             </Box>
           ) : shown.length === 0 ? (
-            <Typography sx={{
-              color: "text.secondary"
-            }}>{onlyInterests && items.length > 0 ? t('market.emptyInterests') : t('market.empty')}</Typography>
+            <Typography
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
+              {onlyInterests && items.length > 0 ? t('market.emptyInterests') : t('market.empty')}
+            </Typography>
           ) : (
-            <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 2,
+                gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+              }}
+            >
               {shown.map((lot) => (
-                <LotCard key={lot.id} lot={lot} matchesInterest={matches(lot)} onBuy={canWrite ? setBuying : undefined} />
+                <LotCard
+                  key={lot.id}
+                  lot={lot}
+                  matchesInterest={matches(lot)}
+                  onBuy={canWrite ? setBuying : undefined}
+                />
               ))}
             </Box>
           )}
@@ -126,7 +180,13 @@ export const MarketPage: React.FC = () => {
               onChange={(_event, page) => update({ page })}
               aria-label={t('market.pages')}
               getItemAriaLabel={(type, page) =>
-                type === 'page' ? t('market.pageNumber', { page }) : type === 'previous' ? t('market.previousPage') : type === 'next' ? t('market.nextPage') : ''
+                type === 'page'
+                  ? t('market.pageNumber', { page })
+                  : type === 'previous'
+                    ? t('market.previousPage')
+                    : type === 'next'
+                      ? t('market.nextPage')
+                      : ''
               }
             />
           )}

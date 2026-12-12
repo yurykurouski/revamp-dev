@@ -10,7 +10,16 @@ import { useTranslation } from 'react-i18next';
 export const OwnerPreviewFrame: React.FC<{ url: string; domain: string }> = ({ url, domain }) => {
   const { t } = useTranslation();
   return (
-    <Box sx={{ height: '70vh', border: 1, borderColor: 'border.subtle', borderRadius: 1, overflow: 'hidden', backgroundColor: 'background.paper' }}>
+    <Box
+      sx={{
+        height: '70vh',
+        border: 1,
+        borderColor: 'border.subtle',
+        borderRadius: 1,
+        overflow: 'hidden',
+        backgroundColor: 'background.paper',
+      }}
+    >
       <iframe
         src={url}
         title={t('ownerCheck.preview.frameTitle', { domain })}

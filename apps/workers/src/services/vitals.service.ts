@@ -1,5 +1,11 @@
 import { Page } from 'playwright';
-import { IMeasurementError, IStandardsChecks, IWebVitals, STANDARDS_CHECKS, STANDARDS_POINTS } from '@revamp/shared-types';
+import {
+  IMeasurementError,
+  IStandardsChecks,
+  IWebVitals,
+  STANDARDS_CHECKS,
+  STANDARDS_POINTS,
+} from '@revamp/shared-types';
 import { sanitizeAuditError } from '@revamp/validation';
 import { RawStandards, readStandardsInDocument } from './standards.page.js';
 
@@ -52,7 +58,9 @@ export class VitalsService {
     let windowStart = 0;
     let previous = 0;
 
-    const sorted = shifts.filter((s) => !s.hadRecentInput).sort((a, b) => a.startTime - b.startTime);
+    const sorted = shifts
+      .filter((s) => !s.hadRecentInput)
+      .sort((a, b) => a.startTime - b.startTime);
     for (const shift of sorted) {
       const startsNewWindow =
         current === 0 ||
@@ -103,7 +111,10 @@ export class VitalsService {
    * Standards score (0 - 100): the points of every check the page passes (`STANDARDS_POINTS`)
    */
   static calculateStandardsScore(checks: IStandardsChecks): number {
-    return STANDARDS_CHECKS.reduce((score, check) => score + (checks[check] ? STANDARDS_POINTS[check] : 0), 0);
+    return STANDARDS_CHECKS.reduce(
+      (score, check) => score + (checks[check] ? STANDARDS_POINTS[check] : 0),
+      0,
+    );
   }
 
   /**
@@ -117,7 +128,8 @@ export class VitalsService {
         failOnStatusCode: false,
       });
       const contentType = response.headers()['content-type'] ?? '';
-      const found = response.ok() && !contentType.includes('text/html') && (await response.body()).length > 0;
+      const found =
+        response.ok() && !contentType.includes('text/html') && (await response.body()).length > 0;
       await response.dispose();
       return found;
     } catch {
@@ -145,7 +157,10 @@ export class VitalsService {
           };
           const readShifts = (entries: PerformanceEntryList) => {
             for (const entry of entries) {
-              const shift = entry as PerformanceEntry & { hadRecentInput?: boolean; value?: number };
+              const shift = entry as PerformanceEntry & {
+                hadRecentInput?: boolean;
+                value?: number;
+              };
               shifts.push({
                 startTime: shift.startTime,
                 value: typeof shift.value === 'number' ? shift.value : 0,
@@ -187,7 +202,8 @@ export class VitalsService {
         https: hasSsl,
         ...domChecks,
         // Probed on the page's final origin, after any redirect
-        favicon: faviconLink || (await VitalsService.probeFaviconIco(page, page.url() || targetUrl)),
+        favicon:
+          faviconLink || (await VitalsService.probeFaviconIco(page, page.url() || targetUrl)),
       };
       const cls = VitalsService.calculateCls(evaluation.shifts);
       const result: VitalsAuditResult = {

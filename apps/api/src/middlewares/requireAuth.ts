@@ -25,7 +25,11 @@ const BEARER = /^bearer\s+(\S+)$/i;
  * database on every request, not from the token (REV-207): a member removed from the organization is refused at
  * once, and a changed role applies at once. The token's own `role` claim is ignored.
  */
-export const requireAuth: RequestHandler = (req: Request, _res: Response, next: NextFunction): void => {
+export const requireAuth: RequestHandler = (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): void => {
   const token = BEARER.exec(req.headers.authorization ?? '')?.[1];
   const claims = token ? verifySessionToken(token) : null;
   if (!claims) {
@@ -59,7 +63,8 @@ export const requireAuthUnless =
 
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-const refuse = (next: NextFunction, message: string): void => next(new AppError(403, 'FORBIDDEN', message));
+const refuse = (next: NextFunction, message: string): void =>
+  next(new AppError(403, 'FORBIDDEN', message));
 
 /**
  * After `requireAuth`: a request that changes data needs the owner or operator role (REV-207). A viewer can read
@@ -96,8 +101,10 @@ export const requireOwner: RequestHandler = (req, _res, next) => {
 };
 
 /** True when the email is on the platform admin list (`PLATFORM_ADMIN_EMAILS`); case and surrounding spaces do not matter */
-export const isPlatformAdmin = (email: string | null | undefined, admins: ReadonlySet<string> = platformAdminEmails): boolean =>
-  typeof email === 'string' && admins.has(email.trim().toLowerCase());
+export const isPlatformAdmin = (
+  email: string | null | undefined,
+  admins: ReadonlySet<string> = platformAdminEmails,
+): boolean => typeof email === 'string' && admins.has(email.trim().toLowerCase());
 
 /** The guard of `/admin/*` for a given admin list; `requirePlatformAdmin` is the one the app uses */
 export const createPlatformAdminGuard =
@@ -115,7 +122,8 @@ export const createPlatformAdminGuard =
       .lean()
       .exec()
       .then(
-        (user) => (isPlatformAdmin(user?.email, admins) ? next() : refuse(next, 'Platform admins only')),
+        (user) =>
+          isPlatformAdmin(user?.email, admins) ? next() : refuse(next, 'Platform admins only'),
         (error: unknown) => next(error),
       );
   };

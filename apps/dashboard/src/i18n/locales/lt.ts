@@ -27,7 +27,8 @@ export const lt: Translation = {
     errors: {
       INVALID_CREDENTIALS: 'Neteisingas el. paštas arba slaptažodis.',
       EMAIL_TAKEN: 'Paskyra su šiuo el. paštu jau egzistuoja.',
-      REGISTRATION_CLOSED: 'Registracija tik su kvietimu. Paprašykite studijos savininko kvietimo nuorodos.',
+      REGISTRATION_CLOSED:
+        'Registracija tik su kvietimu. Paprašykite studijos savininko kvietimo nuorodos.',
       RATE_LIMITED: 'Per daug bandymų. Bandykite po kelių minučių.',
       AUTH_UNAVAILABLE: 'Prisijungimas laikinai nepasiekiamas. Bandykite netrukus.',
       email: 'Įveskite teisingą el. pašto adresą.',
@@ -57,7 +58,8 @@ export const lt: Translation = {
     createInvitation: 'Sukurti kvietimą',
     creating: 'Kuriama…',
     linkTitle: 'Kvietimo nuoroda',
-    linkHint: 'Nusiųskite šią nuorodą pakviestam žmogui. Ji rodoma tik kartą, veikia vieną kartą ir galioja 7 dienas.',
+    linkHint:
+      'Nusiųskite šią nuorodą pakviestam žmogui. Ji rodoma tik kartą, veikia vieną kartą ir galioja 7 dienas.',
     copy: 'Kopijuoti',
     copied: 'Nukopijuota',
     pending: 'Laukiantys kvietimai',
@@ -99,8 +101,14 @@ export const lt: Translation = {
   },
   ownerCheck: {
     title: 'Patikrinkite savo svetainę',
-    intro: 'Sužinokite, kaip jūsų svetainė veikia pagal greitį, prieinamumą ir interneto standartus. Nemokamai, be paskyros.',
-    fields: { url: 'Jūsų svetainė', urlHint: 'Pavyzdžiui, example.com', niche: 'Verslo rūšis', city: 'Miestas' },
+    intro:
+      'Sužinokite, kaip jūsų svetainė veikia pagal greitį, prieinamumą ir interneto standartus. Nemokamai, be paskyros.',
+    fields: {
+      url: 'Jūsų svetainė',
+      urlHint: 'Pavyzdžiui, example.com',
+      niche: 'Verslo rūšis',
+      city: 'Miestas',
+    },
     submit: 'Patikrinti mano svetainę',
     submitting: 'Pradedame tikrinti…',
     loading: 'Kraunama…',
@@ -120,7 +128,8 @@ export const lt: Translation = {
       invalid: 'Ši nuoroda negalioja.',
       expired: 'Užklausos galiojimas baigėsi arba nuoroda negalioja. Pradėkite naują patikrą.',
       newCheck: 'Pradėti naują patikrą',
-      auditing: 'Tikriname jūsų svetainę. Tai užtruks kelias minutes. Šį puslapį galite palikti atvirą.',
+      auditing:
+        'Tikriname jūsų svetainę. Tai užtruks kelias minutes. Šį puslapį galite palikti atvirą.',
       auditFailed: 'Nepavyko užbaigti svetainės {{domain}} patikros.',
       stalled: 'Vis dar laukiate? Patikrinkite dar kartą.',
       checkAgain: 'Patikrinti dar kartą',
@@ -146,9 +155,11 @@ export const lt: Translation = {
     },
     waiting: {
       title: 'Patvirtinkite adresą',
-      recorded: 'Užfiksavome patvirtinimo laišką adresu {{email}}. Atidarykite jo nuorodą iki {{date}}.',
+      recorded:
+        'Užfiksavome patvirtinimo laišką adresu {{email}}. Atidarykite jo nuorodą iki {{date}}.',
       simulated: 'Imituota – nepristatyta',
-      simulatedExplain: 'Šioje demonstracinėje versijoje laiškų siuntimas imituojamas: laiškas nepristatomas.',
+      simulatedExplain:
+        'Šioje demonstracinėje versijoje laiškų siuntimas imituojamas: laiškas nepristatomas.',
       expired: 'Nuoroda nebegalioja. Nusiųskite naują.',
       again: 'Naudoti kitą adresą arba siųsti dar kartą',
     },
@@ -165,7 +176,8 @@ export const lt: Translation = {
     },
     consent: {
       title: 'Norite, kad studija su jumis susisiektų?',
-      textLabel: 'Tekstas, kuriam pritariate (versija {{version}}), saugomas lygiai taip, kaip parodytas:',
+      textLabel:
+        'Tekstas, kuriam pritariate (versija {{version}}), saugomas lygiai taip, kaip parodytas:',
       tick: 'Perskaičiau aukščiau esantį tekstą ir jam pritariu.',
       agree: 'Sutinku',
       agreeing: 'Išsaugoma…',
@@ -173,11 +185,14 @@ export const lt: Translation = {
     },
     consented: {
       title: 'Sutikimas užfiksuotas',
-      neutral: 'Jūsų sutikimas užfiksuotas. Su jumis gali susisiekti ne daugiau kaip viena interneto dizaino studija, tik adresu {{email}}. Savo pavadinimą ji nurodys pirmajame laiške.',
-      neutralNoEmail: 'Jūsų sutikimas užfiksuotas. Su jumis gali susisiekti ne daugiau kaip viena interneto dizaino studija, tik jūsų patvirtintu adresu. Savo pavadinimą ji nurodys pirmajame laiške.',
+      neutral:
+        'Jūsų sutikimas užfiksuotas. Su jumis gali susisiekti ne daugiau kaip viena interneto dizaino studija, tik adresu {{email}}. Savo pavadinimą ji nurodys pirmajame laiške.',
+      neutralNoEmail:
+        'Jūsų sutikimas užfiksuotas. Su jumis gali susisiekti ne daugiau kaip viena interneto dizaino studija, tik jūsų patvirtintu adresu. Savo pavadinimą ji nurodys pirmajame laiške.',
       on: 'Sutikote {{date}}.',
       storedLabel: 'Tekstas, kuriam sutikote (versija {{version}}):',
-      withdrawHint: 'Norėdami atšaukti sutikimą, atidarykite atšaukimo nuorodą patvirtinimo laiške, išsiųstame adresu {{email}}.',
+      withdrawHint:
+        'Norėdami atšaukti sutikimą, atidarykite atšaukimo nuorodą patvirtinimo laiške, išsiųstame adresu {{email}}.',
     },
     withdrawn: {
       noDate: 'Sutikimą atšaukėte. Jokia studija su jumis per Revamp nesusisieks.',
@@ -188,7 +203,8 @@ export const lt: Translation = {
       done: 'Jūsų adresas patvirtintas.',
       goBack: 'Grįžkite į puslapį, kuriame pradėjote patikrą, kad pamatytumėte prototipą.',
       openRequest: 'Atidaryti užklausą',
-      invalid: 'Ši nuoroda negalioja. Galbūt jos galiojimas baigėsi arba ji jau panaudota. Nusiųskite naują iš užklausos puslapio.',
+      invalid:
+        'Ši nuoroda negalioja. Galbūt jos galiojimas baigėsi arba ji jau panaudota. Nusiųskite naują iš užklausos puslapio.',
     },
     errors: {
       network: 'Nepavyko pasiekti serverio.',
@@ -223,7 +239,8 @@ export const lt: Translation = {
     goSignIn: 'Eiti į prisijungimą',
     errors: {
       INVITATION_NOT_FOUND: 'Ši kvietimo nuoroda negalioja.',
-      INVITATION_EXPIRED: 'Kvietimo galiojimas baigėsi arba jis jau panaudotas. Paprašykite savininko sukurti naują.',
+      INVITATION_EXPIRED:
+        'Kvietimo galiojimas baigėsi arba jis jau panaudotas. Paprašykite savininko sukurti naują.',
       INVITATION_EMAIL_MISMATCH: 'Šis kvietimas skirtas kitam el. pašto adresui.',
       ALREADY_MEMBER: 'Jau esate šioje studijoje.',
       EMAIL_TAKEN: 'Paskyra su šiuo el. paštu jau egzistuoja. Pasirinkite „Jau turiu paskyrą“.',
@@ -295,7 +312,8 @@ export const lt: Translation = {
   },
   allLeads: {
     title: 'Visi potencialūs klientai',
-    subtitle: 'Visi potencialūs klientai visomis būsenomis. Su klientais dirbkite peržiūros eilėje.',
+    subtitle:
+      'Visi potencialūs klientai visomis būsenomis. Su klientais dirbkite peržiūros eilėje.',
     bucketLabel: 'Grupė',
     viewLabel: 'Vaizdas',
     table: 'Lentelė',
@@ -455,7 +473,8 @@ export const lt: Translation = {
   regenerate: {
     action: 'Generuoti MVP iš naujo',
     confirmTitle: 'Generuoti MVP iš naujo?',
-    confirmBody: '{{name}} bus sugeneruota nauja MVP versija, kuri pakeis dabartinę ta pačia peržiūros nuoroda. Potencialus klientas grįš peržiūrai; laiškai nesiunčiami.',
+    confirmBody:
+      '{{name}} bus sugeneruota nauja MVP versija, kuri pakeis dabartinę ta pačia peržiūros nuoroda. Potencialus klientas grįš peržiūrai; laiškai nesiunčiami.',
     confirm: 'Generuoti iš naujo',
     cancel: 'Atšaukti',
     failed: 'Nepavyko pradėti generavimo iš naujo: {{message}}',
@@ -465,14 +484,16 @@ export const lt: Translation = {
     retry: 'Kartoti auditą',
     reject: 'Atmesti klientą',
     rejectTitle: 'Atmesti šį klientą?',
-    rejectBody: 'Nepavyko atlikti {{name}} svetainės audito. Klientas bus archyvuotas kaip REJECTED ir laiškas nebus išsiųstas.',
+    rejectBody:
+      'Nepavyko atlikti {{name}} svetainės audito. Klientas bus archyvuotas kaip REJECTED ir laiškas nebus išsiųstas.',
     confirmReject: 'Atmesti',
     cancel: 'Atšaukti',
     failed: 'Nepavyko atnaujinti kliento: {{message}}',
   },
   generate: {
     confirmTitle: 'Generuoti MVP?',
-    confirmBody: 'Pagal auditą bus sugeneruotas {{name}} MVP puslapis. Tada jis laukia jūsų peržiūros; laiškai nesiunčiami.',
+    confirmBody:
+      'Pagal auditą bus sugeneruotas {{name}} MVP puslapis. Tada jis laukia jūsų peržiūros; laiškai nesiunčiami.',
     confirm: 'Generuoti',
     failed: 'Nepavyko pradėti generavimo: {{message}}',
   },
@@ -488,7 +509,8 @@ export const lt: Translation = {
     },
   },
   mvpPage: {
-    previousGenerator: 'Šis MVP sukurtas ankstesniu generatoriumi. Sugeneruokite jį iš naujo, kad galėtumėte keisti čia.',
+    previousGenerator:
+      'Šis MVP sukurtas ankstesniu generatoriumi. Sugeneruokite jį iš naujo, kad galėtumėte keisti čia.',
     colors: {
       title: 'Spalvos',
       roles: {
@@ -553,7 +575,8 @@ export const lt: Translation = {
     serverDefault: 'Numatytasis serveryje ({{name}})',
     serverDefaultUnknown: 'Numatytasis serveryje',
     local: 'Vietinis',
-    workersOffline: 'Darbuotojų procesai nepranešė, kuriuos teikėjus gali naudoti, todėl naudojamas numatytasis.',
+    workersOffline:
+      'Darbuotojų procesai nepranešė, kuriuos teikėjus gali naudoti, todėl naudojamas numatytasis.',
     deterministic: 'Deterministinis tekstas (be LLM)',
     generatedBy: 'Tekstą parašė: {{name}}',
     requested: 'pasirinkta: {{name}}',
@@ -570,8 +593,10 @@ export const lt: Translation = {
     expired: 'Teisė baigėsi',
     optedOut: 'Įmonė atsisakė laiškų',
     optedOutShort: 'Atsisakė',
-    approveBlocked: 'Jūsų studijos teisė susisiekti su šia įmone baigėsi, todėl siuntimo patvirtinti negalima.',
-    approveBlockedOptedOut: 'Ši įmonė paprašė su ja nesusisiekti, todėl siuntimo patvirtinti negalima.',
+    approveBlocked:
+      'Jūsų studijos teisė susisiekti su šia įmone baigėsi, todėl siuntimo patvirtinti negalima.',
+    approveBlockedOptedOut:
+      'Ši įmonė paprašė su ja nesusisiekti, todėl siuntimo patvirtinti negalima.',
     column: 'Teisė susisiekti',
     ownerConsented: 'Savininkas sutiko',
     ownerConsentedTooltip: 'Šio verslo savininkas {{date}} paprašė susisiekti adresu {{email}}.',
@@ -586,7 +611,8 @@ export const lt: Translation = {
     rightRequiredNoDate: 'Jūsų studija neturi galiojančios teisės susisiekti su šia įmone.',
   },
   outreachError: {
-    CONTACT_RIGHT_EXPIRED: 'Teisė susisiekti su šia įmone baigėsi prieš išsiunčiant laišką. Nieko neišsiųsta.',
+    CONTACT_RIGHT_EXPIRED:
+      'Teisė susisiekti su šia įmone baigėsi prieš išsiunčiant laišką. Nieko neišsiųsta.',
     CONTACT_OPTED_OUT: 'Gavėjo adresas paprašė jam nerašyti. Nieko neišsiųsta.',
     at: 'Grąžinta peržiūrai {{date}}.',
   },
@@ -605,7 +631,8 @@ export const lt: Translation = {
   },
   addLead: {
     title: 'Pridėti svetainę auditui',
-    subtitle: 'Automatiškai paleidžia Playwright naršyklę, Vision LLM kritiką ir MVP puslapio dizainą',
+    subtitle:
+      'Automatiškai paleidžia Playwright naršyklę, Vision LLM kritiką ir MVP puslapio dizainą',
     urlLabel: 'Įmonės svetainės URL',
     urlHelper: 'Bet kokia HTTP/HTTPS nuoroda į tikrą smulkaus verslo svetainę',
     nicheLabel: 'Sritis (niša)',
@@ -657,7 +684,8 @@ export const lt: Translation = {
       skipped: 'Neimportuota',
       failed: 'Klaidos',
     },
-    importNextHint: 'Importuoti lead’ai laukia peržiūros eilėje skiltyje „Vykdoma“, kol vyksta jų auditai.',
+    importNextHint:
+      'Importuoti lead’ai laukia peržiūros eilėje skiltyje „Vykdoma“, kol vyksta jų auditai.',
     backgroundReady: 'Paieška fone baigta · naujų įmonių: {{count}}',
     backgroundReview: 'Peržiūrėti',
     backgroundNothingNew: 'Paieška fone baigta: naujų įmonių importuoti nėra.',
@@ -665,7 +693,8 @@ export const lt: Translation = {
     backgroundDetails: 'Išsamiau',
     backgroundDismiss: 'Uždaryti',
     searchSummary: '{{what}} · {{location}} · {{provider}}',
-    runningHint: 'Vyksta paieška žemėlapyje ir įmonių importas. Langą galite uždaryti – paieška tęsis.',
+    runningHint:
+      'Vyksta paieška žemėlapyje ir įmonių importas. Langą galite uždaryti – paieška tęsis.',
     states: {
       queued: 'Eilėje',
       running: 'Ieškoma',
@@ -687,20 +716,31 @@ export const lt: Translation = {
       invalid: 'Netinkama',
     },
     assessment: {
-      verdict: { good: 'Geras kandidatas', maybe: 'Galbūt', poor: 'Silpnas kandidatas', failed: 'Nepavyko įvertinti' },
+      verdict: {
+        good: 'Geras kandidatas',
+        maybe: 'Galbūt',
+        poor: 'Silpnas kandidatas',
+        failed: 'Nepavyko įvertinti',
+      },
       filterLabel: 'Svetainės įvertinimas',
       all: 'Visi',
       sortBest: 'Geriausi pirmiau',
       simple: 'Paprasta svetainė',
       noSigns: 'Pertvarkymo požymių nerasta',
       hint: 'Kiekvienas pagrindinis puslapis patikrintas viena greita užklausa. Įvertinimas tik padeda pasirinkti.',
-      scoring: 'Balai: nėra HTTPS, blogas sertifikatas, nepritaikyta mobiliesiems, lentelių ar rėmelių maketas ir Flash duoda 2, kiti požymiai 1.',
+      scoring:
+        'Balai: nėra HTTPS, blogas sertifikatas, nepritaikyta mobiliesiems, lentelių ar rėmelių maketas ir Flash duoda 2, kiti požymiai 1.',
       verdictReason: {
-        simple_with_signs: 'Kodėl: paprasta svetainė, pertvarkymo požymiai surenka {{score}}, todėl vieno puslapio MVP yra reali pasiūla.',
-        simple_few_signs: 'Kodėl: paprasta svetainė, bet pertvarkymo požymiai surenka tik {{score}} iš {{needed}}, reikalingų geram kandidatui.',
-        simple_no_signs: 'Kodėl: paprasta svetainė be pertvarkymo požymių. Ji jau atrodo šiuolaikiškai, todėl pertvarkymą parduoti sunku.',
-        complex_with_signs: 'Kodėl: pasenusi (požymiai surenka {{score}}), bet per didelė ar sudėtinga vieno puslapio MVP.',
-        complex_few_signs: 'Kodėl: per didelė ar sudėtinga vieno puslapio MVP, o pertvarkymo požymiai surenka tik {{score}} iš {{needed}}, reikalingų sudėtingai svetainei.',
+        simple_with_signs:
+          'Kodėl: paprasta svetainė, pertvarkymo požymiai surenka {{score}}, todėl vieno puslapio MVP yra reali pasiūla.',
+        simple_few_signs:
+          'Kodėl: paprasta svetainė, bet pertvarkymo požymiai surenka tik {{score}} iš {{needed}}, reikalingų geram kandidatui.',
+        simple_no_signs:
+          'Kodėl: paprasta svetainė be pertvarkymo požymių. Ji jau atrodo šiuolaikiškai, todėl pertvarkymą parduoti sunku.',
+        complex_with_signs:
+          'Kodėl: pasenusi (požymiai surenka {{score}}), bet per didelė ar sudėtinga vieno puslapio MVP.',
+        complex_few_signs:
+          'Kodėl: per didelė ar sudėtinga vieno puslapio MVP, o pertvarkymo požymiai surenka tik {{score}} iš {{needed}}, reikalingų sudėtingai svetainei.',
       },
       complexitySign: {
         many_pages: 'Daug puslapių ({{count}})',
@@ -741,18 +781,23 @@ export const lt: Translation = {
     showSkipped: 'Rodyti praleistas ({{skipped}})',
     existingSummary: 'Jau jūsų sąraše: {{existing}}',
     openLead: 'Atidaryti',
-    searchExhausted: 'Šioje vietovėje daugiau įmonių nėra: naujų {{new}} iš {{limit}} prašytų. Pabandykite gretimą vietovę ar kitą raktinį žodį.',
-    searchCapped: 'Paieška sustojo pasiekus užklausų ribą: naujų {{new}} iš {{limit}} prašytų. Pabandykite raktinį žodį ar gretimą vietovę.',
+    searchExhausted:
+      'Šioje vietovėje daugiau įmonių nėra: naujų {{new}} iš {{limit}} prašytų. Pabandykite gretimą vietovę ar kitą raktinį žodį.',
+    searchCapped:
+      'Paieška sustojo pasiekus užklausų ribą: naujų {{new}} iš {{limit}} prašytų. Pabandykite raktinį žodį ar gretimą vietovę.',
     selectAll: 'Pažymėti visas naujas',
     import: 'Importuoti pažymėtas ({{selected}})',
     importing: 'Importuojama...',
-    reviewHint: 'Pasirinkite įmones, kurias importuoti kaip potencialius klientus. Auditai prasidės po importo, o prieš bet kokį siuntimą kiekvienas laukia jūsų patvirtinimo.',
-    nothingNewHint: 'Nėra ką importuoti: visos rastos įmonės jau yra sąraše arba neturi savo svetainės. Pabandykite kitą vietovę ar raktinį žodį.',
+    reviewHint:
+      'Pasirinkite įmones, kurias importuoti kaip potencialius klientus. Auditai prasidės po importo, o prieš bet kokį siuntimą kiekvienas laukia jūsų patvirtinimo.',
+    nothingNewHint:
+      'Nėra ką importuoti: visos rastos įmonės jau yra sąraše arba neturi savo svetainės. Pabandykite kitą vietovę ar raktinį žodį.',
     importDone: 'Importuota: {{imported}}. Jų auditai pradėti.',
     importSkipped: 'Neimportuota: {{skipped}} (jau sąraše arba nebepasiekiamos).',
     importUnavailable: 'Neimportuota: {{count}} (rezervavo kita studija arba atsisakė laiškų).',
     importFailedCount: 'Klaidų: {{failed}}.',
-    legacyResult: 'Ši paieška atlikta prieš atsirandant peržiūrai, todėl įmonės buvo importuotos automatiškai.',
+    legacyResult:
+      'Ši paieška atlikta prieš atsirandant peržiūrai, todėl įmonės buvo importuotos automatiškai.',
     errors: {
       location: 'Įveskite miestą ar vietovę (bent 2 simboliai)',
       keyword: 'Nišai „kita“ reikia raktinio žodžio',
@@ -761,7 +806,8 @@ export const lt: Translation = {
       submitFailed: 'Nepavyko pradėti paieškos',
       statusFailed: 'Nepavyko įkelti paieškos būsenos',
       importFailed: 'Nepavyko importuoti pažymėtų įmonių',
-      geoDenied: 'Prieiga prie vietos uždrausta. Leiskite ją naršyklės svetainės nustatymuose arba įveskite miestą.',
+      geoDenied:
+        'Prieiga prie vietos uždrausta. Leiskite ją naršyklės svetainės nustatymuose arba įveskite miestą.',
       geoUnavailable: 'Jūsų vieta šiuo metu nepasiekiama. Įveskite miestą ranka.',
       geoTimeout: 'Vietos nustatymas užtruko per ilgai. Bandykite dar kartą arba įveskite miestą.',
       geoUnsupported: 'Ši naršyklė negali nustatyti vietos. Įveskite miestą ranka.',
@@ -781,13 +827,15 @@ export const lt: Translation = {
     metricHint: {
       lcp: 'Laikas, per kurį telefone (375px) atvaizduojamas didžiausias pirmojo ekrano elementas. Gerai: iki 2,5 s.',
       a11y: 'WCAG 2.1 A/AA taisyklės, kurias pažeidžia puslapis, rastos axe-core mobiliojoje versijoje. Skaičiuojamos taisyklės, ne elementai; geriausia 0.',
-      mobile: 'Vision modelio mobiliosios versijos įvertinimas pagal ekrano nuotraukas: skaitomumas ir matomas raginimas veikti. Kuo daugiau, tuo geriau.',
+      mobile:
+        'Vision modelio mobiliosios versijos įvertinimas pagal ekrano nuotraukas: skaitomumas ir matomas raginimas veikti. Kuo daugiau, tuo geriau.',
     },
     measurementErrors: 'Neišmatuota. Bendras įvertinimas apima tik išmatuotas dalis:',
     measurement: {
       performance: 'Našumas (LCP, CLS)',
       accessibility: 'Prieinamumas (axe)',
-      standards: 'Žiniatinklio standartai ir SEO (HTTPS, viewport, title, aprašas, h1, favicon, Schema.org, OpenGraph)',
+      standards:
+        'Žiniatinklio standartai ir SEO (HTTPS, viewport, title, aprašas, h1, favicon, Schema.org, OpenGraph)',
       design: 'Dizaino vertinimas (Vision modelis)',
     },
     fullPage: 'Viso puslapio vaizdas · slinkite, kad pamatytumėte visą svetainę',
@@ -797,7 +845,8 @@ export const lt: Translation = {
     noScreenshot: 'Šiam auditui nėra originalios svetainės ekrano vaizdo.',
     auditLoadError: 'Nepavyko įkelti audito: {{error}}',
     criticalFlaws: '3 kritinės problemos (Design Critique Agent)',
-    critiqueFallback: 'Šablonas, o ne Vision modelio vertinimas: bendri patarimai šiai nišai. Dizaino įvertinimai į bendrą įvertinimą neįskaičiuojami.',
+    critiqueFallback:
+      'Šablonas, o ne Vision modelio vertinimas: bendri patarimai šiai nišai. Dizaino įvertinimai į bendrą įvertinimą neįskaičiuojami.',
     impact: 'Poveikis:',
     fix: 'Sprendimas:',
     quickWins: 'Greiti patobulinimai naujame prototipe',
@@ -810,11 +859,14 @@ export const lt: Translation = {
     building: 'Prototipas kuriamas...',
     iframeTitle: 'Interaktyvi MVP peržiūra smėlio dėžėje',
     generatingTitle: 'Generuojamas ir diegiamas interaktyvus MVP...',
-    generatingBody: 'AI modelis kuria puslapį; tada jis patikrinamas, užbaigiamas ir įkeliamas į izoliuotą MinIO saugyklą.',
+    generatingBody:
+      'AI modelis kuria puslapį; tada jis patikrinamas, užbaigiamas ir įkeliamas į izoliuotą MinIO saugyklą.',
     regenerating: 'Generuojama iš naujo: dabartinė versija matoma, kol nauja bus paruošta',
     regeneratingTitle: 'DI perkuria MVP…',
-    regeneratingBody: 'Perrašome tekstus ir iš naujo publikuojame puslapį. Nauja versija atsiras čia, kai tik bus paruošta.',
-    hitlNotice: '🔒 Human-in-the-loop režimas: siuntimas užblokuotas, kol operatorius aiškiai nepatvirtins',
+    regeneratingBody:
+      'Perrašome tekstus ir iš naujo publikuojame puslapį. Nauja versija atsiras čia, kai tik bus paruošta.',
+    hitlNotice:
+      '🔒 Human-in-the-loop režimas: siuntimas užblokuotas, kol operatorius aiškiai nepatvirtins',
   },
   review: {
     close: 'Uždaryti potencialų klientą',
@@ -846,9 +898,12 @@ export const lt: Translation = {
       UNKNOWN: 'Neįvertinta',
     },
     hints: {
-      ONE_PAGE_BROCHURE: 'Vieno puslapio vizitinė svetainė: MVP gali ją visiškai pakeisti. Tokie potencialūs klientai rodomi pirmi.',
-      SMALL_MULTI_PAGE: 'Keli puslapiai, internetinė registracija ar paieška: dalis svetainės gali netilpti į vieno puslapio MVP.',
-      COMPLEX: 'Parduotuvė, klientų paskyros, žiniatinklio programa ar daug puslapių: sunku pakeisti vieno puslapio MVP.',
+      ONE_PAGE_BROCHURE:
+        'Vieno puslapio vizitinė svetainė: MVP gali ją visiškai pakeisti. Tokie potencialūs klientai rodomi pirmi.',
+      SMALL_MULTI_PAGE:
+        'Keli puslapiai, internetinė registracija ar paieška: dalis svetainės gali netilpti į vieno puslapio MVP.',
+      COMPLEX:
+        'Parduotuvė, klientų paskyros, žiniatinklio programa ar daug puslapių: sunku pakeisti vieno puslapio MVP.',
       UNKNOWN: 'Auditas negalėjo įvertinti šios svetainės sudėtingumo.',
     },
   },
@@ -859,7 +914,8 @@ export const lt: Translation = {
     notChecked: 'Dar nepatikrinta. Patikra vykdoma generuojant MVP.',
     unverified: 'Šio MVP patikrinti nepavyko',
     unverifiedBody: 'Prieš patvirtindami kontaktinius duomenis palyginkite rankiniu būdu.',
-    criticalWarning: 'Svarbių įmonės duomenų trūksta, jie pakeisti arba paimti ne iš originalios svetainės: {{fields}}',
+    criticalWarning:
+      'Svarbių įmonės duomenų trūksta, jie pakeisti arba paimti ne iš originalios svetainės: {{fields}}',
     allCriticalPresent: 'Visi svarbūs įmonės duomenys iš originalios svetainės yra MVP',
     kanbanChip: 'Duomenų spragos',
     kanbanTooltip: 'Trūksta arba pakeista: {{fields}}',
@@ -868,7 +924,8 @@ export const lt: Translation = {
     mvp: 'MVP',
     status: 'Būsena',
     confirmTitle: 'Patvirtinti, nors trūksta duomenų?',
-    confirmBody: 'MVP trūksta svarbių duomenų iš originalios svetainės arba jie pakeisti ar išgalvoti: {{fields}}. Prieš siųsdami įmonės savininkui peržiūrėkite demonstraciją.',
+    confirmBody:
+      'MVP trūksta svarbių duomenų iš originalios svetainės arba jie pakeisti ar išgalvoti: {{fields}}. Prieš siųsdami įmonės savininkui peržiūrėkite demonstraciją.',
     confirmApprove: 'Vis tiek patvirtinti',
     cancel: 'Atšaukti',
     judgedByColumn: 'Įvertino',
@@ -919,9 +976,11 @@ export const lt: Translation = {
     failed: 'Neatitinka',
     unknown: 'Netikrinta',
     notMeasured: 'Originalios svetainės standartai nebuvo išmatuoti.',
-    olderAudit: 'Šis auditas atliktas prieš meta aprašo ir h1 patikras, todėl jo balas nelyginamas su MVP balu.',
+    olderAudit:
+      'Šis auditas atliktas prieš meta aprašo ir h1 patikras, todėl jo balas nelyginamas su MVP balu.',
     noMvp: 'MVP tikrinamas tomis pačiomis taisyklėmis, kai jis paskelbiamas.',
-    httpsNote: 'MVP HTTPS žymė reiškia, kad puslapis nieko neįkelia per paprastą HTTP; ar jis teikiamas per HTTPS, priklauso nuo to, kur jis diegiamas.',
+    httpsNote:
+      'MVP HTTPS žymė reiškia, kad puslapis nieko neįkelia per paprastą HTTP; ar jis teikiamas per HTTPS, priklauso nuo to, kur jis diegiamas.',
     hostingDependent: 'Paruošta HTTPS; ar teikiama per HTTPS, priklauso nuo to, kur diegiama',
     fixed: 'MVP ištaiso: {{checks}}',
     regressed: 'MVP neatitinka to, ką atitiko originalas: {{checks}}',
@@ -936,14 +995,18 @@ export const lt: Translation = {
       openGraph: 'OpenGraph žymos',
     },
     hints: {
-      https: 'Puslapis teikiamas saugiu ryšiu. Naršyklės įspėja dėl paprasto HTTP, o paieškos sistemos teikia pirmenybę HTTPS.',
+      https:
+        'Puslapis teikiamas saugiu ryšiu. Naršyklės įspėja dėl paprasto HTTP, o paieškos sistemos teikia pirmenybę HTTPS.',
       viewport: 'Pritaikymas telefonams. Be jo puslapis telefone atsidaro sumažintas.',
       title: 'Paieškos rezultato nuorodos ir naršyklės skirtuko tekstas.',
-      metaDescription: 'Ištrauka po paieškos rezultatu. Be jos paieškos sistema pati parenka tekstą iš puslapio.',
+      metaDescription:
+        'Ištrauka po paieškos rezultatu. Be jos paieškos sistema pati parenka tekstą iš puslapio.',
       singleH1: 'Viena pagrindinė antraštė paieškos sistemoms nurodo, apie ką yra puslapis.',
       favicon: 'Piktograma naršyklės skirtukuose, žymėse ir kai kuriuose paieškos rezultatuose.',
-      structuredData: 'Įmonės pavadinimas, telefonas ir adresas forma, kurią paieškos sistemos skaito žemėlapiams ir išplėstiniams rezultatams.',
-      openGraph: 'Pavadinimas, tekstas ir vaizdas, rodomi pasidalijus nuoroda pokalbių programose ir socialiniuose tinkluose.',
+      structuredData:
+        'Įmonės pavadinimas, telefonas ir adresas forma, kurią paieškos sistemos skaito žemėlapiams ir išplėstiniams rezultatams.',
+      openGraph:
+        'Pavadinimas, tekstas ir vaizdas, rodomi pasidalijus nuoroda pokalbių programose ir socialiniuose tinkluose.',
     },
   },
   mvpChanges: {
@@ -982,7 +1045,8 @@ export const lt: Translation = {
   },
   mvpLoad: {
     failed: 'Nepavyko įkelti prototipo: {{message}}',
-    detailsFailed: 'Nepavyko įkelti prototipo duomenų (versijų, žymų, pakeitimų santraukos): {{message}}',
+    detailsFailed:
+      'Nepavyko įkelti prototipo duomenų (versijų, žymų, pakeitimų santraukos): {{message}}',
     unreachable: 'serveris nepasiekiamas',
     retry: 'Bandyti dar kartą',
   },
@@ -995,9 +1059,11 @@ export const lt: Translation = {
   },
   mvpEdit: {
     label: 'Aprašykite pakeitimą',
-    placeholder: 'Pvz.: atsiliepimai virš paslaugų, antraštės su užraitais, tamsus pirmas ekranas, apvalūs mygtukai',
+    placeholder:
+      'Pvz.: atsiliepimai virš paslaugų, antraštės su užraitais, tamsus pirmas ekranas, apvalūs mygtukai',
     hint: '{{count}}/{{max}} · Enter — pritaikyti, Shift+Enter — nauja eilutė',
-    grounding: 'DI perrašo ir pertvarko tai, kas jau yra svetainėje; jis niekada neprideda faktų ar kontaktų.',
+    grounding:
+      'DI perrašo ir pertvarko tai, kas jau yra svetainėje; jis niekada neprideda faktų ar kontaktų.',
     apply: 'Pritaikyti',
     applying: 'Taikoma…',
     failed: 'Nepavyko pritaikyti pakeitimo: {{message}}',
@@ -1014,13 +1080,17 @@ export const lt: Translation = {
       criticalFlaws: 'Problemos',
     },
     defaultRejectReason: 'Netinkama niša / svetainė neveikia',
-    approvedSimulated: 'Klientas patvirtintas ir perkeltas į SCHEDULED. Laiškas bus įrašytas į išsiųstų dėžutę kaip imituotas, nepristatytas.',
+    approvedSimulated:
+      'Klientas patvirtintas ir perkeltas į SCHEDULED. Laiškas bus įrašytas į išsiųstų dėžutę kaip imituotas, nepristatytas.',
     actionFailed: 'Veiksmas nepavyko: {{error}}',
-    approveUnavailable: 'Siuntimą galima patvirtinti, kai MVP bus paruoštas peržiūrai. Dabartinė būsena: {{status}}.',
-    outreachClosed: 'Šio kliento siuntimas jau patvirtintas arba uždarytas (būsena: {{status}}). Jo nebegalima patvirtinti ar atmesti.',
+    approveUnavailable:
+      'Siuntimą galima patvirtinti, kai MVP bus paruoštas peržiūrai. Dabartinė būsena: {{status}}.',
+    outreachClosed:
+      'Šio kliento siuntimas jau patvirtintas arba uždarytas (būsena: {{status}}). Jo nebegalima patvirtinti ar atmesti.',
     testSimulated: 'Bandomasis laiškas į {{email}} imituotas – nepristatytas.',
     sender: {
-      notConfigured: 'Ši studija dar neturi siuntėjo, todėl siuntimo patvirtinti ar išbandyti negalima.',
+      notConfigured:
+        'Ši studija dar neturi siuntėjo, todėl siuntimo patvirtinti ar išbandyti negalima.',
       askOwner: 'Paprašykite studijos savininko nustatyti siuntėją nustatymuose.',
       openSettings: 'Nustatyti siuntėją nustatymuose',
     },
@@ -1032,7 +1102,8 @@ export const lt: Translation = {
       to: 'Kam',
       subject: 'Tema',
       sentAt: 'Įrašyta',
-      missing: 'Šiam klientui laiškas neįrašytas (jis buvo išsiųstas dar neegzistuojant išsiųstų dėžutei).',
+      missing:
+        'Šiam klientui laiškas neįrašytas (jis buvo išsiųstas dar neegzistuojant išsiųstų dėžutei).',
       loadFailed: 'Nepavyko įkelti laiško: {{error}}',
       close: 'Uždaryti',
       frame: 'Imituoto laiško peržiūra',
@@ -1057,12 +1128,14 @@ export const lt: Translation = {
     sendTestToMe: 'Siųsti bandymą sau',
     approve: 'Patvirtinti ir siųsti (HITL)',
     testDialogTitle: 'Siųsti bandomąjį laišką',
-    testDialogBody: 'Laiškas imituojamas, o ne pristatomas: jis sudaromas nuo jūsų studijos siuntėjo lygiai taip, kaip būtų išsiųstas, ir niekas nepalieka platformos.',
+    testDialogBody:
+      'Laiškas imituojamas, o ne pristatomas: jis sudaromas nuo jūsų studijos siuntėjo lygiai taip, kaip būtų išsiųstas, ir niekas nepalieka platformos.',
     recipient: 'Gavėjo el. paštas',
     cancel: 'Atšaukti',
     sendTest: 'Siųsti bandymą',
     rejectDialogTitle: 'Atmesti klientą',
-    rejectDialogBody: 'Nurodykite priežastį. Klientas bus archyvuotas kaip REJECTED ir laiškas nebus išsiųstas.',
+    rejectDialogBody:
+      'Nurodykite priežastį. Klientas bus archyvuotas kaip REJECTED ir laiškas nebus išsiųstas.',
     rejectReason: 'Atmetimo priežastis',
     confirmReject: 'Patvirtinti atmetimą',
   },
@@ -1070,7 +1143,8 @@ export const lt: Translation = {
     generic: 'Kažkas nepavyko. Bandykite dar kartą.',
     rateLimitedShortly: 'Per daug užklausų. Bandykite po akimirkos.',
     LOT_NOT_AVAILABLE: 'Šis lotas nebepasiekiamas.',
-    RIGHTS_LIMIT_REACHED: 'Jūsų studija jau turi daugiausia leidžiamų teisių susisiekti. Palaukite, kol viena baigsis.',
+    RIGHTS_LIMIT_REACHED:
+      'Jūsų studija jau turi daugiausia leidžiamų teisių susisiekti. Palaukite, kol viena baigsis.',
     PAYMENTS_NOT_CONFIGURED: 'Mokėjimai platformoje dar nesukonfigūruoti.',
     PAYMENT_PROVIDER_ERROR: 'Mokėjimų teikėjas neatsakė. Bandykite po akimirkos.',
     RATE_LIMITED: 'Per daug užklausų. Bandykite po {{seconds}} s.',
@@ -1080,7 +1154,8 @@ export const lt: Translation = {
     RESERVATION_NOT_PENDING: 'Ši rezervacija jau pasibaigė.',
     SCAN_ALREADY_ACTIVE: 'Šios nišos ir miesto skenavimas jau eilėje arba vyksta.',
     RELEASE_TIME_NOT_ALLOWED: 'Šis laikas nėra publikavimo laiko tarpas.',
-    LOT_NOT_ELIGIBLE: 'Įmonės pasiūlyti negalima: ji atsisakė kontaktų, priskirta studijai arba yra atidėjimo laikotarpyje.',
+    LOT_NOT_ELIGIBLE:
+      'Įmonės pasiūlyti negalima: ji atsisakė kontaktų, priskirta studijai arba yra atidėjimo laikotarpyje.',
     LOT_ALREADY_LIVE: 'Šis lotas jau atidarytas.',
     NO_COMPLETED_PLATFORM_AUDIT: 'Įmonė dar neturi baigto audito.',
     LOT_NOT_PRICEABLE: 'Pagal auditą šiam lotui kainos nustatyti negalima.',
@@ -1090,7 +1165,8 @@ export const lt: Translation = {
   },
   market: {
     title: 'Rinka',
-    subtitle: 'Įmonės su išmatuota priežastimi atnaujinti dizainą. Nusipirkite vieną, ir ji taps jūsų potencialiu klientu.',
+    subtitle:
+      'Įmonės su išmatuota priežastimi atnaujinti dizainą. Nusipirkite vieną, ir ji taps jūsų potencialiu klientu.',
     releases: {
       label: 'Artimiausi paskelbimai',
       none: 'Paskelbimo laikai dar nenurodyti.',
@@ -1171,7 +1247,8 @@ export const lt: Translation = {
       paying: 'Mokama…',
       cancel: 'Atšaukti',
       close: 'Uždaryti',
-      cardNotice: 'Kortelės duomenys keliauja tiesiai į Stripe ir niekada nepasiekia šios programos.',
+      cardNotice:
+        'Kortelės duomenys keliauja tiesiai į Stripe ir niekada nepasiekia šios programos.',
       payFailed: 'Mokėjimo užbaigti nepavyko. Patikrinkite kortelę ir bandykite dar kartą.',
       stripeUnavailable: 'Mokėjimo formos įkelti nepavyko.',
       expired: 'Rezervacija baigėsi; lotas vėl atidarytas.',
@@ -1189,12 +1266,14 @@ export const lt: Translation = {
         blocked: 'Svetainė užblokavo mūsų patikrą; mokėjimas grąžintas.',
         verification_failed: 'Svetainės patikrinti nepavyko; mokėjimas grąžintas.',
       },
-      timeout: 'Vis dar tikriname. Galite uždaryti šį langą; potencialus klientas atsiras skiltyje Visi potencialūs klientai, kai patikra baigsis.',
+      timeout:
+        'Vis dar tikriname. Galite uždaryti šį langą; potencialus klientas atsiras skiltyje Visi potencialūs klientai, kai patikra baigsis.',
     },
   },
   admin: {
     title: 'Administravimas',
-    subtitle: 'Platformos paklausa, skenavimai ir lotai. Šį puslapį mato tik platformos administratoriai.',
+    subtitle:
+      'Platformos paklausa, skenavimai ir lotai. Šį puslapį mato tik platformos administratoriai.',
     tabs: {
       label: 'Administravimo skiltys',
       demand: 'Paklausa',
@@ -1257,21 +1336,25 @@ export const lt: Translation = {
       kinds: { OWNER_CONFIRMATION: 'Savininko adreso patvirtinimas' },
     },
     simulation: {
-      intro: 'Sintetinis modelis: studijos perka lotus pagal tris kainodaros taisykles. Tai nėra rinkos duomenys, niekas nesaugoma.',
+      intro:
+        'Sintetinis modelis: studijos perka lotus pagal tris kainodaros taisykles. Tai nėra rinkos duomenys, niekas nesaugoma.',
       seed: 'Seed',
       lots: 'Lotai',
       studios: 'Studijos',
       releases: 'Išleidimo langai',
       run: 'Paleisti simuliaciją',
       running: 'Skaičiuojama…',
-      invalid: 'Patikrinkite reikšmes: seed nuo 0 iki {{seedMax}}, lotų nuo {{lotsMin}} iki {{lotsMax}}, studijų nuo {{studiosMin}} iki {{studiosMax}}, išleidimo langų nuo {{releasesMin}} iki {{releasesMax}}.',
+      invalid:
+        'Patikrinkite reikšmes: seed nuo 0 iki {{seedMax}}, lotų nuo {{lotsMin}} iki {{lotsMax}}, studijų nuo {{studiosMin}} iki {{studiosMax}}, išleidimo langų nuo {{releasesMin}} iki {{releasesMax}}.',
       assumptions: 'Prielaidos',
       summary: 'Santrauka',
-      scenario: 'Vertės sklaida {{value}}, vertinimo triukšmas {{mask}}, teisių riba: {{limit}}, biudžetas per langą: {{budget}}',
+      scenario:
+        'Vertės sklaida {{value}}, vertinimo triukšmas {{mask}}, teisių riba: {{limit}}, biudžetas per langą: {{budget}}',
       thin: 'Plonas rezultatas: mažai pardavimų arba vienas pirkėjas',
       noLimit: 'be apribojimo',
       capBound: 'Pirkimo ėjimų, nutrauktų teisių ribos, dalis',
-      cutOff: 'Lotai, išleisti per vėlai visam skelbimo laikotarpiui, į neparduotus neįskaičiuojami: {{count}}.',
+      cutOff:
+        'Lotai, išleisti per vėlai visam skelbimo laikotarpiui, į neparduotus neįskaičiuojami: {{count}}.',
       rule: 'Taisyklė',
       revenue: 'Pajamos',
       sold: 'Parduota',
@@ -1286,7 +1369,8 @@ export const lt: Translation = {
         flat: 'Fiksuota kaina',
         declining: 'Krentanti kaina',
       },
-      cliNote: 'Markdown ataskaitą sukuria komandų eilutė: npm run simulate:market --workspace=@revamp/api.',
+      cliNote:
+        'Markdown ataskaitą sukuria komandų eilutė: npm run simulate:market --workspace=@revamp/api.',
       englishNote: 'Prielaidos ir santrauka parašytos serverio anglų kalba.',
     },
     lots: {

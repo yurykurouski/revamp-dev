@@ -1,5 +1,10 @@
 import mongoose from 'mongoose';
-import { Audit, IAuditDocument, auditBelongsToLead, findAuditForLead } from '../models/Audit.model.js';
+import {
+  Audit,
+  IAuditDocument,
+  auditBelongsToLead,
+  findAuditForLead,
+} from '../models/Audit.model.js';
 import { Lead } from '../models/Lead.model.js';
 
 /**
@@ -8,7 +13,10 @@ import { Lead } from '../models/Lead.model.js';
  * lead's newest COMPLETED one, else the completed audit of its business (a lead that took another studio's audit has
  * none of its own). A failed or unfinished audit has no site content to build from.
  */
-export async function findGenerationAudit(leadId: string, auditId?: string): Promise<IAuditDocument | null> {
+export async function findGenerationAudit(
+  leadId: string,
+  auditId?: string,
+): Promise<IAuditDocument | null> {
   const lead = await Lead.findById(leadId, { businessId: 1 }).lean().exec();
   const ref = { _id: leadId, businessId: lead?.businessId };
   if (auditId && mongoose.isValidObjectId(auditId)) {

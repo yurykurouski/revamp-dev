@@ -176,13 +176,18 @@ export type CreatePlatformAuditInput = z.infer<typeof CreatePlatformAuditSchema>
 
 // REV-254: defined here, next to the schema it picks from, because owner-request.ts cannot import this file (a cycle)
 /** Body of `POST /public/checks`: the site, the niche and the city of the owner's business, and a Turnstile token */
-export const CreateOwnerCheckSchema = CreatePlatformAuditSchema.pick({ url: true, niche: true, city: true }).extend({
+export const CreateOwnerCheckSchema = CreatePlatformAuditSchema.pick({
+  url: true,
+  niche: true,
+  city: true,
+}).extend({
   captchaToken: z.string().trim().min(1).max(2048),
 });
 export type CreateOwnerCheck = z.infer<typeof CreateOwnerCheckSchema>;
 
 /** A registrable-looking public name: dotted labels and a letter (or punycode) top level; not an IP, not a bare label */
-const PUBLIC_DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
+const PUBLIC_DOMAIN =
+  /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
 /** Top levels that never name a public site */
 const PRIVATE_TLDS = new Set(['local', 'localhost', 'internal', 'localdomain', 'lan', 'intranet']);
 
@@ -193,8 +198,29 @@ export function isPublicDomainName(domain: string): boolean {
 
 /** Providers where everyone has an address: owning one says nothing about a business, so a business on one confirms only the exact address its site shows (REV-255) */
 export const FREE_MAIL_DOMAINS: readonly string[] = [
-  'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'mail.ru', 'yandex.ru', 'yandex.by',
-  'ya.ru', 'gmx.com', 'gmx.de', 'wp.pl', 'o2.pl', 'onet.pl', 'interia.pl', 'proton.me', 'protonmail.com', 'mail.com', 'aol.com', 'inbox.lv', 'tut.by',
+  'gmail.com',
+  'googlemail.com',
+  'outlook.com',
+  'hotmail.com',
+  'live.com',
+  'yahoo.com',
+  'icloud.com',
+  'mail.ru',
+  'yandex.ru',
+  'yandex.by',
+  'ya.ru',
+  'gmx.com',
+  'gmx.de',
+  'wp.pl',
+  'o2.pl',
+  'onet.pl',
+  'interia.pl',
+  'proton.me',
+  'protonmail.com',
+  'mail.com',
+  'aol.com',
+  'inbox.lv',
+  'tut.by',
 ];
 
 // RFC 5322 atext, dot-separated
@@ -212,7 +238,13 @@ export function normalizeOwnerAddress(input: string): string | undefined {
   if (at <= 0 || at !== value.lastIndexOf('@') || value.length > 254 * 4) return undefined;
   const local = value.slice(0, at);
   const rawDomain = value.slice(at + 1);
-  if (local.length > 64 || !LOCAL_PART.test(local) || !rawDomain || /[\s/?#:\\[\]%@]/.test(rawDomain)) return undefined;
+  if (
+    local.length > 64 ||
+    !LOCAL_PART.test(local) ||
+    !rawDomain ||
+    /[\s/?#:\\[\]%@]/.test(rawDomain)
+  )
+    return undefined;
   let domain: string;
   try {
     domain = new URL(`http://${rawDomain}`).hostname;
@@ -240,7 +272,11 @@ export type CreateOwnerConfirmation = z.infer<typeof CreateOwnerConfirmationSche
  * domain is compared label by label in its ASCII form, so `evil-example.com` and `example.com.evil.net` do not match
  * `example.com`.
  */
-export function isOwnerAddressAllowed(email: string, businessDomain: string, siteEmail?: string): boolean {
+export function isOwnerAddressAllowed(
+  email: string,
+  businessDomain: string,
+  siteEmail?: string,
+): boolean {
   const address = normalizeOwnerAddress(email);
   if (!address) return false;
   const site = siteEmail ? normalizeOwnerAddress(siteEmail) : undefined;
@@ -267,7 +303,10 @@ export const CreateLeadSchema = z.object({
     return val;
   }, z.string().url()),
   // Optional: without one the audit takes the email published on the site; none is invented (REV-45)
-  contactEmail: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().email().optional()),
+  contactEmail: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().email().optional(),
+  ),
   niche: NicheEnumSchema.default('other'),
   city: z.string().max(100).optional(),
   contactPhone: z.string().max(30).optional(),
@@ -376,14 +415,24 @@ export type LotListingQuery = z.infer<typeof LotListingQuerySchema>;
  * lowercased; diacritics are kept. No full case folding: `İstanbul` and `Straße` keep their forms (accepted for the pilot cities).
  */
 export function normalizeCityKey(city: string): string {
-  return city.normalize('NFC').replace(/\p{Cf}/gu, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
+  return city
+    .normalize('NFC')
+    .replace(/\p{Cf}/gu, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLocaleLowerCase('en');
 }
 
 /** Body of `POST /admin/scans` (REV-237): a platform admin scans one niche and city on demand */
 export const CreateScanSchema = z
   .object({
     niche: NicheEnumSchema,
-    city: z.string().trim().min(1).max(100).refine((city) => normalizeCityKey(city).length > 0, 'city must contain visible characters'),
+    city: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .refine((city) => normalizeCityKey(city).length > 0, 'city must contain visible characters'),
   })
   .strict();
 export type CreateScanInput = z.infer<typeof CreateScanSchema>;
@@ -396,7 +445,17 @@ export const AdminScansQuerySchema = z.object({
 });
 
 /** Body of `POST /interests` (REV-236) */
-export const CreateInterestSchema = z.object({ niche: NicheEnumSchema, city: z.string().trim().min(1).max(100).refine((city) => normalizeCityKey(city).length > 0, 'city must contain visible characters') }).strict();
+export const CreateInterestSchema = z
+  .object({
+    niche: NicheEnumSchema,
+    city: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .refine((city) => normalizeCityKey(city).length > 0, 'city must contain visible characters'),
+  })
+  .strict();
 export type CreateInterestInput = z.infer<typeof CreateInterestSchema>;
 
 export const InterestIdParamsSchema = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i) });
@@ -421,7 +480,9 @@ export const MaskedLotSchema = z
     priceCents: z.number().int().min(0),
     currency: z.string().regex(/^[A-Z]{3}$/),
     releaseAt: z.string().datetime(),
-    signals: z.array(z.object({ signal: z.enum(LOT_PRICE_SIGNALS), level: z.enum(NEED_LEVELS) }).strict()).max(LOT_PRICE_SIGNALS.length),
+    signals: z
+      .array(z.object({ signal: z.enum(LOT_PRICE_SIGNALS), level: z.enum(NEED_LEVELS) }).strict())
+      .max(LOT_PRICE_SIGNALS.length),
     verifiedOwnerRequest: z.boolean(),
   })
   .strict();
@@ -460,7 +521,15 @@ export const StartDiscoverySchema = z
     limit: z.coerce.number().int().min(1).max(100).default(20),
     // Businesses earlier searches already checked (REV-107), as the domains discovery normalised
     excludeDomains: z
-      .array(z.string().trim().toLowerCase().min(3).max(253).regex(/^[a-z0-9.-]+\.[a-z0-9-]+$/, 'Invalid domain'))
+      .array(
+        z
+          .string()
+          .trim()
+          .toLowerCase()
+          .min(3)
+          .max(253)
+          .regex(/^[a-z0-9.-]+\.[a-z0-9-]+$/, 'Invalid domain'),
+      )
       .max(DISCOVERY_MAX_EXCLUDED_DOMAINS)
       .transform((domains) => [...new Set(domains)])
       .optional(),
@@ -512,7 +581,11 @@ export const DiscoveredBusinessSchema = z.object({
   provider: DiscoveryProviderSchema,
   externalId: z.string().min(1),
   name: z.string().trim().min(2).max(100),
-  website: z.string().url().regex(/^https?:\/\//i).optional(),
+  website: z
+    .string()
+    .url()
+    .regex(/^https?:\/\//i)
+    .optional(),
   phone: z.string().trim().max(30).optional(),
   email: z.string().email().optional(),
   address: z.string().max(200).optional(),
@@ -545,7 +618,10 @@ export const SiteAssessmentSchema = z.discriminatedUnion('outcome', [
     badSigns: uniqueList(z.enum(SITE_BAD_SIGNS), SITE_BAD_SIGNS.length),
     complexitySigns: uniqueList(z.enum(SITE_COMPLEXITY_SIGNS), SITE_COMPLEXITY_SIGNS.length),
     internalPages: z.number().int().min(0),
-    finalUrl: z.string().url().regex(/^https?:\/\//i),
+    finalUrl: z
+      .string()
+      .url()
+      .regex(/^https?:\/\//i),
     httpStatus: z.number().int().min(100).max(599),
     responseMs: z.number().int().min(0),
     htmlBytes: z.number().int().min(0),
@@ -595,7 +671,11 @@ export const GenerateMvpSchema = z
   .superRefine((value, ctx) => {
     if (value.model === undefined) return;
     if (!value.provider) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['model'], message: 'A model needs a provider' });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['model'],
+        message: 'A model needs a provider',
+      });
       return;
     }
     const provider = findLlmProvider(value.provider);
@@ -615,7 +695,13 @@ export type GenerateMvpDto = z.infer<typeof GenerateMvpSchema>;
  * The workers validate the report before saving it on the MvpProject.
  */
 export const CompletenessTierSchema = z.enum(['critical', 'important', 'informational']);
-export const CompletenessStatusSchema = z.enum(['present', 'missing', 'altered', 'not_in_source', 'unsourced']);
+export const CompletenessStatusSchema = z.enum([
+  'present',
+  'missing',
+  'altered',
+  'not_in_source',
+  'unsourced',
+]);
 export const CompletenessFieldSchema = z.enum([
   'businessName',
   'phone',
@@ -698,7 +784,9 @@ export const CompletenessJudgeOutputSchema = z.object({
     .max(20)
     .default([])
     .transform((items) =>
-      items.filter((i): i is { field: 'phone' | 'email' | 'address'; mvpQuote: string } => Boolean(i.mvpQuote)),
+      items.filter((i): i is { field: 'phone' | 'email' | 'address'; mvpQuote: string } =>
+        Boolean(i.mvpQuote),
+      ),
     ),
 });
 
@@ -733,7 +821,6 @@ export function summarizeCompletenessReport(
     criticalIssues,
   };
 }
-
 
 /**
  * Schema for POST /api/v1/outreach/:id/approve (HITL Gate)
@@ -787,12 +874,18 @@ export type EditMvpDto = z.infer<typeof EditMvpSchema>;
 /** Longest custom CSS an MVP design may carry (REV-93) */
 export const MVP_CUSTOM_CSS_MAX = 4096;
 
-const seoHttp = z.string().max(2000).regex(/^https?:\/\//i, 'Only http(s) URLs are allowed');
+const seoHttp = z
+  .string()
+  .max(2000)
+  .regex(/^https?:\/\//i, 'Only http(s) URLs are allowed');
 /** An MVP's search and sharing tags (REV-118); every value is copied from the audit's verified data */
 export const MvpSeoSchema = z.object({
   description: z.string().min(1).max(160).optional(),
   image: seoHttp.optional(),
-  locale: z.string().regex(/^[a-z]{2,3}_[A-Z]{2}$/).optional(),
+  locale: z
+    .string()
+    .regex(/^[a-z]{2,3}_[A-Z]{2}$/)
+    .optional(),
   localBusiness: z
     .object({
       name: z.string().min(1).max(300),
@@ -829,15 +922,11 @@ export const MvpTrackEventSchema = z
     scrollDepthPercent: z.number().min(0).max(100).optional(),
     metadata: z.record(z.string(), z.unknown()).optional(),
   })
-  .refine(
-    (data) => Boolean(data.token || data.trackingToken || data.mvpProjectId || data.leadId),
-    {
-      message: 'One of token, trackingToken, mvpProjectId, or leadId must be provided',
-    },
-  );
+  .refine((data) => Boolean(data.token || data.trackingToken || data.mvpProjectId || data.leadId), {
+    message: 'One of token, trackingToken, mvpProjectId, or leadId must be provided',
+  });
 
 export type MvpTrackEventDto = z.infer<typeof MvpTrackEventSchema>;
-
 
 // ==============================================================================
 // Lead identity: matching discovered businesses to existing leads (REV-35)
@@ -868,7 +957,10 @@ export function normalizeDomain(input?: string | null): string | undefined {
  */
 export function normalizePhone(input?: string | null): string | undefined {
   // Keep the first number of a list and drop any extension
-  let value = input?.split(/[;,/]|\b(?:ext|x)\.?\s*\d/i)[0]?.trim().replace(/^tel:/i, '');
+  let value = input
+    ?.split(/[;,/]|\b(?:ext|x)\.?\s*\d/i)[0]
+    ?.trim()
+    .replace(/^tel:/i, '');
   if (!value) return undefined;
   // "+44 (0) 20 ..." carries the national trunk prefix, which E.164 omits
   value = value.replace(/\(0\)/g, '');
@@ -916,7 +1008,9 @@ export const LEAD_IDENTITY_PROJECTION = { externalId: 1, domain: 1, phoneE164: 1
 
 /** MongoDB filter for leads that could match any of the keys, or null when there is nothing to look up */
 export function leadMatchFilter(keys: LeadMatchKeys[]): Record<string, unknown> | null {
-  const unique = (values: Array<string | undefined>) => [...new Set(values.filter((v): v is string => Boolean(v)))];
+  const unique = (values: Array<string | undefined>) => [
+    ...new Set(values.filter((v): v is string => Boolean(v))),
+  ];
   const clauses = [
     { field: 'externalId', values: unique(keys.map((k) => k.externalId)) },
     { field: 'domain', values: unique(keys.map((k) => k.domain)) },
@@ -931,7 +1025,9 @@ export function leadMatchFilter(keys: LeadMatchKeys[]): Record<string, unknown> 
  * Returns a lookup from match keys to the id of the lead they belong to: the provider id first,
  * then the domain, then the phone number.
  */
-export function createLeadMatcher(leads: LeadIdentity[]): (keys: LeadMatchKeys) => string | undefined {
+export function createLeadMatcher(
+  leads: LeadIdentity[],
+): (keys: LeadMatchKeys) => string | undefined {
   const byField = (field: 'externalId' | 'domain' | 'phoneE164') => {
     const map = new Map<string, string>();
     for (const lead of leads) {
@@ -999,24 +1095,39 @@ export function isPermanentAuditError(message: string): boolean {
 /** The published MVP's standards checks (REV-118): every check read, and the score their points add up to */
 export const MvpStandardsSchema = z
   .object({
-    checks: z.object(Object.fromEntries(STANDARDS_CHECKS.map((check) => [check, z.boolean()])) as Record<(typeof STANDARDS_CHECKS)[number], z.ZodBoolean>),
+    checks: z.object(
+      Object.fromEntries(STANDARDS_CHECKS.map((check) => [check, z.boolean()])) as Record<
+        (typeof STANDARDS_CHECKS)[number],
+        z.ZodBoolean
+      >,
+    ),
     score: z.number().int().min(0).max(100),
   })
   .refine(
-    ({ checks, score }) => STANDARDS_CHECKS.reduce((sum, check) => sum + (checks[check] ? STANDARDS_POINTS[check] : 0), 0) === score,
+    ({ checks, score }) =>
+      STANDARDS_CHECKS.reduce(
+        (sum, check) => sum + (checks[check] ? STANDARDS_POINTS[check] : 0),
+        0,
+      ) === score,
     'The score is the points of the passed checks',
   );
 
 /** The published MVP's web vitals (REV-119); LCP in ms, CLS unitless, the score only with an LCP */
 export const MvpPerformanceSchema = z
   .object({
-    webVitals: z.object({ lcp: z.number().int().min(0).optional(), cls: z.number().min(0).optional() }),
+    webVitals: z.object({
+      lcp: z.number().int().min(0).optional(),
+      cls: z.number().min(0).optional(),
+    }),
     score: z.number().int().min(0).max(100).optional(),
     host: z.string().min(1).max(253),
     measuredAt: z.coerce.date(),
     error: z.string().min(1).max(300).optional(),
   })
-  .refine(({ webVitals, score }) => score === undefined || webVitals.lcp !== undefined, 'A score needs an LCP');
+  .refine(
+    ({ webVitals, score }) => score === undefined || webVitals.lcp !== undefined,
+    'A score needs an LCP',
+  );
 
 /** Why the model gave no page (REV-132, REV-138) */
 export const MvpRenderFailureSchema = z.object({
@@ -1054,9 +1165,14 @@ export const MvpSourceBriefSchema = z
           .array(z.object({ title: briefText, description: briefText.optional() }).strict())
           .max(MVP_BRIEF_LIMITS.serviceItems),
         testimonials: z
-          .array(z.object({ text: briefText, author: z.string().min(1).max(200).optional() }).strict())
+          .array(
+            z.object({ text: briefText, author: z.string().min(1).max(200).optional() }).strict(),
+          )
           .max(MVP_BRIEF_LIMITS.testimonials),
-        rating: z.object({ value: z.number().min(0).max(100), count: z.number().int().min(0).optional() }).strict().optional(),
+        rating: z
+          .object({ value: z.number().min(0).max(100), count: z.number().int().min(0).optional() })
+          .strict()
+          .optional(),
         foundingYear: z.number().int().min(1000).max(3000).optional(),
       })
       .strict(),
@@ -1114,7 +1230,10 @@ export function relativeLuminance(hex: string): number {
 
 /** WCAG 2.x contrast ratio of two `#rrggbb` colors, 1 to 21, in either order */
 export function contrastRatio(a: string, b: string): number {
-  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x) as [number, number];
+  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x) as [
+    number,
+    number,
+  ];
   return (hi + 0.05) / (lo + 0.05);
 }
 
@@ -1129,7 +1248,9 @@ export const UpdateMvpTokensSchema = z
       .object({ primary: mvpHex, accent: mvpHex, bg: mvpHex, surface: mvpHex, text: mvpHex })
       .strict()
       .superRefine((colors, ctx) => {
-        const low = [colors.bg, colors.surface].find((under) => contrastRatio(colors.text, under) < MVP_MIN_CONTRAST);
+        const low = [colors.bg, colors.surface].find(
+          (under) => contrastRatio(colors.text, under) < MVP_MIN_CONTRAST,
+        );
         if (low) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
@@ -1143,14 +1264,22 @@ export const UpdateMvpTokensSchema = z
     fonts: z
       .object({ heading: z.string(), body: z.string() })
       .strict()
-      .refine((fonts) => MVP_FONT_CHOICES.some((choice) => choice.heading === fonts.heading && choice.body === fonts.body), {
-        message: 'The fonts must be one of the listed pairings',
-      })
+      .refine(
+        (fonts) =>
+          MVP_FONT_CHOICES.some(
+            (choice) => choice.heading === fonts.heading && choice.body === fonts.body,
+          ),
+        {
+          message: 'The fonts must be one of the listed pairings',
+        },
+      )
       .nullable()
       .optional(),
   })
   .strict()
-  .refine((body) => body.colors !== undefined || body.fonts !== undefined, { message: 'Give colors, fonts or both' });
+  .refine((body) => body.colors !== undefined || body.fonts !== undefined, {
+    message: 'Give colors, fonts or both',
+  });
 
 export type UpdateMvpTokensDto = z.infer<typeof UpdateMvpTokensSchema>;
 

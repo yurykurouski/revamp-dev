@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { OWNER_REQUEST_STATUSES, type IOwnerCheckView, type IOwnerPreviewView, type OwnerRequestStatus } from '@revamp/shared-types';
+import {
+  OWNER_REQUEST_STATUSES,
+  type IOwnerCheckView,
+  type IOwnerPreviewView,
+  type OwnerRequestStatus,
+} from '@revamp/shared-types';
 import {
   OWNER_CHECK_KEEP_DAYS,
   OWNER_POLL_LIMIT_MS,
@@ -21,7 +26,12 @@ const view = (over: Partial<IOwnerCheckView> = {}): IOwnerCheckView => ({
   audit: { status: 'RUNNING', measurementErrors: [] } as unknown as IOwnerCheckView['audit'],
   ...over,
 });
-const preview = (over: Partial<IOwnerPreviewView> = {}): IOwnerPreviewView => ({ status: 'QUEUED', attempts: 0, canRetry: false, ...over });
+const preview = (over: Partial<IOwnerPreviewView> = {}): IOwnerPreviewView => ({
+  status: 'QUEUED',
+  attempts: 0,
+  canRetry: false,
+  ...over,
+});
 
 describe('ownerCheckScreen (REV-259)', () => {
   const cases: Array<[OwnerRequestStatus, string]> = [
@@ -65,12 +75,28 @@ describe('ownerCheckPollMs (REV-259)', () => {
   it('follows the view budget: slow polling, none once nothing changes by itself', () => {
     expect(ownerCheckPollMs(view({ status: 'AUDITING' }))).toBe(10_000);
     expect(ownerCheckPollMs(view({ status: 'CONFIRMATION_SENT' }))).toBe(60_000);
-    expect(ownerCheckPollMs(view({ status: 'CONFIRMED', preview: preview({ status: 'QUEUED' }) }))).toBe(15_000);
-    expect(ownerCheckPollMs(view({ status: 'CONSENTED', preview: preview({ status: 'GENERATING' }) }))).toBe(15_000);
-    expect(ownerCheckPollMs(view({ status: 'CONFIRMED', preview: preview({ status: 'WAITING' }) }))).toBe(300_000);
-    expect(ownerCheckPollMs(view({ status: 'CONSENTED', preview: preview({ status: 'READY', url: 'https://f.test/p' }) }))).toBe(false);
-    expect(ownerCheckPollMs(view({ status: 'CONFIRMED', preview: preview({ status: 'FAILED' }) }))).toBe(false);
-    for (const status of ['AUDITED', 'FAILED', 'WITHDRAWN', 'EXPIRED'] as const) expect(ownerCheckPollMs(view({ status }))).toBe(false);
+    expect(
+      ownerCheckPollMs(view({ status: 'CONFIRMED', preview: preview({ status: 'QUEUED' }) })),
+    ).toBe(15_000);
+    expect(
+      ownerCheckPollMs(view({ status: 'CONSENTED', preview: preview({ status: 'GENERATING' }) })),
+    ).toBe(15_000);
+    expect(
+      ownerCheckPollMs(view({ status: 'CONFIRMED', preview: preview({ status: 'WAITING' }) })),
+    ).toBe(300_000);
+    expect(
+      ownerCheckPollMs(
+        view({
+          status: 'CONSENTED',
+          preview: preview({ status: 'READY', url: 'https://f.test/p' }),
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      ownerCheckPollMs(view({ status: 'CONFIRMED', preview: preview({ status: 'FAILED' }) })),
+    ).toBe(false);
+    for (const status of ['AUDITED', 'FAILED', 'WITHDRAWN', 'EXPIRED'] as const)
+      expect(ownerCheckPollMs(view({ status }))).toBe(false);
   });
 
   it('a CONFIRMED request with no preview yet is not polled', () => {
@@ -85,7 +111,9 @@ describe('ownerCheckPollMs (REV-259)', () => {
 
 describe('ownerStateKey', () => {
   it('joins the status and the preview status', () => {
-    expect(ownerStateKey(view({ status: 'CONFIRMED', preview: preview({ status: 'GENERATING' }) }))).toBe('CONFIRMED:GENERATING');
+    expect(
+      ownerStateKey(view({ status: 'CONFIRMED', preview: preview({ status: 'GENERATING' }) })),
+    ).toBe('CONFIRMED:GENERATING');
     expect(ownerStateKey(view({ status: 'AUDITING' }))).toBe('AUDITING:-');
   });
 });
@@ -104,7 +132,14 @@ describe('safePreviewUrl', () => {
   it('lets http and https through, nothing else', () => {
     expect(safePreviewUrl('https://files.test/a.html')).toBe('https://files.test/a.html');
     expect(safePreviewUrl('http://localhost:9000/a.html')).toBe('http://localhost:9000/a.html');
-    for (const bad of ['data:text/html,<p>x</p>', 'javascript:alert(1)', '/relative/path', 'garbage', '', undefined]) {
+    for (const bad of [
+      'data:text/html,<p>x</p>',
+      'javascript:alert(1)',
+      '/relative/path',
+      'garbage',
+      '',
+      undefined,
+    ]) {
       expect(safePreviewUrl(bad), String(bad)).toBeNull();
     }
   });

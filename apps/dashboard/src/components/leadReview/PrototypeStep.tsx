@@ -77,7 +77,14 @@ interface PrototypeStepProps {
  * The toolbar and preview fill the card's height and the summary is scrolled into view below them (REV-96),
  * so a long summary never shrinks the preview.
  */
-export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp, mvpError, onRetryMvp, isMvpRetrying = false }) => {
+export const PrototypeStep: React.FC<PrototypeStepProps> = ({
+  lead,
+  audit,
+  mvp,
+  mvpError,
+  onRetryMvp,
+  isMvpRetrying = false,
+}) => {
   const { t } = useTranslation();
   const [breakpoint, setBreakpoint] = useState<PreviewBreakpoint>('desktop');
   const isGenerationRequestPending = useIsMvpGenerationPending(lead.id);
@@ -132,7 +139,12 @@ export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp, 
         {/* The page shows from the lead, but its versions, flags and summary could not be read (REV-243) */}
         {mvpLoadError && previewUrl && (
           <Box sx={{ p: 1.5, pb: 0, display: 'flex' }}>
-            <MvpLoadError {...mvpLoadError} retrying={isMvpRetrying} variant="details" sx={{ flexGrow: 1 }} />
+            <MvpLoadError
+              {...mvpLoadError}
+              retrying={isMvpRetrying}
+              variant="details"
+              sx={{ flexGrow: 1 }}
+            />
           </Box>
         )}
         {/* Toolbar: breakpoints, MVP facts and actions */}
@@ -286,16 +298,24 @@ export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp, 
                 {failed ? (
                   <MvpGenerationFailure lead={lead} />
                 ) : mvpLoadError && !isPreviewBusy ? (
-                  <MvpLoadError {...mvpLoadError} retrying={isMvpRetrying} variant="blocking" sx={{ width: '100%', maxWidth: 560 }} />
+                  <MvpLoadError
+                    {...mvpLoadError}
+                    retrying={isMvpRetrying}
+                    variant="blocking"
+                    sx={{ width: '100%', maxWidth: 560 }}
+                  />
                 ) : (
                   <>
                     <CircularProgress size={40} />
                     <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                       {t('inspector.generatingTitle')}
                     </Typography>
-                    <Typography variant="caption" sx={{
-                      color: "text.secondary"
-                    }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
                       {t('inspector.generatingBody')}
                     </Typography>
                   </>
@@ -307,7 +327,10 @@ export const PrototypeStep: React.FC<PrototypeStepProps> = ({ lead, audit, mvp, 
       </Box>
 
       {/* Facts the original site does not support, for the operator to check in the preview (REV-140) */}
-      <MvpGroundingFlags flags={mvp?.grounding ?? []} onShow={(text) => showFactInPreview(iframeRef.current, text)} />
+      <MvpGroundingFlags
+        flags={mvp?.grounding ?? []}
+        onShow={(text) => showFactInPreview(iframeRef.current, text)}
+      />
 
       {/* What the MVP changed compared with the original site (REV-81), under the preview (REV-94) */}
       <MvpChangeSummary mvp={mvp} audit={audit} />

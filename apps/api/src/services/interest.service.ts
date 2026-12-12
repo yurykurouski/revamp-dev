@@ -8,17 +8,22 @@ import { triggerDemandScanInBackground } from './scan.service.js';
 // REV-236: a studio's private interests in a niche and a city. They give no right, priority or reserved lot, and
 // nothing in listings, reservations or purchases reads them.
 
-const toView = (doc: Pick<IInterestDocument, 'id' | 'niche' | 'city' | 'createdAt'>): IInterest => ({
+const toView = (
+  doc: Pick<IInterestDocument, 'id' | 'niche' | 'city' | 'createdAt'>,
+): IInterest => ({
   id: String(doc.id),
   niche: doc.niche,
   city: doc.city,
   createdAt: doc.createdAt.toISOString(),
 });
 
-const isDuplicateKey = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
+const isDuplicateKey = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
 
 export async function listInterests(scope: TenantScope): Promise<IInterest[]> {
-  const docs = await scope.interests.find({}, undefined, { sort: { createdAt: -1, _id: -1 } }).exec();
+  const docs = await scope.interests
+    .find({}, undefined, { sort: { createdAt: -1, _id: -1 } })
+    .exec();
   return docs.map(toView);
 }
 
@@ -26,13 +31,28 @@ export async function listInterests(scope: TenantScope): Promise<IInterest[]> {
  * The 51st is refused first; this is a count then an insert, so a cap under a race is soft (two concurrent posts at 49
  * may give 51). A duplicate is decided by the unique index, so two concurrent posts give one created and one 409.
  */
-export async function createInterest(scope: TenantScope, userId: string, input: CreateInterestInput): Promise<IInterest> {
+export async function createInterest(
+  scope: TenantScope,
+  userId: string,
+  input: CreateInterestInput,
+): Promise<IInterest> {
   if ((await scope.interests.countDocuments({})) >= MAX_INTERESTS_PER_STUDIO) {
-    throw new AppError(409, 'INTEREST_LIMIT_REACHED', `A studio can keep at most ${MAX_INTERESTS_PER_STUDIO} interests`);
+    throw new AppError(
+      409,
+      'INTEREST_LIMIT_REACHED',
+      `A studio can keep at most ${MAX_INTERESTS_PER_STUDIO} interests`,
+    );
   }
   const cityKey = normalizeCityKey(input.city);
   try {
-    const view = toView(await scope.interests.create({ niche: input.niche, city: input.city, cityKey, createdBy: userId }));
+    const view = toView(
+      await scope.interests.create({
+        niche: input.niche,
+        city: input.city,
+        cityKey,
+        createdBy: userId,
+      }),
+    );
     // REV-237: enough studios in one niche and city queue a platform scan. It runs after the answer is decided and
     // never changes it: the studio learns nothing about a scan and gets no head start on the lots it makes
     triggerDemandScanInBackground(input.niche, cityKey, input.city);
@@ -40,12 +60,18 @@ export async function createInterest(scope: TenantScope, userId: string, input: 
   } catch (error) {
     if (!isDuplicateKey(error)) throw error;
     const existing = await scope.interests.findOne({ niche: input.niche, cityKey }).exec();
-    throw new AppError(409, 'INTEREST_ALREADY_EXISTS', 'You already have this interest', existing ? { interestId: String(existing.id) } : undefined);
+    throw new AppError(
+      409,
+      'INTEREST_ALREADY_EXISTS',
+      'You already have this interest',
+      existing ? { interestId: String(existing.id) } : undefined,
+    );
   }
 }
 
 /** Another studio's interest deletes nothing and answers like a missing one */
 export async function deleteInterest(scope: TenantScope, id: string): Promise<void> {
   const result = await scope.interests.deleteOne({ _id: id });
-  if (result.deletedCount === 0) throw new AppError(404, 'INTEREST_NOT_FOUND', 'Interest not found');
+  if (result.deletedCount === 0)
+    throw new AppError(404, 'INTEREST_NOT_FOUND', 'Interest not found');
 }

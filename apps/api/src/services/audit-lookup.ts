@@ -1,5 +1,10 @@
 import mongoose from 'mongoose';
-import { Audit, IAuditDocument, auditBelongsToLead, findAuditForLead } from '../models/Audit.model.js';
+import {
+  Audit,
+  IAuditDocument,
+  auditBelongsToLead,
+  findAuditForLead,
+} from '../models/Audit.model.js';
 import type { ILeadDocument } from '../models/Lead.model.js';
 import type { TenantScope } from '../data/tenant-scope.js';
 
@@ -28,7 +33,8 @@ export async function findGenerationAudit(
     if (!named) return null;
     if (auditOrLeadId !== leadId) {
       const given = await Audit.findById(auditOrLeadId).exec();
-      if (given?.status === 'COMPLETED' && (await auditBelongsToLead(given._id, named))) return { audit: given, lead: named };
+      if (given?.status === 'COMPLETED' && (await auditBelongsToLead(given._id, named)))
+        return { audit: given, lead: named };
     }
     const audit = await findAuditForLead(named, { completedOnly: true });
     return audit ? { audit, lead: named } : null;
@@ -46,13 +52,13 @@ export async function findGenerationAudit(
   // its lead then (the dashboard always does). Audits are shared, so the lead is looked up in the studio only: an
   // audit no lead of the studio reads answers like a missing one (REV-209). A platform audit has no `leadId` (REV-232):
   // `{ _id: undefined }` would be dropped by Mongoose and match every lead, so the `$or` is built without it.
-  const readerFilters = [...(exact.leadId ? [{ _id: exact.leadId }] : []), ...(exact.businessId ? [{ businessId: exact.businessId }] : [])];
+  const readerFilters = [
+    ...(exact.leadId ? [{ _id: exact.leadId }] : []),
+    ...(exact.businessId ? [{ businessId: exact.businessId }] : []),
+  ];
   // An audit that names neither a lead nor a business has no reader: an empty `$or` is invalid, so it answers as missing
   if (readerFilters.length === 0) return null;
-  const readers = await scope.leads
-    .find({ $or: readerFilters })
-    .limit(2)
-    .exec();
+  const readers = await scope.leads.find({ $or: readerFilters }).limit(2).exec();
   if (readers.length !== 1) return null;
   const lead = readers[0]!;
   if (exact.status === 'COMPLETED') return { audit: exact, lead };

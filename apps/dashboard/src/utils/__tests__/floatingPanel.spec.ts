@@ -21,7 +21,10 @@ describe('floating panel positioning (REV-88)', () => {
   });
 
   it('keeps the whole panel inside the area, with a margin', () => {
-    expect(clampPanelPosition({ x: -50, y: -50 }, bounds)).toEqual({ x: PANEL_MARGIN, y: PANEL_MARGIN });
+    expect(clampPanelPosition({ x: -50, y: -50 }, bounds)).toEqual({
+      x: PANEL_MARGIN,
+      y: PANEL_MARGIN,
+    });
     expect(clampPanelPosition({ x: 5000, y: 5000 }, bounds)).toEqual({ x: maxX, y: maxY });
     expect(clampPanelPosition({ x: maxX, y: maxY }, bounds)).toEqual({ x: maxX, y: maxY });
     expect(clampPanelPosition({ x: maxX + 1, y: maxY + 1 }, bounds)).toEqual({ x: maxX, y: maxY });
@@ -29,7 +32,10 @@ describe('floating panel positioning (REV-88)', () => {
 
   it('pins a panel larger than its area to the top-left edge', () => {
     const narrow = { areaWidth: 200, areaHeight: 100, panelWidth: 300, panelHeight: 120 };
-    expect(clampPanelPosition({ x: 80, y: 40 }, narrow)).toEqual({ x: PANEL_MARGIN, y: PANEL_MARGIN });
+    expect(clampPanelPosition({ x: 80, y: 40 }, narrow)).toEqual({
+      x: PANEL_MARGIN,
+      y: PANEL_MARGIN,
+    });
   });
 
   it('pulls a remembered position back in when the area shrinks (a smaller breakpoint)', () => {
@@ -50,18 +56,35 @@ describe('floating panel positioning (REV-88)', () => {
 
   it('moves one step per arrow key and a large step with Shift', () => {
     const at = { x: 100, y: 100 };
-    expect(nudgePanelPosition(at, 'ArrowRight', false, bounds)).toEqual({ x: 100 + PANEL_KEY_STEP, y: 100 });
-    expect(nudgePanelPosition(at, 'ArrowLeft', false, bounds)).toEqual({ x: 100 - PANEL_KEY_STEP, y: 100 });
-    expect(nudgePanelPosition(at, 'ArrowDown', true, bounds)).toEqual({ x: 100, y: 100 + PANEL_KEY_STEP_LARGE });
-    expect(nudgePanelPosition(at, 'ArrowUp', false, bounds)).toEqual({ x: 100, y: 100 - PANEL_KEY_STEP });
+    expect(nudgePanelPosition(at, 'ArrowRight', false, bounds)).toEqual({
+      x: 100 + PANEL_KEY_STEP,
+      y: 100,
+    });
+    expect(nudgePanelPosition(at, 'ArrowLeft', false, bounds)).toEqual({
+      x: 100 - PANEL_KEY_STEP,
+      y: 100,
+    });
+    expect(nudgePanelPosition(at, 'ArrowDown', true, bounds)).toEqual({
+      x: 100,
+      y: 100 + PANEL_KEY_STEP_LARGE,
+    });
+    expect(nudgePanelPosition(at, 'ArrowUp', false, bounds)).toEqual({
+      x: 100,
+      y: 100 - PANEL_KEY_STEP,
+    });
   });
 
   it('does not move the panel out of the area with the keyboard', () => {
-    expect(nudgePanelPosition({ x: PANEL_MARGIN, y: PANEL_MARGIN }, 'ArrowUp', true, bounds)).toEqual({
+    expect(
+      nudgePanelPosition({ x: PANEL_MARGIN, y: PANEL_MARGIN }, 'ArrowUp', true, bounds),
+    ).toEqual({
       x: PANEL_MARGIN,
       y: PANEL_MARGIN,
     });
-    expect(nudgePanelPosition({ x: maxX, y: 50 }, 'ArrowRight', false, bounds)).toEqual({ x: maxX, y: 50 });
+    expect(nudgePanelPosition({ x: maxX, y: 50 }, 'ArrowRight', false, bounds)).toEqual({
+      x: maxX,
+      y: 50,
+    });
   });
 
   it('ignores keys other than the arrows', () => {
@@ -72,7 +95,9 @@ describe('floating panel positioning (REV-88)', () => {
 
 describe('remembered panel state (REV-88)', () => {
   it('reads a stored position and collapse state', () => {
-    expect(parsePanelState(JSON.stringify({ position: { x: 40, y: 60 }, collapsed: true }))).toEqual({
+    expect(
+      parsePanelState(JSON.stringify({ position: { x: 40, y: 60 }, collapsed: true })),
+    ).toEqual({
       position: { x: 40, y: 60 },
       collapsed: true,
     });
@@ -84,7 +109,9 @@ describe('remembered panel state (REV-88)', () => {
     expect(parsePanelState('')).toEqual(fallback);
     expect(parsePanelState('{not json')).toEqual(fallback);
     expect(parsePanelState('null')).toEqual(fallback);
-    expect(parsePanelState(JSON.stringify({ position: { x: 'a', y: 2 }, collapsed: 'yes' }))).toEqual(fallback);
+    expect(
+      parsePanelState(JSON.stringify({ position: { x: 'a', y: 2 }, collapsed: 'yes' })),
+    ).toEqual(fallback);
     expect(parsePanelState(JSON.stringify({ position: { x: 1 } }))).toEqual(fallback);
   });
 });

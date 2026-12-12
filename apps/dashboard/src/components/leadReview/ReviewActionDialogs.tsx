@@ -39,9 +39,10 @@ export const ReviewActionDialogs: React.FC<ReviewActionDialogsProps> = ({
           <Typography
             variant="body2"
             sx={{
-              color: "text.secondary",
-              mb: 2
-            }}>
+              color: 'text.secondary',
+              mb: 2,
+            }}
+          >
             {t('email.testDialogBody')}
           </Typography>
           <TextField
@@ -71,13 +72,20 @@ export const ReviewActionDialogs: React.FC<ReviewActionDialogsProps> = ({
 
       {/* Approve despite missing business data (REV-36) */}
       <Dialog open={dataConfirm.open} onClose={dataConfirm.close}>
-        <DialogTitle sx={{ fontWeight: 700, color: 'warning.main' }}>{t('completeness.confirmTitle')}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 700, color: 'warning.main' }}>
+          {t('completeness.confirmTitle')}
+        </DialogTitle>
         <DialogContent sx={{ pt: 1 }}>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {t('completeness.confirmBody', {
-              fields: criticalDataIssues.map((field) => t(`completeness.fields.${field}`)).join(', '),
+              fields: criticalDataIssues
+                .map((field) => t(`completeness.fields.${field}`))
+                .join(', '),
             })}
           </Typography>
         </DialogContent>
@@ -93,14 +101,17 @@ export const ReviewActionDialogs: React.FC<ReviewActionDialogsProps> = ({
 
       {/* Reject Lead Dialog */}
       <Dialog open={rejectDialog.open} onClose={rejectDialog.close}>
-        <DialogTitle sx={{ fontWeight: 700, color: 'error.main' }}>{t('email.rejectDialogTitle')}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 700, color: 'error.main' }}>
+          {t('email.rejectDialogTitle')}
+        </DialogTitle>
         <DialogContent sx={{ pt: 1 }}>
           <Typography
             variant="body2"
             sx={{
-              color: "text.secondary",
-              mb: 2
-            }}>
+              color: 'text.secondary',
+              mb: 2,
+            }}
+          >
             {t('email.rejectDialogBody')}
           </Typography>
           <TextField
@@ -116,7 +127,12 @@ export const ReviewActionDialogs: React.FC<ReviewActionDialogsProps> = ({
           <Button onClick={rejectDialog.close} color="inherit">
             {t('email.cancel')}
           </Button>
-          <Button onClick={rejectDialog.submit} variant="contained" color="error" data-testid="reject-submit">
+          <Button
+            onClick={rejectDialog.submit}
+            variant="contained"
+            color="error"
+            data-testid="reject-submit"
+          >
             {t('email.confirmReject')}
           </Button>
         </DialogActions>

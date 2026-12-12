@@ -1,9 +1,20 @@
-import { IMvpSeo, IMvpTheme, MVP_FONT_CHOICES, MVP_THEME_VARS, MvpThemeKey } from '@revamp/shared-types';
+import {
+  IMvpSeo,
+  IMvpTheme,
+  MVP_FONT_CHOICES,
+  MVP_THEME_VARS,
+  MvpThemeKey,
+} from '@revamp/shared-types';
 import { MvpThemeControlsSchema, contrastRatio } from '@revamp/validation';
 import { escapeHtml } from '../templates/html.js';
 import { getMvpStrings } from '../templates/mvp-locale.js';
 import { bookingFormHtml, bookingScript } from '../templates/shared/booking.js';
-import { monogramSvg, resolveTrackerUrls, svgDataUri, trackerScriptTag } from '../templates/shared/page.js';
+import {
+  monogramSvg,
+  resolveTrackerUrls,
+  svgDataUri,
+  trackerScriptTag,
+} from '../templates/shared/page.js';
 import { seoHeadTags } from '../templates/shared/seo.js';
 import { withHtmlDocument } from './html-document.js';
 import { PLACEHOLDER_PATTERN } from './mvp-page-check.js';
@@ -73,7 +84,8 @@ function placeholderHref(name: string, contacts: VerifiedContacts): string {
   }
 }
 
-const placeholderText = (name: string, contacts: VerifiedContacts) => contacts[name as keyof VerifiedContacts] ?? '';
+const placeholderText = (name: string, contacts: VerifiedContacts) =>
+  contacts[name as keyof VerifiedContacts] ?? '';
 
 /** The generic family of a listed font (REV-139); sans-serif for any other */
 function genericFamily(font: string): string {
@@ -85,13 +97,16 @@ function genericFamily(font: string): string {
 }
 
 /** A control value as CSS: colors as given (validated hex), fonts as a quoted family with its generic fallback */
-const controlValue = (key: MvpThemeKey, value: string) => (key.startsWith('font') ? `"${value}",${genericFamily(value)}` : value);
+const controlValue = (key: MvpThemeKey, value: string) =>
+  key.startsWith('font') ? `"${value}",${genericFamily(value)}` : value;
 
 /** The controls that are safe in CSS: each value must pass its field's rule, anything else is dropped (REV-139) */
 function safeControls(controls: Partial<IMvpTheme> | undefined): Partial<IMvpTheme> {
   const shape = MvpThemeControlsSchema.shape;
   return Object.fromEntries(
-    Object.entries(controls ?? {}).filter(([key, value]) => value && key in shape && shape[key as MvpThemeKey].safeParse(value).success),
+    Object.entries(controls ?? {}).filter(
+      ([key, value]) => value && key in shape && shape[key as MvpThemeKey].safeParse(value).success,
+    ),
   ) as Partial<IMvpTheme>;
 }
 
@@ -107,8 +122,15 @@ export function finishMvpPage(page: string, ctx: MvpFinishContext): string {
       for (const child of Array.from(node.childNodes)) {
         if (child.nodeType === 3) {
           const text = child.textContent ?? '';
-          if (text.includes('{{')) child.textContent = text.replace(PLACEHOLDER_PATTERN, (_m, name: string) => placeholderText(name, ctx.contacts));
-        } else if (child.nodeType === 1 && !['STYLE', 'SCRIPT'].includes((child as Element).tagName)) walk(child);
+          if (text.includes('{{'))
+            child.textContent = text.replace(PLACEHOLDER_PATTERN, (_m, name: string) =>
+              placeholderText(name, ctx.contacts),
+            );
+        } else if (
+          child.nodeType === 1 &&
+          !['STYLE', 'SCRIPT'].includes((child as Element).tagName)
+        )
+          walk(child);
       }
     };
     walk(doc.documentElement);
@@ -120,23 +142,46 @@ export function finishMvpPage(page: string, ctx: MvpFinishContext): string {
 
     // 2. Search tags and icon: the verified ones only; the charset and viewport the page needs, when it lacks them
     const head = doc.head;
-    if (!head.querySelector('meta[charset]')) head.insertAdjacentHTML('afterbegin', '<meta charset="UTF-8">');
-    const viewport = Array.from(head.querySelectorAll('meta')).some((el) => (el.getAttribute('name') ?? '').toLowerCase() === 'viewport');
-    if (!viewport) head.insertAdjacentHTML('beforeend', '\n  <meta name="viewport" content="width=device-width, initial-scale=1">');
+    if (!head.querySelector('meta[charset]'))
+      head.insertAdjacentHTML('afterbegin', '<meta charset="UTF-8">');
+    const viewport = Array.from(head.querySelectorAll('meta')).some(
+      (el) => (el.getAttribute('name') ?? '').toLowerCase() === 'viewport',
+    );
+    if (!viewport)
+      head.insertAdjacentHTML(
+        'beforeend',
+        '\n  <meta name="viewport" content="width=device-width, initial-scale=1">',
+      );
     for (const el of Array.from(head.querySelectorAll('meta, link'))) {
       const name = (el.getAttribute('name') ?? '').toLowerCase();
       const property = (el.getAttribute('property') ?? '').toLowerCase();
       const rel = (el.getAttribute('rel') ?? '').toLowerCase().split(/\s+/);
-      if (name === 'description' || name.startsWith('twitter:') || property.startsWith('og:') || rel.includes('canonical') || rel.includes('icon')) {
+      if (
+        name === 'description' ||
+        name.startsWith('twitter:') ||
+        property.startsWith('og:') ||
+        rel.includes('canonical') ||
+        rel.includes('icon')
+      ) {
         el.remove();
       }
     }
-    const favicon = ctx.logoUrl ?? svgDataUri(monogramSvg(ctx.businessName, isHex(primary) ? primary : '#333333'));
-    head.insertAdjacentHTML('beforeend', `${seoHeadTags(ctx.seo, ctx.businessName)}\n  <link rel="icon" href="${escapeHtml(favicon)}">`);
+    const favicon =
+      ctx.logoUrl ??
+      svgDataUri(monogramSvg(ctx.businessName, isHex(primary) ? primary : '#333333'));
+    head.insertAdjacentHTML(
+      'beforeend',
+      `${seoHeadTags(ctx.seo, ctx.businessName)}\n  <link rel="icon" href="${escapeHtml(favicon)}">`,
+    );
 
     // 3. The booking form and its styles; the text color on the primary is set by contrast
-    head.insertAdjacentHTML('beforeend', `\n  <style id="rv-booking">:root{${ON_PRIMARY}:${onColor(primary)}}${MVP_BOOKING_CSS}</style>`);
-    const options = ctx.services.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+    head.insertAdjacentHTML(
+      'beforeend',
+      `\n  <style id="rv-booking">:root{${ON_PRIMARY}:${onColor(primary)}}${MVP_BOOKING_CSS}</style>`,
+    );
+    const options = ctx.services
+      .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
+      .join('');
     const booking = `<section id="booking" class="rv-booking">${bookingFormHtml({ t, businessName: ctx.businessName, heading: escapeHtml(t.bookNow), serviceOptionsHtml: options })}</section>`;
     const main = doc.querySelector('main');
     const footer = Array.from(doc.body.children).find((el) => el.tagName === 'FOOTER');
@@ -147,12 +192,24 @@ export function finishMvpPage(page: string, ctx: MvpFinishContext): string {
     // 4. The operator's controls, last in <head> so they win over the model's own :root
     const keys = (Object.keys(MVP_THEME_VARS) as MvpThemeKey[]).filter((key) => controls[key]);
     if (keys.length) {
-      const families = [...new Set([controls.fontHeading, controls.fontBody].filter((f): f is string => Boolean(f)))].sort();
+      const families = [
+        ...new Set(
+          [controls.fontHeading, controls.fontBody].filter((f): f is string => Boolean(f)),
+        ),
+      ].sort();
       const fontLinks = families
-        .map((family) => `\n  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${family.replace(/ /g, '+')}:wght@400;600;700&amp;display=swap">`)
+        .map(
+          (family) =>
+            `\n  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${family.replace(/ /g, '+')}:wght@400;600;700&amp;display=swap">`,
+        )
         .join('');
-      const vars = keys.map((key) => `${MVP_THEME_VARS[key]}:${controlValue(key, controls[key] ?? '')}`).join(';');
-      head.insertAdjacentHTML('beforeend', `${fontLinks}\n  <style id="rv-controls">:root{${vars}}</style>`);
+      const vars = keys
+        .map((key) => `${MVP_THEME_VARS[key]}:${controlValue(key, controls[key] ?? '')}`)
+        .join(';');
+      head.insertAdjacentHTML(
+        'beforeend',
+        `${fontLinks}\n  <style id="rv-controls">:root{${vars}}</style>`,
+      );
     }
 
     return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`;

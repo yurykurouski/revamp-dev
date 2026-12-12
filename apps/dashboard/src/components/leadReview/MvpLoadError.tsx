@@ -19,7 +19,13 @@ interface MvpLoadErrorProps {
 }
 
 /** A failed read of the lead's MVP, told apart from "no MVP yet" (404), with Retry (REV-243) */
-export const MvpLoadError: React.FC<MvpLoadErrorProps> = ({ error, onRetry, retrying, variant, sx }) => {
+export const MvpLoadError: React.FC<MvpLoadErrorProps> = ({
+  error,
+  onRetry,
+  retrying,
+  variant,
+  sx,
+}) => {
   const { t } = useTranslation();
   const message = mvpLoadErrorMessage(error, t);
   return (

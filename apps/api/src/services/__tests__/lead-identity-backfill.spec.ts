@@ -2,7 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { IDiscoveryCandidate } from '@revamp/shared-types';
 import { indexDiscoveredIds, planLeadIdentityUpdate } from '../lead-identity-backfill.js';
 
-const candidate = (externalId: string, domain?: string, provider: 'osm' | 'google' = 'osm'): IDiscoveryCandidate => ({
+const candidate = (
+  externalId: string,
+  domain?: string,
+  provider: 'osm' | 'google' = 'osm',
+): IDiscoveryCandidate => ({
   provider,
   externalId,
   name: 'x',
@@ -38,20 +42,37 @@ describe('Lead identity backfill (REV-35)', () => {
 
   describe('planLeadIdentityUpdate', () => {
     const discovered = indexDiscoveredIds([
-      { found: 2, candidates: [candidate('node/1', 'a.lt'), candidate('node/2', 'shared.lt'), candidate('node/3', 'shared.lt')] },
+      {
+        found: 2,
+        candidates: [
+          candidate('node/1', 'a.lt'),
+          candidate('node/2', 'shared.lt'),
+          candidate('node/3', 'shared.lt'),
+        ],
+      },
     ]);
 
     it('should normalise the domain from the original URL and set the phone and source', () => {
       expect(
         planLeadIdentityUpdate(
-          { _id: '1', originalUrl: 'https://WWW.Clinic.lt.:443/', domain: 'www.clinic.lt', contactPhone: '+370 600 00000' },
+          {
+            _id: '1',
+            originalUrl: 'https://WWW.Clinic.lt.:443/',
+            domain: 'www.clinic.lt',
+            contactPhone: '+370 600 00000',
+          },
           discovered,
         ),
       ).toEqual({ domain: 'clinic.lt', phoneE164: '+37060000000', source: 'manual' });
     });
 
     it('should fall back to the stored domain when the URL cannot be parsed', () => {
-      expect(planLeadIdentityUpdate({ _id: '1', originalUrl: 'not a url', domain: 'WWW.Clinic.lt' }, discovered)).toEqual({
+      expect(
+        planLeadIdentityUpdate(
+          { _id: '1', originalUrl: 'not a url', domain: 'WWW.Clinic.lt' },
+          discovered,
+        ),
+      ).toEqual({
         domain: 'clinic.lt',
         source: 'manual',
       });
@@ -60,17 +81,32 @@ describe('Lead identity backfill (REV-35)', () => {
     it('should recover source and provider id for a discovery import', () => {
       expect(
         planLeadIdentityUpdate(
-          { _id: '1', originalUrl: 'https://a.lt/', domain: 'a.lt', tags: ['discovered', 'source:osm'] },
+          {
+            _id: '1',
+            originalUrl: 'https://a.lt/',
+            domain: 'a.lt',
+            tags: ['discovered', 'source:osm'],
+          },
           discovered,
         ),
       ).toEqual({ source: 'osm', externalId: 'osm:node/1' });
     });
 
     it('should not recover an id for an ambiguous domain, another provider, or a manual lead', () => {
-      const osmLead = { _id: '1', originalUrl: 'https://shared.lt/', domain: 'shared.lt', tags: ['source:osm'] };
+      const osmLead = {
+        _id: '1',
+        originalUrl: 'https://shared.lt/',
+        domain: 'shared.lt',
+        tags: ['source:osm'],
+      };
       expect(planLeadIdentityUpdate(osmLead, discovered)).toEqual({ source: 'osm' });
 
-      const googleLead = { _id: '2', originalUrl: 'https://a.lt/', domain: 'a.lt', tags: ['source:google'] };
+      const googleLead = {
+        _id: '2',
+        originalUrl: 'https://a.lt/',
+        domain: 'a.lt',
+        tags: ['source:google'],
+      };
       expect(planLeadIdentityUpdate(googleLead, discovered)).toEqual({ source: 'google' });
 
       const manual = { _id: '3', originalUrl: 'https://a.lt/', domain: 'a.lt', tags: [] };

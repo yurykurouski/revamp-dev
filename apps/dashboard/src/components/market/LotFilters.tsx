@@ -1,5 +1,12 @@
 import React from 'react';
-import { Box, FormControlLabel, Switch, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import {
+  Box,
+  FormControlLabel,
+  Switch,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+} from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { LOT_BANDS, type LotBandCode, type NicheType } from '@revamp/shared-types';
 import { NICHES } from '../../i18n/niches.js';
@@ -17,17 +24,33 @@ interface LotFiltersProps {
 }
 
 /** Niche, city and band of the market listing (REV-238); the page keeps them in the URL query */
-export const LotFilters: React.FC<LotFiltersProps> = ({ niche, cityText, band, onlyInterests, onNiche, onCityText, onBand, onOnlyInterests }) => {
+export const LotFilters: React.FC<LotFiltersProps> = ({
+  niche,
+  cityText,
+  band,
+  onlyInterests,
+  onNiche,
+  onCityText,
+  onBand,
+  onOnlyInterests,
+}) => {
   const { t } = useTranslation();
   return (
-    <Box component="section" aria-label={t('market.filters.label')} sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+    <Box
+      component="section"
+      aria-label={t('market.filters.label')}
+      sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}
+    >
       <TextField
         select
         size="small"
         name="niche"
         value={niche ?? ''}
         onChange={(event) => onNiche((event.target.value || undefined) as NicheType | undefined)}
-        slotProps={{ select: { native: true }, htmlInput: { 'aria-label': t('market.filters.niche') } }}
+        slotProps={{
+          select: { native: true },
+          htmlInput: { 'aria-label': t('market.filters.niche') },
+        }}
         sx={{ minWidth: 180 }}
       >
         <option value="">{t('market.filters.allNiches')}</option>
@@ -49,7 +72,9 @@ export const LotFilters: React.FC<LotFiltersProps> = ({ niche, cityText, band, o
         size="small"
         exclusive
         value={band ?? 'ALL'}
-        onChange={(_event, value: LotBandCode | 'ALL' | null) => onBand(value && value !== 'ALL' ? value : undefined)}
+        onChange={(_event, value: LotBandCode | 'ALL' | null) =>
+          onBand(value && value !== 'ALL' ? value : undefined)
+        }
         aria-label={t('market.filters.band')}
       >
         <ToggleButton value="ALL">{t('market.filters.allBands')}</ToggleButton>
@@ -60,7 +85,14 @@ export const LotFilters: React.FC<LotFiltersProps> = ({ niche, cityText, band, o
         ))}
       </ToggleButtonGroup>
       <FormControlLabel
-        control={<Switch size="small" name="onlyInterests" checked={onlyInterests} onChange={(event) => onOnlyInterests(event.target.checked)} />}
+        control={
+          <Switch
+            size="small"
+            name="onlyInterests"
+            checked={onlyInterests}
+            onChange={(event) => onOnlyInterests(event.target.checked)}
+          />
+        }
         label={t('market.filters.onlyInterests')}
       />
     </Box>

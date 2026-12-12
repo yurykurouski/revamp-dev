@@ -10,7 +10,10 @@ import { useLanguageStore } from '../store/useLanguageStore.js';
  * body; the area modules (`leads.ts`, `mvp.ts`, ...) never do (`boundaries.spec.ts` enforces it).
  */
 const getApiBaseUrl = (): string => {
-  if (typeof window !== 'undefined' && (window as unknown as { __REVAMP_API_URL__?: string }).__REVAMP_API_URL__) {
+  if (
+    typeof window !== 'undefined' &&
+    (window as unknown as { __REVAMP_API_URL__?: string }).__REVAMP_API_URL__
+  ) {
     return (window as unknown as { __REVAMP_API_URL__?: string }).__REVAMP_API_URL__!;
   }
   try {
@@ -31,7 +34,10 @@ export const API_BASE_URL = getApiBaseUrl();
  */
 function logPath(input: string): string {
   try {
-    const { pathname } = new URL(input, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+    const { pathname } = new URL(
+      input,
+      typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
+    );
     return pathname
       .split('/')
       .map((segment) => (/^[A-Za-z0-9_-]{43}$/.test(segment) ? ':token' : segment))
@@ -53,18 +59,28 @@ export async function loggedFetch(input: string, init: RequestInit = {}): Promis
   try {
     res = await fetch(input, init);
   } catch (error) {
-    logClientError('network', error instanceof Error ? error.message : 'Network error', { method, path: logPath(input) }, error);
+    logClientError(
+      'network',
+      error instanceof Error ? error.message : 'Network error',
+      { method, path: logPath(input) },
+      error,
+    );
     throw error;
   }
   if (res.status >= 500) {
     const context = { method, path: logPath(input), status: res.status };
-    const log = (code?: string) => logClientError('request', `${method} ${context.path} answered ${res.status}`, { ...context, code });
+    const log = (code?: string) =>
+      logClientError('request', `${method} ${context.path} answered ${res.status}`, {
+        ...context,
+        code,
+      });
     try {
       void res
         .clone()
         .json()
         .then(
-          (body: { error?: { code?: unknown } } | null) => log(typeof body?.error?.code === 'string' ? body.error.code : undefined),
+          (body: { error?: { code?: unknown } } | null) =>
+            log(typeof body?.error?.code === 'string' ? body.error.code : undefined),
           () => log(),
         );
     } catch {
@@ -83,7 +99,10 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   if (!token) return loggedFetch(input, init);
   const res = await loggedFetch(input, {
     ...init,
-    headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` },
+    headers: {
+      ...(init.headers as Record<string, string> | undefined),
+      Authorization: `Bearer ${token}`,
+    },
   });
   if (res.status === 401) useAuthStore.getState().signOut();
   // 403 means the role changed since the session was stored (REV-207): take the current one, so the dashboard stops offering it
@@ -162,18 +181,32 @@ export function requireIds<T>(rows: T[], key: keyof T & string, what: string): T
 
 /** Throws the `ApiError` of a non-2xx answer; the server's own message wins over the status text */
 async function throwApiError(res: Response, error: Partial<IApiError> | undefined): Promise<never> {
-  throw new ApiError(error?.message || `Server error (${res.status})`, res.status, error?.code, error?.details);
+  throw new ApiError(
+    error?.message || `Server error (${res.status})`,
+    res.status,
+    error?.code,
+    error?.details,
+  );
 }
 
-export async function readPaged<T>(res: Response, key: keyof T & string, what: string): Promise<IPaged<T>> {
-  let body: { error?: Partial<IApiError>; data?: T[]; pagination?: IPaged<T>['pagination'] } | null = null;
+export async function readPaged<T>(
+  res: Response,
+  key: keyof T & string,
+  what: string,
+): Promise<IPaged<T>> {
+  let body: {
+    error?: Partial<IApiError>;
+    data?: T[];
+    pagination?: IPaged<T>['pagination'];
+  } | null = null;
   try {
     body = await res.json();
   } catch {
     // Non-JSON body; fall through to the status-based message
   }
   if (!res.ok) await throwApiError(res, body?.error);
-  if (!body || !Array.isArray(body.data) || !body.pagination) throw new Error('Malformed server response');
+  if (!body || !Array.isArray(body.data) || !body.pagination)
+    throw new Error('Malformed server response');
   return { items: requireIds(body.data, key, what), pagination: body.pagination };
 }
 

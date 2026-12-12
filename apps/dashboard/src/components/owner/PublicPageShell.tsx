@@ -20,7 +20,13 @@ interface PublicPageShellProps {
  * The frame of every public owner page (REV-259): a card on the page background with the logo and a language select,
  * since there is no top bar. No rail and no link to a studio page: the owner has no account.
  */
-export const PublicPageShell: React.FC<PublicPageShellProps> = ({ title, subtitle, wide, focusKey, children }) => {
+export const PublicPageShell: React.FC<PublicPageShellProps> = ({
+  title,
+  subtitle,
+  wide,
+  focusKey,
+  children,
+}) => {
   const { t } = useTranslation();
   const language = useLanguageStore((s) => s.language);
   const setLanguage = useLanguageStore((s) => s.setLanguage);
@@ -36,10 +42,23 @@ export const PublicPageShell: React.FC<PublicPageShellProps> = ({ title, subtitl
   }, [focusKey]);
 
   return (
-    <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'start center', p: 2, backgroundColor: 'background.default' }}>
-      <Card component="main" sx={{ width: '100%', maxWidth: wide ? 960 : 480, p: 3.5, mt: { xs: 0, sm: 4 } }}>
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'grid',
+        placeItems: 'start center',
+        p: 2,
+        backgroundColor: 'background.default',
+      }}
+    >
+      <Card
+        component="main"
+        sx={{ width: '100%', maxWidth: wide ? 960 : 480, p: 3.5, mt: { xs: 0, sm: 4 } }}
+      >
         <Stack spacing={2}>
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+          <Box
+            sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}
+          >
             <RevampLogo />
             <Select
               native
@@ -57,7 +76,13 @@ export const PublicPageShell: React.FC<PublicPageShellProps> = ({ title, subtitl
             </Select>
           </Box>
           <Box>
-            <Typography ref={heading} tabIndex={-1} variant="h5" component="h1" sx={{ outline: 'none' }}>
+            <Typography
+              ref={heading}
+              tabIndex={-1}
+              variant="h5"
+              component="h1"
+              sx={{ outline: 'none' }}
+            >
               {title}
             </Typography>
             {subtitle && (

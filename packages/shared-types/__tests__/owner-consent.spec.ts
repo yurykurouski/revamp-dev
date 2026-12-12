@@ -13,7 +13,13 @@ import {
 
 describe('owner consent constants (REV-257)', () => {
   it('the consent text v1 names the platform, one studio, the first email and how to withdraw', () => {
-    for (const part of ['Revamp', 'one web design studio', '{email}', 'name in its first email', 'withdraw']) {
+    for (const part of [
+      'Revamp',
+      'one web design studio',
+      '{email}',
+      'name in its first email',
+      'withdraw',
+    ]) {
       expect(OWNER_CONSENT_TEXT_V1).toContain(part);
     }
     expect(OWNER_CONSENT_TEXT_V1).toContain('one studio');
@@ -42,7 +48,9 @@ describe('owner consent constants (REV-257)', () => {
 
   it('v1 is still a known version and renders as before', () => {
     expect(OWNER_CONSENT_TEXT_VERSIONS).toContain('v1');
-    expect(renderOwnerConsentText('v1', 'a@b.test')).toBe(OWNER_CONSENT_TEXT_V1.replace('{email}', 'a@b.test'));
+    expect(renderOwnerConsentText('v1', 'a@b.test')).toBe(
+      OWNER_CONSENT_TEXT_V1.replace('{email}', 'a@b.test'),
+    );
     expect(OWNER_CONSENT_TEXT_V1).toContain('withdrawal link on my request page');
   });
 
@@ -56,7 +64,11 @@ describe('owner consent constants (REV-257)', () => {
   });
 
   it('the three consent error codes are API error codes', () => {
-    for (const c of ['OWNER_CONSENT_NOT_ALLOWED', 'OWNER_CONSENT_TEXT_OUTDATED', 'OWNER_CONSENT_UNAVAILABLE']) {
+    for (const c of [
+      'OWNER_CONSENT_NOT_ALLOWED',
+      'OWNER_CONSENT_TEXT_OUTDATED',
+      'OWNER_CONSENT_UNAVAILABLE',
+    ]) {
       expect(API_ERROR_CODES).toContain(c);
     }
   });

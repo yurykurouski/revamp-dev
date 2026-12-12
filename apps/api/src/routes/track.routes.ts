@@ -129,7 +129,10 @@ const CONFIRM_PAGE = unsubscribePage(
 );
 
 const sendPage = (res: Response, status: number, html: string): void => {
-  res.status(status).set({ 'Cache-Control': 'no-store', 'Content-Type': 'text/html; charset=utf-8' }).send(html);
+  res
+    .status(status)
+    .set({ 'Cache-Control': 'no-store', 'Content-Type': 'text/html; charset=utf-8' })
+    .send(html);
 };
 
 /**
@@ -141,7 +144,9 @@ router.get(
   '/unsubscribe/:token',
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { found, unsubscribed } = await trackingService.findUnsubscribeCampaign(req.params['token'] || '');
+      const { found, unsubscribed } = await trackingService.findUnsubscribeCampaign(
+        req.params['token'] || '',
+      );
       if (!found) sendPage(res, 404, UNKNOWN_LINK_PAGE);
       else sendPage(res, 200, unsubscribed ? UNSUBSCRIBED_PAGE : CONFIRM_PAGE);
     } catch (error) {

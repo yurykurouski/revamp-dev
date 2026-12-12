@@ -17,7 +17,10 @@ export interface CreatePaymentIntentInput {
 export type CancelPaymentIntentResult = 'canceled' | 'already_succeeded' | 'already_canceled';
 
 export interface PaymentGateway {
-  createPaymentIntent(input: CreatePaymentIntentInput, idempotencyKey: string): Promise<{ id: string; clientSecret: string }>;
+  createPaymentIntent(
+    input: CreatePaymentIntentInput,
+    idempotencyKey: string,
+  ): Promise<{ id: string; clientSecret: string }>;
   retrieveClientSecret(paymentIntentId: string): Promise<string>;
   cancelPaymentIntent(paymentIntentId: string): Promise<CancelPaymentIntentResult>;
   refund(paymentIntentId: string, idempotencyKey: string): Promise<{ id: string; status: string }>;
@@ -27,7 +30,10 @@ export interface PaymentGateway {
   constructEvent(rawBody: Buffer, signature: string): Stripe.Event;
 }
 
-export function stripeGateway(secretKey: string, webhookSecret: string | undefined): PaymentGateway {
+export function stripeGateway(
+  secretKey: string,
+  webhookSecret: string | undefined,
+): PaymentGateway {
   const stripe = new Stripe(secretKey);
   return {
     async createPaymentIntent(input, idempotencyKey) {
@@ -37,21 +43,31 @@ export function stripeGateway(secretKey: string, webhookSecret: string | undefin
           currency: input.currency.toLowerCase(),
           // Cards only (REV-238): they do 3-D Secure in Stripe's own modal, so the dashboard's `redirect: 'if_required'` never needs a return URL
           allowed_payment_method_types: ['card'],
-          metadata: { reservationId: input.reservationId, lotId: input.lotId, tenantId: input.tenantId },
+          metadata: {
+            reservationId: input.reservationId,
+            lotId: input.lotId,
+            tenantId: input.tenantId,
+          },
         },
         { idempotencyKey },
       );
-      if (!intent.client_secret) throw new Error('Stripe returned a PaymentIntent without a client secret');
+      if (!intent.client_secret)
+        throw new Error('Stripe returned a PaymentIntent without a client secret');
       return { id: intent.id, clientSecret: intent.client_secret };
     },
     async retrieveClientSecret(paymentIntentId) {
       const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
-      if (!intent.client_secret) throw new Error('Stripe returned a PaymentIntent without a client secret');
+      if (!intent.client_secret)
+        throw new Error('Stripe returned a PaymentIntent without a client secret');
       return intent.client_secret;
     },
     async cancelPaymentIntent(paymentIntentId) {
       const settled = (status: string): CancelPaymentIntentResult | null =>
-        status === 'succeeded' ? 'already_succeeded' : status === 'canceled' ? 'already_canceled' : null;
+        status === 'succeeded'
+          ? 'already_succeeded'
+          : status === 'canceled'
+            ? 'already_canceled'
+            : null;
       const before = settled((await stripe.paymentIntents.retrieve(paymentIntentId)).status);
       if (before) return before;
       try {
@@ -65,7 +81,10 @@ export function stripeGateway(secretKey: string, webhookSecret: string | undefin
       }
     },
     async refund(paymentIntentId, idempotencyKey) {
-      const refund = await stripe.refunds.create({ payment_intent: paymentIntentId }, { idempotencyKey });
+      const refund = await stripe.refunds.create(
+        { payment_intent: paymentIntentId },
+        { idempotencyKey },
+      );
       return { id: refund.id, status: refund.status ?? 'pending' };
     },
     async listRefunds(paymentIntentId) {
@@ -73,7 +92,8 @@ export function stripeGateway(secretKey: string, webhookSecret: string | undefin
       return list.data.map((refund) => ({ id: refund.id, status: refund.status ?? 'pending' }));
     },
     constructEvent(rawBody, signature) {
-      if (!webhookSecret) throw new AppError(503, 'PAYMENTS_NOT_CONFIGURED', 'The payment webhook is not configured');
+      if (!webhookSecret)
+        throw new AppError(503, 'PAYMENTS_NOT_CONFIGURED', 'The payment webhook is not configured');
       return Stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
     },
   };
@@ -88,7 +108,11 @@ let shared: PaymentGateway | null | undefined;
 
 /** The gateway for the API's environment, or `null` without a secret key (no stand-in payment, REV-45) */
 export function getPaymentGateway(settings?: StripeSettings): PaymentGateway | null {
-  if (settings) return settings.secretKey ? stripeGateway(settings.secretKey, settings.webhookSecret) : null;
-  if (shared === undefined) shared = env.STRIPE_SECRET_KEY ? stripeGateway(env.STRIPE_SECRET_KEY, env.STRIPE_WEBHOOK_SECRET) : null;
+  if (settings)
+    return settings.secretKey ? stripeGateway(settings.secretKey, settings.webhookSecret) : null;
+  if (shared === undefined)
+    shared = env.STRIPE_SECRET_KEY
+      ? stripeGateway(env.STRIPE_SECRET_KEY, env.STRIPE_WEBHOOK_SECRET)
+      : null;
   return shared;
 }

@@ -11,13 +11,17 @@ export const DiscoverySearchAgainButton: React.FC<{ search: DiscoverySearch }> =
   if (!againInput) return null;
 
   return (
-    <Tooltip title={t('discovery.searchAgainHint', { count: againInput.excludeDomains?.length ?? 0 })}>
+    <Tooltip
+      title={t('discovery.searchAgainHint', { count: againInput.excludeDomains?.length ?? 0 })}
+    >
       <span>
         <Button
           onClick={searchAgain}
           color="inherit"
           disabled={isStarting}
-          startIcon={isStarting ? <CircularProgress size={18} color="inherit" /> : <ManageSearchIcon />}
+          startIcon={
+            isStarting ? <CircularProgress size={18} color="inherit" /> : <ManageSearchIcon />
+          }
           sx={{ fontWeight: 600 }}
         >
           {t('discovery.searchAgain')}
