@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { MAX_AUDIT_ERROR_LENGTH, isPermanentAuditError, sanitizeAuditError } from '../src/index.js';
+import {
+  BLOCKED_ADDRESS_AUDIT_ERROR,
+  MAX_AUDIT_ERROR_LENGTH,
+  isPermanentAuditError,
+  sanitizeAuditError,
+} from '../src/index.js';
 
 describe('audit errors (REV-44)', () => {
   describe('sanitizeAuditError', () => {
@@ -49,6 +54,7 @@ describe('audit errors (REV-44)', () => {
       'net::ERR_CERT_AUTHORITY_INVALID',
       'net::ERR_CERT_COMMON_NAME_INVALID',
       'net::ERR_INVALID_URL',
+      BLOCKED_ADDRESS_AUDIT_ERROR,
     ])('treats "%s" as permanent', (message) => {
       expect(isPermanentAuditError(message)).toBe(true);
     });
@@ -62,5 +68,11 @@ describe('audit errors (REV-44)', () => {
     ])('retries "%s"', (message) => {
       expect(isPermanentAuditError(message)).toBe(false);
     });
+  });
+
+  it('keeps the REV-260 blocked-address reason whole as a one-line message (not retried)', () => {
+    const reason = sanitizeAuditError(new Error(BLOCKED_ADDRESS_AUDIT_ERROR));
+    expect(reason).toBe(BLOCKED_ADDRESS_AUDIT_ERROR);
+    expect(isPermanentAuditError(reason)).toBe(true);
   });
 });

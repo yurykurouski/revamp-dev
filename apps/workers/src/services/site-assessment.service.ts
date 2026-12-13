@@ -6,6 +6,7 @@
  * for a one-page MVP, and deterministic signs that it needs a redesign. No Playwright, no LLM.
  * A site that cannot be fetched gets a `failed` assessment with the reason, never a verdict.
  */
+import dns from 'node:dns';
 import { isIP } from 'node:net';
 import { Window } from 'happy-dom';
 import {
@@ -17,14 +18,21 @@ import {
   SiteComplexitySign,
   SiteVerdictReason,
 } from '@revamp/shared-types';
-import { SiteAssessmentSchema } from '@revamp/validation';
+import { SiteAssessmentSchema, isBlockedAddress } from '@revamp/validation';
 import { collectInternalPages, SMALL_SITE_MAX_PAGES } from './site-complexity.service.js';
 import { withoutPreloadLinks } from './html-document.js';
 
 export type FetchFn = typeof fetch;
 
+/** Resolves a host to all of its addresses; injectable for tests (REV-260) */
+export type HostLookup = (host: string) => Promise<Array<{ address: string; family: number }>>;
+
+const defaultLookup: HostLookup = (host) => dns.promises.lookup(host, { all: true });
+
 export interface SiteAssessmentOptions {
   fetchFn?: FetchFn;
+  /** Used to check every hop's addresses before it is requested (REV-260); default: the system resolver */
+  lookup?: HostLookup;
   /** Budget for the whole check, redirects and the http:// retry included */
   timeoutMs: number;
   userAgent: string;
@@ -89,19 +97,10 @@ export class AssessmentFailure extends Error {
   }
 }
 
-const PRIVATE_IPV4 = [
-  /^0\./,
-  /^10\./,
-  /^127\./,
-  /^169\.254\./,
-  /^172\.(1[6-9]|2\d|3[01])\./,
-  /^192\.168\./,
-  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
-];
-
 /**
- * Hosts a discovery check must not reach: localhost and internal names, private IPv4 ranges and
- * any IPv6 literal. Maps listings are third-party data, so their URLs are not trusted.
+ * Hosts a discovery check must not reach: localhost and internal names and literal addresses in a blocked range
+ * (`isBlockedAddress`, the helper the audit browser's egress guard uses too, REV-260). Maps listings are third-party
+ * data, so their URLs are not trusted; a name that resolves to a blocked address is refused by `fetchFollowing`.
  */
 export function isBlockedHost(hostname: string): boolean {
   const host = hostname
@@ -116,10 +115,7 @@ export function isBlockedHost(hostname: string): boolean {
   ) {
     return true;
   }
-  const ipVersion = isIP(host);
-  if (ipVersion === 6) return true;
-  if (ipVersion === 4) return PRIVATE_IPV4.some((range) => range.test(host));
-  return false;
+  return isIP(host) !== 0 && isBlockedAddress(host);
 }
 
 const isTimeout = (error: unknown): boolean =>
@@ -167,16 +163,39 @@ function decode(bytes: Uint8Array, contentType: string): string {
   }
 }
 
+/**
+ * REV-260: a name that resolves to a blocked address (or to one blocked and one public address) is refused before it is
+ * requested; a name with no address cannot be fetched at all. Node's fetch resolves the name again when it connects, so a
+ * rebinding window remains here; it is bounded, because the assessor reads at most MAX_HTML_BYTES of HTML to classify it
+ * and never renders the page or loads its subresources.
+ */
+async function refuseInternalAddresses(hostname: string, lookup: HostLookup): Promise<void> {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  if (isIP(host) !== 0) return; // a literal was checked by isBlockedHost
+  let addresses: Array<{ address: string }>;
+  try {
+    addresses = await lookup(host);
+  } catch {
+    throw new AssessmentFailure('unreachable');
+  }
+  if (addresses.length === 0) throw new AssessmentFailure('unreachable');
+  if (addresses.some((a) => isBlockedAddress(a.address)))
+    throw new AssessmentFailure('blocked_host');
+}
+
 /** Follows redirects by hand so every hop's host is checked before it is requested */
 async function fetchFollowing(
   url: string,
   fetchFn: FetchFn,
   signal: AbortSignal,
   userAgent: string,
+  lookup: HostLookup,
 ): Promise<{ res: Response; finalUrl: string }> {
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    if (isBlockedHost(new URL(current).hostname)) throw new AssessmentFailure('blocked_host');
+    const hostname = new URL(current).hostname;
+    if (isBlockedHost(hostname)) throw new AssessmentFailure('blocked_host');
+    await refuseInternalAddresses(hostname, lookup);
     const res = await fetchFn(current, {
       redirect: 'manual',
       signal,
@@ -209,13 +228,14 @@ export async function fetchHomePage(
   options: SiteAssessmentOptions,
 ): Promise<FetchedHomePage> {
   const fetchFn = options.fetchFn ?? fetch;
+  const lookup = options.lookup ?? defaultLookup;
   const signal = AbortSignal.timeout(options.timeoutMs);
   const started = performance.now();
 
   let certificateFailed = false;
   let attempt: { res: Response; finalUrl: string };
   try {
-    attempt = await fetchFollowing(url, fetchFn, signal, options.userAgent);
+    attempt = await fetchFollowing(url, fetchFn, signal, options.userAgent, lookup);
   } catch (error) {
     if (error instanceof AssessmentFailure) throw error;
     if (isTimeout(error) || !url.startsWith('https://')) {
@@ -228,6 +248,7 @@ export async function fetchHomePage(
         fetchFn,
         signal,
         options.userAgent,
+        lookup,
       );
     } catch (retryError) {
       if (retryError instanceof AssessmentFailure) throw retryError;

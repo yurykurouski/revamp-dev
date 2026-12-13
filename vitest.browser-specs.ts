@@ -4,6 +4,7 @@ export const BROWSER_SPECS: readonly string[] = [
   'apps/workers/src/services/__tests__/mvp-page-finish.browser.spec.ts',
   'apps/workers/src/services/__tests__/vitals.service.spec.ts',
   'apps/workers/src/services/__tests__/browser.service.spec.ts',
+  'apps/workers/src/services/__tests__/egress-guard.browser.spec.ts',
   'apps/workers/src/services/__tests__/cookie-consent.service.spec.ts',
   'apps/workers/src/services/__tests__/site-era.page.spec.ts',
 ];

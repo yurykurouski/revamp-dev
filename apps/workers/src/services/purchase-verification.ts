@@ -7,7 +7,12 @@ import {
 } from '@revamp/shared-types';
 import { SITE_DATED_THRESHOLD, normalizeDomain } from '@revamp/validation';
 import { env } from '../config/env.js';
-import { AssessmentFailure, fetchHomePage, type FetchFn } from './site-assessment.service.js';
+import {
+  AssessmentFailure,
+  fetchHomePage,
+  type FetchFn,
+  type HostLookup,
+} from './site-assessment.service.js';
 import { readSiteEra } from './site-era.service.js';
 
 // REV-235: the re-check before a bought lot is granted. Deterministic code only (root AGENTS.md section 3.2.2): one plain
@@ -44,6 +49,8 @@ export interface VerifyBusinessSiteInput {
   auditSiteEra: { signs: readonly SiteDatedSign[] } | undefined;
   now: Date;
   fetchFn?: FetchFn;
+  /** Host resolver of the address check (REV-260); injectable for tests */
+  lookup?: HostLookup;
 }
 
 /**
@@ -64,6 +71,7 @@ export async function verifyBusinessSite(
       timeoutMs: VERIFY_TIMEOUT_MS,
       userAgent: env.DISCOVERY_USER_AGENT,
       ...(input.fetchFn ? { fetchFn: input.fetchFn } : {}),
+      ...(input.lookup ? { lookup: input.lookup } : {}),
     });
     html = fetched.html;
     finalUrl = fetched.finalUrl;

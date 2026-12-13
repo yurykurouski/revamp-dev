@@ -41,6 +41,7 @@ export * from './lot-purchase.js';
 export * from './lot-release.js';
 export * from './scans.js';
 export * from './simulation.js';
+export * from './net-address.js';
 
 // ==============================================================================
 // Accounts and sign-in (REV-206)
@@ -1071,10 +1072,15 @@ export const MAX_AUDIT_ERROR_LENGTH = 300;
 const ANSI_ESCAPE = /\x1B\[[0-?]*[ -/]*[@-~]/g;
 
 /**
- * Navigation errors that another attempt cannot fix: the domain does not resolve or the site's
- * TLS certificate is invalid. The audit fails at once instead of using up its retries.
+ * Navigation errors that another attempt cannot fix: the domain does not resolve, the site's
+ * TLS certificate is invalid, or it points to an internal address (REV-260). The audit fails at once instead of using up its retries.
  */
-const PERMANENT_AUDIT_ERROR = /net::ERR_(NAME_NOT_RESOLVED|CERT_[A-Z_]+|INVALID_URL)\b/;
+const PERMANENT_AUDIT_ERROR =
+  /net::ERR_(NAME_NOT_RESOLVED|CERT_[A-Z_]+|INVALID_URL)\b|\bBLOCKED_ADDRESS:/;
+
+/** REV-260: the audit's reason when the site, a redirect or a client-side redirect points to an internal address; permanent, never retried */
+export const BLOCKED_ADDRESS_AUDIT_ERROR =
+  'BLOCKED_ADDRESS: the site or a redirect points to an internal network address';
 
 export function sanitizeAuditError(error: unknown): string {
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';

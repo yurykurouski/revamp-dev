@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   BrowserService,
+  BlockedAddressError,
   FULL_PAGE_MAX_HEIGHT,
   REVEAL_ANIMATIONS_CSS,
   EVALUATE_NAME_SHIM,
@@ -9,6 +12,13 @@ import { chromium, type Page } from 'playwright';
 import { cookieConsentService } from '../cookie-consent.service.js';
 import { VitalsService, vitalsService } from '../vitals.service.js';
 import { axeService } from '../axe.service.js';
+import { startEgressGuard } from '../egress-guard.js';
+import { isPermanentAuditError, sanitizeAuditError } from '@revamp/validation';
+
+vi.mock('../egress-guard.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../egress-guard.js')>()),
+  startEgressGuard: vi.fn(),
+}));
 
 vi.mock('../axe.service.js', () => ({
   axeService: {
@@ -66,9 +76,22 @@ describe('BrowserService', () => {
   let mockContext: any;
   let mockBrowser: any;
   let launchedBrowsers: any[];
+  let guards: any[];
 
   beforeEach(() => {
     vi.clearAllMocks();
+
+    // REV-260: every context gets its own guard; a fake one stands in for the proxy server
+    guards = [];
+    vi.mocked(startEgressGuard).mockImplementation(async () => {
+      const guard = {
+        proxy: { server: `http://127.0.0.1:${40000 + guards.length}`, bypass: '<-loopback>' },
+        blocked: vi.fn().mockReturnValue([]),
+        close: vi.fn().mockResolvedValue(undefined),
+      };
+      guards.push(guard);
+      return guard as any;
+    });
 
     mockPage = {
       goto: vi.fn().mockResolvedValue(undefined),
@@ -128,6 +151,8 @@ describe('BrowserService', () => {
         '--disable-setuid-sandbox',
         '--disable-dev-shm-usage',
         '--disable-gpu',
+        // REV-260: WebRTC may not send UDP around the egress guard proxy
+        '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
       ],
     });
     expect(browser).toBe(mockBrowser);
@@ -405,6 +430,158 @@ describe('BrowserService', () => {
     await service.close();
 
     expect(mockBrowser.close).toHaveBeenCalledTimes(1);
+  });
+
+  describe('egress guard (REV-260)', () => {
+    it('opens every context of a full audit with its own guard as the proxy and closes each guard', async () => {
+      const service = new BrowserService(20);
+      await service.captureFullAudit('https://guarded.example');
+      expect(mockBrowser.newContext).toHaveBeenCalledTimes(2);
+      expect(guards).toHaveLength(2);
+      mockBrowser.newContext.mock.calls.forEach(([options]: any[], i: number) => {
+        expect(options.proxy).toEqual(guards[i].proxy);
+      });
+      expect(guards[0].proxy.server).not.toBe(guards[1].proxy.server);
+      // audits of third-party sites never get an allowance
+      for (const call of vi.mocked(startEgressGuard).mock.calls) {
+        expect(call[0]?.allowOrigins ?? []).toEqual([]);
+      }
+      for (const guard of guards) expect(guard.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes the guard when navigation throws', async () => {
+      const service = new BrowserService(20);
+      mockPage.goto.mockRejectedValue(new Error('boom'));
+      await expect(service.captureFullAudit('https://guarded.example')).rejects.toThrow('boom');
+      expect(guards).toHaveLength(1);
+      expect(guards[0].close).toHaveBeenCalledTimes(1);
+      expect(mockContext.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes the guard when the context cannot be created', async () => {
+      const service = new BrowserService(20);
+      const browser = await service.getBrowser();
+      browser.newContext = vi.fn().mockRejectedValue(new Error('no context'));
+      await expect(service.captureFullAudit('https://guarded.example')).rejects.toThrow(
+        'no context',
+      );
+      expect(guards[0].close).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets our own storage origin through for page vitals and HTML screenshots only', async () => {
+      const service = new BrowserService(20);
+      mockPage.setContent = vi.fn().mockResolvedValue(undefined);
+      await service.measurePageVitals('http://localhost:9000/revamp-demos/x/index.html');
+      await service.captureHtmlScreenshot('<p>x</p>');
+      await service.captureFullAudit('https://third-party.example');
+      const calls = vi.mocked(startEgressGuard).mock.calls;
+      expect(calls).toHaveLength(4);
+      expect(calls[0]![0]?.allowOrigins).toEqual(['http://localhost:9000']);
+      expect(calls[1]![0]?.allowOrigins).toEqual(['http://localhost:9000']);
+      expect(calls[2]![0]?.allowOrigins ?? []).toEqual([]);
+      expect(calls[3]![0]?.allowOrigins ?? []).toEqual([]);
+    });
+
+    it('throws BlockedAddressError, a permanent audit error, when an https page or a redirect hop is refused', async () => {
+      const service = new BrowserService(20);
+      mockPage.goto.mockImplementation(async () => {
+        guards[0].blocked.mockReturnValue([{ host: '169.254.169.254', reason: 'blocked_address' }]);
+        throw new Error('page.goto: net::ERR_TUNNEL_CONNECTION_FAILED at https://x.example/');
+      });
+      const error = await service.captureFullAudit('https://x.example/').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BlockedAddressError);
+      const reason = sanitizeAuditError(error);
+      expect(reason).toMatch(/^BLOCKED_ADDRESS: /);
+      expect(isPermanentAuditError(reason)).toBe(true);
+      expect(guards[0].close).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws BlockedAddressError when the main response carries the guard header (plain-http hop)', async () => {
+      const service = new BrowserService(20);
+      mockPage.goto.mockResolvedValue({ headers: () => ({ 'x-revamp-egress': 'blocked' }) });
+      await expect(service.captureFullAudit('http://x.example/')).rejects.toBeInstanceOf(
+        BlockedAddressError,
+      );
+    });
+
+    it('throws BlockedAddressError when a client-side redirect ends on the error page after a refusal', async () => {
+      const service = new BrowserService(20);
+      mockPage.url = vi.fn().mockReturnValue('chrome-error://chromewebdata/');
+      guards.length = 0;
+      vi.mocked(startEgressGuard).mockImplementationOnce(async () => {
+        const guard = {
+          proxy: { server: 'http://127.0.0.1:1', bypass: '<-loopback>' },
+          blocked: vi.fn().mockReturnValue([{ host: 'internal.test', reason: 'blocked_address' }]),
+          close: vi.fn().mockResolvedValue(undefined),
+        };
+        guards.push(guard);
+        return guard as any;
+      });
+      await expect(service.captureFullAudit('https://x.example/')).rejects.toBeInstanceOf(
+        BlockedAddressError,
+      );
+    });
+
+    it('throws BlockedAddressError when the page ends on the URL of a host the guard refused', async () => {
+      const service = new BrowserService(20);
+      mockPage.url = vi.fn().mockReturnValue('http://internal.test:8080/z');
+      vi.mocked(startEgressGuard).mockImplementationOnce(async () => {
+        const guard = {
+          proxy: { server: 'http://127.0.0.1:1', bypass: '<-loopback>' },
+          blocked: vi.fn().mockReturnValue([{ host: 'internal.test', reason: 'blocked_address' }]),
+          close: vi.fn().mockResolvedValue(undefined),
+        };
+        guards.push(guard);
+        return guard as any;
+      });
+      await expect(service.captureFullAudit('https://x.example/')).rejects.toBeInstanceOf(
+        BlockedAddressError,
+      );
+    });
+
+    it('does not fail a page that stays on its own URL although a subresource was refused', async () => {
+      const service = new BrowserService(20);
+      mockPage.url = vi.fn().mockReturnValue('https://x.example/');
+      mockPage.goto.mockImplementation(async () => {
+        guards[0].blocked.mockReturnValue([{ host: 'internal.test', reason: 'blocked_address' }]);
+        return undefined;
+      });
+      await expect(service.captureFullAudit('https://x.example/')).resolves.toBeDefined();
+    });
+
+    it('keeps a host that does not resolve a permanent ERR_NAME_NOT_RESOLVED, not a blocked address', async () => {
+      const service = new BrowserService(20);
+      mockPage.goto.mockImplementation(async () => {
+        guards[0].blocked.mockReturnValue([{ host: 'nowhere.example', reason: 'unresolved' }]);
+        throw new Error('page.goto: net::ERR_TUNNEL_CONNECTION_FAILED at https://nowhere.example/');
+      });
+      const error = await service
+        .captureFullAudit('https://nowhere.example/')
+        .catch((e: unknown) => e);
+      expect(error).not.toBeInstanceOf(BlockedAddressError);
+      expect(isPermanentAuditError(sanitizeAuditError(error))).toBe(true);
+    });
+
+    it('does not fail a page whose subresource was refused', async () => {
+      const service = new BrowserService(20);
+      mockPage.goto.mockImplementation(async () => {
+        guards[0].blocked.mockReturnValue([{ host: 'internal.test', reason: 'blocked_address' }]);
+        return { headers: () => ({}) };
+      });
+      const result = await service.captureFullAudit('https://x.example/');
+      expect(result.desktopBuffer).toBeDefined();
+    });
+
+    it('never opens a context except through createContext (no bare newContext in the service)', () => {
+      const source = readFileSync(
+        fileURLToPath(new URL('../browser.service.ts', import.meta.url)),
+        'utf8',
+      );
+      const calls = source.match(/\.newContext\(/g) ?? [];
+      expect(calls).toHaveLength(1);
+      const inCreate = /private async createContext[\s\S]*?browser\.newContext\(/.test(source);
+      expect(inCreate).toBe(true);
+    });
   });
 
   describe('browser recycling (REV-163)', () => {

@@ -20,8 +20,11 @@ import {
 } from '../site-assessment.service.js';
 
 const NOW = new Date('2026-09-28T10:00:00.000Z');
+// REV-260: every name resolves to a public address unless a test says otherwise
+const publicLookup = async () => [{ address: '93.184.216.34', family: 4 }];
 const options = (fetchFn: FetchFn, timeoutMs = 2000) => ({
   fetchFn,
+  lookup: publicLookup,
   timeoutMs,
   userAgent: 'RevampBot/test',
   now: () => NOW,
@@ -90,6 +93,9 @@ describe('isBlockedHost', () => {
       '0.0.0.0',
       '[::1]',
       '::ffff:7f00:1',
+      'fe80::1',
+      'fd12:3456::1',
+      '::ffff:a9fe:a9fe',
     ]) {
       expect(isBlockedHost(host), host).toBe(true);
     }
@@ -103,6 +109,8 @@ describe('isBlockedHost', () => {
       '172.32.0.1',
       '100.128.0.1',
       'local.lt',
+      '2606:4700:4700::1111',
+      '[2001:4860:4860::8888]',
     ]) {
       expect(isBlockedHost(host), host).toBe(false);
     }
@@ -365,6 +373,59 @@ describe('fetchHomePage', () => {
       failure: 'blocked_host',
     });
     expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a hop whose name resolves to a private address, and one with a public and a private address (REV-260)', async () => {
+    for (const answer of [
+      [{ address: '10.0.0.5', family: 4 }],
+      [
+        { address: '93.184.216.34', family: 4 },
+        { address: '169.254.169.254', family: 4 },
+      ],
+    ]) {
+      const fetchFn = fetchTable({ 'https://clinic.lt/': () => html('<p>x</p>') });
+      await expect(
+        fetchHomePage('https://clinic.lt/', { ...options(fetchFn), lookup: async () => answer }),
+      ).rejects.toMatchObject({ failure: 'blocked_host' });
+      expect(fetchFn).not.toHaveBeenCalled();
+    }
+  });
+
+  it('checks the name of a redirect hop, not only the first (REV-260)', async () => {
+    const fetchFn = fetchTable({ 'https://clinic.lt/': () => redirect('https://sneaky.lt/') });
+    const lookup = vi.fn(async (host: string) =>
+      host === 'sneaky.lt'
+        ? [{ address: '192.168.0.9', family: 4 }]
+        : [{ address: '93.184.216.34', family: 4 }],
+    );
+    await expect(
+      fetchHomePage('https://clinic.lt/', { ...options(fetchFn), lookup }),
+    ).rejects.toMatchObject({ failure: 'blocked_host' });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers unreachable, not blocked, for a name with no address (REV-260)', async () => {
+    const fetchFn = fetchTable({});
+    for (const lookup of [
+      async () => [],
+      async () => {
+        throw new Error('ENOTFOUND');
+      },
+    ]) {
+      await expect(
+        fetchHomePage('https://clinic.lt/', { ...options(fetchFn), lookup }),
+      ).rejects.toMatchObject({ failure: 'unreachable' });
+    }
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('does not look up a literal address and no longer blocks a public IPv6 literal (REV-260)', async () => {
+    const fetchFn = fetchTable({ 'https://[2606:4700:4700::1111]/': () => html('<p>x</p>') });
+    const lookup = vi.fn(publicLookup);
+    await expect(
+      fetchHomePage('https://[2606:4700:4700::1111]/', { ...options(fetchFn), lookup }),
+    ).resolves.toMatchObject({ httpStatus: 200 });
+    expect(lookup).not.toHaveBeenCalled();
   });
 
   it('should give up after too many redirects', async () => {

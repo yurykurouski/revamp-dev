@@ -46,6 +46,8 @@ const verify = (
     auditSiteEra,
     now,
     fetchFn: fetchFn as unknown as typeof fetch,
+    // REV-260: every name resolves to a public address
+    lookup: async () => [{ address: '93.184.216.34', family: 4 }],
   });
 const DATED_SIGNS: Signs = ['table_layout', 'no_viewport'];
 
