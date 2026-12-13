@@ -17,6 +17,7 @@ import { MvpProject } from './models/MvpProject.model.js';
 import { Membership } from './models/Membership.model.js';
 import { Organization } from './models/Organization.model.js';
 import { User } from './models/User.model.js';
+import { SchemaMigration } from './models/schema-migration.js';
 
 // REV-200: keeps the data dictionary (revamp-docs `database-expertise.md`) in step with the models. Dev tooling for
 // `npm run docs:check-dictionary`; not exported from the package, so no app loads it.
@@ -36,7 +37,7 @@ function schemaPaths(schema: Schema, prefix = ''): string[] {
   return paths;
 }
 
-/** Every field path of the eighteen models, per MongoDB collection, without ids, the version key and timestamps */
+/** Every field path of the nineteen models, per MongoDB collection, without ids, the version key and timestamps */
 export function modelFieldPaths(): Record<string, string[]> {
   return Object.fromEntries(
     [
@@ -58,6 +59,7 @@ export function modelFieldPaths(): Record<string, string[]> {
       OwnerRequest,
       PlatformEmail,
       RightRefund,
+      SchemaMigration,
     ].map((model) => [model.collection.collectionName, schemaPaths(model.schema)]),
   );
 }
