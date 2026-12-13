@@ -8832,6 +8832,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       source: string;
       /** The index serves the filter and the sort is finished in memory (a top-k SORT stage) */
       memorySort?: true;
+      /**
+       * Indexes that serve this filter at the same cost (the filter names only their shared first key), so the planner's
+       * choice among them is a tie that a server version may break differently; any of them passes
+       */
+      tiedWith?: string[];
     };
 
     const seedAll = async () => {
@@ -9376,6 +9381,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         model: LotReservation,
         filter: { status: 'PENDING' },
         index: 'status_1_expiresAt_1',
+        tiedWith: ['status_1_paidAt_1'],
         source:
           'sweepLotReservations: LotReservation.find({ status: PENDING }) (lot-reservation.worker.ts)',
       },
@@ -9399,6 +9405,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         model: OwnerRequest,
         filter: { businessId: b0 },
         index: 'businessId_1_createdAt_-1',
+        tiedWith: [
+          'businessId_1_preview.status_1_preview.readyAt_-1',
+          'businessId_1_status_1_consent.placement_1',
+        ],
         source: 'createPlatformAudit: OwnerRequest.distinct(auditId, { businessId }) (lots.ts)',
       },
       {
@@ -9662,14 +9672,23 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       // Only the winning plan counts: the planner also lists the plans it rejected
       const winning = JSON.stringify(explained.queryPlanner.winningPlan);
       const used = [...winning.matchAll(/"indexName":"([^"]+)"/g)].map((m) => m[1]);
-      for (const name of [plan.index].flat()) expect(used, plan.source).toContain(name);
+      if (plan.tiedWith) {
+        const allowed = [plan.index].flat().concat(plan.tiedWith);
+        expect(used.length, plan.source).toBeGreaterThan(0);
+        expect(
+          used.every((name) => allowed.includes(name!)),
+          plan.source,
+        ).toBe(true);
+      } else {
+        for (const name of [plan.index].flat()) expect(used, plan.source).toContain(name);
+      }
       expect(winning).not.toContain('"stage":"COLLSCAN"');
       const sorted = winning.includes('"stage":"SORT"');
       if (plan.sort && !plan.memorySort) expect(sorted).toBe(false);
       for (const name of [plan.index].flat().filter((n) => n !== '_id_')) {
         rows.push({
           collection: plan.model.collection.collectionName,
-          index: name,
+          index: plan.tiedWith ? `${name} (tie; planner chose ${used.join(', ')})` : name,
           source: plan.source,
           nReturned: explained.executionStats.nReturned,
           keys: explained.executionStats.totalKeysExamined,
