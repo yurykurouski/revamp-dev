@@ -181,9 +181,11 @@ describe('README › CI/CD', () => {
     expect(line).toContain('Direction 4');
   });
 
-  it('describes branch protection as it is', () => {
+  it('describes the ruleset on main as it is', () => {
     expect(section).not.toContain('block merge only once');
-    expect(section).toContain('required status checks');
+    expect(section).not.toContain('Branch protection on `main`');
+    expect(section).toContain('.github/rulesets/main.json');
+    expect(section).toContain('required checks');
     expect(section).toContain('`Gates`');
     expect(section).toContain('`Stack test`');
   });
