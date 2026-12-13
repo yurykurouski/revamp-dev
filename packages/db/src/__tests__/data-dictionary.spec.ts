@@ -23,8 +23,10 @@ describe('modelFieldPaths (REV-200)', () => {
       'platformemails',
       'platformscans',
       'rightrefunds',
+      'schemamigrations',
       'users',
     ]);
+    expect(paths.schemamigrations).toEqual(expect.arrayContaining(['appliedAt', 'release']));
     expect(paths.businesses).toEqual(
       expect.arrayContaining(['domain', 'originalUrl', 'businessName', 'niche']),
     );
