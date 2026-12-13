@@ -84,3 +84,9 @@ describe('scripts/gate-results.mjs (REV-274)', () => {
     }
   });
 });
+
+// THROWAWAY (REV-274 proof): a failing test must fail the Gates check; reverted right after
+import { it as throwawayIt, expect as throwawayExpect } from 'vitest';
+throwawayIt('REV-274 throwaway failure', () => {
+  throwawayExpect(1).toBe(2);
+});
