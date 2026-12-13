@@ -1,4 +1,4 @@
-import { chromium, Browser, BrowserContextOptions, Page } from 'playwright';
+import { chromium, Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';
 import { axeService, AxeAuditResult } from './axe.service.js';
 import { RawVitals, VitalsService, vitalsService, VitalsAuditResult } from './vitals.service.js';
 import { RawBrandExtractionData } from './brand-extractor.service.js';
@@ -7,6 +7,9 @@ import { cookieConsentService, CookieConsentOutcome } from './cookie-consent.ser
 import { collectComplexitySignalsInPage, RawComplexitySignals } from './site-complexity.service.js';
 import { collectEraFactsInPage, RawEraFacts } from './site-era.page.js';
 import { MAX_HTML_BYTES } from './site-assessment.service.js';
+import { startEgressGuard, EGRESS_HEADER, type EgressGuard } from './egress-guard.js';
+import { BLOCKED_ADDRESS_AUDIT_ERROR } from '@revamp/validation';
+import { env } from '../config/env.js';
 
 /** The phone the audit measures on; the published MVP is measured on the same one (REV-119) */
 const MOBILE_CONTEXT: BrowserContextOptions = {
@@ -17,6 +20,32 @@ const MOBILE_CONTEXT: BrowserContextOptions = {
   isMobile: true,
   hasTouch: true,
 };
+
+/**
+ * REV-260: thrown when the site, a redirect hop or a client-side redirect points to an internal address. The message is
+ * fixed and starts with BLOCKED_ADDRESS, which `isPermanentAuditError` treats as final (no retries).
+ */
+export class BlockedAddressError extends Error {
+  constructor() {
+    super(BLOCKED_ADDRESS_AUDIT_ERROR);
+    this.name = 'BlockedAddressError';
+  }
+}
+
+/** A context with the egress guard that is its proxy (REV-260); both close together */
+export interface GuardedContext {
+  context: BrowserContext;
+  guard: EgressGuard;
+}
+
+/** Our own storage origin, the only one an audit page may load without the address check (never a third-party site's) */
+export function storageOrigins(): string[] {
+  try {
+    return [new URL(env.S3_PUBLIC_URL ?? env.S3_ENDPOINT).origin];
+  } catch {
+    return [];
+  }
+}
 
 export interface ScreenshotResult {
   /** Above-the-fold viewport screenshots (used for Vision LLM critique) */
@@ -136,6 +165,8 @@ export class BrowserService {
             '--disable-setuid-sandbox',
             '--disable-dev-shm-usage',
             '--disable-gpu',
+            // REV-260: WebRTC may not send UDP around the egress guard proxy
+            '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
           ],
         });
         this.browser = launched;
@@ -212,32 +243,69 @@ export class BrowserService {
   }
 
   /**
-   * Creates a browser context with the page-evaluation shim installed
+   * Creates a browser context with the page-evaluation shim installed. Every context goes through the egress guard
+   * (REV-260): a proxy of its own that refuses internal addresses, so a redirect, a subresource or a DNS answer that
+   * changes cannot reach the internal network. Only `allowOrigins` (our own storage) are let through unchecked.
    */
-  private async createContext(browser: Browser, options: BrowserContextOptions) {
-    const context = await browser.newContext(options);
-    if (typeof context.addInitScript === 'function') {
-      await context.addInitScript({ content: EVALUATE_NAME_SHIM });
+  private async createContext(
+    browser: Browser,
+    options: BrowserContextOptions,
+    guardOptions: { allowOrigins?: string[] } = {},
+  ): Promise<GuardedContext> {
+    const guard = await startEgressGuard(guardOptions);
+    try {
+      const context = await browser.newContext({ ...options, proxy: guard.proxy });
+      if (typeof context.addInitScript === 'function') {
+        await context.addInitScript({ content: EVALUATE_NAME_SHIM });
+      }
+      return { context, guard };
+    } catch (error) {
+      await guard.close().catch(() => {});
+      throw error;
     }
-    return context;
+  }
+
+  /** Closes the context, then its guard; the guard closes even when the context does not */
+  private async closeContext({ context, guard }: GuardedContext): Promise<void> {
+    try {
+      await context.close();
+    } finally {
+      await guard.close();
+    }
   }
 
   /**
-   * Safely navigates page to the target URL with 25s timeout and networkidle handling
+   * Safely navigates page to the target URL with 25s timeout and networkidle handling.
+   * REV-260: a navigation the egress guard refused (an internal address in the site, a redirect hop or a client-side
+   * redirect) throws BlockedAddressError; a host that does not resolve keeps the permanent ERR_NAME_NOT_RESOLVED.
    */
   private async navigateWithFallback(
     page: Page,
     url: string,
-    timeoutMs: number = 25000,
+    timeoutMs: number,
+    guard: EgressGuard,
   ): Promise<void> {
     try {
-      await page.goto(url, {
+      const response = await page.goto(url, {
         waitUntil: 'domcontentloaded',
         timeout: timeoutMs,
       });
+      // A plain-http main document or hop the guard refused comes back as a response with its header
+      const egress = response?.headers()[EGRESS_HEADER];
+      if (egress === 'blocked') throw new BlockedAddressError();
+      if (egress === 'unresolved')
+        throw new Error(`page.goto: net::ERR_NAME_NOT_RESOLVED at ${url}`);
       // Soft wait for networkidle up to 3.5s without crashing if tracking/analytics hang
       await page.waitForLoadState('networkidle', { timeout: 3500 }).catch(() => {});
     } catch (error: unknown) {
+      if (error instanceof BlockedAddressError) throw error;
+      if (error instanceof Error && error.message.includes('net::ERR_TUNNEL_CONNECTION_FAILED')) {
+        // An https main document or a redirect hop the guard refused
+        if (guard.blocked().some((b) => b.reason === 'blocked_address'))
+          throw new BlockedAddressError();
+        if (guard.blocked().some((b) => b.reason === 'unresolved'))
+          throw new Error(`page.goto: net::ERR_NAME_NOT_RESOLVED at ${url}`);
+      }
       const isTimeout =
         error instanceof Error &&
         (error.name === 'TimeoutError' || error.message.includes('timeout'));
@@ -277,6 +345,27 @@ export class BrowserService {
 
     // Short stabilization wait for web fonts and layout shifts
     await page.waitForTimeout(600);
+
+    // A client-side redirect (meta refresh, location) to a refused address leaves the page on that address's error page
+    // (Chromium keeps the refused URL, or shows chrome-error://)
+    if (typeof page.url === 'function') {
+      const current = page.url();
+      const refusedHosts = guard
+        .blocked()
+        .filter((b) => b.reason === 'blocked_address')
+        .map((b) => b.host);
+      let currentHost = '';
+      try {
+        currentHost = new URL(current).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+      } catch {
+        // not a URL
+      }
+      if (
+        refusedHosts.length > 0 &&
+        (current.startsWith('chrome-error://') || refusedHosts.includes(currentHost))
+      )
+        throw new BlockedAddressError();
+    }
   }
 
   /**
@@ -613,10 +702,10 @@ export class BrowserService {
       deviceScaleFactor: 1,
     };
 
-    const desktopContext = await this.createContext(browser, desktopOptions);
+    const desktop = await this.createContext(browser, desktopOptions);
     try {
-      const page = await desktopContext.newPage();
-      await this.navigateWithFallback(page, url, 25000);
+      const page = await desktop.context.newPage();
+      await this.navigateWithFallback(page, url, 25000, desktop.guard);
       // Dismiss the cookie banner so screenshots, brand colours and content come from the site itself
       desktopConsent = await cookieConsentService.dismiss(page);
       desktopBuffer = await page.screenshot({
@@ -641,14 +730,14 @@ export class BrowserService {
         );
       }
     } finally {
-      await desktopContext.close();
+      await this.closeContext(desktop);
     }
 
     // 2. Mobile Screenshot (375x812), A11y WCAG scan, and Core Web Vitals
-    const mobileContext = await this.createContext(browser, MOBILE_CONTEXT);
+    const mobile = await this.createContext(browser, MOBILE_CONTEXT);
     try {
-      const page = await mobileContext.newPage();
-      await this.navigateWithFallback(page, url, 25000);
+      const page = await mobile.context.newPage();
+      await this.navigateWithFallback(page, url, 25000, mobile.guard);
 
       // Deterministic Core Web Vitals & Web Standards. Collected before the cookie banner is dismissed,
       // so the dismissal clicks and the layout changes they cause never count towards CLS.
@@ -669,7 +758,7 @@ export class BrowserService {
       // Full-page mobile screenshot last, so scrolling does not skew vitals collection
       mobileFullBuffer = await this.captureFullPageScreenshot(page, FULL_PAGE_MAX_HEIGHT.mobile);
     } finally {
-      await mobileContext.close();
+      await this.closeContext(mobile);
     }
 
     return {
@@ -693,13 +782,16 @@ export class BrowserService {
   async measurePageVitals(url: string): Promise<RawVitals> {
     const lease = await this.acquire();
     try {
-      const context = await this.createContext(lease.browser, MOBILE_CONTEXT);
+      // The published page is on our own storage origin, which is let through unchecked (REV-260)
+      const guarded = await this.createContext(lease.browser, MOBILE_CONTEXT, {
+        allowOrigins: storageOrigins(),
+      });
       try {
-        const page = await context.newPage();
-        await this.navigateWithFallback(page, url, 25000);
+        const page = await guarded.context.newPage();
+        await this.navigateWithFallback(page, url, 25000, guarded.guard);
         return await VitalsService.readVitalsInPage(page);
       } finally {
-        await context.close();
+        await this.closeContext(guarded);
       }
     } finally {
       await lease.release();
@@ -724,20 +816,21 @@ export class BrowserService {
 
     const lease = await this.acquire();
     try {
-      const context = await lease.browser.newContext({
-        viewport: { width, height },
-        deviceScaleFactor,
-        isMobile: width < 768,
-      });
+      // Model-written HTML refers to stored assets: our storage origin is let through, everything else is checked (REV-260)
+      const guarded = await this.createContext(
+        lease.browser,
+        { viewport: { width, height }, deviceScaleFactor, isMobile: width < 768 },
+        { allowOrigins: storageOrigins() },
+      );
 
       try {
-        const page = await context.newPage();
+        const page = await guarded.context.newPage();
         await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
         await page.waitForTimeout(300);
         const buffer = await page.screenshot({ fullPage: options.fullPage ?? false });
         return Buffer.from(buffer);
       } finally {
-        await context.close();
+        await this.closeContext(guarded);
       }
     } finally {
       await lease.release();
