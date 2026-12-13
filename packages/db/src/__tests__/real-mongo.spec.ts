@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { createHash, createHmac } from 'node:crypto';
 import mongoose, { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -138,6 +139,7 @@ import {
 } from '../owner-consent.js';
 import { findOwnerRequestByWithdrawToken, withdrawOwnerConsent } from '../owner-withdrawal.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
+import { MODELS } from '../data-dictionary.js';
 import { MIGRATIONS, runMigrations, type Migration } from '../migrations.js';
 import { SchemaMigration } from '../models/schema-migration.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
@@ -8793,5 +8795,961 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(note).toMatch(/indexes checked for \d+ models/);
       expect(await has()).toBe(true);
     }, 30_000);
+  });
+  // REV-180: every index the models declare is either the winning plan of a query the code runs, or listed with the reason it is not
+  describe('index plans (REV-180)', () => {
+    const DAY = 86_400_000;
+    const now = Date.now();
+    const at = (daysAgo: number) => new Date(now - daysAgo * DAY);
+    const pick = <T>(list: readonly T[], i: number): T => list[i % list.length]!;
+    const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+    const ids = (n: number) => Array.from({ length: n }, () => new Types.ObjectId());
+    const tenants = ids(5);
+    const businesses = ids(60);
+    const leadIds = ids(300);
+    const users = ids(12);
+    const lotIds = ids(120);
+    const reservationIds = ids(200);
+    const rightIds = ids(150);
+    const auditIds = ids(240);
+    const ownerRequestIds = ids(150);
+    const NICHES = ['dental', 'salon'] as const;
+    const CITIES = ['berlin', 'minsk'] as const;
+    const t0 = tenants[0]!;
+    const b0 = businesses[0]!;
+    // The studio's scope wraps every filter like this (`scopedFilter`, apps/api/src/data/tenant-scope.ts)
+    const scoped = (tenant: Types.ObjectId, filter: Record<string, unknown>) => ({
+      $and: [{ tenantId: tenant }, filter],
+    });
+
+    type Plan = {
+      model: { collection: { collectionName: string; find: Function; aggregate?: Function } };
+      filter: Record<string, unknown>;
+      sort?: Record<string, 1 | -1>;
+      limit?: number;
+      index: string | string[];
+      /** The function or route whose query this mirrors, with the file */
+      source: string;
+      /** The index serves the filter and the sort is finished in memory (a top-k SORT stage) */
+      memorySort?: true;
+      /**
+       * Indexes that serve this filter at the same cost (the filter names only their shared first key), so the planner's
+       * choice among them is a tie that a server version may break differently; any of them passes
+       */
+      tiedWith?: string[];
+    };
+
+    const seedAll = async () => {
+      const leadStatuses = [
+        'QUEUED',
+        'QUEUED',
+        'AUDITING',
+        'AUDIT_FAILED',
+        'GENERATING',
+        'NEEDS_APPROVAL',
+        'SCHEDULED',
+        'SENT',
+        'OPENED',
+        'REJECTED',
+        'UNSUBSCRIBED',
+        'QUEUED',
+        'AUDITING',
+        'SENT',
+        'QUEUED',
+        'AUDIT_FAILED',
+        'QUEUED',
+        'SENT',
+        'QUEUED',
+        'AUDITED',
+        'QUEUED',
+        'REJECTED',
+        'QUEUED',
+        'AUDIT_FAILED',
+        'QUEUED',
+      ];
+      const leads = leadIds.map((_id, i) => ({
+        _id,
+        businessName: `Lead ${i}`,
+        originalUrl: `https://l${i}.example`,
+        domain: `l${i}.example`,
+        externalId: `ext-${i}`,
+        phoneE164: `+4930${String(100000 + i)}`,
+        contactEmail: `info@l${i}.example`,
+        niche: pick(NICHES, i),
+        status: pick(leadStatuses, i),
+        tenantId: pick(tenants, i),
+        businessId: businesses[Math.floor(i / 5)],
+        onePageBrochure: i % 7 === 0,
+        tags: i % 11 === 0 ? ['demo-seed'] : [],
+        createdAt: at(i % 200),
+        updatedAt: at(i % 90),
+      }));
+      const audits = auditIds.map((_id, i) => ({
+        _id,
+        ...(i % 4 === 3 ? {} : { leadId: leadIds[i % 300] }),
+        businessId: pick(businesses, i),
+        status: pick(['COMPLETED', 'QUEUED', 'PROCESSING', 'FAILED', 'COMPLETED'], i),
+        createdAt: at(i % 150),
+      }));
+      const mvps = leadIds.slice(0, 150).map((leadId, i) => ({
+        tenantId: pick(tenants, i),
+        leadId,
+        auditId: pick(auditIds, i),
+        previewSlug: `slug-${i}`,
+        createdAt: at(i),
+      }));
+      const campaigns = leadIds.slice(0, 150).map((leadId, i) => ({
+        tenantId: pick(tenants, i),
+        leadId,
+        status: pick(['DRAFT', 'NEEDS_APPROVAL', 'SCHEDULED', 'SENDING', 'DELIVERED'], i),
+        recipientEmail: `owner${i % 40}@example.com`,
+        trackingToken: `token-${i}`,
+        createdAt: at(i),
+      }));
+      const businessDocs = businesses.map((_id, i) => ({
+        _id,
+        domain: `b${i}.example`,
+        originalUrl: `https://b${i}.example`,
+        businessName: `Business ${i}`,
+        niche: pick(NICHES, i),
+        city: pick(CITIES, i),
+      }));
+      const rights = rightIds.map((_id, i) => ({
+        _id,
+        tenantId: pick(tenants, i),
+        businessId: pick(businesses, i),
+        leadId: pick(leadIds, i),
+        source: pick(['ADD_LEAD', 'PURCHASE', 'INBOUND'], i),
+        grantedAt: at(30 + (i % 60)),
+        expiresAt: at((i % 60) - 20),
+        ...(i % 5 === 0 ? { endedAt: at(10) } : {}),
+      }));
+      const lots = lotIds.map((_id, i) => ({
+        _id,
+        businessId: businesses[i % 60],
+        // Live lots are one per business (partial unique index); the rest are history
+        ...(i < 30 ? { live: true } : {}),
+        auditId: pick(auditIds, i),
+        niche: pick(NICHES, i),
+        city: pick(CITIES, i),
+        band: pick(['LOW', 'MID', 'HIGH'], i),
+        status:
+          i < 30 ? pick(['DRAFT', 'OPEN', 'RESERVED'], i) : pick(['SOLD', 'WITHDRAWN', 'OPEN'], i),
+        releaseAt: at((i % 50) - 5),
+        createdAt: at(i),
+      }));
+      const reservations = reservationIds.map((_id, i) => ({
+        _id,
+        tenantId: pick(tenants, i),
+        lotId: pick(lotIds, i),
+        businessId: pick(businesses, i),
+        auditId: pick(auditIds, i),
+        userId: pick(users, i),
+        status:
+          i < 4
+            ? 'PENDING'
+            : pick(['SUCCEEDED', 'EXPIRED', 'CANCELED', 'PAID', 'REFUNDED', 'REFUNDING'], i),
+        ...(i % 3 === 0 ? { paymentIntentId: `pi_${i}` } : {}),
+        ...(i % 6 === 0 ? { rightId: pick(rightIds, i) } : {}),
+        amountCents: 1000,
+        expiresAt: at((i % 30) - 5),
+        ...(i % 2 === 0 ? { paidAt: at(i % 20) } : {}),
+        createdAt: at(i % 90),
+        updatedAt: at(i % 30),
+      }));
+      const ledger = reservationIds.map((reservationId, i) => ({
+        tenantId: pick(tenants, i),
+        reservationId,
+        lotId: pick(lotIds, i),
+        type: pick(
+          ['PAYMENT_CREATED', 'PAYMENT_SUCCEEDED', 'REFUND_CREATED', 'BUSINESS_INVALID'],
+          i,
+        ),
+        amountCents: 1000,
+        currency: 'EUR',
+        ...(i % 2 === 0 ? { stripeEventId: `evt_${i}` } : {}),
+        createdAt: at(i % 120),
+      }));
+      const owners = ownerRequestIds.map((_id, i) => ({
+        _id,
+        businessId: pick(businesses, i),
+        auditId: pick(auditIds, i),
+        viewTokenHash: sha(`view-${i}`),
+        status: pick(
+          ['AUDITING', 'CONFIRMATION_SENT', 'CONFIRMED', 'CONSENTED', 'EXPIRED', 'WITHDRAWN'],
+          i,
+        ),
+        expiresAt: at((i % 40) - 10),
+        ...(i % 3 === 0
+          ? {
+              confirmation: {
+                email: `o${i}@example.com`,
+                tokenHash: sha(`confirm-${i}`),
+                withdrawTokenHash: sha(`withdraw-${i}`),
+                expiresAt: at(-1),
+                sentAt: at(1),
+              },
+            }
+          : {}),
+        ...(i % 4 === 0
+          ? {
+              preview: {
+                status: pick(['READY', 'QUEUED', 'DELETED'], i),
+                readyAt: at(i % 30),
+                storagePath: `owner-previews/${i}/index.html`,
+              },
+            }
+          : {}),
+        ...(i % 5 === 0
+          ? { consent: { placement: pick(['PENDING_RESERVATION', 'LOT_CREATED'], i) } }
+          : {}),
+        createdAt: at(i % 100),
+      }));
+      const scans = Array.from({ length: 80 }, (_, i) => ({
+        niche: pick(NICHES, i),
+        city: pick(CITIES, i),
+        cityKey: `${pick(CITIES, i)}-${i % 20}`,
+        trigger: 'demand',
+        status: i < 2 ? 'RUNNING' : pick(['DONE', 'FAILED', 'DONE'], i),
+        createdAt: at(i % 60),
+        updatedAt: at(i % 60),
+      }));
+      const refunds = rightIds.slice(0, 100).map((rightId, i) => ({
+        tenantId: pick(tenants, i),
+        rightId,
+        reservationId: pick(reservationIds, i),
+        lotId: pick(lotIds, i),
+        businessId: pick(businesses, i),
+        paymentIntentId: `pi_r${i}`,
+        amountCents: 100,
+        priceCents: 1000,
+        currency: 'EUR',
+        status: pick(['PENDING', 'CREATED', 'SUCCEEDED', 'FAILED', 'SUCCEEDED'], i),
+        ...(i % 2 === 0 ? { refundId: `re_${i}` } : {}),
+        createdAt: at(i % 80),
+        updatedAt: at(i % 40),
+      }));
+      const interests = Array.from({ length: 100 }, (_, i) => ({
+        tenantId: pick(tenants, i),
+        niche: pick(NICHES, Math.floor(i / 5)),
+        city: `City ${Math.floor(i / 10)}`,
+        cityKey: `city ${Math.floor(i / 10)}`,
+        createdBy: pick(users, i),
+      }));
+      const accounts = users.map((_id, i) => ({ _id, email: `u${i}@example.com`, name: `U ${i}` }));
+      const memberships = users.flatMap((userId, i) =>
+        [0, 1, 2].map((k) => ({
+          userId,
+          organizationId: tenants[(i + k) % 5],
+          role: k === 0 ? 'owner' : 'operator',
+          createdAt: at(i + k),
+        })),
+      );
+      const invitations = Array.from({ length: 40 }, (_, i) => ({
+        organizationId: pick(tenants, i),
+        email: `inv${i}@example.com`,
+        role: 'operator',
+        tokenHash: sha(`inv-${i}`),
+        invitedBy: pick(users, i),
+        expiresAt: at(-3),
+        acceptedAt: i % 3 === 0 ? at(1) : null,
+        revokedAt: null,
+        createdAt: at(i),
+      }));
+      const platformEmails = Array.from({ length: 60 }, (_, i) => ({
+        kind: 'OWNER_CONFIRMATION',
+        ownerRequestId: pick(ownerRequestIds, i),
+        createdAt: at(i),
+      }));
+      const suppressed = Array.from({ length: 100 }, (_, i) => ({ hash: sha(`addr-${i}`) }));
+      const events = Array.from({ length: 200 }, (_, i) => ({
+        tenantId: pick(tenants, i),
+        leadId: pick(leadIds, i),
+        trackingToken: `token-${i % 150}`,
+        eventType: pick(['EMAIL_OPEN', 'LINK_CLICK'], i),
+        timestamp: at(i % 100),
+      }));
+      const insert = async (model: { collection: { insertMany: Function } }, docs: object[]) => {
+        await model.collection.insertMany(docs);
+      };
+      await insert(Lead, leads);
+      await insert(Audit, audits);
+      await insert(MvpProject, mvps);
+      await insert(EmailCampaign, campaigns);
+      await insert(AnalyticsEvent, events);
+      await insert(User, accounts);
+      await insert(Membership, memberships);
+      await insert(Invitation, invitations);
+      await insert(Business, businessDocs);
+      await insert(ContactRight, rights);
+      await insert(SuppressedAddress, suppressed);
+      await insert(Lot, lots);
+      await insert(Interest, interests);
+      await insert(PlatformScan, scans);
+      await insert(LotReservation, reservations);
+      await insert(LedgerEntry, ledger);
+      await insert(OwnerRequest, owners);
+      await insert(PlatformEmail, platformEmails);
+      await insert(RightRefund, refunds);
+    };
+
+    const PLANS: Plan[] = [
+      // leads
+      {
+        model: Lead,
+        filter: { businessId: b0 },
+        index: 'businessId_1',
+        source: 'optOutInSession: Lead.find({ businessId }) (opt-out.ts)',
+      },
+      {
+        model: Lead,
+        filter: scoped(t0, {
+          $or: [
+            { externalId: { $in: ['ext-1', 'ext-2', 'ext-3'] } },
+            { domain: { $in: ['l1.example', 'l4.example'] } },
+            { phoneE164: { $in: ['+4930100001', '+4930100002'] } },
+          ],
+        }),
+        index: ['externalId_1', 'domain_1', 'phoneE164_1'],
+        source:
+          'findExistingLeadIds: scope.leads.find(leadMatchFilter(...)) (discovery.service.ts)',
+      },
+      {
+        model: Lead,
+        filter: { status: 'AUDITED', tags: { $ne: 'demo-seed' } },
+        index: 'status_1',
+        source:
+          'recoverStalledAuditedLeads: Lead.find(stalledAuditedLeadFilter()) (stalled-lead-recovery.ts)',
+      },
+      {
+        model: Lead,
+        filter: { tenantId: t0 },
+        sort: { onePageBrochure: -1, createdAt: -1 },
+        limit: 20,
+        index: 'tenantId_1_onePageBrochure_-1_createdAt_-1',
+        source: 'LeadService.getLeads: scope.leads.find({}).sort(LEAD_LIST_SORT) (lead.service.ts)',
+      },
+      {
+        model: Lead,
+        filter: scoped(t0, { status: 'QUEUED' }),
+        index: 'tenantId_1_status_1',
+        source: 'LeadService.getLeads: scope.leads.countDocuments({ status }) (lead.service.ts)',
+      },
+      // audits
+      {
+        model: Audit,
+        filter: { leadId: leadIds[0]! },
+        sort: { createdAt: -1 },
+        limit: 1,
+        index: 'leadId_1',
+        memorySort: true,
+        source:
+          'findAuditForLead: Audit.findOne({ leadId }).sort({ createdAt: -1 }) (audit-for-lead.ts)',
+      },
+      {
+        model: Audit,
+        filter: { businessId: b0, status: 'COMPLETED' },
+        sort: { createdAt: -1 },
+        limit: 1,
+        index: 'businessId_1_status_1_createdAt_-1',
+        source:
+          'findAuditForLead: Audit.findOne({ businessId, status: COMPLETED }).sort({ createdAt: -1 }) (audit-for-lead.ts)',
+      },
+      // mvpprojects
+      {
+        model: MvpProject,
+        filter: scoped(t0, { leadId: leadIds[0]! }),
+        index: 'leadId_1',
+        source: 'TrackingService: scope.mvps.findOne({ leadId }) (tracking.service.ts)',
+      },
+      {
+        model: MvpProject,
+        filter: { previewSlug: 'slug-7' },
+        index: 'previewSlug_1',
+        source: 'bySecret.mvpBySlug: MvpProject.findOne({ previewSlug }) (tenant-scope.ts)',
+      },
+      {
+        model: MvpProject,
+        filter: { $or: [{ tenantId: { $exists: false } }, { tenantId: null }] },
+        index: 'tenantId_1',
+        source:
+          'migrateTenants: MvpProject.countDocuments(missing) (tenant-migration.ts, run by hand)',
+      },
+      // emailcampaigns
+      {
+        model: EmailCampaign,
+        filter: scoped(t0, { leadId: leadIds[0]! }),
+        index: 'leadId_1',
+        source: 'outreach route: req.tenant.campaigns.findOne({ leadId }) (outreach.routes.ts)',
+      },
+      {
+        model: EmailCampaign,
+        filter: { trackingToken: 'token-7' },
+        index: 'trackingToken_1',
+        source:
+          'bySecret.campaignByToken: EmailCampaign.findOne({ trackingToken }) (tenant-scope.ts)',
+      },
+      {
+        model: EmailCampaign,
+        filter: { $or: [{ tenantId: { $exists: false } }, { tenantId: null }] },
+        index: 'tenantId_1',
+        source:
+          'migrateTenants: EmailCampaign.countDocuments(missing) (tenant-migration.ts, run by hand)',
+      },
+      // analyticsevents
+      {
+        model: AnalyticsEvent,
+        filter: { $or: [{ tenantId: { $exists: false } }, { tenantId: null }] },
+        index: 'tenantId_1',
+        source:
+          'migrateTenants: AnalyticsEvent.countDocuments(missing) (tenant-migration.ts, run by hand)',
+      },
+      // accounts
+      {
+        model: User,
+        filter: { email: 'u1@example.com' },
+        index: 'email_1',
+        source: 'loginUser: User.findOne({ email }) (auth.service.ts)',
+      },
+      {
+        model: Membership,
+        filter: { userId: users[0]!, organizationId: tenants[0]! },
+        index: 'userId_1_organizationId_1',
+        source:
+          'findMembershipRole: Membership.findOne({ userId, organizationId }) (membership.service.ts)',
+      },
+      {
+        model: Membership,
+        filter: { organizationId: tenants[0]!, role: 'owner' },
+        index: 'organizationId_1',
+        source:
+          'ownersLeftAfterLeaving: Membership.countDocuments({ organizationId, role }) (organization-members.ts)',
+      },
+      {
+        model: Invitation,
+        filter: { tokenHash: sha('inv-3') },
+        index: 'tokenHash_1',
+        source: 'findInvitation: Invitation.findOne({ tokenHash }) (organization-members.ts)',
+      },
+      {
+        model: Invitation,
+        filter: {
+          organizationId: tenants[0]!,
+          acceptedAt: null,
+          revokedAt: null,
+          expiresAt: { $gt: at(0) },
+        },
+        sort: { createdAt: -1 },
+        index: 'organizationId_1_createdAt_-1',
+        source:
+          'listOrganizationMembers: Invitation.find({ organizationId, pending }).sort({ createdAt: -1 }) (organization-members.ts)',
+      },
+      // businesses and the contact registry
+      {
+        model: Business,
+        filter: { domain: 'b3.example' },
+        index: 'domain_1',
+        source:
+          'upsertBusinessByDomain: Business.findOneAndUpdate({ domain }) (add-lead-to-business.ts)',
+      },
+      {
+        model: SuppressedAddress,
+        filter: { hash: sha('addr-3') },
+        index: 'hash_1',
+        source: 'isAddressSuppressed: SuppressedAddress.exists({ hash }) (opt-out.ts)',
+      },
+      {
+        model: ContactRight,
+        filter: {
+          tenantId: t0,
+          businessId: b0,
+          grantedAt: { $lte: at(0) },
+          expiresAt: { $gt: at(0) },
+          endedAt: { $exists: false },
+        },
+        sort: { grantedAt: -1 },
+        index: 'tenantId_1_businessId_1_expiresAt_-1',
+        memorySort: true,
+        source: 'findActiveContactRight({ tenantId, businessId }) (contact-rights.ts)',
+      },
+      {
+        model: ContactRight,
+        filter: {
+          leadId: leadIds[0]!,
+          grantedAt: { $lte: at(0) },
+          expiresAt: { $gt: at(0) },
+          endedAt: { $exists: false },
+        },
+        sort: { grantedAt: -1 },
+        index: 'leadId_1',
+        memorySort: true,
+        source: 'findActiveContactRight({ leadId }) (contact-rights.ts)',
+      },
+      // lots
+      {
+        model: Lot,
+        filter: { businessId: b0, live: true },
+        index: 'businessId_1',
+        source: 'placeOwnerConsent: Lot.findOne({ businessId, live: true }) (owner-consent.ts)',
+      },
+      {
+        model: Lot,
+        filter: { status: 'OPEN', releaseAt: { $lte: at(0) } },
+        index: 'status_1_releaseAt_-1',
+        source:
+          'listMaskedLots: Lot.aggregate([{ $match: { status: OPEN, releaseAt } }]) (lots.ts)',
+      },
+      {
+        model: Lot,
+        filter: { status: 'OPEN', releaseAt: { $lte: at(0) }, niche: 'dental', band: 'MID' },
+        index: 'status_1_niche_1_city_1_band_1',
+        source:
+          'listMaskedLots: Lot.aggregate([{ $match: { status: OPEN, releaseAt, niche, band } }]) (lots.ts)',
+      },
+      // interests
+      {
+        model: Interest,
+        filter: scoped(t0, { niche: 'dental', cityKey: 'city 1' }),
+        index: 'tenantId_1_niche_1_cityKey_1',
+        source: 'createInterest: scope.interests.findOne({ niche, cityKey }) (interest.service.ts)',
+      },
+      {
+        model: Interest,
+        filter: { niche: 'dental', cityKey: 'city 1' },
+        index: 'niche_1_cityKey_1',
+        source: 'demandFor: Interest.distinct(tenantId, { niche, cityKey }) (interest-demand.ts)',
+      },
+      // platformscans
+      {
+        model: PlatformScan,
+        filter: {
+          niche: 'dental',
+          cityKey: 'berlin-0',
+          status: { $in: ['QUEUED', 'RUNNING'] },
+          updatedAt: { $lt: at(1) },
+        },
+        index: 'niche_1_cityKey_1',
+        source:
+          'requestScan: PlatformScan.updateMany({ niche, cityKey, status active, updatedAt }) (scans.ts)',
+      },
+      {
+        model: PlatformScan,
+        filter: {
+          niche: 'dental',
+          cityKey: 'berlin-0',
+          status: { $ne: 'FAILED' },
+          createdAt: { $gte: at(14) },
+        },
+        sort: { createdAt: -1 },
+        index: 'niche_1_cityKey_1_createdAt_-1',
+        source:
+          'requestScan: PlatformScan.findOne({ niche, cityKey, status not FAILED, createdAt }).sort({ createdAt: -1 }) (scans.ts)',
+      },
+      {
+        model: PlatformScan,
+        filter: { status: 'DONE' },
+        sort: { createdAt: -1, _id: -1 },
+        limit: 20,
+        index: 'status_1_createdAt_-1',
+        memorySort: true,
+        source:
+          'listScans: PlatformScan.find({ status }).sort({ createdAt: -1, _id: -1 }) (scan.service.ts)',
+      },
+      // lotreservations
+      {
+        model: LotReservation,
+        filter: { paymentIntentId: 'pi_3' },
+        index: 'paymentIntentId_1',
+        source:
+          'reservationByPaymentIntent: LotReservation.findOne({ paymentIntentId }) (payment-lookup.ts)',
+      },
+      {
+        model: LotReservation,
+        filter: { tenantId: t0, status: 'PENDING' },
+        index: 'tenantId_1_status_1',
+        source:
+          'reserveLot: LotReservation.countDocuments({ tenantId, status: PENDING }) (lot-purchase.ts)',
+      },
+      {
+        model: LotReservation,
+        filter: { status: 'PAID', paidAt: { $lte: at(1) } },
+        index: 'status_1_paidAt_1',
+        source:
+          'sweepPaidReservations: LotReservation.find({ status: PAID, paidAt }) (lot-reservation.worker.ts)',
+      },
+      {
+        model: LotReservation,
+        filter: { status: 'PENDING' },
+        index: 'status_1_expiresAt_1',
+        tiedWith: ['status_1_paidAt_1'],
+        source:
+          'sweepLotReservations: LotReservation.find({ status: PENDING }) (lot-reservation.worker.ts)',
+      },
+      {
+        model: LotReservation,
+        filter: { rightId: rightIds[0]!, status: 'SUCCEEDED' },
+        index: 'rightId_1',
+        source:
+          'writePendingRightRefund: LotReservation.findOne({ rightId, status: SUCCEEDED }) (right-refunds.ts)',
+      },
+      // ledgerentries
+      {
+        model: LedgerEntry,
+        filter: { reservationId: reservationIds[0]!, type: 'REFUND_CREATED' },
+        index: 'reservationId_1_type_1',
+        source:
+          'sweepStuckRefunds: LedgerEntry.countDocuments({ reservationId, type: REFUND_CREATED }) (lot-reservation.worker.ts)',
+      },
+      // ownerrequests
+      {
+        model: OwnerRequest,
+        filter: { businessId: b0 },
+        index: 'businessId_1_createdAt_-1',
+        tiedWith: [
+          'businessId_1_preview.status_1_preview.readyAt_-1',
+          'businessId_1_status_1_consent.placement_1',
+        ],
+        source: 'createPlatformAudit: OwnerRequest.distinct(auditId, { businessId }) (lots.ts)',
+      },
+      {
+        model: OwnerRequest,
+        filter: { viewTokenHash: sha('view-3') },
+        index: 'viewTokenHash_1',
+        source:
+          'findOwnerRequestByViewToken: OwnerRequest.findOne({ viewTokenHash }) (owner-requests.ts)',
+      },
+      {
+        model: OwnerRequest,
+        filter: {
+          'confirmation.tokenHash': sha('confirm-3'),
+          'confirmation.confirmedAt': { $exists: false },
+          'confirmation.expiresAt': { $gt: at(0) },
+          expiresAt: { $gt: at(0) },
+          status: { $in: ['CONFIRMATION_SENT'] },
+        },
+        index: 'confirmation.tokenHash_1',
+        source:
+          'confirmOwnerAddress: OwnerRequest.findOneAndUpdate({ confirmation.tokenHash, ... }) (owner-requests.ts)',
+      },
+      {
+        model: OwnerRequest,
+        filter: { 'confirmation.withdrawTokenHash': sha('withdraw-3') },
+        index: 'confirmation.withdrawTokenHash_1',
+        source:
+          'findOwnerRequestByWithdrawToken: OwnerRequest.findOne({ confirmation.withdrawTokenHash }) (owner-withdrawal.ts)',
+      },
+      {
+        model: OwnerRequest,
+        filter: { status: { $in: ['AUDITING', 'CONFIRMATION_SENT'] }, expiresAt: { $lte: at(0) } },
+        index: 'status_1_expiresAt_1',
+        source:
+          'expireOwnerRequests: OwnerRequest.updateMany({ status in expirable, expiresAt }) (owner-previews.ts)',
+      },
+      {
+        model: OwnerRequest,
+        filter: {
+          businessId: b0,
+          _id: { $ne: ownerRequestIds[0]! },
+          status: { $ne: 'EXPIRED' },
+          expiresAt: { $gt: at(0) },
+          'preview.status': 'READY',
+          'preview.readyAt': { $gte: at(30) },
+          'preview.storagePath': { $exists: true },
+        },
+        sort: { 'preview.readyAt': -1 },
+        limit: 1,
+        index: 'businessId_1_preview.status_1_preview.readyAt_-1',
+        source:
+          'findReusableOwnerPreview: OwnerRequest.findOne({ businessId, preview.status: READY, ... }).sort({ preview.readyAt: -1 }) (owner-previews.ts)',
+      },
+      {
+        model: OwnerRequest,
+        filter: { businessId: b0, status: 'CONSENTED', 'consent.placement': 'PENDING_RESERVATION' },
+        index: 'businessId_1_status_1_consent.placement_1',
+        source:
+          'applyPendingOwnerConsent: OwnerRequest.find({ businessId, status: CONSENTED, consent.placement }) (owner-consent.ts)',
+      },
+      // rightrefunds
+      {
+        model: RightRefund,
+        filter: { rightId: rightIds[0]! },
+        index: 'rightId_1',
+        source: 'writePendingRightRefund: RightRefund.exists({ rightId }) (right-refunds.ts)',
+      },
+      {
+        model: RightRefund,
+        filter: { refundId: 're_2' },
+        index: 'refundId_1',
+        source: 'rightRefundByRefundId: RightRefund.findOne({ refundId }) (payment-lookup.ts)',
+      },
+      {
+        model: RightRefund,
+        filter: { status: 'CREATED', updatedAt: { $lt: at(0) } },
+        sort: { updatedAt: 1 },
+        limit: 20,
+        index: 'status_1_updatedAt_1',
+        source:
+          'createdRightRefundsToCheck: RightRefund.find({ status: CREATED, updatedAt }).sort({ updatedAt: 1 }) (right-refunds.ts)',
+      },
+    ];
+
+    // An index no cataloged query uses: a constraint (named with the test that proves it) or a reason it is unread. `probe` is
+    // the query the code does run on that collection, explained for the report with the index the planner chose instead
+    const NOT_QUERIED: {
+      collection: string;
+      index: string;
+      reason: string;
+      probe?: Omit<Plan, 'index'>;
+    }[] = [
+      {
+        collection: 'leads',
+        index: 'tenantId_1_businessId_1',
+        reason:
+          'unique constraint, proven by "reports two leads on one business as a conflict" and the LEAD_ALREADY_EXISTS race test; its partial filter ($type objectId) is not implied by an equality, so the planner answers the lookup from businessId_1',
+        probe: {
+          model: Lead,
+          filter: { tenantId: t0, businessId: b0 },
+          source:
+            'addLeadToBusiness: Lead.findOne({ tenantId, businessId }) (add-lead-to-business.ts)',
+        },
+      },
+      {
+        collection: 'leads',
+        index: 'niche_1',
+        reason:
+          'planner prefers tenantId_1_onePageBrochure_-1_createdAt_-1 (the studio list is scoped and sorted, niche is a filter after the index): see report',
+        probe: {
+          model: Lead,
+          filter: scoped(t0, { niche: 'dental' }),
+          sort: { onePageBrochure: -1, createdAt: -1 },
+          limit: 20,
+          source:
+            'LeadService.getLeads: scope.leads.find({ niche }).sort(LEAD_LIST_SORT) (lead.service.ts)',
+        },
+      },
+      {
+        collection: 'leads',
+        index: 'contactEmail_1',
+        reason:
+          'no query filters on it: the list search is a case-insensitive regex $or that no index serves',
+      },
+      {
+        collection: 'leads',
+        index: 'onePageBrochure_-1_createdAt_-1',
+        reason:
+          'every lead list is scoped to a studio and answered by the tenantId compound index; no unscoped list is run',
+      },
+      {
+        collection: 'audits',
+        index: 'status_1',
+        reason: 'no query filters on status alone: every audit read names a lead or a business too',
+      },
+      { collection: 'mvpprojects', index: 'auditId_1', reason: 'no query filters on auditId' },
+      {
+        collection: 'emailcampaigns',
+        index: 'status_1',
+        reason: 'no query filters on status alone: the sweeps and repairs read by lead',
+      },
+      {
+        collection: 'emailcampaigns',
+        index: 'recipientEmail_1',
+        reason: 'no query filters on the recipient',
+      },
+      ...[
+        'leadId_1',
+        'campaignId_1',
+        'mvpProjectId_1',
+        'trackingToken_1',
+        'eventType_1',
+        'timestamp_1',
+        'trackingToken_1_eventType_1',
+        'leadId_1_timestamp_-1',
+      ].map((index) => ({
+        collection: 'analyticsevents',
+        index,
+        reason: 'events are only written (tracking, the audit workers); nothing reads them yet',
+      })),
+      {
+        collection: 'contactrights',
+        index: 'businessId_1_expiresAt_-1',
+        reason:
+          'every read of a right is scoped to a studio (tenantId first) or goes by lead; no unscoped lookup by business is run',
+      },
+      { collection: 'lots', index: 'auditId_1', reason: 'no query filters on auditId' },
+      {
+        collection: 'lotreservations',
+        index: 'lotId_1',
+        reason:
+          'unique while PENDING, a constraint proven by "of five simultaneous reservations exactly one wins" (lot purchase, REV-234); the code never looks a reservation up by lot',
+      },
+      {
+        collection: 'ledgerentries',
+        index: 'tenantId_1_createdAt_-1',
+        reason: 'the studio ledger repository (scope.ledger) has no reader yet',
+      },
+      {
+        collection: 'ledgerentries',
+        index: 'reservationId_1_createdAt_1',
+        reason: 'no query lists the entries of a reservation yet',
+      },
+      {
+        collection: 'ledgerentries',
+        index: 'stripeEventId_1',
+        reason: 'unique constraint, proven by "writes a replayed Stripe event once"; never queried',
+      },
+      {
+        collection: 'ledgerentries',
+        index: 'partial_refund_once',
+        reason:
+          'unique constraint, proven by "a second PARTIAL_REFUND_CREATED / _SUCCEEDED / _FAILED of one reservation is a duplicate"; never queried',
+      },
+      {
+        collection: 'platformemails',
+        index: 'createdAt_-1',
+        reason:
+          'the outbox list sorts on { createdAt: -1, _id: -1 }; the _id tiebreak is not in the index, so the planner scans the collection and sorts in memory (an admin-only list of a few hundred rows): see report',
+        probe: {
+          model: PlatformEmail,
+          filter: {},
+          sort: { createdAt: -1, _id: -1 },
+          limit: 20,
+          source:
+            'listPlatformEmails: PlatformEmail.find({}).sort({ createdAt: -1, _id: -1 }) (owner-requests.ts)',
+        },
+      },
+      {
+        collection: 'rightrefunds',
+        index: 'tenantId_1_createdAt_-1',
+        reason: 'no studio-facing list of refunds exists yet',
+      },
+    ];
+
+    type Row = {
+      collection: string;
+      index: string;
+      source: string;
+      nReturned: number;
+      keys: number;
+      docs: number;
+      sort: boolean;
+    };
+    const rows: Row[] = [];
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-index-plans-test' });
+      await Promise.all(MODELS.map((model) => model.init()));
+      await seedAll();
+    }, 120_000);
+    afterAll(async () => {
+      const file = process.env['REVAMP_EXPLAIN_REPORT'];
+      if (file) {
+        const table = [
+          '| Collection | Index | Query (source) | nReturned | keys examined | docs examined | SORT stage |',
+          '| --- | --- | --- | --- | --- | --- | --- |',
+          ...rows.map(
+            (r) =>
+              `| ${r.collection} | ${r.index} | ${r.source} | ${r.nReturned} | ${r.keys} | ${r.docs} | ${r.sort ? 'yes' : 'no'} |`,
+          ),
+        ];
+        fs.writeFileSync(file, `${table.join('\n')}\n`);
+      }
+      await mongoose.disconnect();
+    });
+
+    it.each(
+      PLANS.map(
+        (plan) => [`${plan.model.collection.collectionName}: ${plan.source}`, plan] as const,
+      ),
+    )('%s', async (_name, plan) => {
+      let cursor = plan.model.collection.find(plan.filter, {
+        ...(plan.sort ? { sort: plan.sort } : {}),
+        ...(plan.limit ? { limit: plan.limit } : {}),
+      });
+      const explained = (await cursor.explain('executionStats')) as {
+        queryPlanner: { winningPlan: unknown };
+        executionStats: { nReturned: number; totalKeysExamined: number; totalDocsExamined: number };
+      };
+      // Only the winning plan counts: the planner also lists the plans it rejected
+      const winning = JSON.stringify(explained.queryPlanner.winningPlan);
+      const used = [...winning.matchAll(/"indexName":"([^"]+)"/g)].map((m) => m[1]);
+      if (plan.tiedWith) {
+        const allowed = [plan.index].flat().concat(plan.tiedWith);
+        expect(used.length, plan.source).toBeGreaterThan(0);
+        expect(
+          used.every((name) => allowed.includes(name!)),
+          plan.source,
+        ).toBe(true);
+      } else {
+        for (const name of [plan.index].flat()) expect(used, plan.source).toContain(name);
+      }
+      expect(winning).not.toContain('"stage":"COLLSCAN"');
+      const sorted = winning.includes('"stage":"SORT"');
+      if (plan.sort && !plan.memorySort) expect(sorted).toBe(false);
+      for (const name of [plan.index].flat().filter((n) => n !== '_id_')) {
+        rows.push({
+          collection: plan.model.collection.collectionName,
+          index: plan.tiedWith ? `${name} (tie; planner chose ${used.join(', ')})` : name,
+          source: plan.source,
+          nReturned: explained.executionStats.nReturned,
+          keys: explained.executionStats.totalKeysExamined,
+          docs: explained.executionStats.totalDocsExamined,
+          sort: sorted,
+        });
+      }
+    });
+
+    it.each(
+      NOT_QUERIED.flatMap((entry) =>
+        entry.probe
+          ? [[`${entry.collection} ${entry.index}: ${entry.probe.source}`, entry] as const]
+          : [],
+      ),
+    )('%s (probe: reported, not asserted)', async (_name, entry) => {
+      const probe = entry.probe!;
+      const explained = (await probe.model.collection
+        .find(probe.filter, {
+          ...(probe.sort ? { sort: probe.sort } : {}),
+          ...(probe.limit ? { limit: probe.limit } : {}),
+        })
+        .explain('executionStats')) as {
+        queryPlanner: { winningPlan: unknown };
+        executionStats: { nReturned: number; totalKeysExamined: number; totalDocsExamined: number };
+      };
+      const winning = JSON.stringify(explained.queryPlanner.winningPlan);
+      const used = [...winning.matchAll(/"indexName":"([^"]+)"/g)].map((m) => m[1]);
+      // The index is not the planner's choice: that is the finding, and the test pins it so a change shows
+      expect(used).not.toContain(entry.index);
+      rows.push({
+        collection: entry.collection,
+        index: `${entry.index} (not used; planner chose ${used.length ? used.join(', ') : 'COLLSCAN'})`,
+        source: probe.source,
+        nReturned: explained.executionStats.nReturned,
+        keys: explained.executionStats.totalKeysExamined,
+        docs: explained.executionStats.totalDocsExamined,
+        sort: winning.includes('"stage":"SORT"'),
+      });
+    });
+
+    it('every index of every model is a cataloged query or has a reason', async () => {
+      const declared = new Set<string>();
+      for (const model of MODELS) {
+        for (const index of await model.collection.indexes()) {
+          if (index.name && index.name !== '_id_')
+            declared.add(`${model.collection.collectionName} ${index.name}`);
+        }
+      }
+      const covered = new Set<string>([
+        ...PLANS.flatMap((plan) =>
+          [plan.index]
+            .flat()
+            .filter((name) => name !== '_id_')
+            .map((name) => `${plan.model.collection.collectionName} ${name}`),
+        ),
+        ...NOT_QUERIED.map((entry) => `${entry.collection} ${entry.index}`),
+      ]);
+      expect([...declared].filter((name) => !covered.has(name))).toEqual([]);
+      expect([...covered].filter((name) => !declared.has(name))).toEqual([]);
+      expect(NOT_QUERIED.every((entry) => entry.reason.length > 10)).toBe(true);
+    });
   });
 });

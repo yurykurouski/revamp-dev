@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { modelFieldPaths, undocumentedFields } from '../data-dictionary.js';
+import {
+  MODELS,
+  indexKeyText,
+  modelFieldPaths,
+  modelIndexes,
+  modelReferences,
+  undiagrammedReferences,
+  undocumentedFields,
+  undocumentedIndexes,
+} from '../data-dictionary.js';
 
 describe('modelFieldPaths (REV-200)', () => {
   const paths = modelFieldPaths();
@@ -9,6 +18,7 @@ describe('modelFieldPaths (REV-200)', () => {
       'analyticsevents',
       'audits',
       'businesses',
+      'contactrights',
       'emailcampaigns',
       'interests',
       'invitations',
@@ -24,6 +34,7 @@ describe('modelFieldPaths (REV-200)', () => {
       'platformscans',
       'rightrefunds',
       'schemamigrations',
+      'suppressedaddresses',
       'users',
     ]);
     expect(paths.schemamigrations).toEqual(expect.arrayContaining(['appliedAt', 'release']));
@@ -110,5 +121,139 @@ describe('undocumentedFields (REV-200)', () => {
     const nested = { audits: ['scores.total', 'scores.design', 'webVitals.lcp'] };
     const md = '### `audits`\n`scores.total`\n| `scores` | `design` |\n| `webVitals` | `lcp` |\n';
     expect(undocumentedFields(md, nested)).toEqual([]);
+  });
+});
+
+describe('model indexes and the data dictionary (REV-180)', () => {
+  const indexes = modelIndexes();
+
+  it('lists the 74 declared indexes of the 21 collections', () => {
+    expect(Object.keys(indexes)).toHaveLength(21);
+    expect(Object.values(indexes).reduce((sum, list) => sum + list.length, 0)).toBe(74);
+    expect(indexes.leads).toHaveLength(11);
+    expect(indexes.schemamigrations).toEqual([]);
+  });
+
+  it('renders a key without spaces and quotes, in key order', () => {
+    expect(indexKeyText({ tenantId: 1, status: 1 })).toBe('{tenantId:1,status:1}');
+    expect(indexKeyText({ 'confirmation.tokenHash': 1 })).toBe('{confirmation.tokenHash:1}');
+    expect(indexKeyText("{ 'preview.status': 1, readyAt: -1 }")).toBe(
+      '{preview.status:1,readyAt:-1}',
+    );
+  });
+
+  const table = (rows: string[]) =>
+    [
+      '# Doc',
+      '',
+      '## 5. Other',
+      '',
+      '## 6. Indexes',
+      '',
+      '| Collection | Index |',
+      '| --- | --- |',
+      ...rows,
+      '',
+      '## 7. Next',
+      '| `leads` | `{ tenantId: 1 }` |',
+    ].join('\n');
+  const declared = {
+    leads: [
+      { key: { tenantId: 1, status: 1 } as Record<string, 1 | -1>, options: {} },
+      { key: { domain: 1 } as Record<string, 1 | -1>, options: {} },
+    ],
+    audits: [{ key: { status: 1 } as Record<string, 1 | -1>, options: {} }],
+  };
+
+  it('accepts indexes listed in the table, with any spacing and quoting', () => {
+    const markdown = table([
+      "| `leads` | `{ 'tenantId': 1,  status: 1 }`, `{domain:1}` | x |",
+      '| `audits` | `{ "status": 1 }` | x |',
+    ]);
+    expect(undocumentedIndexes(markdown, declared)).toEqual([]);
+  });
+
+  it('reports a missing index, one listed under another collection and a reordered key', () => {
+    const markdown = table([
+      '| `leads` | `{ status: 1, tenantId: 1 }` | x |',
+      '| `audits` | `{ domain: 1 }` | x |',
+    ]);
+    expect(undocumentedIndexes(markdown, declared)).toEqual([
+      'leads {tenantId:1,status:1}',
+      'leads {domain:1}',
+      'audits {status:1}',
+    ]);
+  });
+
+  it('ignores rows outside section 6', () => {
+    // The `{ tenantId: 1 }` row after "## 7." must not count
+    expect(
+      undocumentedIndexes(table([]), { leads: [{ key: { tenantId: 1 }, options: {} }] }),
+    ).toEqual(['leads {tenantId:1}']);
+  });
+
+  it('every index of the real models is a key the checker can read', () => {
+    for (const list of Object.values(indexes)) {
+      for (const index of list) expect(indexKeyText(index.key)).toMatch(/^\{[^{}]+\}$/);
+    }
+  });
+});
+
+describe('references and the ER diagram (REV-180)', () => {
+  it('every reference field of the real models names a model of the package', () => {
+    const names = new Set(MODELS.map((model) => model.modelName));
+    const refs = modelReferences();
+    expect(refs.length).toBeGreaterThan(40);
+    for (const ref of refs) expect(names.has(ref.split(' -> ')[1] ?? '')).toBe(true);
+    expect(refs).toEqual(
+      expect.arrayContaining([
+        'Business.contactHold.rightId -> ContactRight',
+        'OwnerRequest.preview.reusedFromRequestId -> OwnerRequest',
+        'LotReservation.rightId -> ContactRight',
+      ]),
+    );
+  });
+
+  const diagram = (lines: string[]) =>
+    ['## 5. Schema', '', '```mermaid', 'erDiagram', ...lines, '```', '', '## 6. Indexes'].join(
+      '\n',
+    );
+  const models = [{ modelName: 'Lead', schema: MODELS[0]!.schema }] as unknown as typeof MODELS;
+
+  it('reports every model that is no entity and every reference with no edge', () => {
+    const markdown = diagram(['    Business ||--o{ Lead : "businessId"']);
+    const missing = undiagrammedReferences(markdown, models);
+    expect(missing).toContain('Lead.tenantId -> Organization');
+    expect(missing).not.toContain('Lead.businessId -> Business');
+    expect(missing).toContain('Lead.ownerRequestId -> OwnerRequest');
+    expect(undiagrammedReferences(diagram([]), models)).toContain('Lead');
+  });
+
+  it('counts an edge in either order, by the path or its last segment, and a nested path', () => {
+    const businessModels = MODELS.filter((model) => model.modelName === 'Business');
+    const markdown = diagram([
+      '    Business {',
+      '        string domain',
+      '    }',
+      '    Organization ||--o{ Business : "contactHold.tenantId"',
+      '    Business }o--o| ContactRight : "rightId"',
+    ]);
+    expect(undiagrammedReferences(markdown, businessModels)).toEqual([]);
+    expect(undiagrammedReferences(diagram([]), businessModels)).toEqual([
+      'Business',
+      'Business.contactHold.rightId -> ContactRight',
+      'Business.contactHold.tenantId -> Organization',
+    ]);
+  });
+
+  it('needs a line of the entity to itself for a self reference', () => {
+    const owner = MODELS.filter((model) => model.modelName === 'OwnerRequest');
+    const base = ['    OwnerRequest ||--o{ OwnerRequest : "preview.reusedFromRequestId"'];
+    expect(undiagrammedReferences(diagram(base), owner)).not.toContain(
+      'OwnerRequest.preview.reusedFromRequestId -> OwnerRequest',
+    );
+    expect(undiagrammedReferences(diagram([]), owner)).toContain(
+      'OwnerRequest.preview.reusedFromRequestId -> OwnerRequest',
+    );
   });
 });
