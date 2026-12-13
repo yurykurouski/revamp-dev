@@ -6,7 +6,6 @@
  *   npm run migrate --workspace=@revamp/api             # dry run
  *   npm run migrate --workspace=@revamp/api -- --apply [--release <tag>]
  */
-import { pathToFileURL } from 'node:url';
 import mongoose from 'mongoose';
 import { redactMongoUri, runMigrations } from '@revamp/db';
 import { env } from '../config/env.js';
@@ -43,7 +42,7 @@ export async function runMigrateCli(argv: string[]): Promise<void> {
   }
 }
 
-// Runs only when started as a script, not when a test imports it
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Runs only when started as a script (node or tsx, CommonJS), not when a test imports it
+if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   void runMigrateCli(process.argv.slice(2));
 }
