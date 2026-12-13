@@ -266,6 +266,15 @@ jobs:
       DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
       DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
     steps:
+      # REV-276: the smoke check and summary scripts come from the checkout; they need Node and no dependencies
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
       - name: Check deploy settings
         id: settings
         run: |
@@ -294,13 +303,39 @@ jobs:
         env:
           REGISTRY_TOKEN: ${{ github.token }}
         run: |
+          # REV-276: deploy.sh's DEPLOY_RESULT lines are kept in a log for the public check and the summary; pipefail
+          # keeps ssh's exit code as the step's result
+          set -o pipefail
           remote_path=$(printf '%q' "$DEPLOY_PATH")
           # The token goes over stdin, never onto a command line, and deploy.sh keeps it only for the image pull.
           # The server's deploy key runs exactly this command (deploy/ssh-gate.sh).
           printf '%s\n' "$REGISTRY_TOKEN" | ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" \
             -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
             "$DEPLOY_USER@$DEPLOY_HOST" \
-            "set -e; cd $remote_path; git fetch origin main; git merge --ff-only $GITHUB_SHA; ./deploy/deploy.sh --skip-pull --registry-login-stdin"
+            "set -e; cd $remote_path; git fetch origin main; git merge --ff-only $GITHUB_SHA; ./deploy/deploy.sh --skip-pull --registry-login-stdin" \
+            | tee "$RUNNER_TEMP/deploy.log"
+
+      # REV-276: the site is checked from outside, through nginx and TLS: HTTP 200, status ok and the release of this commit
+      - name: Public smoke check
+        if: steps.settings.outputs.configured == 'true'
+        run: |
+          host=$(sed -n 's/^DEPLOY_RESULT host=//p' "$RUNNER_TEMP/deploy.log" | tail -n1)
+          if [ -z "$host" ]; then
+            echo "::error::deploy.sh did not report the host name."
+            echo "SMOKE_RESULT fail" >> "$RUNNER_TEMP/deploy.log"
+            exit 1
+          fi
+          if node scripts/smoke-check.mjs "https://$host/api/v1/health" "${GITHUB_SHA::12}"; then
+            echo "SMOKE_RESULT pass" >> "$RUNNER_TEMP/deploy.log"
+          else
+            echo "SMOKE_RESULT fail" >> "$RUNNER_TEMP/deploy.log"
+            exit 1
+          fi
+
+      # REV-276: release, previous release, migrations, outcome and public check, also after a failure; never fails itself
+      - name: Deploy summary
+        if: always() && steps.settings.outputs.configured == 'true'
+        run: node scripts/deploy-summary.mjs "$RUNNER_TEMP/deploy.log"
 
       - name: Remove SSH key
         if: always()

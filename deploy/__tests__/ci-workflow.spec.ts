@@ -419,6 +419,45 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(result.status, `${remote}: ${result.stderr}`).toBe(0);
   });
 
+  it('checks the public URL after deploy and writes the deploy summary (REV-276)', () => {
+    const { wf } = readWorkflow();
+    const steps = wf.jobs.deploy.steps;
+    const index = (name: string) => steps.findIndex((s) => s.name === name);
+
+    // The scripts come from the checkout; setup-node runs them
+    expect(steps[0]?.uses).toMatch(/^actions\/checkout@/);
+    expect(steps[1]?.uses).toMatch(/^actions\/setup-node@/);
+    expect(steps[1]?.with?.['node-version']).toBe(22);
+
+    const deploy = steps[index('Deploy with deploy/deploy.sh')]!;
+    expect(deploy.run).toContain('set -o pipefail');
+    expect(deploy.run).toContain('tee "$RUNNER_TEMP/deploy.log"');
+    // The remote command is unchanged, so deploy/ssh-gate.sh still allows it (asserted by the gate test above)
+    expect(deploy.run).toContain(
+      '"set -e; cd $remote_path; git fetch origin main; git merge --ff-only $GITHUB_SHA; ./deploy/deploy.sh --skip-pull --registry-login-stdin"',
+    );
+
+    const smoke = steps[index('Public smoke check')]!;
+    expect(index('Public smoke check')).toBeGreaterThan(index('Deploy with deploy/deploy.sh'));
+    expect(smoke.if).toBe("steps.settings.outputs.configured == 'true'");
+    expect(smoke.run).toContain('node scripts/smoke-check.mjs');
+    expect(smoke.run).toContain('/api/v1/health');
+    expect(smoke.run).toContain('${GITHUB_SHA::12}');
+    expect(smoke.run).toContain('DEPLOY_RESULT host=');
+    expect(smoke.run).toContain('SMOKE_RESULT pass');
+    expect(smoke.run).toContain('SMOKE_RESULT fail');
+
+    const summary = steps[index('Deploy summary')]!;
+    expect(index('Deploy summary')).toBeGreaterThan(index('Public smoke check'));
+    expect(summary.if).toContain('always()');
+    expect(summary.if).toContain("steps.settings.outputs.configured == 'true'");
+    expect(summary.run).toContain('node scripts/deploy-summary.mjs');
+
+    const last = steps[steps.length - 1]!;
+    expect(last.name).toBe('Remove SSH key');
+    expect(last.if).toBe('always()');
+  });
+
   it('keeps skipping the SSH steps with a warning while deploy settings are missing', () => {
     const { wf } = readWorkflow();
     const steps = wf.jobs.deploy.steps;
