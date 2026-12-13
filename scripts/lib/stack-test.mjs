@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 import { stackMongoUri } from './dev-stack.mjs';
+import { randomToken } from './random-token.mjs';
 
 /** The container stack and its test override, in the order compose merges them */
 export const TEST_COMPOSE_FILES = ['docker-compose.full.yml', 'docker-compose.test.yml'];
@@ -36,7 +37,7 @@ export async function freePorts(count) {
   }
 }
 
-const randomValue = (bytes = 18) => crypto.randomBytes(bytes).toString('base64url');
+const randomValue = (bytes = 18) => randomToken(bytes);
 
 /**
  * The interpolation environment of one run: every `${...:?}` of docker-compose.full.yml, filled with fresh random values.

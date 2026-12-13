@@ -1,10 +1,10 @@
 // Helpers for `npm run setup` and `npm run dev` (REV-95).
 // Plain Node with no dependencies: setup runs before `npm install`.
 import { spawn, spawnSync } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { randomToken } from './random-token.mjs';
 
 export const MIN_NODE_MAJOR = 20;
 
@@ -121,7 +121,7 @@ export function mongoUri(user, password) {
   return `mongodb://${encodeURIComponent(user)}:${encodeURIComponent(password)}@localhost:27017/revamp?authSource=admin&replicaSet=rs0&directConnection=true`;
 }
 
-const randomMongoPassword = () => crypto.randomBytes(18).toString('base64url');
+const randomMongoPassword = () => randomToken(18);
 
 /**
  * Gives `.env` a password for every MongoDB user and points the old default MONGODB_URI at revamp_app.
@@ -185,10 +185,7 @@ export const JWT_SECRET_MIN_LENGTH = 32;
  * Gives `.env` a JWT_SECRET for the sign-in tokens (REV-206) when it has none, or one shorter than the API
  * accepts. An existing long enough secret is kept, so tokens survive a restart. Returns true when it wrote one.
  */
-export function ensureJwtSecret(
-  root,
-  randomSecret = () => crypto.randomBytes(48).toString('base64url'),
-) {
+export function ensureJwtSecret(root, randomSecret = () => randomToken(48)) {
   const file = path.join(root, '.env');
   const original = fs.readFileSync(file, 'utf8');
   if ((parseEnv(original).JWT_SECRET ?? '').length >= JWT_SECRET_MIN_LENGTH) return false;
@@ -223,8 +220,7 @@ export const STACK_GRAFANA_VAR = 'STACK_GRAFANA_ADMIN_PASSWORD';
  */
 export function ensureStackSecrets(
   root,
-  randomValue = (name) =>
-    crypto.randomBytes(name === STACK_GRAFANA_VAR ? 24 : 18).toString('base64url'),
+  randomValue = (name) => randomToken(name === STACK_GRAFANA_VAR ? 24 : 18),
 ) {
   const file = path.join(root, '.env');
   const original = fs.readFileSync(file, 'utf8');

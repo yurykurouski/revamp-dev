@@ -812,7 +812,13 @@ The deploy reads its credentials from the GitHub environment **production** (Set
 | `DEPLOY_PATH` | variable | Absolute path of the repository checkout on the server (it must be able to `git fetch origin main`) |
 | `DEPLOY_PORT` | variable | SSH port, optional (default `22`) |
 
-**Branch protection on `main`** (a repository setting; check it with `gh api repos/yurykurouski/revamp-dev/branches/main/protection`): the required status checks are `Gates` and `Stack test`, so a failing check blocks the merge. The rule does not require a branch to be up to date (`strict: false`), does not require a review and does not apply to administrators; a required review and notifications are REV-275.
+**Rules on `main` (REV-275).** The ruleset in `.github/rulesets/main.json` is the source of truth and replaces the classic branch protection. It enforces a pull request, the required checks `Gates` and `Stack test` passing on a branch that is up to date with `main`, merge commits only (a squash or rebase would rewrite the hashes that `.git-blame-ignore-revs` lists), no force pushes, no deletion and no bypass, the owner included. No review is required, because there is one maintainer (decision 2026-12-13); `.github/CODEOWNERS` names the owner. In an emergency the owner edits the ruleset in Settings. To apply or check it:
+
+- create: `gh api -X POST repos/yurykurouski/revamp-dev/rulesets --input .github/rulesets/main.json`
+- update: `gh api -X PUT repos/yurykurouski/revamp-dev/rulesets/<id> --input .github/rulesets/main.json`
+- check the live state: `gh api repos/yurykurouski/revamp-dev/rules/branches/main`
+
+Notifications are GitHub's own: the check status on pull requests and commits, and GitHub's e-mail for a failed workflow run, which lists the failed jobs (Settings, Notifications, Actions). There is no chat channel and no webhook (decision 2026-12-13).
 
 ### Criterion traceability (CI/CD)
 
@@ -855,13 +861,13 @@ Directions claimed: Direction 2 (containerization) and Direction 4 (quality gate
 | Kubernetes | Not done | `docker-compose.prod.yml` | The server runs Docker Compose; no manifests |
 | Prometheus and Grafana | Partly: the `monitoring` profile of the full stack, not in production | `deploy/prometheus/prometheus.yml`, `deploy/grafana`, `docker-compose.full.yml` | `npm run stack:up -- --monitoring` |
 | Auto-tagging images with versions | Done | `.github/workflows/ci.yml` | The tag is `<first 12 characters of the commit>`; `docker compose -f docker-compose.prod.yml config` shows `IMAGE_TAG` |
-| Pipeline notifications | Not done (REV-275) | `.github/workflows/ci.yml` | Only GitHub's own failure e-mail; no step notifies a channel |
+| Pipeline notifications | Partly: GitHub's own (REV-275) | `.github/workflows/ci.yml` | Check status on PRs and commits and GitHub's failed-run e-mail naming the failed jobs; no Slack, Teams or Discord (decision 2026-12-13) |
 | CI/CD logs in separate storage | Not done | `.github/workflows/ci.yml` | Run logs stay in GitHub Actions; Loki holds container logs, not pipeline logs |
 | Test coverage above 70 % | Done | `vitest.config.ts` | `npm run test:coverage` fails below 70 % lines, branches, functions or statements |
 | Vulnerability analysis | Done | `scripts/docker-scan.mjs`, `security/image-scan-ignore.yml`, `docker-compose.test.yml` | `npm audit --audit-level=high` in `Gates`; `npm run docker:scan` in `Stack test` |
 | SonarQube or SonarCloud | Not done | `.github/workflows/ci.yml` | No Sonar step in the workflow |
-| Successful pipeline required | Done | `.github/workflows/ci.yml` | `gh api repos/yurykurouski/revamp-dev/branches/main/protection`: required checks `Gates` and `Stack test` |
-| Code review required | Not done (REV-275) | `.github/workflows/ci.yml` | The same call shows no required review |
+| Successful pipeline required | Done | `.github/rulesets/main.json` | `gh api repos/yurykurouski/revamp-dev/rules/branches/main`: `pull_request` and `required_status_checks` (`Gates`, `Stack test`, strict) |
+| Code review required | Not done: decision, one maintainer (REV-275) | `.github/rulesets/main.json`, `.github/CODEOWNERS` | `required_approving_review_count` is `0` |
 | Infrastructure as code | Partly: the server is provisioned by a script, no Terraform or Ansible | `deploy/server-setup.sh`, `docker-compose.prod.yml` | Read `deploy/server-setup.sh`; it is safe to run again |
 
 Runs to look at:

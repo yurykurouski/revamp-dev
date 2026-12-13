@@ -67,6 +67,14 @@ describe('buildTestEnv (REV-268)', () => {
     expect(env.JWT_SECRET.length).toBeGreaterThanOrEqual(32);
   });
 
+  it('never builds a secret that starts with "-" (REV-275)', () => {
+    for (let i = 0; i < 200; i += 1) {
+      for (const [key, value] of Object.entries(buildTestEnv(options))) {
+        expect(String(value).startsWith('-'), key).toBe(false);
+      }
+    }
+  });
+
   it('carries the ports, the tag and the secrets directory of the run', () => {
     const env = buildTestEnv(options);
     expect(env).toMatchObject({
