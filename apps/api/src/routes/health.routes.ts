@@ -16,6 +16,8 @@ router.get('/health', async (_req: Request, res: Response) => {
   res.status(healthy ? 200 : 503).json({
     status: healthy ? 'ok' : 'degraded',
     timestamp: new Date().toISOString(),
+    // REV-276: the deploy's public check compares this with the commit it deployed (compose sets RELEASE from IMAGE_TAG)
+    release: process.env.RELEASE || 'unknown',
     services: {
       api: 'healthy',
       mongodb: mongoStatus,

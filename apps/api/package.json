@@ -11,6 +11,7 @@
     "clean": "rm -rf dist",
     "backfill:lead-identity": "tsx src/scripts/backfill-lead-identity.ts",
     "backfill:stuck-audits": "tsx src/scripts/backfill-stuck-audits.ts",
+    "migrate": "tsx src/scripts/migrate.ts",
     "migrate:lead-statuses": "tsx src/scripts/migrate-lead-statuses.ts",
     "migrate:audit-vitals": "tsx src/scripts/migrate-audit-vitals.ts",
     "migrate:unique-lead-children": "tsx src/scripts/migrate-unique-lead-children.ts",
