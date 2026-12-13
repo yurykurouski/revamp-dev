@@ -127,8 +127,20 @@ describe('README › CI/CD', () => {
     ]) {
       expect(row(needle), needle).not.toBe('');
     }
-    expect(row('dist')).toContain('Not done');
-    expect(row('dist')).toContain('REV-274');
+    expect(row('build-output')).toContain('`Build`');
+    expect(row('build-output')).toContain(`${String(days)} days`);
+    expect(row('build-output')).toContain('REV-274');
+    expect(row('build-output')).not.toContain('Not done');
+  });
+
+  it('names the parallel jobs and says Gates only collects their results (REV-274)', () => {
+    for (const name of ['Audit, format, lint, typecheck', 'Test', 'Build', 'Gates']) {
+      expect(section, name).toContain(`- **${name}**`);
+    }
+    const gates = section.split('\n').find((l) => l.startsWith('- **Gates**')) ?? '';
+    expect(gates).toContain('collects the results');
+    expect(gates).toContain('if: always()');
+    expect(gates).toContain('skipped');
   });
 
   it('has an environments table and links the dev/test/prod comparison', () => {

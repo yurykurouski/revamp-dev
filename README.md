@@ -739,18 +739,37 @@ The code, the pull requests, the container registry (GHCR) and the protected env
 
 ```mermaid
 flowchart LR
-  PR([pull request]) --> Gates
+  PR([pull request]) --> Checks
+  PR --> Test
+  PR --> Build
   PR --> Stack
-  Push([push to main]) --> Gates
+  Push([push to main]) --> Checks
+  Push --> Test
+  Push --> Build
   Push --> Stack
-  Manual([manual run]) --> Gates
+  Manual([manual run]) --> Checks
+  Manual --> Test
+  Manual --> Build
   Manual --> Stack
-  Cron([weekly schedule]) --> Gates
+  Cron([weekly schedule]) --> Checks
+  Cron --> Test
+  Cron --> Build
   Cron --> Stack
-  subgraph Gates["Gates"]
+  subgraph Checks["Audit, format, lint, typecheck"]
     direction LR
-    g1["audit"] --> gf["format"] --> g2["build:packages"] --> g3["typecheck"] --> g4["lint"] --> g5["test:coverage"] --> g6["build"]
+    c1["audit"] --> c2["format"] --> c3["build:packages"] --> c4["typecheck"] --> c5["lint"]
   end
+  subgraph Test["Test"]
+    direction LR
+    t1["build:packages"] --> t2["test:coverage"]
+  end
+  subgraph Build["Build"]
+    direction LR
+    b1["build:packages"] --> b2["build"] --> b3["build-output artifact"]
+  end
+  Checks --> Gates["Gates (collects the three results)"]
+  Test --> Gates
+  Build --> Gates
   subgraph Stack["Stack test"]
     direction LR
     s1["stack:test"] --> s2["docker:scan"]
@@ -773,9 +792,12 @@ flowchart LR
 
 ### Stages: what is automated and why
 
-- **Gates** (job name `Gates`): `npm ci`, `npm audit --audit-level=high` (REV-262: any high or critical advisory fails the job), `npm run format:check` (REV-272: Prettier; `.prettierignore` leaves out Markdown, test fixtures, snapshots, the lockfile and build output), Playwright Chromium, then the local gates in order: `npm run build:packages`, `npm run typecheck`, `npm run lint:ci` (REV-273: ESLint once, JSON report in `reports/eslint.json`; an error still fails the job), `npm run test:coverage` (the tests of `npm test` with the REV-179 coverage floor of 70 %, globally and per workspace; the job summary shows the per-workspace table and the HTML report is uploaded as the `coverage-report` artifact, also when the run fails), `npm run build`. It automates the commands a developer runs before pushing, because then a pull request cannot merge with a vulnerable dependency, a type error, a lint error, a failing test or coverage below 70 %. REV-273: the run page shows a `Tests` section (count, failed test names, slowest files) and a `Lint` section (errors, warnings, top rules) without opening the logs; the reports are uploaded as the `test-report` and `lint-report` artifacts, also when the run fails.
-- **Stack test** (REV-268; job name `Stack test`, same triggers as Gates): `npm run stack:test` on the runner's Docker. It builds the images, starts the whole system under a throw-away project, runs the smoke container (health, sign-up, demo data, sign-in, a served demo page, the dashboard) and removes everything. It needs no secret, has no write access and calls no model. It exists because the unit tests never start the containers, so a broken Dockerfile or compose file would otherwise first fail on the server. After it, the step `Scan images for known CVEs` (REV-267) runs `npm run docker:scan -- --tag test` over the images it built, with a date-keyed cache of Trivy's DB, and fails on a fixable HIGH or CRITICAL finding (see Security: image scanning). The Images job needs it too, so `main` builds and deploys only a commit whose stack passed.
-- **Images** (REV-211; push to `main` or manual dispatch on `main`, only after Gates and Stack test pass): with `Image retention`, one of the two jobs with `packages: write`. It first builds or reuses the shared base images (`node scripts/docker-images.mjs base --push`: a base whose content hash is already in GHCR is pulled, not rebuilt), then builds the production images with `--provenance=false` (one manifest per tag, so one GHCR package version each) and pushes them to GHCR as `ghcr.io/yurykurouski/revamp-<app>:<first 12 characters of the commit>`. Why: the server never builds, it pulls exactly the images the gates passed, and a commit tag tells which code runs.
+- **Audit, format, lint, typecheck** (REV-274; job name `Audit, format, lint, typecheck`): `npm ci`, `npm audit --audit-level=high` (REV-262: any high or critical advisory fails the job), `npm run format:check` (REV-272: Prettier; `.prettierignore` leaves out Markdown, test fixtures, snapshots, the lockfile and build output), `npm run build:packages`, `npm run typecheck`, `npm run lint:ci` (REV-273: ESLint once, JSON report in `reports/eslint.json`, uploaded as the `lint-report` artifact also when the run fails; an error still fails the job) and a `Lint` section (errors, warnings, top rules) on the run page. Why a separate job: the static checks take about two minutes and need neither Chromium nor the MongoDB binary, so they run beside the tests, and a type or lint error shows as this named box on the pull request. The audit and the format check stay here because each takes seconds and a job of its own would cost another `npm ci`.
+- **Test** (REV-274; job name `Test`): `npm ci`, Playwright Chromium, `npm run build:packages`, then `npm run test:coverage` (the tests of `npm test` with the REV-179 coverage floor of 70 %, globally and per workspace). The run page shows a `Tests` section (count, failed test names, slowest files) and the per-workspace coverage table; the `test-report` and `coverage-report` (HTML) artifacts are uploaded also when the run fails (REV-273). Why a separate job: the tests are the longest stage, so the wall time of a pull request is about this job's length, and a failing test is visible by name. Only this job restores the MongoDB test binary cache and installs Chromium.
+- **Build** (REV-274; job name `Build`): `npm ci`, `npm run build:packages`, `npm run build` (the production build of the API, the workers and the dashboard), then uploads `apps/api/dist`, `apps/workers/dist` and `apps/dashboard/dist` as the `build-output` artifact (the job fails if one is empty). Why a separate job: a build error shows by name, and the built output is kept for inspection; the deploy does not use it (the images are built from source inside Docker).
+- **Gates** (REV-274; job name `Gates`): collects the results of the three jobs above with `node scripts/gate-results.mjs` and passes only when all three succeeded; its summary lists each job. It is the one required check named `Gates`, so the ruleset did not change when the job was split. It runs with `if: always()` because, without it, a failed job would make `Gates` skipped, and GitHub counts a skipped required check as passing, so a pull request with a failing test could merge. It automates what a developer runs before pushing, because then a pull request cannot merge with a vulnerable dependency, a type error, a lint error, a failing test or coverage below 70 %.
+- **Stack test** (REV-268; job name `Stack test`, same triggers as the gate jobs): `npm run stack:test` on the runner's Docker. It builds the images, starts the whole system under a throw-away project, runs the smoke container (health, sign-up, demo data, sign-in, a served demo page, the dashboard) and removes everything. It needs no secret, has no write access and calls no model. It exists because the unit tests never start the containers, so a broken Dockerfile or compose file would otherwise first fail on the server. After it, the step `Scan images for known CVEs` (REV-267) runs `npm run docker:scan -- --tag test` over the images it built, with a date-keyed cache of Trivy's DB, and fails on a fixable HIGH or CRITICAL finding (see Security: image scanning). The Images job needs it too, so `main` builds and deploys only a commit whose stack passed.
+- **Images** (REV-211; push to `main` or manual dispatch on `main`, only after Gates and Stack test pass): with `Image retention`, one of the two jobs with `packages: write`. It first builds or reuses the shared base images (`node scripts/docker-images.mjs base --push`: a base whose content hash is already in GHCR is pulled, not rebuilt), then builds the production images with Buildx bake and pushes them to GHCR with `provenance: false` (one manifest per tag, so one GHCR package version each) as `ghcr.io/yurykurouski/revamp-<app>:<first 12 characters of the commit>`. Why: the server never builds, it pulls exactly the images the gates passed, and a commit tag tells which code runs. REV-274: `docker compose build` uses the default Docker driver, which cannot write the Actions cache, so the job uses `docker/bake-action` with a `docker-container` builder (`setup-buildx-action` with `use: false`, so the base step keeps the default builder) and the `gha` layer cache, one scope per image so the three do not overwrite each other. Why: a second run reuses the unchanged layers; the Actions cache holds 10 GB per repository and evicts the oldest entries first.
 - **Image retention** (REV-266; after Images, `continue-on-error`, not a dependency of Deploy): `actions/delete-package-versions` keeps the last 30 versions of each app package and 12 of `revamp-node-base` (3x the tag count so the newest 10 releases and 4 base tags stay whole while older three-version tags exist; the base is pushed with `--provenance=false` too). Because GHCR storage is not unlimited and nobody should clean it by hand; a failure leaves old versions in place and never blocks a release.
 - **Deploy** (after Images, one at a time; GitHub environment `production`): connects to the server over SSH, fast-forwards its checkout to the gated commit and runs `./deploy/deploy.sh --skip-pull --registry-login-stdin` there. `deploy.sh` pulls the images (it never builds), runs the database migrations of the new release (below), starts the stack, probes `/api/v1/health` inside the API container and rolls back to the previous release when the probe fails. REV-276: after it the job checks the site from outside, through nginx and TLS (`Public smoke check`: `node scripts/smoke-check.mjs https://<host>/api/v1/health <commit>`, up to 12 tries 5 s apart, `SMOKE_RETRIES` and `SMOKE_DELAY_MS`; it passes only on HTTP 200, `status: ok` and a `release` equal to the first 12 characters of the commit, which the API reports from `RELEASE`, set from `IMAGE_TAG`), so a deploy whose public URL is down fails the job. The step `Deploy summary` (also after a failure) writes a table with the release, the previous release, the migrations, the outcome and the public check to the run page, built from the `DEPLOY_RESULT key=value` lines of `deploy.sh` (`outcome` is `deployed`, `rolled_back`, `rollback_failed`, `failed_no_previous` or `failed_before_switch`, one per run) and the check's result; the outcome has a plain sentence below it, such as `Rolled back: release <previous> is running again.` It is automated because a manual deploy is how a server drifts from `main` and how a failed release stays up. The job's `GITHUB_TOKEN` (`packages: read`) travels over the SSH connection's standard input so the server can pull a private package; it is never on a command line and `deploy.sh` keeps it only in a throwaway Docker config for the pull. The server's deploy key is bound to `deploy/ssh-gate.sh` and can run that one command only. If the deploy settings are not set, the Deploy job skips the SSH steps with a warning (the images are still pushed).
 
@@ -785,14 +807,14 @@ flowchart LR
 
 | Artifact | Produced by | Where it is kept | Retention |
 |---|---|---|---|
-| `coverage-report` (HTML, JSON summary) | `Gates` | Actions artifact of the run | 14 days, also uploaded when the run fails |
-| `test-report` (`reports/vitest.json`) | `Gates` | Actions artifact of the run | 14 days, also uploaded when the run fails (REV-273) |
-| `lint-report` (`reports/eslint.json`) | `Gates` | Actions artifact of the run | 14 days, also uploaded when the run fails (REV-273) |
+| `coverage-report` (HTML, JSON summary) | `Test` | Actions artifact of the run | 14 days, also uploaded when the run fails |
+| `test-report` (`reports/vitest.json`) | `Test` | Actions artifact of the run | 14 days, also uploaded when the run fails (REV-273) |
+| `lint-report` (`reports/eslint.json`) | `Audit, format, lint, typecheck` | Actions artifact of the run | 14 days, also uploaded when the run fails (REV-273) |
 | `ghcr.io/yurykurouski/revamp-api`, `revamp-workers`, `revamp-dashboard`, tag `<12-char commit sha>` | `Images` | GHCR packages | last 30 versions of each (`Image retention`) |
 | `revamp-node-base:<flavor>-<content hash>` | `Images` | GHCR package | last 12 versions |
-| Job summaries (coverage table, image scan findings) | `Gates`, `Stack test` | the run page | as long as the run |
+| Job summaries (lint, tests, coverage, gate results, image scan findings) | `Audit, format, lint, typecheck`, `Test`, `Gates`, `Stack test` | the run page | as long as the run |
 | `.release/current` and `.release/previous` (commit tags) | `deploy/deploy.sh` | on the server, next to the checkout | the running and the previous release; older images are removed |
-| Build output (`dist`) | `Gates` builds and tests it | Not done: it is not uploaded as an artifact (REV-274) | none |
+| `build-output` (`apps/api/dist`, `apps/workers/dist`, `apps/dashboard/dist`) | `Build` | Actions artifact of the run (REV-274) | 14 days |
 
 ### Environments
 
@@ -811,7 +833,7 @@ The deploy reads its credentials from the GitHub environment **production** (Set
 | Name | Kind | Value |
 |---|---|---|
 | `DEPLOY_HOST` | secret | Server host name or IP |
-| `DEPLOY_USER` | secret | SSH user allowed to run Docker (`deploy`, made by `server-setup.sh`) |
+| `DEPLOY_USER` | variable | SSH user allowed to run Docker (`deploy`, made by `server-setup.sh`); a variable, not a secret (REV-274), because GitHub masks a secret value in the logs and `deployed` printed as `***ed` |
 | `DEPLOY_SSH_KEY` | secret | Private key of a deploy-only key pair; `deploy/server-setup.sh` installs the public key bound to `deploy/ssh-gate.sh` |
 | `DEPLOY_KNOWN_HOSTS` | secret | The server's host key line(s), from `ssh-keyscan -p <port> <host>` checked against the server |
 | `DEPLOY_PATH` | variable | Absolute path of the repository checkout on the server (it must be able to `git fetch origin main`) |
@@ -836,26 +858,26 @@ Directions claimed: Direction 2 (containerization) and Direction 4 (quality gate
 | What is automated and why | Done | `README.md` (Stages) | Read "Stages: what is automated and why"; `npx vitest run deploy/__tests__/cicd-docs.spec.ts` |
 | List of artifacts | Done | `README.md` (Artifacts) | Read the Artifacts table; open a run page and its Artifacts list |
 | Environments | Done | `README.md` (Environments) | Read the Environments table and [Environments: dev, test, prod](#environments-dev-test-prod) |
-| CI: lint | Done | `.github/workflows/ci.yml`, `eslint.config.js` | `npm run lint`; the `Lint` step of `Gates` |
-| CI: format check | Done | `.github/workflows/ci.yml`, `.prettierrc`, `.prettierignore`, `package.json` | `npm run format:check`; the `Format check` step of `Gates` |
-| CI: build | Done | `.github/workflows/ci.yml`, `package.json` | `npm run build`; the `Build` step of `Gates` |
+| CI: lint | Done | `.github/workflows/ci.yml`, `eslint.config.js` | `npm run lint`; the `Lint` step of `Audit, format, lint, typecheck` |
+| CI: format check | Done | `.github/workflows/ci.yml`, `.prettierrc`, `.prettierignore`, `package.json` | `npm run format:check`; the `Format check` step of `Audit, format, lint, typecheck` |
+| CI: build | Done | `.github/workflows/ci.yml`, `package.json` | `npm run build`; the `Build` job |
 | CI: unit tests | Done | `vitest.config.ts`, `vitest.browser-specs.ts` | `npm run test:coverage`; the `Test with coverage` step |
 | CI: e2e / integration tests | Done | `scripts/stack-smoke.mjs`, `scripts/stack-test.mjs`, `docker-compose.test.yml` | `npm run stack:test` (needs Docker); the `Stack test` job |
 | CD: deploy | Done | `deploy/deploy.sh`, `deploy/ssh-gate.sh`, `docker-compose.prod.yml` | The `Deploy` job of a run on `main`; `docker compose -f docker-compose.prod.yml config` |
 | Starts on push, pull request and manually | Done | `.github/workflows/ci.yml` | The `on:` block of the workflow: `pull_request`, `push` to `main`, `workflow_dispatch`, `schedule`; `gh workflow run CI` |
 | Dependency caching | Done | `.github/workflows/ci.yml` | The `cache: npm` of `setup-node`, the MongoDB binary and Trivy DB `actions/cache` steps; a second run restores them |
-| Produces artifacts | Partly: images and coverage report, not the build output (REV-274) | `.github/workflows/ci.yml`, `docker-compose.prod.yml` | The Artifacts list of a run page and the GHCR packages of the repository |
+| Produces artifacts | Done | `.github/workflows/ci.yml`, `docker-compose.prod.yml` | The Artifacts list of a run page and the GHCR packages of the repository |
 | Form of deployment | Done | `deploy/deploy.sh`, `docker-compose.prod.yml` | SSH to the server, `deploy.sh` pulls the commit-tagged images and runs Docker Compose; read the `Deploy` job log |
 | Fails on build or test errors | Done | `.github/workflows/ci.yml` | The failed run on `main` linked below: a failing step stops the job and `Images` and `Deploy` do not run |
 | Readable stage logs | Done | `.github/workflows/ci.yml`, `deploy/deploy.sh` | Every step has a name; `Deploy` prints a warning when it is not configured; `deploy.sh` logs each step; open any run |
-| Reports the number of tests and linter results | Done | `scripts/test-summary.mjs`, `scripts/lint-summary.mjs`, `.github/workflows/ci.yml` | Open the summary of a `Gates` run: the `Tests` and `Lint` sections |
+| Reports the number of tests and linter results | Done | `scripts/test-summary.mjs`, `scripts/lint-summary.mjs`, `.github/workflows/ci.yml` | Open the summary of a run: the `Tests` and `Lint` sections |
 | Cancels deployment on a failed build | Done | `.github/workflows/ci.yml` | `needs: [gates, stack-test]` on `Images` and `needs: images` on `Deploy`; the failed run linked below |
 | Checks that the server started | Done | `deploy/deploy.sh`, `scripts/smoke-check.mjs`, `scripts/deploy-summary.mjs`, `.github/workflows/ci.yml` | The health probe of `/api/v1/health` in the `Deploy` log; it rolls back when it fails. The `Public smoke check` step checks the public URL and the release (a down URL fails the job), and the `Deploy` run page shows release, previous release, migrations, outcome and public check |
 | Secrets in secure storage | Done | `.github/workflows/ci.yml`, `deploy/prepare-secrets.sh` | Settings → Environments → production lists the secret names; the server keeps `.env.production` |
 | No secrets in code or YAML | Done | `.gitignore`, `.env.production.example`, `deploy/__tests__/ci-workflow.spec.ts` | `git ls-files | grep -E "^\.env"` lists templates only; `npx vitest run deploy/__tests__/ci-workflow.spec.ts` |
 | Static security analysis | Partly: dependencies and images are scanned, no source-code analyzer | `security/image-scan-ignore.yml`, `scripts/docker-scan.mjs` | `npm audit --audit-level=high`; `npm run docker:scan` |
 | No manual artifact upload | Done | `.github/workflows/ci.yml` | Images are pushed by the `Images` job and pulled by the server; nobody copies files by hand |
-| Not one command in one job | Done | `.github/workflows/ci.yml` | Five jobs with named steps: `Gates`, `Stack test`, `Images`, `Image retention`, `Deploy` |
+| Not one command in one job | Done | `.github/workflows/ci.yml` | Eight jobs with named steps: `Audit, format, lint, typecheck`, `Test`, `Build`, `Gates`, `Stack test`, `Images`, `Image retention`, `Deploy` |
 | Not fully manual deployment | Done | `.github/workflows/ci.yml` | A push to `main` deploys with no human step; the successful run linked below |
 | Rollback mechanism | Done | `deploy/deploy.sh` | The probe failure path in `deploy.sh` restarts `.release/previous` and prints `DEPLOY_RESULT outcome=rolled_back` (or `rollback_failed`), which the deploy summary shows; by hand `IMAGE_TAG=$(cat .release/previous) ./deploy/deploy.sh --skip-pull` |
 | Zero downtime deploy | Not done | `docker-compose.prod.yml` | `deploy.sh` recreates the containers of the new release in place, so there is a short gap; no rolling update |
@@ -869,7 +891,7 @@ Directions claimed: Direction 2 (containerization) and Direction 4 (quality gate
 | Pipeline notifications | Partly: GitHub's own (REV-275) | `.github/workflows/ci.yml` | Check status on PRs and commits and GitHub's failed-run e-mail naming the failed jobs; no Slack, Teams or Discord (decision 2026-12-13) |
 | CI/CD logs in separate storage | Not done | `.github/workflows/ci.yml` | Run logs stay in GitHub Actions; Loki holds container logs, not pipeline logs |
 | Test coverage above 70 % | Done | `vitest.config.ts` | `npm run test:coverage` fails below 70 % lines, branches, functions or statements |
-| Vulnerability analysis | Done | `scripts/docker-scan.mjs`, `security/image-scan-ignore.yml`, `docker-compose.test.yml` | `npm audit --audit-level=high` in `Gates`; `npm run docker:scan` in `Stack test` |
+| Vulnerability analysis | Done | `scripts/docker-scan.mjs`, `security/image-scan-ignore.yml`, `docker-compose.test.yml` | `npm audit --audit-level=high` in `Audit, format, lint, typecheck`; `npm run docker:scan` in `Stack test` |
 | SonarQube or SonarCloud | Not done | `.github/workflows/ci.yml` | No Sonar step in the workflow |
 | Successful pipeline required | Done | `.github/rulesets/main.json` | `gh api repos/yurykurouski/revamp-dev/rules/branches/main`: `pull_request` and `required_status_checks` (`Gates`, `Stack test`, strict) |
 | Code review required | Not done: decision, one maintainer (REV-275) | `.github/rulesets/main.json`, `.github/CODEOWNERS` | `required_approving_review_count` is `0` |
