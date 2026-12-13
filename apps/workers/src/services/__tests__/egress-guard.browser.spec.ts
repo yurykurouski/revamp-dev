@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import http from 'node:http';
+import { chromium } from 'playwright';
 import type { AddressInfo } from 'node:net';
 import { isBlockedAddress } from '@revamp/validation';
 import type { EgressGuard } from '../egress-guard.js';
@@ -61,6 +62,8 @@ describe('audit browser egress guard (REV-260)', () => {
   let internalHits: string[] = [];
 
   beforeAll(async () => {
+    // The guard is exercised through the real Chromium (`npx playwright install chromium`)
+    expect(chromium.executablePath()).toBeTruthy();
     const internalListener = await listen((req, res) => {
       internalHits.push(req.url ?? '');
       res.writeHead(200, { 'content-type': 'text/html', 'access-control-allow-origin': '*' });
