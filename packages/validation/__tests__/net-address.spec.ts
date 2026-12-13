@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBlockedAddress, rateLimitIpKey } from '../ip-address.js';
+import { isBlockedAddress, rateLimitIpKey } from '../src/net-address.js';
 
 describe('isBlockedAddress (REV-254)', () => {
   it.each([
@@ -37,6 +37,27 @@ describe('isBlockedAddress (REV-254)', () => {
     '1.2.3',
     '1.2.3.256',
     '[::1]',
+    // REV-260: strict parsing, a malformed address is never "public"
+    '01.2.3.4',
+    '1.2.3.4.5',
+    '1::2::3',
+    '12345::',
+    '::ffff:1.2.3',
+    '::ffff:1.2.3.256',
+    '1:2:3:4:5:6:7:8:9',
+    // REV-260: every range the ticket names, and the IPv4-mapped form of each (dotted and hex)
+    '::ffff:172.16.0.1',
+    '::ffff:ac10:1',
+    '::ffff:192.168.1.1',
+    '::ffff:c0a8:101',
+    '::ffff:169.254.169.254',
+    '::ffff:100.64.0.1',
+    '::ffff:6440:1',
+    '::ffff:0.0.0.0',
+    '::ffff:224.0.0.1',
+    '::ffff:e000:1',
+    '::ffff:a00:1',
+    'fe80::1%eth0',
   ])('blocks %s', (ip) => {
     expect(isBlockedAddress(ip)).toBe(true);
   });
