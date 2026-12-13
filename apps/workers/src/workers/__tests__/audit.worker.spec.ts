@@ -1165,6 +1165,26 @@ describe('AuditWorker (@revamp/workers)', () => {
         { $set: { status: 'AUDIT_FAILED', auditError: reason } },
       );
     });
+
+    it('REV-260: an address the egress guard refused fails the lead at once with the BLOCKED_ADDRESS reason, no retry', async () => {
+      const reason =
+        'BLOCKED_ADDRESS: the site or a redirect points to an internal network address';
+      const job = failingJob(new Error(reason), 0);
+
+      const error = await capturedProcessor!(job).catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(UnrecoverableError);
+      expect((error as Error).message).toBe(reason);
+      expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: 'lead-fail', status: 'AUDITING', tenantId: TENANT },
+        { $set: { status: 'AUDIT_FAILED', auditError: reason } },
+      );
+      expect(Audit.findOneAndUpdate).toHaveBeenCalledWith(
+        { leadId: 'lead-fail' },
+        { status: 'FAILED', errorMessage: reason },
+        { sort: { createdAt: -1 } },
+      );
+    });
   });
 
   describe('lead status guards (REV-62)', () => {

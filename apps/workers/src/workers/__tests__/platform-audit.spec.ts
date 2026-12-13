@@ -175,6 +175,16 @@ describe('platform audit job (REV-232)', () => {
     expect(failed[1]).toMatchObject({ status: 'FAILED' });
   });
 
+  it('REV-260: a refused internal address fails the audit at once with its reason, even with retries left', async () => {
+    const reason = 'BLOCKED_ADDRESS: the site or a redirect points to an internal network address';
+    vi.mocked(measureSite).mockRejectedValue(new Error(reason));
+    const error = await run(platformJob({ attemptsMade: 0 })).catch((err: unknown) => err);
+    expect((error as Error).constructor.name).toBe('UnrecoverableError');
+    expect((error as Error).message).toBe(reason);
+    const failed = vi.mocked(Audit.findOneAndUpdate).mock.calls[1]!;
+    expect(failed[1]).toMatchObject({ status: 'FAILED', errorMessage: reason });
+  });
+
   describe('audits queued by a scan (REV-237)', () => {
     const SCAN_ID = '5eed00000000000000000c01';
     const scanJob = (extra: Record<string, unknown> = {}) =>
