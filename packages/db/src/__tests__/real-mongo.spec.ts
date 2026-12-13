@@ -138,6 +138,8 @@ import {
 } from '../owner-consent.js';
 import { findOwnerRequestByWithdrawToken, withdrawOwnerConsent } from '../owner-withdrawal.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
+import { MIGRATIONS, runMigrations, type Migration } from '../migrations.js';
+import { SchemaMigration } from '../models/schema-migration.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
 
 // Every real-MongoDB test lives in this file and shares one server: a mongod per file, started in
@@ -186,9 +188,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     mongo = await startMongoReplSet();
   }, 180_000);
 
+  // Stopping the replica set can take longer than the 10 s default while the rest of the suite runs
   afterAll(async () => {
     await mongo?.stop();
-  });
+  }, 60_000);
 
   // REV-201 review I1: after the migration rebuilt leadId_1, previewSlug_1 comes first in the index list,
   // so concurrent first deploys (same slug) get E11000 on the slug, which the server does not retry
@@ -8680,5 +8683,115 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         await expect(createLot(input(twice))).rejects.toMatchObject({ code: 'LOT_ALREADY_LIVE' });
       });
     });
+  });
+  describe('schema migrations (REV-276)', () => {
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-migrations-test' });
+      await SchemaMigration.init();
+    }, 30_000);
+
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+
+    const stamp = () => `t${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const registry = (ids: string[], ran: string[], failOn?: string): Migration[] =>
+      ids.map((id) => ({
+        id,
+        description: id,
+        up: async () => {
+          if (id === failOn) throw new Error(`boom ${id}`);
+          ran.push(id);
+          return `ran ${id}`;
+        },
+      }));
+
+    it('a dry run lists every pending id in order and writes nothing', async () => {
+      const [a, b] = [stamp(), stamp()];
+      const ran: string[] = [];
+      const result = await runMigrations({
+        apply: false,
+        release: 'r1',
+        migrations: registry([a, b], ran),
+      });
+      expect(result.pending).toEqual([a, b]);
+      expect(result.applied).toEqual([]);
+      expect(ran).toEqual([]);
+      expect(await SchemaMigration.countDocuments({ _id: { $in: [a, b] } })).toBe(0);
+    }, 30_000);
+
+    it('apply runs in order, records release and date, and a second apply runs nothing', async () => {
+      const [a, b] = [stamp(), stamp()];
+      const ran: string[] = [];
+      const migrations = registry([a, b], ran);
+      const first = await runMigrations({ apply: true, release: 'r2', migrations });
+      expect(ran).toEqual([a, b]);
+      expect(first.applied.map((x) => x.id)).toEqual([a, b]);
+      const rows = await SchemaMigration.find({ _id: { $in: [a, b] } }).lean();
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toMatchObject({ release: 'r2' });
+      expect(rows[0]?.appliedAt).toBeInstanceOf(Date);
+      const second = await runMigrations({ apply: true, release: 'r3', migrations });
+      expect(second.pending).toEqual([]);
+      expect(second.applied).toEqual([]);
+      expect(ran).toEqual([a, b]);
+    }, 30_000);
+
+    it('a failing up stops the run, records only the earlier ones and rethrows', async () => {
+      const [a, b, c] = [stamp(), stamp(), stamp()];
+      const ran: string[] = [];
+      await expect(
+        runMigrations({ apply: true, release: 'r4', migrations: registry([a, b, c], ran, b) }),
+      ).rejects.toThrow(`boom ${b}`);
+      expect(ran).toEqual([a]);
+      expect(await SchemaMigration.countDocuments({ _id: a })).toBe(1);
+      expect(await SchemaMigration.countDocuments({ _id: { $in: [b, c] } })).toBe(0);
+    }, 30_000);
+
+    it('skips a migration that is already recorded', async () => {
+      const [a, b] = [stamp(), stamp()];
+      await SchemaMigration.create({ _id: a, appliedAt: new Date(), release: 'old' });
+      const ran: string[] = [];
+      const result = await runMigrations({
+        apply: true,
+        release: 'r5',
+        migrations: registry([a, b], ran),
+      });
+      expect(result.pending).toEqual([b]);
+      expect(ran).toEqual([b]);
+    }, 30_000);
+
+    it('treats a duplicate record from a concurrent run as applied', async () => {
+      const a = stamp();
+      const migrations: Migration[] = [
+        {
+          id: a,
+          description: a,
+          up: async () => {
+            await SchemaMigration.create({ _id: a, appliedAt: new Date(), release: 'other' });
+            return 'done';
+          },
+        },
+      ];
+      const result = await runMigrations({ apply: true, release: 'r6', migrations });
+      expect(result.applied.map((x) => x.id)).toEqual([a]);
+      expect(await SchemaMigration.countDocuments({ _id: a })).toBe(1);
+    }, 30_000);
+
+    it('2026-12-13-create-indexes rebuilds a dropped secondary index', async () => {
+      const entry = MIGRATIONS.find((m) => m.id === '2026-12-13-create-indexes');
+      expect(entry).toBeDefined();
+      await Lead.createIndexes();
+      const has = async () =>
+        (await Lead.collection.indexes()).some(
+          (i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, status: 1 }),
+        );
+      expect(await has()).toBe(true);
+      await Lead.collection.dropIndex('tenantId_1_status_1');
+      expect(await has()).toBe(false);
+      const note = await entry!.up();
+      expect(note).toMatch(/indexes checked for \d+ models/);
+      expect(await has()).toBe(true);
+    }, 30_000);
   });
 });

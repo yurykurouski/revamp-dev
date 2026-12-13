@@ -18,6 +18,8 @@ export * from './models/LedgerEntry.model.js';
 export * from './models/OwnerRequest.model.js';
 export * from './models/RightRefund.model.js';
 export * from './models/PlatformEmail.model.js';
+export * from './models/schema-migration.js';
+export * from './migrations.js';
 
 export * from './password.js';
 export * from './address-hash.js';

@@ -207,6 +207,8 @@ services:
       <<: *app-secrets
       # REV-254: nginx is the one proxy in front of the API and sets X-Forwarded-For; the per-IP limits need the client's IP
       TRUST_PROXY_HOPS: '1'
+      # REV-276: GET /api/v1/health names the release (the commit), and the deploy's public check compares it
+      RELEASE: ${IMAGE_TAG:-local}
     depends_on:
       mongo-init:
         condition: service_completed_successfully

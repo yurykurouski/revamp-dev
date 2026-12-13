@@ -117,6 +117,20 @@ describe('API Routes Integration Tests (Supertest)', () => {
       expect(res.body).toHaveProperty('timestamp');
     });
 
+    it('names the release from RELEASE, or "unknown" without it (REV-276)', async () => {
+      setDependencies(1, 'ready');
+      const before = process.env.RELEASE;
+      try {
+        process.env.RELEASE = 'abc123def456';
+        expect((await request(app).get('/api/v1/health')).body.release).toBe('abc123def456');
+        delete process.env.RELEASE;
+        expect((await request(app).get('/api/v1/health')).body.release).toBe('unknown');
+      } finally {
+        if (before === undefined) delete process.env.RELEASE;
+        else process.env.RELEASE = before;
+      }
+    });
+
     it('should treat an ioredis "connect" status as connected', async () => {
       setDependencies(1, 'connect');
       const res = await request(app).get('/api/v1/health');
