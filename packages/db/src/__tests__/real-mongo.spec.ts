@@ -188,9 +188,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     mongo = await startMongoReplSet();
   }, 180_000);
 
+  // Stopping the replica set can take longer than the 10 s default while the rest of the suite runs
   afterAll(async () => {
     await mongo?.stop();
-  });
+  }, 60_000);
 
   // REV-201 review I1: after the migration rebuilt leadId_1, previewSlug_1 comes first in the index list,
   // so concurrent first deploys (same slug) get E11000 on the slug, which the server does not retry
