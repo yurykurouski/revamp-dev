@@ -1724,6 +1724,8 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         current?: string;
         stdin?: string;
         args?: string[];
+        /** What the fake migration step reports as `[Migrate] applied <n>` (default 0) */
+        migrated?: number;
       }
 
       const GOOD_ENV = [
@@ -1771,10 +1773,11 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
           [
             '#!/usr/bin/env bash',
             'cmd="$1"; [ "$cmd" = compose ] && cmd="compose-$4"; [ "$1" = compose ] && [ "$2" = version ] && cmd=compose-version',
-            'if [ "$1" = compose ]; then for a in "$@"; do case "$a" in pull|up|restart|logs) cmd="compose-$a";; esac; done; fi',
+            'if [ "$1" = compose ]; then for a in "$@"; do case "$a" in pull|up|restart|logs|run) cmd="compose-$a";; esac; done; fi',
             'stdin=""; if [ "$1" = login ]; then stdin="$(cat)"; fi',
             'echo "${IMAGE_TAG:-unset}|${DOCKER_CONFIG:+config}|$*|stdin=$stdin" >> "$FAKE_LOG"',
             'case " $FAIL_ON " in *" ${IMAGE_TAG:-unset}:$cmd "*) exit 1;; esac',
+            'if [ "$cmd" = compose-run ]; then echo "[Migrate] applied ${FAKE_MIGRATED:-0}"; fi',
             'if [ "$1" = image ] && [ "$2" = ls ]; then printf "%s\\n" "$FAKE_IMAGES" | grep "$5" || true; fi',
             'exit 0',
             '',
@@ -1801,6 +1804,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
               FAKE_LOG: log,
               FAIL_ON: (setup.failOn ?? []).join(' '),
               FAKE_IMAGES: setup.images ?? '',
+              FAKE_MIGRATED: String(setup.migrated ?? 0),
             },
           },
         );
@@ -1809,8 +1813,124 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
           const file = path.join(dir, '.release', name);
           return fs.existsSync(file) ? fs.readFileSync(file, 'utf-8').trim() : undefined;
         };
-        return { dir, result, calls, release };
+        const results = (key: string): string[] =>
+          result.stdout
+            .split('\n')
+            .filter((l) => l.startsWith(`DEPLOY_RESULT ${key}=`))
+            .map((l) => l.slice(`DEPLOY_RESULT ${key}=`.length));
+        return { dir, result, calls, release, results };
       };
+
+      describe('machine-readable result and migration step (REV-276)', () => {
+        const rm = (dir: string) => fs.rmSync(dir, { recursive: true, force: true });
+
+        it('migrates with the new image before it switches, and reports every key once', () => {
+          const { dir, result, calls, results } = run({ current: 'oldtag' });
+          try {
+            expect(result.status, result.stderr + result.stdout).toBe(0);
+            const migrate = calls.findIndex((c) =>
+              c.includes(
+                'run --rm --no-TTY api node apps/api/dist/scripts/migrate.js --apply --release newtag',
+              ),
+            );
+            const up = calls.findIndex((c) => c.includes('up -d --no-build'));
+            expect(migrate).toBeGreaterThanOrEqual(0);
+            expect(calls[migrate]!.split('|')[0]).toBe('newtag');
+            expect(migrate).toBeLessThan(up);
+            expect(results('host')).toEqual(['app.example.com']);
+            expect(results('release')).toEqual(['newtag']);
+            expect(results('previous')).toEqual(['oldtag']);
+            expect(results('migrations')).toEqual(['none']);
+            expect(results('outcome')).toEqual(['deployed']);
+          } finally {
+            rm(dir);
+          }
+        });
+
+        it('reports applied:<n> from the "[Migrate] applied <n>" line', () => {
+          const { dir, result, results } = run({ current: 'oldtag', migrated: 2 });
+          try {
+            expect(result.status).toBe(0);
+            expect(results('migrations')).toEqual(['applied:2']);
+          } finally {
+            rm(dir);
+          }
+        });
+
+        it('stops before the switch when the migration fails, and leaves the running release alone', () => {
+          const { dir, result, calls, release, results } = run({
+            current: 'oldtag',
+            failOn: ['newtag:compose-run'],
+          });
+          try {
+            expect(result.status).toBe(1);
+            expect(calls.some((c) => c.includes('up -d'))).toBe(false);
+            expect(calls.some((c) => c.includes('restart nginx'))).toBe(false);
+            expect(release('current')).toBe('oldtag');
+            expect(results('migrations')).toEqual(['failed']);
+            expect(results('outcome')).toEqual(['failed_before_switch']);
+          } finally {
+            rm(dir);
+          }
+        });
+
+        it('reports rolled_back when the previous release is healthy again', () => {
+          const { dir, result, results } = run({ current: 'oldtag', failOn: ['newtag:exec'] });
+          try {
+            expect(result.status).toBe(1);
+            expect(results('previous')).toEqual(['oldtag']);
+            expect(results('outcome')).toEqual(['rolled_back']);
+          } finally {
+            rm(dir);
+          }
+        });
+
+        it('reports rollback_failed when the previous release is not healthy either', () => {
+          const { dir, result, results } = run({
+            current: 'oldtag',
+            failOn: ['newtag:exec', 'oldtag:exec'],
+          });
+          try {
+            expect(result.status).toBe(1);
+            expect(results('outcome')).toEqual(['rollback_failed']);
+          } finally {
+            rm(dir);
+          }
+        });
+
+        it('reports failed_no_previous on a first deployment, with previous=none', () => {
+          const { dir, result, results } = run({ failOn: ['newtag:exec'] });
+          try {
+            expect(result.status).toBe(1);
+            expect(results('previous')).toEqual(['none']);
+            expect(results('outcome')).toEqual(['failed_no_previous']);
+          } finally {
+            rm(dir);
+          }
+        });
+
+        it('reports failed_before_switch when a preflight check fails, and when the pull fails', () => {
+          const preflight = run({ envText: GOOD_ENV.replace(/JWT_SECRET=.*/, 'JWT_SECRET=short') });
+          const pull = run({ current: 'oldtag', failOn: ['newtag:compose-pull'] });
+          try {
+            expect(preflight.result.status).toBe(1);
+            expect(preflight.results('outcome')).toEqual(['failed_before_switch']);
+            expect(pull.result.status).not.toBe(0);
+            expect(pull.results('outcome')).toEqual(['failed_before_switch']);
+          } finally {
+            rm(preflight.dir);
+            rm(pull.dir);
+          }
+        });
+
+        it('passes RELEASE to the API from IMAGE_TAG', () => {
+          const env = resolvedService('docker-compose.prod.yml', 'api').environment as Record<
+            string,
+            string
+          >;
+          expect(env.RELEASE).toBe('${IMAGE_TAG:-local}');
+        });
+      });
 
       it('pulls, starts the new release and records it as current with the old one as previous', () => {
         const { dir, result, calls, release } = run({ current: 'oldtag' });

@@ -15,6 +15,12 @@
 # The images are built and pushed by CI (ghcr.io/<owner>/revamp-<app>:<commit>); this script pulls them, never builds.
 # The release in use is kept in .release/current, the one before it in .release/previous.
 # Environment (for tests and special cases): IMAGE_TAG (default: the short commit), HEALTH_RETRIES, HEALTH_RETRY_DELAY.
+#
+# REV-276: besides the readable log it prints lines `DEPLOY_RESULT key=value` (host, release, previous, migrations,
+# outcome) that the CD job reads for its summary and its public check. Exactly one `outcome` line is printed per run:
+# deployed, rolled_back, rollback_failed, failed_no_previous or failed_before_switch (a preflight, pull or migration
+# failure: the running release was never touched). `migrations` is applied:<n> (the new release's migration step applied
+# n migrations: its last line `[Migrate] applied <n>`), none (n is 0) or failed.
 # ==============================================================================
 
 set -euo pipefail
@@ -41,6 +47,30 @@ log_warn() {
 log_error() {
     echo -e "${RED}[ERROR]${NC} $1"
 }
+
+# REV-276: one `DEPLOY_RESULT key=value` line per fact; the EXIT trap prints the outcome when no path printed one
+OUTCOME_PRINTED=false
+result() {
+    if [ "$1" = outcome ]; then
+        OUTCOME_PRINTED=true
+    fi
+    echo "DEPLOY_RESULT $1=$2"
+}
+
+DOCKER_CONFIG_DIR=""
+MIGRATE_LOG=""
+cleanup() {
+    if [ -n "${DOCKER_CONFIG_DIR}" ]; then
+        rm -rf "${DOCKER_CONFIG_DIR}"
+    fi
+    if [ -n "${MIGRATE_LOG}" ]; then
+        rm -f "${MIGRATE_LOG}"
+    fi
+    if [ "${OUTCOME_PRINTED}" = false ]; then
+        result outcome failed_before_switch
+    fi
+}
+trap cleanup EXIT
 
 SKIP_PULL=false
 LOGIN_STDIN=false
@@ -180,6 +210,7 @@ DASHBOARD_HOST="$(env_value DASHBOARD_HOST)"
 FILES_HOST="$(env_value FILES_HOST)"
 CERTBOT_EMAIL="${CERTBOT_EMAIL:-$(env_value CERTBOT_EMAIL)}"
 export DASHBOARD_HOST FILES_HOST CERTBOT_EMAIL IMAGE_REGISTRY="${REGISTRY}"
+result host "${DASHBOARD_HOST}"
 
 # ------------------------------------------------------------------------------
 # 2. Git Synchronization (optional via flag)
@@ -203,14 +234,8 @@ if [ -s .release/current ]; then
     PREVIOUS_TAG="$(head -n 1 .release/current)"
 fi
 log_info "Releasing ${IMAGE_TAG} (running: ${PREVIOUS_TAG:-none})."
-
-DOCKER_CONFIG_DIR=""
-cleanup() {
-    if [ -n "${DOCKER_CONFIG_DIR}" ]; then
-        rm -rf "${DOCKER_CONFIG_DIR}"
-    fi
-}
-trap cleanup EXIT
+result release "${IMAGE_TAG}"
+result previous "${PREVIOUS_TAG:-none}"
 
 if [ -n "${REGISTRY_TOKEN}" ]; then
     # A private package needs a login. The login lives in a temporary Docker config that is removed on exit, so the
@@ -231,6 +256,25 @@ log_success "Images pulled."
 # 4. Certificate (a no-op once it exists) and containers
 # ------------------------------------------------------------------------------
 "${SCRIPT_DIR}/init-cert.sh"
+
+# REV-276: the database migrations of the new release run with the new image, while the old release still serves, so a
+# failed migration changes nothing (the migrations are expand-only: packages/db/AGENTS.md). `compose run` starts the data
+# services the API needs when they are not running.
+log_info "Running database migrations with release ${IMAGE_TAG}..."
+MIGRATE_LOG="$(mktemp)"
+if ! "${COMPOSE[@]}" run --rm --no-TTY api node apps/api/dist/scripts/migrate.js --apply --release "${IMAGE_TAG}" 2>&1 | tee "${MIGRATE_LOG}"; then
+    log_error "The database migration failed; nothing was switched, release ${PREVIOUS_TAG:-none} keeps running."
+    result migrations failed
+    result outcome failed_before_switch
+    exit 1
+fi
+MIGRATED="$(sed -n 's/^\[Migrate\] applied \([0-9][0-9]*\).*/\1/p' "${MIGRATE_LOG}" | tail -n 1)"
+if [ -n "${MIGRATED}" ] && [ "${MIGRATED}" -gt 0 ]; then
+    result migrations "applied:${MIGRATED}"
+else
+    result migrations none
+fi
+log_success "Migrations done."
 
 log_info "Launching production containers..."
 STARTED=true
@@ -280,11 +324,14 @@ else
         "${COMPOSE[@]}" up -d --no-build --remove-orphans || true
         if wait_healthy "${HEALTH_RETRIES}"; then
             log_warn "Rolled back: release ${PREVIOUS_TAG} is running again. The failed release was not recorded as current."
+            result outcome rolled_back
         else
             log_error "The previous release ${PREVIOUS_TAG} is not healthy either. Check the logs."
+            result outcome rollback_failed
         fi
     else
         log_error "There is no previous release to roll back to."
+        result outcome failed_no_previous
     fi
     exit 1
 fi
@@ -294,6 +341,7 @@ if [ "${PREVIOUS_TAG}" != "${IMAGE_TAG}" ]; then
     printf '%s\n' "${PREVIOUS_TAG}" > .release/previous
 fi
 printf '%s\n' "${IMAGE_TAG}" > .release/current
+result outcome deployed
 
 # ------------------------------------------------------------------------------
 # 6. Cleanup: keep this release and the one before it, remove the older images
