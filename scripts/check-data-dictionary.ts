@@ -70,7 +70,9 @@ function main(): void {
       continue;
     }
     failed = true;
-    console.error(`[${label}] ${missing.length} of ${total} ${what} are not documented in ${file}:`);
+    console.error(
+      `[${label}] ${missing.length} of ${total} ${what} are not documented in ${file}:`,
+    );
     for (const item of missing) console.error(`  - ${item}`);
   }
   if (failed) process.exit(1);
