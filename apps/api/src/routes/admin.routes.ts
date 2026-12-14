@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
+import { listExhaustedRefunds } from '@revamp/db';
 import {
   AdminLotsQuerySchema,
   AdminPlatformEmailsQuerySchema,
@@ -127,6 +128,16 @@ router.get(
       success: true,
       data: await listInterestDemand({ niche, minStudios: minStudios ?? 1 }),
     });
+  }),
+);
+
+// REV-241: full refunds whose three retries failed, newest failure first; the admin refunds them in the Stripe dashboard
+// (`refund.updated` succeeded then finishes the reservation and drops it from this list). The read is in `@revamp/db`
+// because the tenant guard keeps `LotReservation` and `LedgerEntry` out of the API
+router.get(
+  '/refunds/failed',
+  handler(async (_req, res) => {
+    res.status(200).json({ success: true, data: await listExhaustedRefunds() });
   }),
 );
 

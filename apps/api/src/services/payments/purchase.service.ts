@@ -11,6 +11,7 @@ import {
   markRightRefundSucceeded,
   reserveLot,
   type ILotReservationDocument,
+  hasRefundCreated,
 } from '@revamp/db';
 import {
   StripePaymentIntentEventSchema,
@@ -242,6 +243,10 @@ async function refundPayment(
   reservation: ILotReservationDocument,
   paymentIntentId: string,
 ): Promise<void> {
+  // REV-241: once the first refund was recorded the workers' sweep owns every retry (3 at most, an hour apart, each with its
+  // own key and ledger entry); a call here would replay the failed refund or, after Stripe's 24 h window, make one the ledger
+  // cannot record
+  if (await hasRefundCreated(reservation._id)) return;
   let refund: { id: string; status: string };
   try {
     // Stripe's idempotency key makes a retried refund return the same refund; the ledger entry is written once

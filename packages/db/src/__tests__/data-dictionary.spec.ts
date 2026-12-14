@@ -127,9 +127,9 @@ describe('undocumentedFields (REV-200)', () => {
 describe('model indexes and the data dictionary (REV-180)', () => {
   const indexes = modelIndexes();
 
-  it('lists the 74 declared indexes of the 21 collections', () => {
+  it('lists the 75 declared indexes of the 21 collections', () => {
     expect(Object.keys(indexes)).toHaveLength(21);
-    expect(Object.values(indexes).reduce((sum, list) => sum + list.length, 0)).toBe(74);
+    expect(Object.values(indexes).reduce((sum, list) => sum + list.length, 0)).toBe(75);
     expect(indexes.leads).toHaveLength(11);
     expect(indexes.schemamigrations).toEqual([]);
   });

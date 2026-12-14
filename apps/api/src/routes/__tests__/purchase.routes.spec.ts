@@ -703,6 +703,39 @@ describe('POST /payments/webhook (REV-234)', () => {
     expect(await LedgerEntry.countDocuments({ reservationId, type: 'REFUND_CREATED' })).toBe(1);
   });
 
+  it("does not call Stripe for a redelivered event once REFUND_CREATED exists: the workers' sweep owns the retries (REV-241)", async () => {
+    const { reservationId, pi } = await reserved();
+    await webhook(eventBody('payment_intent.succeeded', pi, reservationId));
+    await markReservationInvalid({ reservationId, reason: 'closed', inbound: inboundPlacement });
+    const reservation = (await LotReservation.findById(reservationId).lean())!;
+    await LedgerEntry.create({
+      tenantId: reservation.tenantId,
+      reservationId: reservation._id,
+      lotId: reservation.lotId,
+      type: 'REFUND_CREATED',
+      amountCents: reservation.amountCents,
+      currency: reservation.currency,
+      paymentIntentId: pi,
+      refundId: 're_first',
+    });
+    await LedgerEntry.create({
+      tenantId: reservation.tenantId,
+      reservationId: reservation._id,
+      lotId: reservation.lotId,
+      type: 'REFUND_FAILED',
+      amountCents: reservation.amountCents,
+      currency: reservation.currency,
+      stripeEventId: 'evt_failed_first',
+    });
+    expect((await webhook(eventBody('payment_intent.succeeded', pi, reservationId))).status).toBe(
+      200,
+    );
+    expect(stripe.gateway!['refund']).not.toHaveBeenCalled();
+    expect(stripe.gateway!['listRefunds']).not.toHaveBeenCalled();
+    expect((await LotReservation.findById(reservationId).lean())?.status).toBe('REFUNDING');
+    expect(await LedgerEntry.countDocuments({ reservationId, type: 'REFUND_CREATED' })).toBe(1);
+  });
+
   it('does not touch a SUCCEEDED or REFUNDED reservation when the event is delivered again', async () => {
     const { reservationId, pi } = await reserved();
     await webhook(eventBody('payment_intent.succeeded', pi, reservationId));

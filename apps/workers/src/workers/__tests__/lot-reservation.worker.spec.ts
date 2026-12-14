@@ -10,6 +10,7 @@ const completeLotPurchase = vi.hoisted(() => vi.fn());
 const markReservationInvalid = vi.hoisted(() => vi.fn());
 const pendingRightRefundsToRequeue = vi.hoisted(() => vi.fn());
 const createdRightRefundsToCheck = vi.hoisted(() => vi.fn());
+const listRefundsToRetry = vi.hoisted(() => vi.fn());
 const reconcileCreatedPartialRefund = vi.hoisted(() => vi.fn());
 const findById = vi.hoisted(() => vi.fn());
 const find = vi.hoisted(() => vi.fn());
@@ -21,6 +22,7 @@ vi.mock('@revamp/db', async (importOriginal) => ({
   markReservationInvalid,
   pendingRightRefundsToRequeue,
   createdRightRefundsToCheck,
+  listRefundsToRetry,
 }));
 vi.mock('../../models/LotReservation.model.js', () => ({
   LotReservation: { findById, find, updateOne },
@@ -84,6 +86,7 @@ const {
   sweepLotReservations,
   sweepPaidReservations,
   sweepStuckRefunds,
+  sweepFailedRefunds,
   sweepPendingPartialRefunds,
   sweepCreatedPartialRefunds,
 } = await import('../lot-reservation.worker.js');
@@ -109,6 +112,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   pendingRightRefundsToRequeue.mockResolvedValue([]);
   createdRightRefundsToCheck.mockResolvedValue([]);
+  listRefundsToRetry.mockResolvedValue([]);
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -251,6 +255,7 @@ describe('the repeating sweep (REV-234)', () => {
       requeued: 0,
       reverified: 0,
       refundsRetried: 0,
+      refundsReattempted: 0,
       partialRefundsQueued: 0,
       partialRefundsChecked: 0,
     });
@@ -684,6 +689,85 @@ describe('sweepStuckRefunds (REV-235)', () => {
   });
 });
 
+describe('sweepFailedRefunds (REV-241)', () => {
+  const due = (attempt: number, id = ID) => ({
+    reservationId: id,
+    paymentIntentId: 'pi_1',
+    attempt,
+  });
+
+  it('retries each due reservation with its attempt number and counts the calls that reached Stripe', async () => {
+    listRefundsToRetry.mockResolvedValueOnce([due(1), due(2, '64f8a1234567890123456700')]);
+    expect(await sweepFailedRefunds(now)).toEqual({ refundsReattempted: 2 });
+    expect(listRefundsToRetry).toHaveBeenCalledWith(now);
+    expect(refundPaymentIntent).toHaveBeenNthCalledWith(1, 'pi_1', ID, { attempt: 1 });
+    expect(refundPaymentIntent).toHaveBeenNthCalledWith(2, 'pi_1', '64f8a1234567890123456700', {
+      attempt: 2,
+    });
+  });
+
+  it('retries nothing when no refund is due (one under an hour, pending or exhausted is not listed)', async () => {
+    expect(await sweepFailedRefunds(now)).toEqual({ refundsReattempted: 0 });
+    expect(refundPaymentIntent).not.toHaveBeenCalled();
+  });
+
+  it('does not count a reservation the workers could not call Stripe for', async () => {
+    listRefundsToRetry.mockResolvedValueOnce([due(1)]);
+    refundPaymentIntent.mockResolvedValueOnce('not_configured');
+    expect(await sweepFailedRefunds(now)).toEqual({ refundsReattempted: 0 });
+  });
+
+  it('logs the exhausted refund once, when the third retry is refused', async () => {
+    listRefundsToRetry.mockResolvedValueOnce([due(3)]);
+    refundPaymentIntent.mockResolvedValueOnce('failed');
+    expect(await sweepFailedRefunds(now)).toEqual({ refundsReattempted: 1 });
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
+      `[Purchase] refund of reservation ${ID} exhausted after 3 retries`,
+    );
+  });
+
+  it('does not log exhaustion for a refused first or second retry', async () => {
+    listRefundsToRetry.mockResolvedValueOnce([due(1), due(2, '64f8a1234567890123456700')]);
+    refundPaymentIntent.mockResolvedValue('failed');
+    await sweepFailedRefunds(now);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('logs a failing retry (a transient Stripe error) and goes on with the next one', async () => {
+    listRefundsToRetry.mockResolvedValueOnce([due(1), due(1, '64f8a1234567890123456700')]);
+    refundPaymentIntent.mockRejectedValueOnce(new Error('stripe 503'));
+    expect(await sweepFailedRefunds(now)).toEqual({ refundsReattempted: 1 });
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('stripe 503'));
+  });
+
+  it('two sweeps at once ask Stripe for the same attempt, so the same idempotency key', async () => {
+    listRefundsToRetry.mockResolvedValue([due(2)]);
+    await Promise.all([sweepFailedRefunds(now), sweepFailedRefunds(now)]);
+    expect(refundPaymentIntent.mock.calls.map((c) => c[2])).toEqual([
+      { attempt: 2 },
+      { attempt: 2 },
+    ]);
+  });
+
+  it('the sweep job runs it, reports the count and a failing one does not skip the other sweeps', async () => {
+    createLotReservationWorker();
+    find.mockReturnValue(lean([]));
+    listRefundsToRetry.mockResolvedValueOnce([due(1)]);
+    expect(await capturedProcessor!({ name: 'sweep', data: {} })).toMatchObject({
+      outcome: 'swept',
+      refundsReattempted: 1,
+    });
+    listRefundsToRetry.mockRejectedValueOnce(new Error('retry sweep broke'));
+    expect(await capturedProcessor!({ name: 'sweep', data: {} })).toMatchObject({
+      outcome: 'swept',
+      refundsReattempted: 0,
+    });
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('retry sweep broke'));
+    expect(createdRightRefundsToCheck).toHaveBeenCalled();
+  });
+});
+
 describe('the sweep job runs every sweep even when one throws (REV-235)', () => {
   it('still runs the PAID and REFUNDING sweeps when the expiry sweep fails, and reports zeros for the failed one', async () => {
     createLotReservationWorker();
@@ -698,6 +782,7 @@ describe('the sweep job runs every sweep even when one throws (REV-235)', () => 
       requeued: 0,
       reverified: 0,
       refundsRetried: 0,
+      refundsReattempted: 0,
       partialRefundsQueued: 0,
       partialRefundsChecked: 0,
     });
@@ -719,6 +804,7 @@ describe('the sweep job runs every sweep even when one throws (REV-235)', () => 
       requeued: 0,
       reverified: 1,
       refundsRetried: 0,
+      refundsReattempted: 0,
       partialRefundsQueued: 0,
       partialRefundsChecked: 0,
     });
@@ -785,6 +871,7 @@ describe('partial refunds (REV-258)', () => {
       requeued: 0,
       reverified: 0,
       refundsRetried: 0,
+      refundsReattempted: 0,
       partialRefundsQueued: 0,
       partialRefundsChecked: 0,
     });

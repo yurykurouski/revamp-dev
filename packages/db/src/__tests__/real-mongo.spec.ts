@@ -94,6 +94,14 @@ import {
 import { LedgerEntry, LedgerAppendOnlyError } from '../models/LedgerEntry.model.js';
 import { appendLedgerEntry } from '../ledger.js';
 import {
+  REFUND_RETRY_LIMIT,
+  REFUND_RETRY_SPACING_MS,
+  hasRefundCreated,
+  listExhaustedRefunds,
+  listRefundsToRetry,
+  refundRetryState,
+} from '../refund-retries.js';
+import {
   LotPurchaseError,
   attachPaymentIntent,
   cancelLotReservation,
@@ -5572,6 +5580,268 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       });
     });
 
+    describe('retries of a failed full refund (REV-241)', () => {
+      const HOUR = REFUND_RETRY_SPACING_MS;
+      const now = at('2026-11-10T12:00:00Z');
+      const ago = (ms: number) => new Date(now.getTime() - ms);
+      const refunding = async (paymentIntentId = `pi_${new Types.ObjectId().toHexString()}`) =>
+        LotReservation.create({
+          tenantId: studioA,
+          lotId: new Types.ObjectId(),
+          businessId: new Types.ObjectId(),
+          auditId: new Types.ObjectId(),
+          userId: user,
+          amountCents: 5000,
+          currency: 'EUR',
+          status: 'REFUNDING',
+          refundReason: 'invalid_business',
+          paymentIntentId,
+          expiresAt: ago(10 * HOUR),
+        });
+      const entry = (
+        reservation: { _id: Types.ObjectId; lotId: Types.ObjectId; paymentIntentId?: string },
+        type: 'REFUND_CREATED' | 'REFUND_RETRY_CREATED' | 'REFUND_FAILED',
+        age: number,
+        extra: {
+          attempt?: number;
+          reason?: string;
+          stripeEventId?: string;
+          refundId?: string;
+        } = {},
+      ) =>
+        LedgerEntry.create({
+          tenantId: studioA,
+          reservationId: reservation._id,
+          lotId: reservation.lotId,
+          type,
+          amountCents: 5000,
+          currency: 'EUR',
+          paymentIntentId: reservation.paymentIntentId,
+          createdAt: ago(age),
+          ...extra,
+        });
+      const stateOf = async (id: Types.ObjectId) =>
+        refundRetryState(
+          await LedgerEntry.find({ reservationId: id }).sort({ createdAt: 1, _id: 1 }).lean(),
+          now,
+        );
+
+      beforeEach(async () => {
+        await LotReservation.deleteMany({});
+        await LedgerEntry.collection.deleteMany({});
+      });
+
+      it('fixes the limit at three retries an hour apart', () => {
+        expect(REFUND_RETRY_LIMIT).toBe(3);
+        expect(REFUND_RETRY_SPACING_MS).toBe(3_600_000);
+      });
+
+      it('is not due while the failure is under an hour old, and due after it, as attempt 1', async () => {
+        const young = await refunding();
+        await entry(young, 'REFUND_CREATED', 3 * HOUR, { refundId: 're_young' });
+        await entry(young, 'REFUND_FAILED', HOUR - 1000, {
+          stripeEventId: 'evt_young',
+          refundId: 're_young',
+        });
+        expect(await stateOf(young._id)).toMatchObject({ due: false, attemptsMade: 0 });
+        const old = await refunding();
+        await entry(old, 'REFUND_CREATED', 3 * HOUR, { refundId: 're_old' });
+        await entry(old, 'REFUND_FAILED', HOUR, { stripeEventId: 'evt_old', refundId: 're_old' });
+        expect(await stateOf(old._id)).toMatchObject({
+          due: true,
+          exhausted: false,
+          attemptsMade: 0,
+        });
+        const due = await listRefundsToRetry(now);
+        expect(due).toEqual([
+          {
+            reservationId: String(old._id),
+            paymentIntentId: old.paymentIntentId,
+            attempt: 1,
+          },
+        ]);
+      });
+
+      it('never retries a refund still pending at Stripe (the latest entry is a creation)', async () => {
+        const first = await refunding();
+        await entry(first, 'REFUND_CREATED', 5 * HOUR);
+        const retried = await refunding();
+        await entry(retried, 'REFUND_CREATED', 9 * HOUR, { refundId: 're_a' });
+        await entry(retried, 'REFUND_FAILED', 8 * HOUR, {
+          stripeEventId: 'evt_p1',
+          refundId: 're_a',
+        });
+        await entry(retried, 'REFUND_RETRY_CREATED', 6 * HOUR, { attempt: 1, refundId: 're_b' });
+        expect(await stateOf(first._id)).toMatchObject({ due: false, exhausted: false });
+        expect(await stateOf(retried._id)).toMatchObject({ due: false, attemptsMade: 1 });
+        expect(await listRefundsToRetry(now)).toEqual([]);
+      });
+
+      it('does not retry a reservation that has no REFUND_CREATED (sweep b owns it)', async () => {
+        const r = await refunding();
+        await entry(r, 'REFUND_FAILED', 5 * HOUR, { stripeEventId: 'evt_nocreate' });
+        expect(await listRefundsToRetry(now)).toEqual([]);
+      });
+
+      it('numbers the attempts and is exhausted after three retries, never due again', async () => {
+        const r = await refunding();
+        await entry(r, 'REFUND_CREATED', 20 * HOUR, { refundId: 're_0' });
+        await entry(r, 'REFUND_FAILED', 19 * HOUR, { stripeEventId: 'evt_a0', refundId: 're_0' });
+        await entry(r, 'REFUND_RETRY_CREATED', 15 * HOUR, { attempt: 1, refundId: 're_1' });
+        await entry(r, 'REFUND_FAILED', 14 * HOUR, { stripeEventId: 'evt_a1', refundId: 're_1' });
+        expect(await stateOf(r._id)).toMatchObject({ due: true, attemptsMade: 1 });
+        expect((await listRefundsToRetry(now))[0]).toMatchObject({ attempt: 2 });
+        // a refused retry writes its own failure with the attempt, no event id
+        await entry(r, 'REFUND_FAILED', 10 * HOUR, { attempt: 2, reason: 'charge_disputed' });
+        expect((await listRefundsToRetry(now))[0]).toMatchObject({ attempt: 3 });
+        await entry(r, 'REFUND_FAILED', 2 * HOUR, { attempt: 3, reason: 'charge_disputed' });
+        expect(await stateOf(r._id)).toMatchObject({
+          due: false,
+          exhausted: true,
+          attemptsMade: 3,
+        });
+        expect(await listRefundsToRetry(now)).toEqual([]);
+        expect(await listExhaustedRefunds()).toEqual([
+          {
+            reservationId: String(r._id),
+            tenantId: String(studioA),
+            lotId: String(r.lotId),
+            amountCents: 5000,
+            currency: 'EUR',
+            attempts: 3,
+            reason: 'charge_disputed',
+            lastFailedAt: ago(2 * HOUR),
+            paymentIntentId: r.paymentIntentId,
+          },
+        ]);
+      });
+
+      it("is due when the webhook failure was written before the attempt's created entry, and exhausted at attempt 3", async () => {
+        const r = await refunding();
+        await entry(r, 'REFUND_CREATED', 30 * HOUR, { refundId: 're_0' });
+        await entry(r, 'REFUND_FAILED', 29 * HOUR, { stripeEventId: 'evt_b0', refundId: 're_0' });
+        // Stripe answered failed and fired the event before the worker appended REFUND_RETRY_CREATED
+        await entry(r, 'REFUND_FAILED', 20 * HOUR + 2000, {
+          stripeEventId: 'evt_b1',
+          refundId: 're_1',
+        });
+        await entry(r, 'REFUND_RETRY_CREATED', 20 * HOUR, { attempt: 1, refundId: 're_1' });
+        expect(await stateOf(r._id)).toMatchObject({
+          due: true,
+          exhausted: false,
+          attemptsMade: 1,
+        });
+        expect((await listRefundsToRetry(now))[0]).toMatchObject({ attempt: 2 });
+        await entry(r, 'REFUND_RETRY_CREATED', 10 * HOUR, { attempt: 2, refundId: 're_2' });
+        await entry(r, 'REFUND_FAILED', 10 * HOUR + 2000, {
+          stripeEventId: 'evt_b2',
+          refundId: 're_2',
+        });
+        await entry(r, 'REFUND_FAILED', 2 * HOUR + 2000, {
+          stripeEventId: 'evt_b3',
+          refundId: 're_3',
+          reason: 'expired_or_canceled_card',
+        });
+        await entry(r, 'REFUND_RETRY_CREATED', 2 * HOUR, { attempt: 3, refundId: 're_3' });
+        expect(await stateOf(r._id)).toMatchObject({
+          due: false,
+          exhausted: true,
+          attemptsMade: 3,
+        });
+        expect(await listRefundsToRetry(now)).toEqual([]);
+        expect(await listExhaustedRefunds()).toMatchObject([
+          { attempts: 3, reason: 'expired_or_canceled_card', lastFailedAt: ago(2 * HOUR + 2000) },
+        ]);
+      });
+
+      it('ignores a late failure of an older refund while the current attempt is pending', async () => {
+        const r = await refunding();
+        await entry(r, 'REFUND_CREATED', 9 * HOUR, { refundId: 're_0' });
+        await entry(r, 'REFUND_FAILED', 8 * HOUR, { stripeEventId: 'evt_l0', refundId: 're_0' });
+        await entry(r, 'REFUND_RETRY_CREATED', 5 * HOUR, { attempt: 1, refundId: 're_1' });
+        // the webhook of the first refund arrives again, as a second event, after attempt 1 was created
+        await entry(r, 'REFUND_FAILED', 3 * HOUR, { stripeEventId: 'evt_l0b', refundId: 're_0' });
+        expect(await stateOf(r._id)).toMatchObject({
+          due: false,
+          exhausted: false,
+          attemptsMade: 1,
+        });
+        expect(await listRefundsToRetry(now)).toEqual([]);
+      });
+
+      it('lists no reservation that is not exhausted, or that finished', async () => {
+        const open = await refunding();
+        await entry(open, 'REFUND_CREATED', 5 * HOUR, { refundId: 're_open' });
+        await entry(open, 'REFUND_FAILED', 4 * HOUR, {
+          stripeEventId: 'evt_open',
+          refundId: 're_open',
+        });
+        const done = await refunding();
+        await entry(done, 'REFUND_CREATED', 20 * HOUR);
+        await entry(done, 'REFUND_FAILED', 2 * HOUR, { attempt: 3, reason: 'x' });
+        await LotReservation.updateOne({ _id: done._id }, { status: 'REFUNDED' });
+        expect(await listExhaustedRefunds()).toEqual([]);
+      });
+
+      it('writes each attempt once: a second retry creation or refusal with the same attempt is a duplicate', async () => {
+        const r = await refunding();
+        const base = {
+          tenantId: studioA,
+          reservationId: r._id,
+          lotId: r.lotId,
+          amountCents: 5000,
+          currency: 'EUR',
+        };
+        const created = { ...base, type: 'REFUND_RETRY_CREATED' as const, attempt: 1 };
+        expect((await appendLedgerEntry(created)).duplicate).toBe(false);
+        expect((await appendLedgerEntry(created)).duplicate).toBe(true);
+        expect((await appendLedgerEntry({ ...created, attempt: 2 })).duplicate).toBe(false);
+        const refused = { ...base, type: 'REFUND_FAILED' as const, attempt: 1, reason: 'x' };
+        expect((await appendLedgerEntry(refused)).duplicate).toBe(false);
+        expect((await appendLedgerEntry(refused)).duplicate).toBe(true);
+      });
+
+      it('leaves the webhook REFUND_FAILED (no attempt) as often as Stripe sends one, and refuses an attempt of 0 or 4', async () => {
+        const r = await refunding();
+        const base = {
+          tenantId: studioA,
+          reservationId: r._id,
+          lotId: r.lotId,
+          type: 'REFUND_FAILED' as const,
+          amountCents: 5000,
+          currency: 'EUR',
+        };
+        expect((await appendLedgerEntry({ ...base, stripeEventId: 'evt_w1' })).duplicate).toBe(
+          false,
+        );
+        expect((await appendLedgerEntry({ ...base, stripeEventId: 'evt_w2' })).duplicate).toBe(
+          false,
+        );
+        await expect(appendLedgerEntry({ ...base, attempt: 4 })).rejects.toThrow();
+        await expect(appendLedgerEntry({ ...base, attempt: 0 })).rejects.toThrow();
+      });
+
+      it('still refuses updates and deletes of a retry entry', async () => {
+        const r = await refunding();
+        const written = await entry(r, 'REFUND_RETRY_CREATED', HOUR, { attempt: 1 });
+        await expect(
+          LedgerEntry.updateOne({ _id: written._id }, { $set: { attempt: 2 } }),
+        ).rejects.toBeInstanceOf(LedgerAppendOnlyError);
+        await expect(LedgerEntry.deleteOne({ _id: written._id })).rejects.toBeInstanceOf(
+          LedgerAppendOnlyError,
+        );
+      });
+
+      it('hasRefundCreated is true only once REFUND_CREATED exists', async () => {
+        const r = await refunding();
+        expect(await hasRefundCreated(r._id)).toBe(false);
+        await entry(r, 'REFUND_RETRY_CREATED', HOUR, { attempt: 1 });
+        expect(await hasRefundCreated(r._id)).toBe(false);
+        await entry(r, 'REFUND_CREATED', 2 * HOUR);
+        expect(await hasRefundCreated(String(r._id))).toBe(true);
+      });
+    });
+
     describe('inbound lots in the purchase flow (REV-257)', () => {
       const inbound = inboundSettings;
       const consentAt = t0;
@@ -9602,6 +9872,12 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         index: 'partial_refund_once',
         reason:
           'unique constraint, proven by "a second PARTIAL_REFUND_CREATED / _SUCCEEDED / _FAILED of one reservation is a duplicate"; never queried',
+      },
+      {
+        collection: 'ledgerentries',
+        index: 'refund_attempt_once',
+        reason:
+          'unique constraint, proven by "writes each attempt once"; the retry lists read by { reservationId } and sort in memory, never by attempt',
       },
       {
         collection: 'platformemails',
