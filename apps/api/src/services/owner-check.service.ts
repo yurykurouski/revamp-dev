@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns/promises';
+import { getDomain } from 'tldts';
 import {
   syncOwnerRequestWithAudit,
   createOwnerRequest,
@@ -56,6 +57,23 @@ export function domainOfUrl(url: string): string | undefined {
     return undefined;
   }
   return domain && isPublicDomainName(domain) ? domain : undefined;
+}
+
+/**
+ * REV-261: the registrable domain (eTLD+1, public suffix list) of a site name, the unit of the per-domain limit. A
+ * wildcard DNS record would otherwise give every `a1.example.com`, `a2.example.com`... a fresh budget. The private
+ * section of the list counts (`clinic-a.github.io` and `clinic-b.wixsite.com` are each their own domain), so
+ * businesses on shared website builders do not starve each other. When the list gives none (the host is itself a
+ * public suffix, or unusual), the host is the key, so the request is still counted.
+ */
+export function registrableDomainOf(domain: string): string {
+  return getDomain(domain, { allowPrivateDomains: true }) ?? domain;
+}
+
+/** REV-261: the key of the per-domain limiter: `registrableDomainOf(domainOfUrl(url))`, undefined for a non-public name */
+export function rateLimitDomainOfUrl(url: string): string | undefined {
+  const domain = domainOfUrl(url);
+  return domain === undefined ? undefined : registrableDomainOf(domain);
 }
 
 type AuditRecord = Awaited<ReturnType<typeof findAudit>>;

@@ -40,7 +40,7 @@ import type { addPartialRefundJob } from '../queues/lot-reservation.queue.js';
 import { lookupOwnerWithdrawal, withdrawByToken } from '../services/owner-withdrawal.service.js';
 import {
   createOwnerCheck,
-  domainOfUrl,
+  rateLimitDomainOfUrl,
   getOwnerCheck,
   type HostLookup,
 } from '../services/owner-check.service.js';
@@ -124,8 +124,9 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
     limit: deps.domainLimit ?? env.PUBLIC_CHECK_DOMAIN_RATE_LIMIT,
     windowSeconds: deps.domainWindowSeconds ?? env.PUBLIC_CHECK_DOMAIN_RATE_WINDOW_SECONDS,
     store,
-    // An invalid domain is not counted; the service rejects it with a 400
-    key: (req) => domainOfUrl((req.body as CreateOwnerCheck).url),
+    // REV-261: counts the registrable domain (eTLD+1), so subdomains share one budget. An invalid domain is not
+    // counted; the service rejects it with a 400
+    key: (req) => rateLimitDomainOfUrl((req.body as CreateOwnerCheck).url),
     unavailable: UNAVAILABLE,
     now: deps.now,
   });
