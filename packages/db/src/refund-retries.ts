@@ -26,41 +26,60 @@ export interface RefundEntryLike {
   type: string;
   createdAt: Date;
   attempt?: number | null;
+  refundId?: string | null;
   reason?: string | null;
 }
 
 export interface RefundRetryState {
-  /** The highest `attempt` among the entries (0 when none): retries that reached Stripe or were refused */
+  /** The highest `attempt` among the entries (0 when none): the current attempt, retries that reached Stripe or were refused */
   attemptsMade: number;
-  /** The newest of `REFUND_CREATED`, `REFUND_RETRY_CREATED` and `REFUND_FAILED` (by `createdAt`, then `_id`) */
-  latest: RefundEntryLike | null;
-  /** Due now: the first refund exists, its latest entry is a failure at least an hour old, and fewer than three retries were made */
+  /** The failure entry of the current attempt, if it failed (the admin's reason and time come from it) */
+  failure: RefundEntryLike | null;
+  /** Due now: the first refund exists, the current attempt failed, the newest refund entry is at least an hour old and fewer than three retries were made */
   due: boolean;
-  /** The latest entry is a failure and three retries were made: nobody retries it, the admin sees it */
+  /** The current attempt failed and three retries were made: nobody retries it, the admin sees it */
   exhausted: boolean;
 }
 
 const idText = (id: unknown): string => String(id ?? '');
+const byTime = (a: RefundEntryLike, b: RefundEntryLike): number =>
+  a.createdAt.getTime() - b.createdAt.getTime() || idText(a._id).localeCompare(idText(b._id));
 
-/** The retry state of one reservation from its ledger entries (any order, any type: other types are ignored) */
+/**
+ * The retry state of one reservation from its ledger entries (any order, any type: other types are ignored). The current
+ * attempt is the highest `attempt` (0 is the `REFUND_CREATED`). It failed when its created entry's `refundId` has a
+ * `REFUND_FAILED` of the same refund in any order (the webhook can be written before the worker's entry, and a late failure
+ * of an older refund must not fail a newer pending one), or when Stripe refused the attempt's request (a `REFUND_FAILED` with
+ * that `attempt` and no created entry).
+ */
 export function refundRetryState(entries: RefundEntryLike[], now: Date): RefundRetryState {
   const refundEntries = entries
     .filter((e) => REFUND_ENTRY_TYPES.includes(e.type as LedgerEntryType))
-    .sort(
-      (a, b) =>
-        a.createdAt.getTime() - b.createdAt.getTime() || idText(a._id).localeCompare(idText(b._id)),
-    );
-  const latest = refundEntries[refundEntries.length - 1] ?? null;
+    .sort(byTime);
+  const newest = refundEntries[refundEntries.length - 1] ?? null;
   const attemptsMade = refundEntries.reduce((max, e) => Math.max(max, e.attempt ?? 0), 0);
   const hasCreated = refundEntries.some((e) => e.type === 'REFUND_CREATED');
-  const failed = hasCreated && latest?.type === 'REFUND_FAILED';
+  const created = refundEntries.find((e) =>
+    attemptsMade === 0
+      ? e.type === 'REFUND_CREATED'
+      : e.type === 'REFUND_RETRY_CREATED' && e.attempt === attemptsMade,
+  );
+  const failures = refundEntries.filter((e) => e.type === 'REFUND_FAILED');
+  const failure =
+    (created
+      ? created.refundId
+        ? failures.filter((f) => f.refundId === created.refundId).pop()
+        : undefined
+      : attemptsMade > 0
+        ? failures.filter((f) => f.attempt === attemptsMade).pop()
+        : undefined) ?? null;
   const oldEnough =
-    latest !== null && now.getTime() - latest.createdAt.getTime() >= REFUND_RETRY_SPACING_MS;
+    newest !== null && now.getTime() - newest.createdAt.getTime() >= REFUND_RETRY_SPACING_MS;
   return {
     attemptsMade,
-    latest,
-    due: failed && oldEnough && attemptsMade < REFUND_RETRY_LIMIT,
-    exhausted: failed && attemptsMade >= REFUND_RETRY_LIMIT,
+    failure,
+    due: hasCreated && failure !== null && oldEnough && attemptsMade < REFUND_RETRY_LIMIT,
+    exhausted: failure !== null && attemptsMade >= REFUND_RETRY_LIMIT,
   };
 }
 
@@ -130,7 +149,7 @@ export interface ExhaustedRefund {
   currency: string;
   /** Retries made (3) */
   attempts: number;
-  /** The latest failure's reason (Stripe's error code, or the event's failure reason), if it has one */
+  /** The current attempt failure's reason (Stripe's error code, or the event's failure reason), if it has one */
   reason?: string;
   lastFailedAt: Date;
   paymentIntentId: string;
@@ -141,7 +160,7 @@ export async function listExhaustedRefunds(): Promise<ExhaustedRefund[]> {
   const result: ExhaustedRefund[] = [];
   for (const { reservation, entries } of await refundingWithEntries()) {
     const state = refundRetryState(entries, new Date());
-    if (!state.exhausted || !state.latest) continue;
+    if (!state.exhausted || !state.failure) continue;
     result.push({
       reservationId: String(reservation._id),
       tenantId: String(reservation.tenantId),
@@ -149,8 +168,8 @@ export async function listExhaustedRefunds(): Promise<ExhaustedRefund[]> {
       amountCents: reservation.amountCents,
       currency: reservation.currency,
       attempts: state.attemptsMade,
-      ...(state.latest.reason ? { reason: state.latest.reason } : {}),
-      lastFailedAt: state.latest.createdAt,
+      ...(state.failure.reason ? { reason: state.failure.reason } : {}),
+      lastFailedAt: state.failure.createdAt,
       paymentIntentId: reservation.paymentIntentId!,
     });
   }

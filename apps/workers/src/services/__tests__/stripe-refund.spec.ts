@@ -214,6 +214,8 @@ describe('refundPaymentIntent retries (REV-241)', () => {
     ['a rate limit (429)', stripeError(429, 'rate_limit')],
     ['a server error (500)', stripeError(500)],
     ['a bad gateway (502)', stripeError(502)],
+    ['a wrong or restricted key (401)', stripeError(401, 'api_key_expired')],
+    ['a key without the right permission (403)', stripeError(403, 'forbidden')],
     ['a request in flight with the same key (409)', stripeError(409, 'idempotency_key_in_use')],
   ])(
     '%s writes nothing and is thrown, so the next sweep tries the same attempt',

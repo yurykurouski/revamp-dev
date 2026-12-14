@@ -10,13 +10,16 @@ export type RefundOutcome = 'refunded' | 'pending' | 'not_configured' | 'failed'
 
 /**
  * REV-241: whether Stripe refused the request (a 4xx such as a disputed charge) rather than failed to answer. A refused retry
- * is a spent attempt. Connection errors (no status), 429 (rate limit), 409 (the same key is still in flight, as when two
- * sweeps race) and every 5xx are transient: nothing is written and the next sweep tries the same attempt with the same key.
+ * is a spent attempt. Connection errors (no status), 401 and 403 (the workers' key is wrong or restricted, which says nothing
+ * about this charge), 429 (rate limit), 409 (the same key is still in flight, as when two sweeps race) and every 5xx are transient: nothing is written and the next sweep tries the same attempt with the same key.
  */
 export function isRefusedByStripe(error: unknown): boolean {
   const status = (error as { statusCode?: unknown } | null)?.statusCode;
   return (
-    typeof status === 'number' && status >= 400 && status < 500 && status !== 429 && status !== 409
+    typeof status === 'number' &&
+    status >= 400 &&
+    status < 500 &&
+    ![401, 403, 409, 429].includes(status)
   );
 }
 
