@@ -9065,6 +9065,23 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(note).toMatch(/indexes checked for \d+ models/);
       expect(await has()).toBe(true);
     }, 30_000);
+
+    it('2026-12-14-platform-email-outbox-index builds the outbox sort index and can run twice', async () => {
+      const entry = MIGRATIONS.find((m) => m.id === '2026-12-14-platform-email-outbox-index');
+      expect(entry).toBeDefined();
+      const names = async () =>
+        (await PlatformEmail.collection.indexes().catch(() => [])).map((i) => i.name);
+      await PlatformEmail.createCollection().catch(() => undefined);
+      await PlatformEmail.collection.dropIndexes();
+      expect(await names()).not.toContain('createdAt_-1__id_-1');
+      await entry!.up();
+      const built = (await PlatformEmail.collection.indexes()).find(
+        (i) => i.name === 'createdAt_-1__id_-1',
+      );
+      expect(built?.key).toEqual({ createdAt: -1, _id: -1 });
+      await entry!.up();
+      expect(await names()).toContain('createdAt_-1__id_-1');
+    }, 30_000);
   });
   // REV-180: every index the models declare is either the winning plan of a query the code runs, or listed with the reason it is not
   describe('index plans (REV-180)', () => {
@@ -9335,6 +9352,8 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const events = Array.from({ length: 200 }, (_, i) => ({
         tenantId: pick(tenants, i),
         leadId: pick(leadIds, i),
+        campaignId: pick(reservationIds, i),
+        mvpProjectId: pick(reservationIds, i + 7),
         trackingToken: `token-${i % 150}`,
         eventType: pick(['EMAIL_OPEN', 'LINK_CLICK'], i),
         timestamp: at(i % 100),
@@ -9670,6 +9689,44 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         source:
           'sweepStuckRefunds: LedgerEntry.countDocuments({ reservationId, type: REFUND_CREATED }) (lot-reservation.worker.ts)',
       },
+      {
+        model: LedgerEntry,
+        filter: {
+          reservationId: { $in: reservationIds.slice(0, 20) },
+          type: { $in: ['REFUND_CREATED', 'REFUND_RETRY_CREATED', 'REFUND_FAILED'] },
+        },
+        sort: { createdAt: 1, _id: 1 },
+        index: 'reservationId_1_createdAt_1',
+        // The _id tie-break is not in the index: the planner merges the reservations' ranges and finishes in memory
+        memorySort: true,
+        source:
+          'refundingWithEntries: LedgerEntry.find({ reservationId: { $in }, type: { $in } }).sort({ createdAt: 1, _id: 1 }) (refund-retries.ts)',
+      },
+      // analyticsevents: the demo seed's --reset removes a demo lead's tracking hits (seed-demo.ts, local databases only)
+      {
+        model: AnalyticsEvent,
+        filter: {
+          $or: [
+            { _id: { $in: leadIds.slice(0, 5) } },
+            { leadId: { $in: leadIds.slice(0, 10) } },
+            { campaignId: { $in: reservationIds.slice(0, 10) } },
+            { mvpProjectId: { $in: reservationIds.slice(10, 20) } },
+          ],
+        },
+        index: ['leadId_1', 'campaignId_1', 'mvpProjectId_1'],
+        source:
+          'seedDemoDataset reset: AnalyticsEvent.deleteMany({ $or: [{ _id }, { leadId }, { campaignId }, { mvpProjectId }] }) (seed-demo.ts)',
+      },
+      // platformemails
+      {
+        model: PlatformEmail,
+        filter: {},
+        sort: { createdAt: -1, _id: -1 },
+        limit: 20,
+        index: 'createdAt_-1__id_-1',
+        source:
+          'listOutbox: PlatformEmail.find({}).sort({ createdAt: -1, _id: -1 }).skip().limit() (owner-confirmation.service.ts, listPlatformEmails in owner-requests.ts)',
+      },
       // ownerrequests
       {
         model: OwnerRequest,
@@ -9775,7 +9832,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         collection: 'leads',
         index: 'tenantId_1_businessId_1',
         reason:
-          'unique constraint, proven by "reports two leads on one business as a conflict" and the LEAD_ALREADY_EXISTS race test; its partial filter ($type objectId) is not implied by an equality, so the planner answers the lookup from businessId_1',
+          'unique constraint, proven by "reports two leads on one business as a conflict" and the LEAD_ALREADY_EXISTS race test; its partial filter ($type objectId) is not implied by an equality, so the planner answers the lookup from businessId_1; a constraint only, by design (REV-285): revisit only if businessId_1 stops being selective',
         probe: {
           model: Lead,
           filter: { tenantId: t0, businessId: b0 },
@@ -9784,83 +9841,10 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         },
       },
       {
-        collection: 'leads',
-        index: 'niche_1',
-        reason:
-          'planner prefers tenantId_1_onePageBrochure_-1_createdAt_-1 (the studio list is scoped and sorted, niche is a filter after the index): see report',
-        probe: {
-          model: Lead,
-          filter: scoped(t0, { niche: 'dental' }),
-          sort: { onePageBrochure: -1, createdAt: -1 },
-          limit: 20,
-          source:
-            'LeadService.getLeads: scope.leads.find({ niche }).sort(LEAD_LIST_SORT) (lead.service.ts)',
-        },
-      },
-      {
-        collection: 'leads',
-        index: 'contactEmail_1',
-        reason:
-          'no query filters on it: the list search is a case-insensitive regex $or that no index serves',
-      },
-      {
-        collection: 'leads',
-        index: 'onePageBrochure_-1_createdAt_-1',
-        reason:
-          'every lead list is scoped to a studio and answered by the tenantId compound index; no unscoped list is run',
-      },
-      {
-        collection: 'audits',
-        index: 'status_1',
-        reason: 'no query filters on status alone: every audit read names a lead or a business too',
-      },
-      { collection: 'mvpprojects', index: 'auditId_1', reason: 'no query filters on auditId' },
-      {
-        collection: 'emailcampaigns',
-        index: 'status_1',
-        reason: 'no query filters on status alone: the sweeps and repairs read by lead',
-      },
-      {
-        collection: 'emailcampaigns',
-        index: 'recipientEmail_1',
-        reason: 'no query filters on the recipient',
-      },
-      ...[
-        'leadId_1',
-        'campaignId_1',
-        'mvpProjectId_1',
-        'trackingToken_1',
-        'eventType_1',
-        'timestamp_1',
-        'trackingToken_1_eventType_1',
-        'leadId_1_timestamp_-1',
-      ].map((index) => ({
-        collection: 'analyticsevents',
-        index,
-        reason: 'events are only written (tracking, the audit workers); nothing reads them yet',
-      })),
-      {
-        collection: 'contactrights',
-        index: 'businessId_1_expiresAt_-1',
-        reason:
-          'every read of a right is scoped to a studio (tenantId first) or goes by lead; no unscoped lookup by business is run',
-      },
-      { collection: 'lots', index: 'auditId_1', reason: 'no query filters on auditId' },
-      {
         collection: 'lotreservations',
         index: 'lotId_1',
         reason:
           'unique while PENDING, a constraint proven by "of five simultaneous reservations exactly one wins" (lot purchase, REV-234); the code never looks a reservation up by lot',
-      },
-      {
-        collection: 'ledgerentries',
-        index: 'tenantId_1_createdAt_-1',
-        reason: 'the studio ledger repository (scope.ledger) has no reader yet',
-      },
-      {
-        collection: 'ledgerentries',
-        index: 'reservationId_1_createdAt_1',
-        reason: 'no query lists the entries of a reservation yet',
       },
       {
         collection: 'ledgerentries',
@@ -9878,25 +9862,6 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         index: 'refund_attempt_once',
         reason:
           'unique constraint, proven by "writes each attempt once"; the retry lists read by { reservationId } and sort in memory, never by attempt',
-      },
-      {
-        collection: 'platformemails',
-        index: 'createdAt_-1',
-        reason:
-          'the outbox list sorts on { createdAt: -1, _id: -1 }; the _id tiebreak is not in the index, so the planner scans the collection and sorts in memory (an admin-only list of a few hundred rows): see report',
-        probe: {
-          model: PlatformEmail,
-          filter: {},
-          sort: { createdAt: -1, _id: -1 },
-          limit: 20,
-          source:
-            'listPlatformEmails: PlatformEmail.find({}).sort({ createdAt: -1, _id: -1 }) (owner-requests.ts)',
-        },
-      },
-      {
-        collection: 'rightrefunds',
-        index: 'tenantId_1_createdAt_-1',
-        reason: 'no studio-facing list of refunds exists yet',
       },
     ];
 

@@ -28,7 +28,6 @@ const MvpProjectSchema = new Schema<IMvpProjectDocument>(
       type: Schema.Types.ObjectId,
       ref: 'Audit',
       required: true,
-      index: true,
     },
     previewSlug: {
       type: String,

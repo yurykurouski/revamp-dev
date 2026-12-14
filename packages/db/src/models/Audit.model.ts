@@ -59,7 +59,6 @@ const AuditSchema = new Schema<IAuditDocument>(
       type: String,
       enum: ['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'] as AuditStatus[],
       default: 'QUEUED',
-      index: true,
     },
     scores: {
       total: { type: Number, min: 0, max: 100, default: 0 },

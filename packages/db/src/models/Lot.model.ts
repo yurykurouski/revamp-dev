@@ -114,7 +114,6 @@ LotSchema.index({ businessId: 1 }, { unique: true, partialFilterExpression: { li
 LotSchema.index({ status: 1, niche: 1, city: 1, band: 1 });
 // The masked listing matches OPEN lots by release time (REV-233)
 LotSchema.index({ status: 1, releaseAt: -1 });
-LotSchema.index({ auditId: 1 });
 
 export const Lot: Model<ILotDocument> =
   (mongoose.models.Lot as Model<ILotDocument>) || mongoose.model<ILotDocument>('Lot', LotSchema);

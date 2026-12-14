@@ -38,8 +38,9 @@ const PlatformEmailSchema = new Schema<IPlatformEmailDocument>(
   { timestamps: { createdAt: true, updatedAt: false } },
 );
 
-// The admin outbox, newest first
-PlatformEmailSchema.index({ createdAt: -1 });
+// The admin outbox, newest first: the list sorts on createdAt then _id (a stable page order), so the index has both keys
+// and no SORT stage is needed (REV-285)
+PlatformEmailSchema.index({ createdAt: -1, _id: -1 });
 
 export const PlatformEmail: Model<IPlatformEmailDocument> =
   (mongoose.models.PlatformEmail as Model<IPlatformEmailDocument>) ||
