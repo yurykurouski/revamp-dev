@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { SchemaMigration } from './models/schema-migration.js';
 import { PlatformEmail } from './models/PlatformEmail.model.js';
+import { declaredIndexNames, readIndexDrift } from './index-drift.js';
 
 /**
  * REV-276: ordered, recorded schema migrations that CD runs before it switches to a new release
@@ -23,6 +24,97 @@ export interface MigrationRunResult {
   applied: { id: string; note: string }[];
 }
 
+/**
+ * REV-285: indexes no query reads (the release before stopped declaring them), by collection. Only a registry
+ * migration drops them, never a model change: Mongoose's autoIndex never drops, and the old release still serves
+ * while the new one migrates.
+ */
+export const UNREAD_INDEXES: Record<string, string[]> = {
+  analyticsevents: [
+    'leadId_1',
+    'campaignId_1',
+    'mvpProjectId_1',
+    'trackingToken_1',
+    'eventType_1',
+    'timestamp_1',
+    'trackingToken_1_eventType_1',
+    'leadId_1_timestamp_-1',
+  ],
+  leads: ['niche_1', 'contactEmail_1', 'onePageBrochure_-1_createdAt_-1'],
+  audits: ['status_1'],
+  mvpprojects: ['auditId_1'],
+  emailcampaigns: ['status_1', 'recipientEmail_1'],
+  contactrights: ['businessId_1_expiresAt_-1'],
+  lots: ['auditId_1'],
+  ledgerentries: ['tenantId_1_createdAt_-1'],
+  rightrefunds: ['tenantId_1_createdAt_-1'],
+  platformemails: ['createdAt_-1'],
+};
+
+const NOTE_LIMIT = 1500;
+const errorCode = (error: unknown): unknown =>
+  typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+
+/** Joins names for the one-line note, cutting the list with "+k more" so the whole note stays under `max` */
+function listNames(names: string[], max: number): string {
+  let out = '';
+  for (let i = 0; i < names.length; i++) {
+    const next = out ? `${out}, ${names[i]}` : names[i]!;
+    const rest = names.length - i - 1;
+    if (next.length > max && i > 0) return `${out}, +${names.length - i} more`;
+    out = next;
+    if (rest === 0) return out;
+  }
+  return out;
+}
+
+/**
+ * Drops the listed indexes by name and returns the one-line note. Refuses, before dropping anything, a name that a
+ * registered model still declares (never drop a declared index). A missing index or collection counts as done.
+ */
+export async function dropUnreadIndexes(
+  list: Record<string, string[]> = UNREAD_INDEXES,
+): Promise<string> {
+  const declared = declaredIndexNames();
+  const stillDeclared = Object.entries(list).flatMap(([collection, names]) =>
+    names
+      .filter((name) => declared.get(collection)?.has(name))
+      .map((name) => `${collection}.${name}`),
+  );
+  if (stillDeclared.length > 0) {
+    throw new Error(`Refusing to drop declared indexes: ${stillDeclared.join(', ')}`);
+  }
+
+  const dropped: string[] = [];
+  let absent = 0;
+  for (const [collection, names] of Object.entries(list)) {
+    for (const name of names) {
+      try {
+        await mongoose.connection.collection(collection).dropIndex(name);
+        dropped.push(`${collection}.${name}`);
+      } catch (error) {
+        // 27 IndexNotFound, 26 NamespaceNotFound: nothing to drop
+        if (errorCode(error) !== 27 && errorCode(error) !== 26) throw error;
+        absent++;
+      }
+    }
+  }
+
+  const drift = (await readIndexDrift()).filter((d) => d.extra.length > 0 || d.missing.length > 0);
+  const flat = (pick: 'extra' | 'missing') =>
+    drift.flatMap((d) => d[pick].map((name) => `${d.collection}.${name}`));
+  const extra = flat('extra');
+  const missing = flat('missing');
+  const head = `dropped ${dropped.length}${dropped.length ? ` (${listNames(dropped, 600)})` : ''}; already absent ${absent}`;
+  if (drift.length === 0) return `${head}; indexes match the models`;
+  const parts = [
+    extra.length ? `extra: ${listNames(extra, 300)}` : '',
+    missing.length ? `missing: ${listNames(missing, 300)}` : '',
+  ].filter(Boolean);
+  const note = `${head}; ${parts.join('; ')}`;
+  return note.length > NOTE_LIMIT ? `${note.slice(0, NOTE_LIMIT - 3)}...` : note;
+}
+
 export const MIGRATIONS: Migration[] = [
   {
     id: '2026-12-13-create-indexes',
@@ -42,6 +134,12 @@ export const MIGRATIONS: Migration[] = [
       await PlatformEmail.createIndexes();
       return 'platformemails index createdAt_-1__id_-1 checked';
     },
+  },
+  {
+    id: '2026-12-15-drop-unread-indexes',
+    description:
+      'Drop the 20 indexes no query reads, which the previous release stopped declaring, and report drift from the models (REV-285)',
+    up: () => dropUnreadIndexes(),
   },
 ];
 
