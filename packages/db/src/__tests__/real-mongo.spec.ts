@@ -9352,8 +9352,6 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       const events = Array.from({ length: 200 }, (_, i) => ({
         tenantId: pick(tenants, i),
         leadId: pick(leadIds, i),
-        campaignId: pick(reservationIds, i),
-        mvpProjectId: pick(reservationIds, i + 7),
         trackingToken: `token-${i % 150}`,
         eventType: pick(['EMAIL_OPEN', 'LINK_CLICK'], i),
         timestamp: at(i % 100),
@@ -9701,21 +9699,6 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         memorySort: true,
         source:
           'refundingWithEntries: LedgerEntry.find({ reservationId: { $in }, type: { $in } }).sort({ createdAt: 1, _id: 1 }) (refund-retries.ts)',
-      },
-      // analyticsevents: the demo seed's --reset removes a demo lead's tracking hits (seed-demo.ts, local databases only)
-      {
-        model: AnalyticsEvent,
-        filter: {
-          $or: [
-            { _id: { $in: leadIds.slice(0, 5) } },
-            { leadId: { $in: leadIds.slice(0, 10) } },
-            { campaignId: { $in: reservationIds.slice(0, 10) } },
-            { mvpProjectId: { $in: reservationIds.slice(10, 20) } },
-          ],
-        },
-        index: ['leadId_1', 'campaignId_1', 'mvpProjectId_1'],
-        source:
-          'seedDemoDataset reset: AnalyticsEvent.deleteMany({ $or: [{ _id }, { leadId }, { campaignId }, { mvpProjectId }] }) (seed-demo.ts)',
       },
       // platformemails
       {

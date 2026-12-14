@@ -25,17 +25,14 @@ const AnalyticsEventSchema = new Schema<IAnalyticsEventDocument>(
     leadId: {
       type: Schema.Types.ObjectId,
       ref: 'Lead',
-      index: true,
     },
     campaignId: {
       type: Schema.Types.ObjectId,
       ref: 'EmailCampaign',
-      index: true,
     },
     mvpProjectId: {
       type: Schema.Types.ObjectId,
       ref: 'MvpProject',
-      index: true,
     },
     trackingToken: {
       type: String,
@@ -96,8 +93,8 @@ const AnalyticsEventSchema = new Schema<IAnalyticsEventDocument>(
   },
 );
 
-// REV-285: events are only written, so only the keys the demo seed's --reset filters on (leadId, campaignId,
-// mvpProjectId) and the tenant migration's (tenantId) are indexed; a screen that reads events adds the compound it needs
+// REV-285: events are only written, so only `tenantId` (the tenant migration's count) is indexed; a screen that reads
+// events adds the compound it needs
 
 export const AnalyticsEvent: Model<IAnalyticsEventDocument> =
   mongoose.models['AnalyticsEvent'] ||

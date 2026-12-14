@@ -154,6 +154,7 @@ export async function seedDemoDataset(
             { campaignId: { $in: ids.emailCampaigns } },
             { mvpProjectId: { $in: ids.mvpProjects } },
           );
+        // Runs without an index on analyticsevents' leadId, campaignId and mvpProjectId on purpose (REV-285, local databases only)
         await model.deleteMany({ $or: owned }, { session });
         if (name === 'businesses') {
           // Businesses of the demo domains made by the backfill, unless a lead outside the seed points at them
