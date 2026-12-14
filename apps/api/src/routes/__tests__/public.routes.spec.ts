@@ -296,6 +296,22 @@ describe('POST /public/checks (REV-254)', () => {
     expect(statuses).toEqual([201, 201, 201, 429]);
   });
 
+  it('counts the registrable domain (REV-261): subdomains share one budget, another registrable domain keeps its own', async () => {
+    await platformAudit();
+    const verifyCaptcha = vi.fn().mockResolvedValue(undefined);
+    const server = await serve({ verifyCaptcha, domainLimit: 2, ipLimit: 100 });
+    const post = (url: string) => request(server).post('/public/checks').send(body({ url }));
+    expect((await post('https://a.clinic-rev261.com')).status).toBe(201);
+    expect((await post('https://b.clinic-rev261.com')).status).toBe(201);
+    const blocked = await post('https://c.clinic-rev261.com');
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('RATE_LIMITED');
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    // The limiter runs after the captcha, as before
+    expect(verifyCaptcha).toHaveBeenCalledTimes(3);
+    expect((await post('https://other-rev261.co.uk')).status).toBe(201);
+  });
+
   it('answers 503 AUDIT_QUEUE_UNAVAILABLE and writes no request when the audit queue is down', async () => {
     vi.mocked(requestPlatformAudit).mockRejectedValue(
       new AppError(503, 'AUDIT_QUEUE_UNAVAILABLE', 'The audit could not be queued; try again'),
