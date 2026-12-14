@@ -19,6 +19,7 @@ export * from './models/OwnerRequest.model.js';
 export * from './models/RightRefund.model.js';
 export * from './models/PlatformEmail.model.js';
 export * from './models/schema-migration.js';
+export * from './index-drift.js';
 export * from './migrations.js';
 
 export * from './password.js';

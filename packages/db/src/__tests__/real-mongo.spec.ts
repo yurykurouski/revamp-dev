@@ -4,6 +4,7 @@ import mongoose, { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkLeadChildIndexes, migrateLeadChildren } from '../lead-children-migration.js';
 import { retryOnDuplicateKey } from '../retry-duplicate-key.js';
+import { keyName, readIndexDrift } from '../index-drift.js';
 import { EmailCampaign } from '../models/EmailCampaign.model.js';
 import { MvpProject } from '../models/MvpProject.model.js';
 import { Lead } from '../models/Lead.model.js';
@@ -148,7 +149,13 @@ import {
 import { findOwnerRequestByWithdrawToken, withdrawOwnerConsent } from '../owner-withdrawal.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { MODELS } from '../data-dictionary.js';
-import { MIGRATIONS, runMigrations, type Migration } from '../migrations.js';
+import {
+  MIGRATIONS,
+  UNREAD_INDEXES,
+  dropUnreadIndexes,
+  runMigrations,
+  type Migration,
+} from '../migrations.js';
 import { SchemaMigration } from '../models/schema-migration.js';
 import { skippedDemoLeadFilter, stalledAuditedLeadFilter } from '../stalled-lead-recovery.js';
 
@@ -9082,6 +9089,92 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await entry!.up();
       expect(await names()).toContain('createdAt_-1__id_-1');
     }, 30_000);
+
+    // REV-285 PR B: the 20 indexes no query reads (the previous release stopped declaring them)
+    const OLD_INDEXES: [string, Record<string, 1 | -1>][] = [
+      ['analyticsevents', { leadId: 1 }],
+      ['analyticsevents', { campaignId: 1 }],
+      ['analyticsevents', { mvpProjectId: 1 }],
+      ['analyticsevents', { trackingToken: 1 }],
+      ['analyticsevents', { eventType: 1 }],
+      ['analyticsevents', { timestamp: 1 }],
+      ['analyticsevents', { trackingToken: 1, eventType: 1 }],
+      ['analyticsevents', { leadId: 1, timestamp: -1 }],
+      ['leads', { niche: 1 }],
+      ['leads', { contactEmail: 1 }],
+      ['leads', { onePageBrochure: -1, createdAt: -1 }],
+      ['audits', { status: 1 }],
+      ['mvpprojects', { auditId: 1 }],
+      ['emailcampaigns', { status: 1 }],
+      ['emailcampaigns', { recipientEmail: 1 }],
+      ['contactrights', { businessId: 1, expiresAt: -1 }],
+      ['lots', { auditId: 1 }],
+      ['ledgerentries', { tenantId: 1, createdAt: -1 }],
+      ['rightrefunds', { tenantId: 1, createdAt: -1 }],
+      ['platformemails', { createdAt: -1 }],
+    ];
+    const indexNames = async (collection: string) =>
+      (await mongoose.connection.collection(collection).indexes()).map((i) => i.name);
+    const dropEntry = () => {
+      const entry = MIGRATIONS.find((m) => m.id === '2026-12-15-drop-unread-indexes');
+      expect(entry).toBeDefined();
+      return entry!;
+    };
+    const buildDeclared = async () => {
+      for (const name of mongoose.modelNames()) {
+        const model = mongoose.model(name);
+        await model.createCollection().catch(() => undefined);
+        await model.createIndexes();
+      }
+    };
+
+    it('2026-12-15-drop-unread-indexes drops the 20 unread indexes, keeps every declared one and reports no drift', async () => {
+      await buildDeclared();
+      for (const [collection, key] of OLD_INDEXES) {
+        await mongoose.connection.collection(collection).createIndex(key);
+      }
+      const old = OLD_INDEXES.map(([collection, key]) => [collection, keyName(key)] as const);
+      for (const [collection, name] of old) expect(await indexNames(collection)).toContain(name);
+
+      const note = await dropEntry().up();
+      for (const [collection, name] of old)
+        expect(await indexNames(collection)).not.toContain(name);
+      for (const drift of await readIndexDrift()) {
+        expect(drift).toEqual({ collection: drift.collection, extra: [], missing: [] });
+      }
+      expect(note).toContain('dropped 20');
+      expect(note).toContain('indexes match the models');
+      expect(note).not.toContain('\n');
+      expect(note.length).toBeLessThanOrEqual(1500);
+      console.info(`drop note: ${note}`);
+
+      const again = await dropEntry().up();
+      expect(again).toContain('dropped 0');
+      expect(again).toContain('already absent 20');
+      expect(again).toContain('indexes match the models');
+    }, 60_000);
+
+    it('the drop migration does not throw when the collections do not exist', async () => {
+      const db = mongoose.connection.db!;
+      for (const [collection] of OLD_INDEXES) {
+        await db.dropCollection(collection).catch(() => undefined);
+      }
+      const note = await dropEntry().up();
+      expect(note).toContain('dropped 0');
+      expect(note).toContain('already absent 20');
+      expect(note).toContain('missing:');
+      await buildDeclared();
+    }, 60_000);
+
+    it('the drop refuses a name a model still declares and drops nothing', async () => {
+      await buildDeclared();
+      expect(await indexNames('leads')).toContain('tenantId_1_status_1');
+      await expect(
+        dropUnreadIndexes({ leads: ['niche_1', 'tenantId_1_status_1'] }),
+      ).rejects.toThrow(/leads\.tenantId_1_status_1/);
+      expect(await indexNames('leads')).toContain('tenantId_1_status_1');
+      expect(Object.values(UNREAD_INDEXES).flat()).toHaveLength(20);
+    }, 60_000);
   });
   // REV-180: every index the models declare is either the winning plan of a query the code runs, or listed with the reason it is not
   describe('index plans (REV-180)', () => {
