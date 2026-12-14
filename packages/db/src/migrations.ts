@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { SchemaMigration } from './models/schema-migration.js';
+import { PlatformEmail } from './models/PlatformEmail.model.js';
 
 /**
  * REV-276: ordered, recorded schema migrations that CD runs before it switches to a new release
@@ -31,6 +32,15 @@ export const MIGRATIONS: Migration[] = [
       const names = mongoose.modelNames();
       for (const name of names) await mongoose.model(name).createIndexes();
       return `indexes checked for ${names.length} models`;
+    },
+  },
+  {
+    id: '2026-12-14-platform-email-outbox-index',
+    description:
+      'Build the outbox sort index { createdAt: -1, _id: -1 } before the release that lists on it (REV-285)',
+    up: async () => {
+      await PlatformEmail.createIndexes();
+      return 'platformemails index createdAt_-1__id_-1 checked';
     },
   },
 ];

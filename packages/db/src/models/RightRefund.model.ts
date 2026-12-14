@@ -82,7 +82,6 @@ RightRefundSchema.index({ rightId: 1 }, { unique: true });
 RightRefundSchema.index({ refundId: 1 }, { unique: true, sparse: true });
 // The workers' sweep of rows left PENDING
 RightRefundSchema.index({ status: 1, updatedAt: 1 });
-RightRefundSchema.index({ tenantId: 1, createdAt: -1 });
 
 export const RightRefund: Model<IRightRefundDocument> =
   (mongoose.models.RightRefund as Model<IRightRefundDocument>) ||

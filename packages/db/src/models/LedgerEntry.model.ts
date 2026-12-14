@@ -71,7 +71,6 @@ LedgerEntrySchema.pre('save', function () {
   if (!this.isNew) throw new LedgerAppendOnlyError('save of an existing entry');
 });
 
-LedgerEntrySchema.index({ tenantId: 1, createdAt: -1 });
 LedgerEntrySchema.index({ reservationId: 1, createdAt: 1 });
 LedgerEntrySchema.index({ stripeEventId: 1 }, { unique: true, sparse: true });
 // A reservation has one PaymentIntent: its creation, success and refund are written once (a retried job writes nothing twice)

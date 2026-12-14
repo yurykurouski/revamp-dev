@@ -41,7 +41,6 @@ const ContactRightSchema = new Schema<IContactRightDocument>(
 
 ContactRightSchema.index({ tenantId: 1, businessId: 1, expiresAt: -1 });
 ContactRightSchema.index({ leadId: 1 });
-ContactRightSchema.index({ businessId: 1, expiresAt: -1 });
 
 export const ContactRight: Model<IContactRightDocument> =
   (mongoose.models.ContactRight as Model<IContactRightDocument>) ||

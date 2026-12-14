@@ -75,7 +75,6 @@ const LeadSchema = new Schema<ILeadDocument>(
         'other',
       ] as NicheType[],
       default: 'other',
-      index: true,
     },
     city: {
       type: String,
@@ -87,7 +86,6 @@ const LeadSchema = new Schema<ILeadDocument>(
       type: String,
       trim: true,
       lowercase: true,
-      index: true,
     },
     contactPhone: {
       type: String,
@@ -191,10 +189,8 @@ const LeadSchema = new Schema<ILeadDocument>(
   },
 );
 
-// Default list order (REV-38): one-page brochure sites first, newest first within each group
-LeadSchema.index({ onePageBrochure: -1, createdAt: -1 });
-
-// A studio sees only its own leads (REV-209): its list in the default order, and its status filter
+// A studio sees only its own leads (REV-209): its list in the default order (REV-38: one-page brochure sites first,
+// newest first within each group), and its status filter. Every list is scoped, so there is no unscoped list index
 LeadSchema.index({ tenantId: 1, onePageBrochure: -1, createdAt: -1 });
 LeadSchema.index({ tenantId: 1, status: 1 });
 

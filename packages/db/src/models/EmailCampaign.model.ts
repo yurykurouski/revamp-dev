@@ -98,7 +98,6 @@ const EmailCampaignSchema = new Schema<IEmailCampaignDocument>(
         'UNSUBSCRIBED',
       ] as EmailCampaignStatus[],
       default: 'DRAFT',
-      index: true,
     },
     senderEmail: {
       type: String,
@@ -113,7 +112,6 @@ const EmailCampaignSchema = new Schema<IEmailCampaignDocument>(
       required: [true, 'Recipient email is required'],
       trim: true,
       lowercase: true,
-      index: true,
     },
     subject: {
       type: String,

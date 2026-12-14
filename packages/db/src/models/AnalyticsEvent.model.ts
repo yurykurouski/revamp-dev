@@ -25,22 +25,18 @@ const AnalyticsEventSchema = new Schema<IAnalyticsEventDocument>(
     leadId: {
       type: Schema.Types.ObjectId,
       ref: 'Lead',
-      index: true,
     },
     campaignId: {
       type: Schema.Types.ObjectId,
       ref: 'EmailCampaign',
-      index: true,
     },
     mvpProjectId: {
       type: Schema.Types.ObjectId,
       ref: 'MvpProject',
-      index: true,
     },
     trackingToken: {
       type: String,
       trim: true,
-      index: true,
     },
     eventType: {
       type: String,
@@ -56,7 +52,6 @@ const AnalyticsEventSchema = new Schema<IAnalyticsEventDocument>(
         'unsubscribe',
       ] as AnalyticsEventType[],
       required: [true, 'Event type is required'],
-      index: true,
     },
     dwellTimeSeconds: {
       type: Number,
@@ -83,7 +78,6 @@ const AnalyticsEventSchema = new Schema<IAnalyticsEventDocument>(
     timestamp: {
       type: Date,
       default: Date.now,
-      index: true,
     },
   },
   {
@@ -99,8 +93,8 @@ const AnalyticsEventSchema = new Schema<IAnalyticsEventDocument>(
   },
 );
 
-AnalyticsEventSchema.index({ trackingToken: 1, eventType: 1 });
-AnalyticsEventSchema.index({ leadId: 1, timestamp: -1 });
+// REV-285: events are only written, so only `tenantId` (the tenant migration's count) is indexed; a screen that reads
+// events adds the compound it needs
 
 export const AnalyticsEvent: Model<IAnalyticsEventDocument> =
   mongoose.models['AnalyticsEvent'] ||
