@@ -16,6 +16,8 @@ export interface LedgerEntryInput {
   refundId?: string;
   stripeEventId?: string;
   reason?: string;
+  /** REV-241: 1 to 3, only on the entries of a retried full refund */
+  attempt?: number;
 }
 
 export type AppendLedgerResult =

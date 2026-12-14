@@ -4,7 +4,9 @@ import {
   expireLotReservation,
   markReservationInvalid,
   createdRightRefundsToCheck,
+  listRefundsToRetry,
   pendingRightRefundsToRequeue,
+  REFUND_RETRY_LIMIT,
   type DeriveFromAudit,
 } from '@revamp/db';
 import type {
@@ -369,6 +371,33 @@ export async function sweepStuckRefunds(
   return summary;
 }
 
+/**
+ * Sweep (e), REV-241: a REFUNDING reservation whose refund Stripe reported failed over an hour ago, with fewer than three
+ * retries made, is refunded again with the key `refund-<id>-<attempt>`; an attempt Stripe cannot answer (a transient error)
+ * is thrown, logged and tried again next sweep with the same key. The third refused retry is logged as exhausted: from then
+ * on only the admin's list (`GET /admin/refunds/failed`) shows it. Counts the reservations Stripe was called for.
+ */
+export async function sweepFailedRefunds(
+  now: Date = new Date(),
+): Promise<{ refundsReattempted: number }> {
+  const summary = { refundsReattempted: 0 };
+  for (const { reservationId, paymentIntentId, attempt } of await listRefundsToRetry(now)) {
+    try {
+      const outcome = await refundPaymentIntent(paymentIntentId, reservationId, { attempt });
+      if (outcome !== 'not_configured') summary.refundsReattempted++;
+      if (outcome === 'failed' && attempt >= REFUND_RETRY_LIMIT)
+        console.error(
+          `[Purchase] refund of reservation ${reservationId} exhausted after ${REFUND_RETRY_LIMIT} retries`,
+        );
+    } catch (error) {
+      console.error(
+        `[LotReservationWorker] Sweep could not retry the refund of reservation ${reservationId}: ${errorText(error)}`,
+      );
+    }
+  }
+  return summary;
+}
+
 /** Sweep (c), REV-258: a partial refund row left PENDING for over two minutes (the API's enqueue failed, or the job ran out of attempts) is queued again; a live job is kept */
 export async function sweepPendingPartialRefunds(
   now: Date = new Date(),
@@ -416,6 +445,7 @@ type WorkerResult =
       requeued: number;
       reverified: number;
       refundsRetried: number;
+      refundsReattempted: number;
       partialRefundsQueued: number;
       partialRefundsChecked: number;
     };
@@ -455,6 +485,12 @@ export const createLotReservationWorker = (): Worker => {
           console.error(`[LotReservationWorker] The refund sweep failed: ${errorText(error)}`);
           return { refundsRetried: 0 };
         });
+        const retrySweep = await sweepFailedRefunds().catch((error: unknown) => {
+          console.error(
+            `[LotReservationWorker] The refund retry sweep failed: ${errorText(error)}`,
+          );
+          return { refundsReattempted: 0 };
+        });
         const partialSweep = await sweepPendingPartialRefunds().catch((error: unknown) => {
           console.error(
             `[LotReservationWorker] The partial refund sweep failed: ${errorText(error)}`,
@@ -472,6 +508,7 @@ export const createLotReservationWorker = (): Worker => {
           ...expiry,
           ...paidSweep,
           ...refundSweep,
+          ...retrySweep,
           ...partialSweep,
           ...createdSweep,
         };

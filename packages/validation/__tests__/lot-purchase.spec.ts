@@ -53,8 +53,9 @@ describe('reservation status table', () => {
 });
 
 describe('ledger entry types', () => {
-  it('lists the eleven events', () => {
-    expect(LEDGER_ENTRY_TYPES).toHaveLength(11);
+  it('lists the twelve events', () => {
+    expect(LEDGER_ENTRY_TYPES).toHaveLength(12);
+    expect(LEDGER_ENTRY_TYPES).toContain('REFUND_RETRY_CREATED');
     expect(LEDGER_ENTRY_TYPES).toContain('BUSINESS_INVALID');
   });
 });

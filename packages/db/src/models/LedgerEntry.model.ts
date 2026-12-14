@@ -17,6 +17,8 @@ export interface ILedgerEntryDocument extends Document {
   /** Stripe's event id: a replayed event writes nothing (unique) */
   stripeEventId?: string;
   reason?: string;
+  /** REV-241: the retry number (1 to 3) of a full refund: on `REFUND_RETRY_CREATED`, and on the `REFUND_FAILED` a refused retry writes */
+  attempt?: number;
   createdAt: Date;
 }
 
@@ -40,6 +42,7 @@ const LedgerEntrySchema = new Schema<ILedgerEntryDocument>(
     refundId: { type: String },
     stripeEventId: { type: String },
     reason: { type: String, maxlength: 300 },
+    attempt: { type: Number, min: 1, max: 3, validate: Number.isInteger },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
@@ -101,6 +104,20 @@ LedgerEntrySchema.index(
       type: {
         $in: ['PARTIAL_REFUND_CREATED', 'PARTIAL_REFUND_SUCCEEDED', 'PARTIAL_REFUND_FAILED'],
       },
+    },
+  },
+);
+
+// REV-241: each retry of a failed full refund, once. A third index (the first cannot change once it exists): the key adds
+// `attempt`, and the filter keeps out the webhook's `REFUND_FAILED` (one per Stripe event, it carries no `attempt`)
+LedgerEntrySchema.index(
+  { reservationId: 1, type: 1, attempt: 1 },
+  {
+    name: 'refund_attempt_once',
+    unique: true,
+    partialFilterExpression: {
+      type: { $in: ['REFUND_RETRY_CREATED', 'REFUND_FAILED'] },
+      attempt: { $exists: true },
     },
   },
 );

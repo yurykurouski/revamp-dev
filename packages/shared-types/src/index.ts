@@ -2053,6 +2053,8 @@ export const LEDGER_ENTRY_TYPES = [
   'REFUND_SUCCEEDED',
   /** Stripe reported the refund failed or canceled; the reservation stays REFUNDING */
   'REFUND_FAILED',
+  /** REV-241: a retry of a failed full refund; `attempt` is 1 to 3 and each is written once per reservation */
+  'REFUND_RETRY_CREATED',
   /** REV-235: the re-check found the business invalid; one per reservation */
   'BUSINESS_INVALID',
   /** REV-258: the unused part of a purchased right that ended early; one of each per reservation */

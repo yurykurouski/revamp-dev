@@ -1048,6 +1048,8 @@ const NO_TENANT_DATA = [
   // REV-237: platform scans; admin only, they touch platform-owned records
   'POST /admin/scans',
   'GET /admin/scans',
+  // REV-241: failed full refunds across studios, ids and amounts only; admin only
+  'GET /admin/refunds/failed',
   // REV-239: a synthetic simulation, no stored record at all; admin only
   'POST /admin/simulations',
 ];
