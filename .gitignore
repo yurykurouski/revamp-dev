@@ -56,3 +56,6 @@ backups/
 
 # REV-273: CI test and lint reports
 reports/
+
+# REV-213: Playwright report and traces of npm run test:e2e (reports/ is already ignored; kept explicit)
+reports/playwright/

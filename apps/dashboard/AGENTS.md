@@ -12,6 +12,10 @@ Read this when you change the operator dashboard (React, MUI, Zustand, React Que
 * MVP previews are embedded only through `<iframe sandbox="allow-scripts allow-same-origin">` (root §3.2.3). The one other frame is the simulated email in `OutboxDialog` (REV-221): `sandbox=""` (no permissions), a `srcDoc` with a CSP that loads nothing (`outboxSrcDoc`, `utils/outboxFrame.ts`) and `<base target="_blank">`, so the open pixel never loads and viewing it is never an open or a click; keep it that way.
 * How the dashboard shows standards results (the MVP's `https` in orange and never fixed or lost; `metaDescription` / `singleH1` as not checked on audits before REV-118) is defined with the standards checks in [apps/workers/AGENTS.md](../workers/AGENTS.md).
 
+## Browser e2e specs (REV-213)
+
+* The Playwright specs in `e2e/*.e2e.ts` (`npm run test:e2e`) find the sign-in form, the queue and the review by role and visible English text and by `data-testid` (`read-only-notice`, `prototype-card`). Renaming a button, a tab, a heading, an English string in `en.ts` or one of those test ids changes what they find, so change it together with the spec that reads it (`e2e/lead-review.e2e.ts`, `e2e/viewer-read-only.e2e.ts`). A new `data-testid` is added only when no role and name identifies the element.
+
 ## Lead statuses in the UI
 
 * The dashboard maps each status to a Kanban column (`LEAD_STATUS_STAGE`) and a review-queue bucket (`LEAD_STATUS_BUCKET`: Needs you, In progress, Outreach, Closed) in `apps/dashboard/src/utils/leadStages.ts`; a new status must get a column, a bucket, a chip color and a label in all five locales.

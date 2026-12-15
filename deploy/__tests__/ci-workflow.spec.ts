@@ -76,6 +76,7 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(wf.jobs.checks?.name).toBe('Audit, format, lint, typecheck');
     expect(wf.jobs.test?.name).toBe('Test');
     expect(wf.jobs.build?.name).toBe('Build');
+    expect(wf.jobs.e2e?.name).toBe('E2E');
   });
 
   it('checks: install, audit (REV-262), format check (REV-272), build:packages, typecheck, lint (REV-273: writes the JSON report and is summarized), in that order', () => {
@@ -157,10 +158,47 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(wf.jobs.test!.env?.['MONGOMS_DISABLE_POSTINSTALL']).toBeUndefined();
   });
 
+  it('e2e: the browser specs run in their own job that Gates waits for, with Redis on the image data-services.yml pins and the report kept on failure (REV-213)', () => {
+    const { wf } = readWorkflow();
+    const job = wf.jobs.e2e as Job & {
+      services?: Record<string, { image: string; ports?: string[] }>;
+    };
+    expect(job.if).toBeUndefined();
+    expect(job.needs).toBeUndefined();
+    expect(job.permissions).toBeUndefined();
+    expect(
+      runs(job).filter((r) => r.startsWith('npm ') || r.includes('playwright install')),
+    ).toEqual([
+      'npm ci',
+      'npx playwright install --with-deps chromium',
+      'npm run build:packages',
+      'npm run test:e2e',
+    ]);
+    // The MongoDB binary comes from the same cache as the Test job's
+    expect(job.env?.['MONGOMS_DOWNLOAD_DIR']).toBe(wf.jobs.test!.env?.['MONGOMS_DOWNLOAD_DIR']);
+    expect(JSON.stringify(job.steps)).toContain('mongodb-7.0.14-');
+    // Redis: a service container on the pinned image of docker/compose/data-services.yml, published where the specs look
+    const dataServices = parse(
+      fs.readFileSync(path.join(rootDir, 'docker/compose/data-services.yml'), 'utf-8'),
+    ) as { services: Record<string, { image: string }> };
+    expect(job.services?.['redis']?.image).toBe(dataServices.services['redis']!.image);
+    expect(job.services?.['redis']?.ports).toContain('6379:6379');
+    // The report and traces are uploaded when the specs fail
+    const upload = job.steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'))!;
+    expect(upload.if).toBe('failure()');
+    expect(upload.with?.name).toBe('playwright-report');
+    expect(upload.with?.path).toBe('reports/playwright/');
+    // The orchestrator, the specs and the config are the files the job runs
+    expect(rootScripts()['test:e2e']).toBe('tsx scripts/e2e.ts');
+    for (const file of ['scripts/e2e.ts', 'e2e/playwright.config.ts']) {
+      expect(fs.existsSync(path.join(rootDir, file)), file).toBe(true);
+    }
+  });
+
   it('collects the results in the Gates job with if: always(), so a failed job fails it instead of skipping it (REV-274)', () => {
     const { wf } = readWorkflow();
     const gates = wf.jobs.gates!;
-    expect(gates.needs).toEqual(['checks', 'test', 'build']);
+    expect(gates.needs).toEqual(['checks', 'test', 'build', 'e2e']);
     expect(gates.if).toBe('always()');
     expect(gates.permissions).toBeUndefined();
     expect(gates['timeout-minutes']).toBeLessThanOrEqual(5);
