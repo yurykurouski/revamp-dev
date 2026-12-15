@@ -6,6 +6,7 @@ import AccessibilityNewIcon from '@mui/icons-material/AccessibilityNew';
 import SmartphoneIcon from '@mui/icons-material/Smartphone';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
+import { COARSE_POINTER, TOUCH_TARGET } from '../../theme/theme.js';
 import { useTranslation } from 'react-i18next';
 import { AUDIT_MEASUREMENTS } from '@revamp/shared-types';
 import type { IAuditDetail, IMvpProjectDetail } from '../../api/client.js';
@@ -108,7 +109,8 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
       sx={{
         display: 'grid',
         gridTemplateColumns: {
-          xs: '1fr',
+          // minmax(0, ...): a bare 1fr track cannot shrink below its content and ran past a phone's card (REV-214)
+          xs: 'minmax(0, 1fr)',
           [AUDIT_ROW_BREAKPOINT]: `minmax(0, 1fr) ${AUDIT_FINDINGS_WIDTH}px`,
         },
         gap: 3,
@@ -144,16 +146,24 @@ export const AuditStep: React.FC<AuditStepProps> = ({ audit, mvp, isLoading, err
               {isFullPage ? t('inspector.fullPage') : t('inspector.firstScreen')}
             </Typography>
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box
+            sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', minWidth: 0 }}
+          >
             <Tabs
               value={device}
               onChange={(_e, value: ScreenshotDevice) => setDevice(value)}
+              // Scrolls rather than running past the card on a phone (REV-214)
+              variant="scrollable"
+              scrollButtons={false}
               sx={{
                 minHeight: 32,
+                [COARSE_POINTER]: { minHeight: TOUCH_TARGET },
                 '& .MuiTab-root': {
                   minHeight: 32,
+                  [COARSE_POINTER]: { minHeight: TOUCH_TARGET },
                   py: 0.5,
-                  px: 1.5,
+                  px: { xs: 1, sm: 1.5 },
+                  minWidth: { xs: 0, sm: 90 },
                   fontSize: '0.8rem',
                   fontWeight: 600,
                 },

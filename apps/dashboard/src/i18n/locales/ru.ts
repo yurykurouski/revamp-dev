@@ -307,6 +307,8 @@ export const ru: Translation = {
   topBar: {
     searchPlaceholder: 'Поиск по лидам, доменам, городам',
     searchLabel: 'Поиск лидов',
+    openSearch: 'Открыть поиск',
+    closeSearch: 'Закрыть поиск',
     addLead: 'Добавить лид',
   },
   allLeads: {

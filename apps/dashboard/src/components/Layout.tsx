@@ -39,6 +39,7 @@ export const Layout: React.FC = () => {
   const openAddModal = useLeadFilterStore((s) => s.openAddModal);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const [searchFocusRequest, setSearchFocusRequest] = useState(0);
   const discovery = useDiscoveryIndicator();
   const { data: stats } = useLeadStatsQuery();
   const needsYouCount = stats ? countStatsByBucket(stats.byStatus).needs_you : 0;
@@ -52,7 +53,10 @@ export const Layout: React.FC = () => {
     // Adding leads and discovery are for roles that can write (REV-207)
     openDiscovery: canWrite ? openDiscovery : undefined,
     addLead: canWrite ? openAddModal : undefined,
-    focusSearch: () => searchRef.current?.focus(),
+    focusSearch: () => {
+      searchRef.current?.focus();
+      setSearchFocusRequest((n) => n + 1);
+    },
     showHelp: () => setShortcutsOpen(true),
   });
 
@@ -83,6 +87,7 @@ export const Layout: React.FC = () => {
           discovery={discovery.indicator}
           discoveryNewCount={discovery.newCount}
           searchRef={searchRef}
+          searchFocusRequest={searchFocusRequest}
         />
         <Box
           component="main"

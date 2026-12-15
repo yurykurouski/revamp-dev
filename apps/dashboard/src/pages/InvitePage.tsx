@@ -11,6 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { COARSE_POINTER, TOUCH_TARGET } from '../theme/theme.js';
 import { useTranslation } from 'react-i18next';
 import { RegisterSchema } from '@revamp/validation';
 import type { IInvitationPreview } from '@revamp/shared-types';
@@ -160,7 +161,19 @@ export const InvitePage: React.FC = () => {
       <>
         <RevampLogo />
         <Alert severity="error">{preview.message}</Alert>
-        <MuiLink component={Link} to={ROUTES.login} variant="body2">
+        <MuiLink
+          component={Link}
+          to={ROUTES.login}
+          variant="body2"
+          // Alone on its line, not part of a sentence: a finger gets a 44px target (REV-214)
+          sx={{
+            [COARSE_POINTER]: {
+              display: 'inline-flex',
+              alignItems: 'center',
+              minHeight: TOUCH_TARGET,
+            },
+          }}
+        >
           {t('invite.goSignIn')}
         </MuiLink>
       </>,

@@ -177,7 +177,8 @@ export const LeadReview: React.FC<LeadReviewProps> = ({
             </Typography>
           </Box>
         </Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        {/* Wraps and may shrink: a nowrap chip row made the whole review wider than a phone (REV-214) */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', minWidth: 0 }}>
           <ContactRightChip right={lead.contactRight} />
           <OwnerConsentChip lead={lead} />
           {/* The original site's audit score; no MVP score is measured, so none is shown */}
@@ -195,6 +196,9 @@ export const LeadReview: React.FC<LeadReviewProps> = ({
         value={step}
         onChange={(_e, value: ReviewStep) => setStep(value)}
         aria-label={t('review.stepsLabel')}
+        // Three steps with their numbers do not fit a phone's card: they scroll instead of being clipped (REV-214)
+        variant="scrollable"
+        scrollButtons={false}
         sx={{ borderBottom: '1px solid', borderColor: 'divider', minHeight: 40 }}
       >
         {REVIEW_STEPS.map((s, idx) => (
@@ -232,7 +236,15 @@ export const LeadReview: React.FC<LeadReviewProps> = ({
                 t(`review.steps.${s}`)
               )
             }
-            sx={{ minHeight: 40, textTransform: 'none', fontWeight: 700, gap: 0.5 }}
+            sx={{
+              minHeight: 40,
+              textTransform: 'none',
+              fontWeight: 700,
+              gap: 0.5,
+              // The three steps share a phone's card (REV-214)
+              minWidth: { xs: 0, sm: 90 },
+              px: { xs: 0.75, sm: '14px' },
+            }}
           />
         ))}
       </Tabs>

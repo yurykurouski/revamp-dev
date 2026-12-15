@@ -39,6 +39,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ leads }) => {
 
   return (
     <Box
+      data-testid="kanban-board"
       sx={{
         display: 'flex',
         gap: 1.5,

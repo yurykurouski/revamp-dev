@@ -94,7 +94,7 @@ deploy/         Production Docker, Nginx and deploy script
 docker/         Shared base image (base/) and the data-service definitions the compose files extend (compose/)
 .github/        GitHub Actions CI/CD workflow (gates on every PR, deploy from main)
 scripts/        setup / dev launchers, maintenance and live-crawl scripts; e2e.ts runs the browser specs
-e2e/            Playwright specs (*.e2e.ts) of the sign-in and the lead review, run by npm run test:e2e
+e2e/            Playwright specs (*.e2e.ts): sign-in, lead review and the mobile layout guard, run by npm run test:e2e
 ```
 
 ## Local development
@@ -211,6 +211,7 @@ Generated MVPs are served from the `revamp-demos` bucket, not the API, so the pa
 | `npm run format` | REV-272: Prettier, rewrites the files it changes (`.prettierignore` leaves out Markdown, fixtures, snapshots, the lockfile and build output) |
 | `npm run format:check` | REV-272: Prettier check without writing, the CI gate; `npm run format` fixes what it reports |
 | `npm test` | Vitest, all workspaces |
+| `npm run screenshots` | REV-214: the layout guard only, saving every page state at 375 and 1440 px as PNG into `reports/screenshots/` (same requirements as `test:e2e`) |
 | `npm run test:e2e` | REV-213: the browser specs in `e2e/` against a throw-away system (in-memory MongoDB with the demo data, the production dashboard build, the API on free ports); see [Browser e2e tests](#browser-e2e-tests-rev-213). Needs Redis (`npm run docker:up`) and Chromium (`npm run setup`) |
 | `npm run test:coverage` | REV-179: the same tests measured with v8; prints a text summary, writes the JSON test report `reports/vitest.json` (REV-273, git-ignored), writes the HTML report to `coverage/index.html` and fails below 70 % lines, branches, functions or statements, globally or in any one workspace. `npm run coverage:summary` then prints the per-workspace table |
 | `npm run test:summary` | REV-273: prints the test count, the failed tests and the five slowest files from `reports/vitest.json`; in CI it also goes to the job summary |
@@ -297,6 +298,8 @@ Production deployment uses `.env.production.example`, `docker-compose.prod.yml` 
 **What it never touches:** the `revamp-mongo` container and the dev database, the dev ports (4000, 5173) and the ports other checks use (4100, 5174), the root `.env`, MinIO, any model or payment provider. The specs only read: they never click Approve, Send test, Regenerate, Reject, Retry or Add lead. Teardown (also on failure and on Ctrl+C) stops only the processes the script started, then the database, then deletes the temp directory.
 
 **Reports:** the HTML report, and for a failed spec its trace and screenshot, land in `reports/playwright/` (git-ignored): `npx playwright show-report reports/playwright/html`, `npx playwright show-trace <trace.zip>`. In CI it runs as the `E2E` job, which `Gates` waits for, with Redis as a service container on the image `docker/compose/data-services.yml` pins; the report is uploaded as `playwright-report` when it fails (one retry in CI, none locally).
+
+**Mobile layout guard (REV-214):** `e2e/mobile-layout.e2e.ts` (helpers in `e2e/layout.ts`) walks every page state of the dashboard (sign-in, register, invite, owner check, the queue and a lead's three steps, All leads as board and table, the lead page, the preview with the Design tools, market, settings, team, the Discovery drawer and the Add lead dialog) at 375x812 as a touch phone (`isMobile`, `hasTouch`, so `pointer: coarse` matches) and at 1440x900. It fails when the page scrolls sideways, when an element is cut off by the box that clips it or by the viewport edge (a box that scrolls sideways on purpose, like the Kanban board, the table or scrollable tabs, is fine), and, on the phone, when a visible enabled control is under 44x44 px (a link inside a sentence is exempt). It only opens and closes dialogs and never submits. `npm run screenshots` runs just this spec and saves a full-page screenshot of every state, `<state>-375.png` and `<state>-1440.png`, into `reports/screenshots/` (or the directory after `--screenshots`, or `E2E_SCREENSHOTS_DIR`).
 
 **Writing a spec:** read the page through roles and visible English text or an existing `data-testid` (no CSS selectors); keep the specs read-only; sign in through the form (`e2e/sign-in.ts`) and fail on uncaught page errors (`trackPageErrors`).
 

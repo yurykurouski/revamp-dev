@@ -45,7 +45,9 @@ export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({ lead, draft,
 
   return (
     // Split layout: editor on the left, recipient preview on the right
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 3 }}>
+    <Box
+      sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: '1fr 1fr' }, gap: 3 }}
+    >
       {/* LEFT: Email Draft Inputs */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Typography

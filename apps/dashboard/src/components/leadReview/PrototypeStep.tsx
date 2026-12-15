@@ -160,11 +160,34 @@ export const PrototypeStep: React.FC<PrototypeStepProps> = ({
             gap: 1.5,
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1.5,
+              flexWrap: 'wrap',
+              minWidth: 0,
+              width: { xs: '100%', sm: 'auto' },
+            }}
+          >
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               {t('inspector.interactiveMvp')}
             </Typography>
-            <ButtonGroup size="small" variant="outlined">
+            {/* On a phone the three breakpoints share the card's width instead of running past it (REV-214) */}
+            <ButtonGroup
+              size="small"
+              variant="outlined"
+              sx={{
+                width: { xs: '100%', sm: 'auto' },
+                '& .MuiButton-root': {
+                  flex: { xs: '1 1 0', sm: '0 0 auto' },
+                  minWidth: { xs: 0 },
+                  px: { xs: 0.5, sm: 1.5 },
+                },
+                // The label is enough on a phone: the icons took the room the longest label needed
+                '& .MuiButton-startIcon': { display: { xs: 'none', sm: 'inherit' } },
+              }}
+            >
               {BREAKPOINTS.map(({ value, icon, label }) => (
                 <Button
                   key={value}

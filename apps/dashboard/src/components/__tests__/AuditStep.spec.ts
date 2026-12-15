@@ -101,7 +101,7 @@ describe('AuditStep layout (REV-83)', () => {
 
     // Stacked from xs, full width
     expect(css).toContain(`.${grid}{display:grid;`);
-    expect(rulesAt(css, grid, values.xs)).toBe('grid-template-columns:1fr;');
+    expect(rulesAt(css, grid, values.xs)).toBe('grid-template-columns:minmax(0,1fr);');
     // Side by side only from xl; nothing switches at lg (or md)
     expect(rulesAt(css, grid, values.xl)).toBe(`${row};height:100%;`);
     expect(rulesAt(css, grid, values.lg)).toBe('');

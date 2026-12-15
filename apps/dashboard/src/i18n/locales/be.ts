@@ -307,6 +307,8 @@ export const be: Translation = {
   topBar: {
     searchPlaceholder: 'Пошук па лідах, даменах, гарадах',
     searchLabel: 'Пошук лідаў',
+    openSearch: 'Адкрыць пошук',
+    closeSearch: 'Закрыць пошук',
     addLead: 'Дадаць лід',
   },
   allLeads: {
