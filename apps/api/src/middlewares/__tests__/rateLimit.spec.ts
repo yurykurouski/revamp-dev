@@ -4,6 +4,7 @@ import { AppError } from '../errorHandler.js';
 import {
   createKeyedRateLimiter,
   createTenantRateLimiter,
+  throttledStoreErrorLog,
   redisRateLimitStore,
   type RateLimitStore,
 } from '../rateLimit.js';
@@ -238,6 +239,54 @@ describe('createKeyedRateLimiter failOpen (REV-211)', () => {
       unavailable,
     });
     expect(((await callWith(mw)) as AppError).code).toBe('AUTH_UNAVAILABLE');
+  });
+});
+
+describe('createKeyedRateLimiter skip (REV-195)', () => {
+  const unavailable = { code: 'CHECKS_UNAVAILABLE', message: 'unavailable' } as const;
+  const callWith = (mw: ReturnType<typeof createKeyedRateLimiter>, path: string) =>
+    new Promise<unknown>((resolve) =>
+      mw(
+        { ip: '1.1.1.1', path } as unknown as Request,
+        { setHeader: () => undefined } as unknown as Response,
+        ((e?: unknown) => resolve(e)) as NextFunction,
+      ),
+    );
+
+  it('lets a skipped request through without counting it', async () => {
+    const hit = vi.fn().mockResolvedValue(1);
+    const mw = createKeyedRateLimiter({
+      name: 'api-ip',
+      limit: 1,
+      windowSeconds: 60,
+      store: { hit },
+      key: (r) => r.ip,
+      skip: (r) => r.path === '/payments/webhook',
+      unavailable,
+    });
+    expect(await callWith(mw, '/payments/webhook')).toBeUndefined();
+    expect(hit).not.toHaveBeenCalled();
+    expect(await callWith(mw, '/leads')).toBeUndefined();
+    expect(hit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('throttledStoreErrorLog (REV-195)', () => {
+  it('logs the first store failure of a limiter, then at most once a minute per limiter', () => {
+    const t = { ms: 1_000 };
+    const warn = vi.fn();
+    const onStoreError = throttledStoreErrorLog(warn, () => t.ms);
+    onStoreError('api-ip', new Error('down'));
+    onStoreError('api-ip', new Error('down'));
+    t.ms += 59_000;
+    onStoreError('api-ip', new Error('down'));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('api-ip', expect.any(Error));
+    onStoreError('track-ip', new Error('down'));
+    expect(warn).toHaveBeenCalledTimes(2);
+    t.ms += 1_000;
+    onStoreError('api-ip', new Error('down'));
+    expect(warn).toHaveBeenCalledTimes(3);
   });
 });
 

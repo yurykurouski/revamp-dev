@@ -1340,6 +1340,8 @@ export const API_ERROR_CODES = [
   // store is down and the request is refused rather than served unlimited
   'RATE_LIMITED',
   'LISTINGS_UNAVAILABLE',
+  // REV-195: the store behind the API-wide and /track limits is down and a limiter that fails closed refuses the request (those in use fail open, so this is the code a closed one would use)
+  'RATE_LIMIT_UNAVAILABLE',
   // Studio interests (REV-236): a duplicate carries the studio's own `details.interestId`
   'INTEREST_NOT_FOUND',
   'INTEREST_ALREADY_EXISTS',
