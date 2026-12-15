@@ -93,7 +93,8 @@ packages/
 deploy/         Production Docker, Nginx and deploy script
 docker/         Shared base image (base/) and the data-service definitions the compose files extend (compose/)
 .github/        GitHub Actions CI/CD workflow (gates on every PR, deploy from main)
-scripts/        setup / dev launchers, maintenance and live-crawl scripts
+scripts/        setup / dev launchers, maintenance and live-crawl scripts; e2e.ts runs the browser specs
+e2e/            Playwright specs (*.e2e.ts) of the sign-in and the lead review, run by npm run test:e2e
 ```
 
 ## Local development
@@ -203,13 +204,14 @@ Generated MVPs are served from the `revamp-demos` bucket, not the API, so the pa
 | `npm run dev` | Docker services + API, workers and dashboard in one terminal |
 | `npm run dev:api` / `dev:workers` / `dev:dashboard` | One app on its own |
 | `npm run build` | Builds the packages, then every app |
-| `npm run typecheck` | Type-checks every workspace |
+| `npm run typecheck` | Type-checks every workspace and, since REV-213, the browser specs and their runner (`npm run typecheck:e2e`, `e2e/tsconfig.json`) |
 | `npm run lint` | ESLint |
 | `npm run lint:ci` | REV-273: ESLint with the JSON formatter; writes `reports/eslint.json` (git-ignored) and exits 1 on an error, as `npm run lint` does. CI runs it in place of `npm run lint` |
 | `npm run lint:summary` | REV-273: prints the lint result from `reports/eslint.json` (errors, warnings, top rules, one line per problem); in CI it also goes to the job summary |
 | `npm run format` | REV-272: Prettier, rewrites the files it changes (`.prettierignore` leaves out Markdown, fixtures, snapshots, the lockfile and build output) |
 | `npm run format:check` | REV-272: Prettier check without writing, the CI gate; `npm run format` fixes what it reports |
 | `npm test` | Vitest, all workspaces |
+| `npm run test:e2e` | REV-213: the browser specs in `e2e/` against a throw-away system (in-memory MongoDB with the demo data, the production dashboard build, the API on free ports); see [Browser e2e tests](#browser-e2e-tests-rev-213). Needs Redis (`npm run docker:up`) and Chromium (`npm run setup`) |
 | `npm run test:coverage` | REV-179: the same tests measured with v8; prints a text summary, writes the JSON test report `reports/vitest.json` (REV-273, git-ignored), writes the HTML report to `coverage/index.html` and fails below 70 % lines, branches, functions or statements, globally or in any one workspace. `npm run coverage:summary` then prints the per-workspace table |
 | `npm run test:summary` | REV-273: prints the test count, the failed tests and the five slowest files from `reports/vitest.json`; in CI it also goes to the job summary |
 | `npm run docker:up` / `docker:down` / `docker:logs` | Local infrastructure; `docker:up` also sets up the MongoDB users and replica set |
@@ -279,6 +281,24 @@ Production deployment uses `.env.production.example`, `docker-compose.prod.yml` 
 * Limits (memory / CPU): API 512 MB / 1, workers 2 GB / 2, dashboard 128 MB / 0.5, MongoDB 1 GB / 1, MinIO 512 MB / 0.5, Redis 256 MB / 0.5; every service restarts `unless-stopped` and logs to stdout with rotation.
 * Measured (22 Nov 2026, Docker Desktop on an M-series Mac): `stack:up` with a warm Docker layer cache (the base images pulled, the dependency layers cached) took 123 s including the three builds; starting from empty volumes with the images present took 31 s. Idle, the stack uses about 390 MB of memory (workers 125 MB, MongoDB 125 MB, MinIO 73 MB, API 41 MB).
 * Not in the stack: LLM keys and discovery settings come from `.env` like in development. The preview links of generated MVPs use MinIO's address inside the stack (`http://minio:9000`), so open them through the dashboard only after pointing `S3_ENDPOINT` at an address the browser can reach; a public MinIO endpoint is part of the production setup.
+
+## Browser e2e tests (REV-213)
+
+`npm run test:e2e` runs real-browser specs (Playwright, Chromium) against the built dashboard and the real API, and nothing else of yours. The specs are `e2e/*.e2e.ts` (never `.spec.ts`, so Vitest does not collect them); today two scenarios: an owner signs in and reads the seeded `NEEDS_APPROVAL` lead through the Audit, Prototype and Email steps, and a viewer sees the same lead read-only (the notice, Approve, Send test and Reject disabled, no Add lead and no Find businesses).
+
+**What it starts (`scripts/e2e.ts`), all on free ports and all stopped at the end:**
+
+- an in-memory MongoDB replica set (`mongodb-memory-server`, binary 7.0.14), seeded in the same process with the demo dataset (`buildDemoDataset` / `seedDemoDataset` of `@revamp/db`: the demo owner, operator and viewer, ten leads). There is no MinIO, so the seeded prototype frames stay empty;
+- the production build of the dashboard in a temp directory (`VITE_API_URL` points at the API below), served by `vite preview`;
+- the API (`tsx apps/api/src/index.ts`) with an environment built from scratch (`buildApiEnv`, `scripts/lib/e2e-stack.ts`): no `--env-file`, no root `.env`, no payment, captcha, model or admin setting, a random JWT secret, high rate limits. No worker runs, so nothing is audited, generated or sent.
+
+**What it needs:** Redis on `127.0.0.1:6379` (`npm run docker:up`; `E2E_REDIS_HOST` and `E2E_REDIS_PORT` override it) and Chromium (`npm run setup`, or `npx playwright install chromium`). It stops with that hint when Redis does not answer. The API keeps only its rate-limit counters in Redis, and the specs call no route that queues a job.
+
+**What it never touches:** the `revamp-mongo` container and the dev database, the dev ports (4000, 5173) and the ports other checks use (4100, 5174), the root `.env`, MinIO, any model or payment provider. The specs only read: they never click Approve, Send test, Regenerate, Reject, Retry or Add lead. Teardown (also on failure and on Ctrl+C) stops only the processes the script started, then the database, then deletes the temp directory.
+
+**Reports:** the HTML report, and for a failed spec its trace and screenshot, land in `reports/playwright/` (git-ignored): `npx playwright show-report reports/playwright/html`, `npx playwright show-trace <trace.zip>`. In CI it runs as the `E2E` job, which `Gates` waits for, with Redis as a service container on the image `docker/compose/data-services.yml` pins; the report is uploaded as `playwright-report` when it fails (one retry in CI, none locally).
+
+**Writing a spec:** read the page through roles and visible English text or an existing `data-testid` (no CSS selectors); keep the specs read-only; sign in through the form (`e2e/sign-in.ts`) and fail on uncaught page errors (`trackPageErrors`).
 
 ## Containers
 
@@ -747,18 +767,22 @@ flowchart LR
   PR([pull request]) --> Checks
   PR --> Test
   PR --> Build
+  PR --> E2E
   PR --> Stack
   Push([push to main]) --> Checks
   Push --> Test
   Push --> Build
+  Push --> E2E
   Push --> Stack
   Manual([manual run]) --> Checks
   Manual --> Test
   Manual --> Build
+  Manual --> E2E
   Manual --> Stack
   Cron([weekly schedule]) --> Checks
   Cron --> Test
   Cron --> Build
+  Cron --> E2E
   Cron --> Stack
   subgraph Checks["Audit, format, lint, typecheck"]
     direction LR
@@ -772,9 +796,14 @@ flowchart LR
     direction LR
     b1["build:packages"] --> b2["build"] --> b3["build-output artifact"]
   end
-  Checks --> Gates["Gates (collects the three results)"]
+  subgraph E2E["E2E"]
+    direction LR
+    e1["build:packages"] --> e2["test:e2e"]
+  end
+  Checks --> Gates["Gates (collects the four results)"]
   Test --> Gates
   Build --> Gates
+  E2E --> Gates
   subgraph Stack["Stack test"]
     direction LR
     s1["stack:test"] --> s2["docker:scan"]
@@ -800,7 +829,8 @@ flowchart LR
 - **Audit, format, lint, typecheck** (REV-274; job name `Audit, format, lint, typecheck`): `npm ci`, `npm audit --audit-level=high` (REV-262: any high or critical advisory fails the job), `npm run format:check` (REV-272: Prettier; `.prettierignore` leaves out Markdown, test fixtures, snapshots, the lockfile and build output), `npm run build:packages`, `npm run typecheck`, `npm run lint:ci` (REV-273: ESLint once, JSON report in `reports/eslint.json`, uploaded as the `lint-report` artifact also when the run fails; an error still fails the job) and a `Lint` section (errors, warnings, top rules) on the run page. Why a separate job: the static checks take about two minutes and need neither Chromium nor the MongoDB binary, so they run beside the tests, and a type or lint error shows as this named box on the pull request. The audit and the format check stay here because each takes seconds and a job of its own would cost another `npm ci`.
 - **Test** (REV-274; job name `Test`): `npm ci`, Playwright Chromium, `npm run build:packages`, then `npm run test:coverage` (the tests of `npm test` with the REV-179 coverage floor of 70 %, globally and per workspace). The run page shows a `Tests` section (count, failed test names, slowest files) and the per-workspace coverage table; the `test-report` and `coverage-report` (HTML) artifacts are uploaded also when the run fails (REV-273). Why a separate job: the tests are the longest stage, so the wall time of a pull request is about this job's length, and a failing test is visible by name. Only this job restores the MongoDB test binary cache and installs Chromium.
 - **Build** (REV-274; job name `Build`): `npm ci`, `npm run build:packages`, `npm run build` (the production build of the API, the workers and the dashboard), then uploads `apps/api/dist`, `apps/workers/dist` and `apps/dashboard/dist` as the `build-output` artifact (the job fails if one is empty). Why a separate job: a build error shows by name, and the built output is kept for inspection; the deploy does not use it (the images are built from source inside Docker).
-- **Gates** (REV-274; job name `Gates`): collects the results of the three jobs above with `node scripts/gate-results.mjs` and passes only when all three succeeded; its summary lists each job. It is the one required check named `Gates`, so the ruleset did not change when the job was split. It runs with `if: always()` because, without it, a failed job would make `Gates` skipped, and GitHub counts a skipped required check as passing, so a pull request with a failing test could merge. It automates what a developer runs before pushing, because then a pull request cannot merge with a vulnerable dependency, a type error, a lint error, a failing test or coverage below 70 %.
+- **E2E** (REV-213; job name `E2E`): `npm ci`, Playwright Chromium, `npm run build:packages`, then `npm run test:e2e` (see [Browser e2e tests](#browser-e2e-tests-rev-213)): real-browser specs of the sign-in and the lead review against an in-memory MongoDB seeded with the demo data, the production dashboard build and the API, with Redis as a service container on the image `docker/compose/data-services.yml` pins. It restores the same MongoDB binary cache as `Test`. On a failure the HTML report, traces and screenshots are uploaded as the `playwright-report` artifact. Why a separate job and a required one: the unit tests run in happy-dom and never load the built app, so a broken bundle, a wrong API address or a sign-in that only fails in a browser would pass them; the two scenarios read a seeded throw-away database, so they are deterministic, and a retry (one in CI) plus the trace show the cause of a rare flake.
+- **Gates** (REV-274; job name `Gates`): collects the results of the four jobs above with `node scripts/gate-results.mjs` and passes only when all four succeeded; its summary lists each job. It is the one required check named `Gates`, so the ruleset did not change when the job was split. It runs with `if: always()` because, without it, a failed job would make `Gates` skipped, and GitHub counts a skipped required check as passing, so a pull request with a failing test could merge. It automates what a developer runs before pushing, because then a pull request cannot merge with a vulnerable dependency, a type error, a lint error, a failing test or coverage below 70 %.
 - **Stack test** (REV-268; job name `Stack test`, same triggers as the gate jobs): `npm run stack:test` on the runner's Docker. It builds the images, starts the whole system under a throw-away project, runs the smoke container (health, sign-up, demo data, sign-in, a served demo page, the dashboard) and removes everything. It needs no secret, has no write access and calls no model. It exists because the unit tests never start the containers, so a broken Dockerfile or compose file would otherwise first fail on the server. After it, the step `Scan images for known CVEs` (REV-267) runs `npm run docker:scan -- --tag test` over the images it built, with a date-keyed cache of Trivy's DB, and fails on a fixable HIGH or CRITICAL finding (see Security: image scanning). The Images job needs it too, so `main` builds and deploys only a commit whose stack passed.
 - **Images** (REV-211; push to `main` or manual dispatch on `main`, only after Gates and Stack test pass): with `Image retention`, one of the two jobs with `packages: write`. It first builds or reuses the shared base images (`node scripts/docker-images.mjs base --push`: a base whose content hash is already in GHCR is pulled, not rebuilt), then builds the production images with Buildx bake and pushes them to GHCR with `provenance: false` (one manifest per tag, so one GHCR package version each) as `ghcr.io/yurykurouski/revamp-<app>:<first 12 characters of the commit>`. Why: the server never builds, it pulls exactly the images the gates passed, and a commit tag tells which code runs. REV-274: `docker compose build` uses the default Docker driver, which cannot write the Actions cache, so the job uses `docker/bake-action` with a `docker-container` builder (`setup-buildx-action` with `use: false`, so the base step keeps the default builder) and the `gha` layer cache, one scope per image so the three do not overwrite each other. Why: a second run reuses the unchanged layers; the Actions cache holds 10 GB per repository and evicts the oldest entries first.
 - **Image retention** (REV-266; after Images, `continue-on-error`, not a dependency of Deploy): `actions/delete-package-versions` keeps the last 30 versions of each app package and 12 of `revamp-node-base` (3x the tag count so the newest 10 releases and 4 base tags stay whole while older three-version tags exist; the base is pushed with `--provenance=false` too). Because GHCR storage is not unlimited and nobody should clean it by hand; a failure leaves old versions in place and never blocks a release.
@@ -814,6 +844,7 @@ flowchart LR
 |---|---|---|---|
 | `coverage-report` (HTML, JSON summary) | `Test` | Actions artifact of the run | 14 days, also uploaded when the run fails |
 | `test-report` (`reports/vitest.json`) | `Test` | Actions artifact of the run | 14 days, also uploaded when the run fails (REV-273) |
+| `playwright-report` (`reports/playwright/`: HTML report, traces, screenshots) | `E2E` | Actions artifact of the run | 14 days, uploaded only when the run fails (REV-213) |
 | `lint-report` (`reports/eslint.json`) | `Audit, format, lint, typecheck` | Actions artifact of the run | 14 days, also uploaded when the run fails (REV-273) |
 | `ghcr.io/yurykurouski/revamp-api`, `revamp-workers`, `revamp-dashboard`, tag `<12-char commit sha>` | `Images` | GHCR packages | last 30 versions of each (`Image retention`) |
 | `revamp-node-base:<flavor>-<content hash>` | `Images` | GHCR package | last 12 versions |
@@ -867,7 +898,7 @@ Directions claimed: Direction 2 (containerization) and Direction 4 (quality gate
 | CI: format check | Done | `.github/workflows/ci.yml`, `.prettierrc`, `.prettierignore`, `package.json` | `npm run format:check`; the `Format check` step of `Audit, format, lint, typecheck` |
 | CI: build | Done | `.github/workflows/ci.yml`, `package.json` | `npm run build`; the `Build` job |
 | CI: unit tests | Done | `vitest.config.ts`, `vitest.browser-specs.ts` | `npm run test:coverage`; the `Test with coverage` step |
-| CI: e2e / integration tests | Done | `scripts/stack-smoke.mjs`, `scripts/stack-test.mjs`, `docker-compose.test.yml` | `npm run stack:test` (needs Docker); the `Stack test` job |
+| CI: e2e / integration tests | Done | `e2e/playwright.config.ts`, `scripts/e2e.ts`, `scripts/stack-smoke.mjs`, `scripts/stack-test.mjs`, `docker-compose.test.yml` | `npm run test:e2e` (browser specs; needs Redis and Chromium); `npm run stack:test` (needs Docker); the `E2E` and `Stack test` jobs |
 | CD: deploy | Done | `deploy/deploy.sh`, `deploy/ssh-gate.sh`, `docker-compose.prod.yml` | The `Deploy` job of a run on `main`; `docker compose -f docker-compose.prod.yml config` |
 | Starts on push, pull request and manually | Done | `.github/workflows/ci.yml` | The `on:` block of the workflow: `pull_request`, `push` to `main`, `workflow_dispatch`, `schedule`; `gh workflow run CI` |
 | Dependency caching | Done | `.github/workflows/ci.yml` | The `cache: npm` of `setup-node`, the MongoDB binary and Trivy DB `actions/cache` steps; a second run restores them |
@@ -882,7 +913,7 @@ Directions claimed: Direction 2 (containerization) and Direction 4 (quality gate
 | No secrets in code or YAML | Done | `.gitignore`, `.env.production.example`, `deploy/__tests__/ci-workflow.spec.ts` | `git ls-files | grep -E "^\.env"` lists templates only; `npx vitest run deploy/__tests__/ci-workflow.spec.ts` |
 | Static security analysis | Partly: dependencies and images are scanned, no source-code analyzer | `security/image-scan-ignore.yml`, `scripts/docker-scan.mjs` | `npm audit --audit-level=high`; `npm run docker:scan` |
 | No manual artifact upload | Done | `.github/workflows/ci.yml` | Images are pushed by the `Images` job and pulled by the server; nobody copies files by hand |
-| Not one command in one job | Done | `.github/workflows/ci.yml` | Eight jobs with named steps: `Audit, format, lint, typecheck`, `Test`, `Build`, `Gates`, `Stack test`, `Images`, `Image retention`, `Deploy` |
+| Not one command in one job | Done | `.github/workflows/ci.yml` | Nine jobs with named steps: `Audit, format, lint, typecheck`, `Test`, `Build`, `E2E`, `Gates`, `Stack test`, `Images`, `Image retention`, `Deploy` |
 | Not fully manual deployment | Done | `.github/workflows/ci.yml` | A push to `main` deploys with no human step; the successful run linked below |
 | Rollback mechanism | Done | `deploy/deploy.sh` | The probe failure path in `deploy.sh` restarts `.release/previous` and prints `DEPLOY_RESULT outcome=rolled_back` (or `rollback_failed`), which the deploy summary shows; by hand `IMAGE_TAG=$(cat .release/previous) ./deploy/deploy.sh --skip-pull` |
 | Zero downtime deploy | Not done | `docker-compose.prod.yml` | `deploy.sh` recreates the containers of the new release in place, so there is a short gap; no rolling update |

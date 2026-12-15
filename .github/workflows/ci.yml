@@ -2,6 +2,7 @@
 # - checks, test, build (REV-274): the gates of the local run (AGENTS.md §4.3 step 3) as three parallel jobs: "Audit, format, lint,
 #   typecheck" (REV-262, REV-272, REV-273), "Test" (the tests with the REV-179 coverage floor) and "Build" (which uploads the
 #   build-output artifact). Each installs with its own `npm ci`.
+# - e2e (REV-213): the browser specs of sign-in and lead review (`npm run test:e2e`), a fourth parallel job in Gates.
 # - gates (REV-274): collects their results (`if: always()`, so a failed job fails it instead of skipping it) and is the one
 #   required status check "Gates" for the ruleset on main.
 # - stack-test (REV-268): builds the whole system in containers under a throw-away project (docker-compose.test.yml),
@@ -201,11 +202,69 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # REV-213: browser specs (Playwright, Chromium) of the sign-in and the lead review against a throw-away system: an in-memory
+  # MongoDB seeded with the demo data, the production dashboard build, the API on free ports (scripts/e2e.ts). The only service it
+  # shares is Redis, a service container on the same pinned image as docker/compose/data-services.yml. Its result is part of Gates.
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Where mongodb-memory-server downloads and finds its binary, the cached path below (same key as Test)
+      MONGOMS_DOWNLOAD_DIR: /home/runner/.cache/mongodb-binaries
+    services:
+      redis:
+        image: redis:7.2.17-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Cache MongoDB test binary
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.cache/mongodb-binaries
+          key: mongodb-7.0.14-${{ runner.os }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build packages
+        run: npm run build:packages
+
+      - name: Browser e2e tests
+        run: npm run test:e2e
+
+      # The HTML report, the traces and the screenshots of a failed spec
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: reports/playwright/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # REV-274: the one required check "Gates" (ruleset on main). `if: always()` is essential: without it a failed job
   # would make this job skipped, and GitHub counts a skipped required check as passing.
   gates:
     name: Gates
-    needs: [checks, test, build]
+    needs: [checks, test, build, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
