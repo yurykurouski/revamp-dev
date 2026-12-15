@@ -306,6 +306,8 @@ export const en = {
   topBar: {
     searchPlaceholder: 'Search leads, domains, cities',
     searchLabel: 'Search leads',
+    openSearch: 'Open search',
+    closeSearch: 'Close search',
     addLead: 'Add lead',
   },
   allLeads: {

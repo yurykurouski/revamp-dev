@@ -308,6 +308,8 @@ export const lt: Translation = {
   topBar: {
     searchPlaceholder: 'Ieškoti klientų, domenų, miestų',
     searchLabel: 'Ieškoti potencialių klientų',
+    openSearch: 'Atidaryti paiešką',
+    closeSearch: 'Uždaryti paiešką',
     addLead: 'Pridėti klientą',
   },
   allLeads: {

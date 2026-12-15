@@ -146,6 +146,15 @@ export const TOKENS: Record<ThemeMode, ThemeTokens> = {
 };
 
 /** Corner radii in px: flat, dense shapes instead of the stock rounded MUI look */
+/** Smallest touch target of a control in px (REV-214: WCAG 2.5.5, platform guidelines) */
+export const TOUCH_TARGET = 44;
+
+/** A phone's finger, not a narrow window: the touch-target overrides apply only under this query */
+export const COARSE_POINTER = '@media (pointer: coarse)';
+
+const touchSize = { minHeight: TOUCH_TARGET } as const;
+const touchBox = { minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET } as const;
+
 export const RADIUS = { sm: 4, md: 6, lg: 8, xl: 10 } as const;
 
 const TONES: Tone[] = ['primary', 'secondary', 'success', 'warning', 'error', 'info'];
@@ -239,12 +248,17 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
         MuiButton: {
           defaultProps: { disableElevation: true },
           styleOverrides: {
-            root: { borderRadius: RADIUS.md, padding: '6px 14px', lineHeight: 1.5 },
+            root: {
+              borderRadius: RADIUS.md,
+              padding: '6px 14px',
+              lineHeight: 1.5,
+              [COARSE_POINTER]: touchBox,
+            },
             sizeSmall: { padding: '3px 10px', fontSize: '0.75rem' },
           },
         },
         MuiIconButton: {
-          styleOverrides: { root: { borderRadius: RADIUS.md } },
+          styleOverrides: { root: { borderRadius: RADIUS.md, [COARSE_POINTER]: touchBox } },
         },
         MuiTextField: { defaultProps: { size: 'small' } },
         MuiFormControl: { defaultProps: { size: 'small' } },
@@ -253,6 +267,7 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
           styleOverrides: {
             root: {
               borderRadius: RADIUS.md,
+              [COARSE_POINTER]: touchSize,
               backgroundColor: tk.surface.sunken,
               '& .MuiOutlinedInput-notchedOutline': { borderColor: tk.border.strong },
               '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: tk.text.secondary },
@@ -274,7 +289,9 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
           styleOverrides: { paper: { border: hairline } },
         },
         MuiMenuItem: {
-          styleOverrides: { root: { fontSize: '0.8125rem', minHeight: 34 } },
+          styleOverrides: {
+            root: { fontSize: '0.8125rem', minHeight: 34, [COARSE_POINTER]: touchSize },
+          },
         },
         MuiChip: {
           styleOverrides: {
@@ -284,6 +301,8 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
               return {
                 borderRadius: RADIUS.sm,
                 fontWeight: 600,
+                // A chip that acts (a filter, a variable to insert) is a control; a plain label stays small
+                [COARSE_POINTER]: { '&.MuiChip-clickable': touchSize },
                 // Filled chips are tinted instead of solid, so status colors stay readable side by side
                 ...(ownerState.variant !== 'outlined' &&
                   isTone && {
@@ -344,7 +363,7 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
         },
         MuiTabs: {
           styleOverrides: {
-            root: { minHeight: 38 },
+            root: { minHeight: 38, [COARSE_POINTER]: touchSize },
             indicator: { height: 2, backgroundColor: tk.tones.primary },
           },
         },
@@ -352,6 +371,7 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
           styleOverrides: {
             root: {
               minHeight: 38,
+              [COARSE_POINTER]: touchSize,
               padding: '8px 14px',
               textTransform: 'none',
               fontWeight: 600,
@@ -393,6 +413,7 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
           styleOverrides: {
             root: {
               borderRadius: RADIUS.md,
+              [COARSE_POINTER]: touchSize,
               color: tk.text.secondary,
               '& .MuiListItemIcon-root': { color: 'inherit' },
               '&:hover': { color: tk.text.primary },
@@ -403,6 +424,13 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
               },
             },
           },
+        },
+        // A checkbox, radio or switch gets a 44px hit area; its label (FormControlLabel) is the clickable row
+        MuiCheckbox: { styleOverrides: { root: { [COARSE_POINTER]: touchBox } } },
+        MuiRadio: { styleOverrides: { root: { [COARSE_POINTER]: touchBox } } },
+        MuiFormControlLabel: { styleOverrides: { root: { [COARSE_POINTER]: touchSize } } },
+        MuiPaginationItem: {
+          styleOverrides: { root: { [COARSE_POINTER]: touchBox } },
         },
         MuiToggleButtonGroup: {
           styleOverrides: {
@@ -420,6 +448,7 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
           styleOverrides: {
             root: {
               border: 0,
+              [COARSE_POINTER]: touchBox,
               padding: '4px 10px',
               textTransform: 'none',
               fontWeight: 600,

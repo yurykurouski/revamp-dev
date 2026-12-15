@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from '@mui/material';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
+import { COARSE_POINTER, TOUCH_TARGET } from '../theme/theme.js';
 import { leadPath, LeadLocationState } from '../routes/paths.js';
 
 interface LeadLinkProps {
@@ -18,6 +19,10 @@ export const LeadLink: React.FC<LeadLinkProps> = ({ leadId, children }) => {
       state={{ from: pathname } satisfies LeadLocationState}
       color="inherit"
       underline="hover"
+      // A name on its own line is a control: a finger gets a 44px target (REV-214)
+      sx={{
+        [COARSE_POINTER]: { display: 'inline-flex', alignItems: 'center', minHeight: TOUCH_TARGET },
+      }}
     >
       {children}
     </Link>

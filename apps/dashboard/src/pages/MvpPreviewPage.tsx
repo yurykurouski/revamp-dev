@@ -133,8 +133,16 @@ const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
           to={leadPath(lead.id)}
           size="small"
           startIcon={<ArrowBackIcon />}
+          // On a phone only the arrow shows (REV-214); the name stays for screen readers
+          aria-label={t('mvpPreviewPage.backToReview')}
+          sx={{
+            flexShrink: 0,
+            '& .MuiButton-startIcon': { mr: { xs: 0, sm: 1 }, ml: { xs: 0, sm: '-2px' } },
+          }}
         >
-          {t('mvpPreviewPage.backToReview')}
+          <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+            {t('mvpPreviewPage.backToReview')}
+          </Box>
         </Button>
         <Typography
           component="h1"
@@ -150,7 +158,13 @@ const LeadMvpPreview: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
           size="small"
           color="success"
           variant="outlined"
-          sx={{ fontSize: '0.72rem', height: 24, fontWeight: 600 }}
+          sx={{
+            fontSize: '0.72rem',
+            height: 24,
+            fontWeight: 600,
+            // The title needs the room on a phone
+            display: { xs: 'none', sm: 'inline-flex' },
+          }}
         />
         <Tooltip title={t('mvpPreviewPage.openPublished')}>
           <span>

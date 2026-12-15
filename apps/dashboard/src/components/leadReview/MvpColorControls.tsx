@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Box, Button, ButtonBase, TextField, Tooltip, Typography } from '@mui/material';
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined';
+import { COARSE_POINTER, TOUCH_TARGET } from '../../theme/theme.js';
 import { useTranslation } from 'react-i18next';
 import { MVP_MIN_CONTRAST } from '@revamp/shared-types';
 import { colorContrast, MVP_COLOR_ROLES, MvpColorRole, MvpColors } from '../../utils/mvpPage.js';
@@ -112,7 +113,11 @@ export const MvpColorControls: React.FC<MvpColorControlsProps> = ({
                   disabled={disabled}
                   data-testid={`mvp-brand-color-${index}`}
                   onClick={() => set(color)}
-                  sx={{ borderRadius: 1 }}
+                  // The swatch stays 22px; a finger gets a 44px target around it (REV-214)
+                  sx={{
+                    borderRadius: 1,
+                    [COARSE_POINTER]: { minWidth: TOUCH_TARGET, minHeight: TOUCH_TARGET },
+                  }}
                 >
                   <Swatch color={color} size={22} />
                 </ButtonBase>
@@ -132,6 +137,7 @@ export const MvpColorControls: React.FC<MvpColorControlsProps> = ({
           sx={{
             width: 36,
             height: 32,
+            [COARSE_POINTER]: { width: TOUCH_TARGET, height: TOUCH_TARGET },
             p: 0,
             border: 'none',
             backgroundColor: 'transparent',

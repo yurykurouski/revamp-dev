@@ -123,6 +123,17 @@ async function seed(uri: string, storageEndpoint: string): Promise<void> {
   }
 }
 
+/** `--screenshots [dir]` (default reports/screenshots) or an `E2E_SCREENSHOTS_DIR` that is already set */
+function screenshotsDirFromArgs(args: string[]): string | undefined {
+  const at = args.indexOf('--screenshots');
+  if (at === -1) return process.env['E2E_SCREENSHOTS_DIR'] || undefined;
+  const next = args[at + 1];
+  return path.resolve(
+    ROOT,
+    next && !next.startsWith('--') ? next : path.join('reports', 'screenshots'),
+  );
+}
+
 async function main(): Promise<number> {
   const redisHost = process.env['E2E_REDIS_HOST'] || HOST;
   const redisPort = Number(process.env['E2E_REDIS_PORT'] || 6379);
@@ -207,13 +218,21 @@ async function main(): Promise<number> {
   }
   log('Everything is up. Running Playwright...');
 
+  // REV-214: `--screenshots [dir]` runs only the layout guard and saves a full-page screenshot of every state
+  const screenshotsDir = screenshotsDirFromArgs(process.argv.slice(2));
   const code = await run(
     path.join(BIN, 'playwright'),
-    ['test', '-c', path.join(ROOT, 'e2e', 'playwright.config.ts')],
+    [
+      'test',
+      '-c',
+      path.join(ROOT, 'e2e', 'playwright.config.ts'),
+      ...(screenshotsDir ? ['mobile-layout'] : []),
+    ],
     {
       cwd: ROOT,
       env: {
         ...process.env,
+        ...(screenshotsDir ? { E2E_SCREENSHOTS_DIR: screenshotsDir } : {}),
         E2E_BASE_URL: previewOrigin,
         E2E_API_URL: `${apiOrigin}/api/v1`,
       },

@@ -136,7 +136,12 @@ export const SeoStandardsCard: React.FC<SeoStandardsCardProps> = ({ audit, mvp }
         </Typography>
       ) : (
         <>
-          <Table size="small" aria-label={t('seo.title')}>
+          <Table
+            size="small"
+            aria-label={t('seo.title')}
+            // Tighter cells on a phone, so the three columns fit the card (REV-214)
+            sx={{ '& .MuiTableCell-root': { px: { xs: 0.75, sm: 2 } } }}
+          >
             <TableHead>
               <TableRow>
                 <TableCell sx={{ py: 0.5 }}>{t('seo.check')}</TableCell>

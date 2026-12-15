@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Box, IconButton, Paper, Tooltip, Typography } from '@mui/material';
+import { Box, IconButton, Paper, Tooltip, Typography, useMediaQuery } from '@mui/material';
+import type { Theme } from '@mui/material/styles';
 import { alpha } from '@mui/material/styles';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
@@ -27,6 +28,17 @@ const readState = (): FloatingPanelState => {
   }
 };
 
+/** Collapsed unless the operator already chose otherwise: a docked panel must not cover the preview at first */
+const readDockedState = (): FloatingPanelState => {
+  const stored = readState();
+  try {
+    if (window.sessionStorage.getItem(TOOLS_PANEL_STORAGE_KEY) !== null) return stored;
+  } catch {
+    // Without session storage there is nothing stored
+  }
+  return { ...stored, collapsed: true };
+};
+
 const EMPTY_BOUNDS: PanelBounds = { areaWidth: 0, areaHeight: 0, panelWidth: 0, panelHeight: 0 };
 
 interface FloatingToolsPanelProps {
@@ -43,7 +55,11 @@ interface FloatingToolsPanelProps {
 export const FloatingToolsPanel: React.FC<FloatingToolsPanelProps> = ({ children }) => {
   const { t } = useTranslation();
   const panelRef = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<FloatingPanelState>(readState);
+  // On a phone (REV-214) the panel docks full width at the bottom and starts collapsed, so the preview is visible
+  const docked = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'));
+  const [state, setState] = useState<FloatingPanelState>(() =>
+    docked ? readDockedState() : readState(),
+  );
   const [bounds, setBounds] = useState<PanelBounds>(EMPTY_BOUNDS);
   const [dragging, setDragging] = useState(false);
   const dragStart = useRef<{ pointer: PanelPosition; panel: PanelPosition } | null>(null);
@@ -148,15 +164,18 @@ export const FloatingToolsPanel: React.FC<FloatingToolsPanelProps> = ({ children
       data-collapsed={state.collapsed}
       elevation={0}
       // Inline, since it changes on every pointer move during a drag
-      style={{ left: position.x, top: position.y }}
+      style={docked ? undefined : { left: position.x, top: position.y }}
+      data-docked={docked}
       sx={{
         position: 'absolute',
+        ...(docked && { left: 0, right: 0, bottom: 0 }),
         // Above the mobile notch and the regeneration overlay (20), whichever comes first in the DOM, so a
         // free-text change can be followed in the panel while the overlay covers the preview (REV-85)
         zIndex: 21,
-        width: 'max-content',
-        maxWidth: `calc(100% - ${PANEL_MARGIN * 2}px)`,
-        maxHeight: `calc(100% - ${PANEL_MARGIN * 2}px)`,
+        width: docked ? 'auto' : 'max-content',
+        maxWidth: docked ? 'none' : `calc(100% - ${PANEL_MARGIN * 2}px)`,
+        maxHeight: docked ? '70%' : `calc(100% - ${PANEL_MARGIN * 2}px)`,
+        ...(docked && { borderRadius: 0, borderLeft: 0, borderRight: 0, borderBottom: 0 }),
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -176,44 +195,53 @@ export const FloatingToolsPanel: React.FC<FloatingToolsPanelProps> = ({ children
           borderColor: 'divider',
         }}
       >
-        <Box
-          role="button"
-          tabIndex={0}
-          aria-label={t('mvpTools.move')}
-          data-testid="mvp-tools-handle"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          onKeyDown={handleKeyDown}
-          sx={{
-            flexGrow: 1,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 0.5,
-            py: 0.5,
-            pr: 1,
-            borderRadius: 1,
-            cursor: dragging ? 'grabbing' : 'grab',
-            userSelect: 'none',
-            touchAction: 'none',
-            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
-          }}
-        >
-          <DragIndicatorIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-          <Typography variant="caption" sx={{ fontWeight: 700 }}>
+        {docked ? (
+          // Docked: nothing to drag, so a plain title (REV-214)
+          <Typography variant="caption" sx={{ fontWeight: 700, flexGrow: 1, pl: 1 }}>
             {t('mvpTools.title')}
           </Typography>
-        </Box>
-        <Tooltip title={t('mvpTools.resetPosition')}>
-          <IconButton
-            size="small"
-            aria-label={t('mvpTools.resetPosition')}
-            onClick={() => moveTo(null)}
+        ) : (
+          <Box
+            role="button"
+            tabIndex={0}
+            aria-label={t('mvpTools.move')}
+            data-testid="mvp-tools-handle"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onKeyDown={handleKeyDown}
+            sx={{
+              flexGrow: 1,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 0.5,
+              py: 0.5,
+              pr: 1,
+              borderRadius: 1,
+              cursor: dragging ? 'grabbing' : 'grab',
+              userSelect: 'none',
+              touchAction: 'none',
+              '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+            }}
           >
-            <CenterFocusStrongIcon sx={{ fontSize: 16 }} />
-          </IconButton>
-        </Tooltip>
+            <DragIndicatorIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+            <Typography variant="caption" sx={{ fontWeight: 700 }}>
+              {t('mvpTools.title')}
+            </Typography>
+          </Box>
+        )}
+        {!docked && (
+          <Tooltip title={t('mvpTools.resetPosition')}>
+            <IconButton
+              size="small"
+              aria-label={t('mvpTools.resetPosition')}
+              onClick={() => moveTo(null)}
+            >
+              <CenterFocusStrongIcon sx={{ fontSize: 16 }} />
+            </IconButton>
+          </Tooltip>
+        )}
         <Tooltip title={collapseLabel}>
           <IconButton
             size="small"

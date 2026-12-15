@@ -161,7 +161,7 @@ const SummaryCards: React.FC<{ summary: Summary }> = ({ summary }) => {
         m: 0,
         p: 0,
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))',
         gap: 1.25,
       }}
     >

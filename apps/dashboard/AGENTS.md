@@ -16,6 +16,12 @@ Read this when you change the operator dashboard (React, MUI, Zustand, React Que
 
 * The Playwright specs in `e2e/*.e2e.ts` (`npm run test:e2e`) find the sign-in form, the queue and the review by role and visible English text and by `data-testid` (`read-only-notice`, `prototype-card`). Renaming a button, a tab, a heading, an English string in `en.ts` or one of those test ids changes what they find, so change it together with the spec that reads it (`e2e/lead-review.e2e.ts`, `e2e/viewer-read-only.e2e.ts`). A new `data-testid` is added only when no role and name identifies the element.
 
+## Phone layout (REV-214)
+
+* The dashboard works at 375 px. A control is at least 44x44 px under `@media (pointer: coarse)` (`COARSE_POINTER`, `TOUCH_TARGET` in `theme/theme.ts`): the theme's component overrides (buttons, icon buttons, tabs, toggle buttons, inputs, menu items, list buttons, checkboxes, radios, form-control labels, clickable chips, pagination) do it, so a fine pointer keeps the desktop size to the pixel. The signal is the pointer, not the width: a narrow desktop window has a mouse. A control that sets its own `minHeight`/`width` in `sx` (a swatch, a `type="color"` input, a link alone on its line, `LeadLink`) adds its own `[COARSE_POINTER]` rule; never hard-code a size under 44 px for a control without it. Links inside a sentence are exempt (WCAG 2.5.8).
+* A flex child that may be narrower than its content gets `minWidth: 0`, and a row of chips or buttons gets `flexWrap: 'wrap'` (a `nowrap` row made the whole lead review wider than a phone). The top-bar search is an icon button that opens a full-width row at `xs` (`/` opens it), the Design tools panel docks full width at the bottom and starts collapsed at `xs`, and the preview's back link is an arrow with an `aria-label`.
+* `e2e/mobile-layout.e2e.ts` (the layout guard, README "Browser e2e tests") must stay green: a new page or dialog is a new state in its `walk`. It checks no sideways scroll, no clipping and the 44 px targets on the phone; `npm run screenshots` saves every state at both widths.
+
 ## Lead statuses in the UI
 
 * The dashboard maps each status to a Kanban column (`LEAD_STATUS_STAGE`) and a review-queue bucket (`LEAD_STATUS_BUCKET`: Needs you, In progress, Outreach, Closed) in `apps/dashboard/src/utils/leadStages.ts`; a new status must get a column, a bucket, a chip color and a label in all five locales.

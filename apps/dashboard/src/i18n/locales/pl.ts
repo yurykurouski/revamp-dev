@@ -307,6 +307,8 @@ export const pl: Translation = {
   topBar: {
     searchPlaceholder: 'Szukaj leadów, domen, miast',
     searchLabel: 'Szukaj leadów',
+    openSearch: 'Otwórz wyszukiwanie',
+    closeSearch: 'Zamknij wyszukiwanie',
     addLead: 'Dodaj lead',
   },
   allLeads: {
