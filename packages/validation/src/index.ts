@@ -259,11 +259,17 @@ export function normalizeOwnerAddress(input: string): string | undefined {
 
 /** Body of `POST /public/checks/:viewToken/confirmations` (REV-255): the address to confirm, in its stored (ASCII) form */
 export const CreateOwnerConfirmationSchema = z.object({
-  email: z.string().transform((value, ctx) => {
-    const address = normalizeOwnerAddress(value);
-    if (!address) ctx.addIssue({ code: 'custom', message: 'Invalid email address' });
-    return address ?? z.NEVER;
-  }),
+  email: z
+    .string()
+    .transform((value, ctx) => {
+      const address = normalizeOwnerAddress(value);
+      if (!address) ctx.addIssue({ code: 'custom', message: 'Invalid email address' });
+      return address ?? z.NEVER;
+    })
+    // The rule the transform applies is not JSON Schema, so it goes into the OpenAPI document as prose (REV-178)
+    .describe(
+      'The API trims the address, lowercases it and converts its domain to punycode before it checks it, so surrounding spaces and capital letters are accepted; anything that is not a plain address is refused with 400.',
+    ),
 });
 export type CreateOwnerConfirmation = z.infer<typeof CreateOwnerConfirmationSchema>;
 
@@ -1396,3 +1402,4 @@ export const StudioSenderSchema = z.object({
   name: z.string().trim().min(1).max(100),
   address: z.string().trim().toLowerCase().email().max(320),
 });
+export * from './responses/index.js';

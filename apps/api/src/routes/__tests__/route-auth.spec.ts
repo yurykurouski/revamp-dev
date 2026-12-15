@@ -1,14 +1,17 @@
-import fs from 'node:fs';
 import type { Server } from 'node:http';
-import path from 'node:path';
 import request from 'supertest';
-import { parse } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../app.js';
 import { env } from '../../config/env.js';
 import { authedRequest, setMemberRole } from './authed-request.js';
 import { closeServer, listenOnLoopback } from './loopback-server.js';
-import { compareOperations, specOperations } from './openapi-operations.js';
+import { buildOpenApiDocument } from '../../openapi/index.js';
+import {
+  apiOperation,
+  compareOperations,
+  documentedOperation,
+  specOperations,
+} from './openapi-operations.js';
 import { listApiRoutes } from './route-table.js';
 
 // Loading the routes imports the queues; none of them may connect to Redis or Mongo here
@@ -46,6 +49,8 @@ vi.mock('../../queues/mvp-page.queue.js', () => ({
  */
 const PUBLIC_ROUTES = [
   'GET /health',
+  // REV-178: the API describes itself
+  'GET /openapi.json',
   'POST /auth/register',
   'POST /auth/login',
   // The join page reads an invitation by its token (REV-207); accepting one needs a session
@@ -262,11 +267,112 @@ describe('every API route needs a token unless it is public (REV-206)', () => {
   });
 });
 
-// Opt-in (`npm run docs:check-openapi`): the reference lives in the docs repository, which CI does not check out (REV-263)
-const OPENAPI_SPEC = process.env['REVAMP_OPENAPI_SPEC'];
-describe.runIf(OPENAPI_SPEC)('the OpenAPI reference describes every API route (REV-263)', () => {
-  it('has no missing or extra operation', () => {
-    const spec = specOperations(parse(fs.readFileSync(path.resolve(OPENAPI_SPEC!), 'utf8')));
-    expect(compareOperations(listApiRoutes(createApp()), spec)).toEqual({ missing: [], extra: [] });
+/**
+ * REV-178: routes whose operation is not in the registry yet. Pass 1 of the migration lists them here; the list must be
+ * empty once every operation is written, and the test below fails for an entry that has been registered.
+ */
+const PENDING: ReadonlySet<string> = new Set<string>([
+  'DELETE /interests/{id}',
+  'DELETE /organization/invitations/{id}',
+  'DELETE /organization/members/{userId}',
+  'GET /admin/demand',
+  'GET /admin/lots',
+  'GET /admin/platform-audits/{id}',
+  'GET /admin/platform-emails',
+  'GET /admin/refunds/failed',
+  'GET /admin/scans',
+  'GET /audits/{id}',
+  'GET /discovery/reverse-geocode',
+  'GET /discovery/{jobId}',
+  'GET /interests',
+  'GET /invitations/{token}',
+  'GET /leads',
+  'GET /leads/{id}',
+  'GET /lots',
+  'GET /lots/releases',
+  'GET /mvp/preview/{slug}',
+  'GET /mvp/providers',
+  'GET /mvp/{id}',
+  'GET /organization/members',
+  'GET /outreach/pending',
+  'GET /outreach/sender',
+  'GET /outreach/{id}/outbox',
+  'GET /public/captcha',
+  'GET /public/checks/{viewToken}',
+  'GET /reservations/{id}',
+  'GET /track/click/{token}',
+  'GET /track/open/{token}.gif',
+  'GET /track/revamp-tracker.js',
+  'GET /track/unsubscribe/{token}',
+  'PATCH /mvp/{id}/tokens',
+  'PATCH /organization/members/{userId}',
+  'POST /admin/lots',
+  'POST /admin/lots/{id}/open',
+  'POST /admin/lots/{id}/withdraw',
+  'POST /admin/platform-audits',
+  'POST /admin/scans',
+  'POST /admin/simulations',
+  'POST /audits/trigger',
+  'POST /discovery',
+  'POST /discovery/{jobId}/import',
+  'POST /interests',
+  'POST /invitations/{token}/accept',
+  'POST /invitations/{token}/join',
+  'POST /leads',
+  'POST /lots/{id}/reserve',
+  'POST /mvp/generate',
+  'POST /mvp/{id}/edit',
+  'POST /mvp/{id}/versions/{n}/restore',
+  'POST /organization/invitations',
+  'POST /outreach/{id}/approve',
+  'POST /outreach/{id}/reject',
+  'POST /outreach/{id}/test',
+  'POST /payments/webhook',
+  'POST /public/checks',
+  'POST /public/checks/{viewToken}/confirmations',
+  'POST /public/checks/{viewToken}/consent',
+  'POST /public/checks/{viewToken}/preview/retry',
+  'POST /public/confirm',
+  'POST /public/withdrawals',
+  'POST /public/withdrawals/lookup',
+  'POST /reservations/{id}/cancel',
+  'POST /track/mvp-event',
+  'POST /track/unsubscribe/{token}',
+  'PUT /organization/sender',
+]);
+
+describe('the OpenAPI document describes every API route (REV-263, REV-178)', () => {
+  const doc = buildOpenApiDocument() as {
+    paths: Record<string, Record<string, { security?: unknown[] }>>;
+  };
+  const routes = () => listApiRoutes(createApp());
+
+  it('has exactly one operation per route and one route per operation', () => {
+    const { missing, extra } = compareOperations(routes(), specOperations(doc));
+    expect(missing.filter((operation) => !PENDING.has(operation))).toEqual([]);
+    expect(extra).toEqual([]);
+  });
+
+  it('has no entry in PENDING that is already documented', () => {
+    const { missing } = compareOperations(routes(), specOperations(doc));
+    expect([...PENDING].filter((operation) => !missing.includes(operation))).toEqual([]);
+  });
+
+  it('marks as public (security: []) the routes of PUBLIC_ROUTES and no others', () => {
+    const publicInDocument = Object.entries(doc.paths)
+      .flatMap(([path, item]) =>
+        Object.entries(item)
+          .filter(
+            ([, operation]) => Array.isArray(operation.security) && operation.security.length === 0,
+          )
+          .map(([method]) => `${method.toUpperCase()} ${path}`),
+      )
+      .sort();
+    const expected = [
+      ...new Set(PUBLIC_ROUTES.map((route) => documentedOperation(apiOperation(route)))),
+    ]
+      .filter((operation) => !PENDING.has(operation))
+      .sort();
+    expect(publicInDocument).toEqual(expected);
   });
 });
