@@ -1004,6 +1004,8 @@ const PUBLIC_BY_SECRET = [
 /** Touch no tenant-owned record: sessions, members, invitations, static files and provider lookups */
 const NO_TENANT_DATA = [
   'GET /health',
+  // REV-178: the API's own OpenAPI document, built from code
+  'GET /openapi.json',
   'POST /auth/register',
   'POST /auth/login',
   'GET /auth/me',

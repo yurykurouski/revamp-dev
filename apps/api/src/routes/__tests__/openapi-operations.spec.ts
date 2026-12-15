@@ -1,6 +1,11 @@
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { apiOperation, compareOperations, specOperations } from './openapi-operations.js';
+import {
+  apiOperation,
+  compareOperations,
+  documentedOperation,
+  specOperations,
+} from './openapi-operations.js';
 
 const SPEC = `
 paths:
@@ -15,7 +20,12 @@ paths:
     get: {}
 `;
 
-describe('route-vs-spec comparison (REV-263)', () => {
+describe('route-vs-spec comparison (REV-263, REV-178)', () => {
+  it('names the one operation of the two track-open paths', () => {
+    expect(documentedOperation('GET /track/open/{token}')).toBe('GET /track/open/{token}.gif');
+    expect(documentedOperation('GET /leads')).toBe('GET /leads');
+  });
+
   it('lists the operations of a parsed document and ignores non-method keys', () => {
     expect(specOperations(parse(SPEC))).toEqual([
       'DELETE /leads/{id}',

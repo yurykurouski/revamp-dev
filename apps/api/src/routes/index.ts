@@ -16,6 +16,7 @@ import reservationRoutes from './reservation.routes.js';
 import paymentWebhookRoutes from './payment-webhook.routes.js';
 import { createPublicRoutes } from './public.routes.js';
 import { createLotRoutes } from './lot.routes.js';
+import openapiRoutes from './openapi.routes.js';
 import { env } from '../config/env.js';
 import { logger } from '../logger.js';
 import {
@@ -80,6 +81,8 @@ export function createRoutes(deps: RoutesDeps = {}): Router {
       now: deps.now,
     }),
   );
+  // Public (REV-178): the OpenAPI document of this API, after the limiter
+  router.use('/', openapiRoutes);
   router.use('/auth', createAuthRoutes({ store, now: deps.now }));
   // Public: the join page reads an invitation by its token; accepting one guards itself (`/invitations/:token/accept`)
   router.use('/invitations', invitationRoutes);
