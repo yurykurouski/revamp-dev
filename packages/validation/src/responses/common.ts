@@ -28,3 +28,6 @@ export const ObjectIdWireSchema = z
 
 /** An object whose keys are not listed (the nested shapes this reference only summarises) */
 export const anyObject = () => z.record(z.string(), z.unknown());
+
+/** Prose written as lines: a plain string for one line, or several joined with newlines (`''` is a blank line) */
+export const lines = (...parts: string[]): string => parts.join('\n');

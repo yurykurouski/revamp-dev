@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LOT_PRICE_SIGNALS, LotBandSchema } from './lot-price.js';
+import { NicheEnumSchema } from './niche.js';
 import { ScanStatusSchema } from './scans.js';
 import {
   LEAD_OUTREACH_ERROR_CODES,
@@ -42,6 +43,7 @@ export * from './lot-release.js';
 export * from './scans.js';
 export * from './simulation.js';
 export * from './net-address.js';
+export { NicheEnumSchema } from './niche.js';
 
 // ==============================================================================
 // Accounts and sign-in (REV-206)
@@ -147,19 +149,6 @@ export const LeadOutreachErrorSchema = z.object({
 });
 
 export const OperatorLocaleSchema = z.enum(OPERATOR_LOCALES);
-
-export const NicheEnumSchema = z.enum([
-  'dental',
-  'auto',
-  'legal',
-  'beauty',
-  'construction',
-  'medical',
-  'restaurant',
-  'fitness',
-  'real_estate',
-  'other',
-]);
 
 /** Body of `POST /admin/platform-audits` (REV-232): the platform audits a business no studio owns yet */
 export const CreatePlatformAuditSchema = z.object({

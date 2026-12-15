@@ -1,8 +1,9 @@
-import { z } from 'zod';
+import type { z } from 'zod';
+import { wire } from '@revamp/validation';
 import type { ParameterDef } from './types.js';
 
 /** Prose written as lines: a plain string for one line, or several joined with newlines (`''` is a blank line) */
-export const lines = (...parts: string[]): string => parts.join('\n');
+export const lines = wire.lines;
 
 type Shape = Record<string, z.ZodType>;
 

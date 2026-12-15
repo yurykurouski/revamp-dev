@@ -83,7 +83,7 @@ export function buildOpenApiDocument(operations: readonly OperationDef[] = OPERA
     delete copy['$id'];
     delete copy['$schema'];
     dropOpenObjects(copy);
-    return copy;
+    return collapseSingleAllOf(copy);
   };
   const schemaOf = (schema: z.ZodType): Json => {
     const id = componentIds.get(schema);
@@ -212,4 +212,20 @@ function dropOpenObjects(node: unknown): void {
     if (object['additionalProperties'] === true) delete object['additionalProperties'];
     Object.values(object).forEach(dropOpenObjects);
   }
+}
+
+/**
+ * zod wraps a `$ref` in `allOf: [ref]` where a field is optional; with nothing beside it the wrapper says nothing, so the
+ * `$ref` stands alone (a `$ref` with a `description` keeps the wrapper: OpenAPI 3.0 ignores siblings of a `$ref`).
+ */
+function collapseSingleAllOf<T>(node: T): T {
+  if (Array.isArray(node)) return node.map(collapseSingleAllOf) as T;
+  if (!node || typeof node !== 'object') return node;
+  const object = Object.fromEntries(
+    Object.entries(node as Json).map(([key, value]) => [key, collapseSingleAllOf(value)]),
+  ) as Json;
+  const allOf = object['allOf'];
+  if (Array.isArray(allOf) && allOf.length === 1 && Object.keys(object).length === 1)
+    return allOf[0] as T;
+  return object as T;
 }

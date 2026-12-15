@@ -1,6 +1,7 @@
 import { Validator } from '@seriousme/openapi-schema-validator';
 import { describe, expect, it } from 'vitest';
 import { API_ERROR_CODES } from '@revamp/shared-types';
+import { WIRE_SCHEMAS } from '@revamp/validation';
 import { buildOpenApiDocument, OPENAPI_VERSION, OPERATIONS } from '../index.js';
 import { NAMED_PARAMETERS, NAMED_RESPONSES } from '../shared.js';
 import type { MediaDef } from '../types.js';
@@ -61,6 +62,35 @@ describe('the generated OpenAPI document (REV-178)', () => {
       if (node === undefined || value.includes('inline:')) missing.push(value);
     });
     expect(missing).toEqual([]);
+  });
+
+  it('has every response schema of the reference as a component, with its description', () => {
+    const schemas = doc['components'].schemas as Record<string, Json>;
+    expect(Object.keys(schemas)).toEqual(expect.arrayContaining(Object.keys(WIRE_SCHEMAS)));
+    for (const name of ['Lead', 'Audit', 'MvpProject', 'Lot', 'MaskedLot'])
+      expect(schemas[name]?.['description'], name).toMatch(/`I[A-Za-z]+`|MaskedLotSchema/);
+    expect(schemas['Lead']?.['properties'].tenantId).toEqual({
+      $ref: '#/components/schemas/ObjectId',
+    });
+  });
+
+  it('writes no wrapper around a bare $ref', () => {
+    // a $ref with a description keeps its allOf (OpenAPI 3.0 ignores siblings of a $ref); a bare one does not
+    const wrapped: string[] = [];
+    const visit = (node: unknown, where: string): void => {
+      if (Array.isArray(node)) return node.forEach((item, i) => visit(item, `${where}[${i}]`));
+      if (!node || typeof node !== 'object') return;
+      const object = node as Json;
+      if (
+        Array.isArray(object['allOf']) &&
+        object['allOf'].length === 1 &&
+        Object.keys(object).length === 1
+      )
+        wrapped.push(where);
+      for (const [key, value] of Object.entries(object)) visit(value, `${where}.${key}`);
+    };
+    visit(doc, '#');
+    expect(wrapped).toEqual([]);
   });
 
   it('gives every operation a unique id, a listed tag and at least one answer', () => {

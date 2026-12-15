@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { ObjectIdWireSchema, dateTime, uri, email, integer } from './common.js';
+import { NicheEnumSchema } from '../niche.js';
 import { LEAD_STATUSES } from '@revamp/shared-types';
-import { integer } from './common.js';
+import { MvpCompletenessSummaryWireSchema } from './mvp.js';
 
 export const LeadStatusWireSchema = z
   .enum(LEAD_STATUSES)
@@ -8,10 +10,99 @@ export const LeadStatusWireSchema = z
     'Lead lifecycle; allowed moves are `LEAD_TRANSITIONS` in `@revamp/validation` (see `guides/concepts.md`)',
   );
 
-/** `ILeadStats` */
+export const NicheWireSchema = NicheEnumSchema;
+
+export const LeadWireSchema = z
+  .object({
+    _id: ObjectIdWireSchema,
+    tenantId: ObjectIdWireSchema.optional(),
+    businessId: ObjectIdWireSchema.optional(),
+    businessName: z.string(),
+    originalUrl: uri(),
+    domain: z.string(),
+    niche: NicheWireSchema,
+    city: z.string().optional(),
+    contactEmail: email()
+      .describe('Absent until entered or found on the site; never invented')
+      .optional(),
+    contactPhone: z.string().optional(),
+    phoneE164: z.string().optional(),
+    source: z.enum(['manual', 'osm', 'google']).optional(),
+    externalId: z.string().meta({ example: 'osm:node/2918273645' }).optional(),
+    operatorLocale: z.enum(['en', 'ru', 'be', 'pl', 'lt']).optional(),
+    ownerName: z.string().optional(),
+    status: LeadStatusWireSchema,
+    totalScore: z.number().min(0).max(100).optional(),
+    tags: z.array(z.string()),
+    previewUrl: uri().optional(),
+    comparisonBannerUrl: uri().optional(),
+    mvpGeneratedAt: dateTime().optional(),
+    generationError: z.string().optional(),
+    generationFailure: z
+      .object({
+        code: z.enum(['MVP_PAGE_UNAVAILABLE']),
+        reason: z.enum(['not_configured', 'call_failed', 'invalid_page']),
+        message: z.string().optional(),
+        at: dateTime(),
+      })
+      .describe('Why the model gave no page')
+      .optional(),
+    auditError: z.string().optional(),
+    ownerRequestId: ObjectIdWireSchema.describe(
+      "REV-257: the owner's request whose consent made this lead",
+    ).optional(),
+    ownerConsentedAt: dateTime().describe('REV-257: when the owner consented').optional(),
+    ownerConsentEmail: z
+      .string()
+      .describe('REV-257: the address the owner consented for')
+      .optional(),
+    contactRight: z
+      .object({
+        expiresAt: dateTime(),
+        active: z
+          .boolean()
+          .describe('Granted, not expired and not ended at the time of the request'),
+        endedAt: dateTime().optional(),
+        endReason: z.enum(['opted_out']).optional(),
+      })
+      .nullable()
+      .describe(
+        "The studio's newest contact right on the lead's business (REV-228); null when it has none. Never another studio's right.",
+      )
+      .optional(),
+    outreachError: z
+      .object({
+        code: z.enum(['CONTACT_RIGHT_EXPIRED', 'CONTACT_OPTED_OUT']),
+        message: z.string().max(500),
+        at: dateTime(),
+      })
+      .describe(
+        'Why the email worker stopped a send and returned the lead to review (REV-226); cleared by the next approval',
+      )
+      .optional(),
+    siteComplexity: z
+      .enum(['ONE_PAGE_BROCHURE', 'SMALL_MULTI_PAGE', 'COMPLEX', 'UNKNOWN'])
+      .optional(),
+    onePageBrochure: z.boolean().optional(),
+    createdAt: dateTime(),
+    updatedAt: dateTime(),
+  })
+  .describe('`ILead` in `@revamp/shared-types`; dates are ISO strings');
+
+export const LeadListItemWireSchema = LeadWireSchema.extend({
+  completeness: MvpCompletenessSummaryWireSchema.optional(),
+});
+
 export const LeadStatsWireSchema = z.object({
   total: integer(),
   byStatus: z
     .record(z.string(), integer())
     .describe('Count per status; statuses with no lead are absent'),
+});
+
+export const PaginationWireSchema = z.object({
+  total: integer().describe('Leads matching the filters'),
+  page: integer(),
+  limit: integer(),
+  totalPages: integer(),
 });
