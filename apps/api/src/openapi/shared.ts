@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { ErrorResponseWireSchema, ObjectIdWireSchema, wire } from '@revamp/validation';
+import {
+  ErrorResponseWireSchema,
+  MvpProjectWireSchema,
+  ObjectIdWireSchema,
+  wire,
+} from '@revamp/validation';
 import { lines } from './define.js';
 import type { ParameterDef, ResponseDef, HeaderDef } from './types.js';
 
@@ -200,6 +205,45 @@ export const NAMED_RESPONSES: Record<string, ResponseDef> = {
     description:
       '`MVP_EDIT_TIMEOUT`: the worker did not finish in time; `message` says whether the change may still be published',
     content: { 'application/json': { schema: ErrorResponseWireSchema } },
+  },
+  MvpPageResult: {
+    description: 'The result of the change and the MVP as saved after it',
+    content: {
+      'application/json': {
+        schema: z.object({
+          success: z.literal(true),
+          message: z.string().optional(),
+          data: z.object({
+            applied: z.boolean(),
+            version: wire
+              .integer()
+              .describe('The version published (absent for colors and fonts)')
+              .optional(),
+            reason: z.enum(['unchanged']).optional(),
+            mvp: MvpProjectWireSchema,
+          }),
+        }),
+        example: {
+          success: true,
+          message: 'Change applied; the published MVP was re-published',
+          data: {
+            applied: true,
+            version: 3,
+            mvp: {
+              _id: '6740a5119d4e5a0012ab35e1',
+              auditId: '6740a1f09d4e5a0012ab35ab',
+              leadId: '6740a1f09d4e5a0012ab35aa',
+              previewSlug: 'smile-dental-k3v9',
+              fullPreviewUrl: 'http://localhost:9000/revamp-demos/v/smile-dental-k3v9/index.html',
+              storageHtmlPath: 'v/smile-dental-k3v9/index.html',
+              isPublished: true,
+              createdAt: '2026-11-22T10:31:00.000Z',
+              updatedAt: '2026-11-22T11:02:00.000Z',
+            },
+          },
+        },
+      },
+    },
   },
   AuditQueueUnavailable: {
     description:

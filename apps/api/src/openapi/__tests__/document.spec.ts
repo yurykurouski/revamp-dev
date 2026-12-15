@@ -104,6 +104,15 @@ describe('the generated OpenAPI document (REV-178)', () => {
     }
   });
 
+  it('documents the 401 of every operation that needs a token', () => {
+    const failures: string[] = [];
+    for (const op of OPERATIONS) {
+      const has401 = '401' in op.responses;
+      if (!op.public && !has401) failures.push(`${op.operationId}: no 401`);
+    }
+    expect(failures).toEqual([]);
+  });
+
   it('declares every {path parameter} of every operation', () => {
     const failures: string[] = [];
     for (const [path, item] of Object.entries<Json>(doc['paths'])) {

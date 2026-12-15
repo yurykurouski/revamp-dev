@@ -204,12 +204,17 @@ function named<T>(table: Record<string, T>, name: string, kind: string): string 
   return name;
 }
 
-/** The nested objects zod writes as `additionalProperties: true` (a free-form object) stay without the keyword, as the API's other schemas do */
+/** A free-form object (`additionalProperties: true`, or `{}` for a record of anything) is written without the keyword */
 function dropOpenObjects(node: unknown): void {
   if (Array.isArray(node)) return node.forEach(dropOpenObjects);
   if (node && typeof node === 'object') {
     const object = node as Json;
-    if (object['additionalProperties'] === true) delete object['additionalProperties'];
+    // `z.number().int()` adds the safe-integer bounds; they say nothing the type does not
+    if (object['maximum'] === Number.MAX_SAFE_INTEGER) delete object['maximum'];
+    if (object['minimum'] === Number.MIN_SAFE_INTEGER) delete object['minimum'];
+    const extra = object['additionalProperties'];
+    if (extra === true || (extra && typeof extra === 'object' && Object.keys(extra).length === 0))
+      delete object['additionalProperties'];
     Object.values(object).forEach(dropOpenObjects);
   }
 }

@@ -11,6 +11,7 @@ export * from './lots.js';
 export * from './simulation.js';
 export * from './owner.js';
 export * from './discovery.js';
+export * from './outreach.js';
 
 import { ObjectIdWireSchema } from './common.js';
 import { ApiErrorCodeWireSchema, ErrorResponseWireSchema, HealthWireSchema } from './system.js';
