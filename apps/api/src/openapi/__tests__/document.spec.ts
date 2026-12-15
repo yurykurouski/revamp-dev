@@ -220,3 +220,18 @@ describe('the generated OpenAPI document (REV-178)', () => {
     ).toThrow(/unknown shared response "NoSuchResponse"/);
   });
 });
+
+describe('nullable schemas (REV-178)', () => {
+  it('never use `nullable` without a `type` (OpenAPI 3.0 allows it only beside `type`)', () => {
+    const bad: string[] = [];
+    const visit = (node: unknown, path: string): void => {
+      if (Array.isArray(node)) return node.forEach((item, i) => visit(item, `${path}/${i}`));
+      if (!node || typeof node !== 'object') return;
+      const object = node as Json;
+      if (object['nullable'] === true && object['type'] === undefined) bad.push(path);
+      for (const [key, value] of Object.entries(object)) visit(value, `${path}/${key}`);
+    };
+    visit(doc, '');
+    expect(bad).toEqual([]);
+  });
+});

@@ -175,7 +175,7 @@ export function buildOpenApiDocument(operations: readonly OperationDef[] = OPERA
   ])
     schemas[id] = clean(generated[id]!);
 
-  return {
+  return addTypeToNullable({
     openapi: '3.0.3',
     info: OPENAPI_INFO,
     // Relative, so the document works against a local API and the production server alike
@@ -196,7 +196,7 @@ export function buildOpenApiDocument(operations: readonly OperationDef[] = OPERA
       ),
       schemas,
     },
-  };
+  });
 }
 
 function named<T>(table: Record<string, T>, name: string, kind: string): string {
@@ -233,4 +233,44 @@ function collapseSingleAllOf<T>(node: T): T {
   if (Array.isArray(allOf) && allOf.length === 1 && Object.keys(object).length === 1)
     return allOf[0] as T;
   return object as T;
+}
+
+/**
+ * OpenAPI 3.0 allows `nullable` only beside `type`. zod writes a nullable `$ref` as `{ nullable: true, allOf: [ref] }`,
+ * so every such node gets the type of what it wraps: the referenced component's type, or `object` for one with properties.
+ */
+function addTypeToNullable(document: Json): Json {
+  const schemas = ((document['components'] as Json | undefined)?.['schemas'] ?? {}) as Record<
+    string,
+    Json
+  >;
+  const typeOf = (node: Json, depth = 0): string | undefined => {
+    if (typeof node['type'] === 'string') return node['type'];
+    if (depth > 8) return undefined;
+    const ref = node['$ref'];
+    if (typeof ref === 'string') {
+      const target = schemas[ref.slice(SCHEMA_REF.length)];
+      return target ? typeOf(target, depth + 1) : undefined;
+    }
+    if (node['properties']) return 'object';
+    for (const key of ['allOf', 'anyOf', 'oneOf']) {
+      const types = new Set(
+        ((node[key] as Json[] | undefined) ?? []).map((part) => typeOf(part, depth + 1)),
+      );
+      if (types.size === 1 && !types.has(undefined)) return [...types][0];
+    }
+    return undefined;
+  };
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node !== 'object') return;
+    const object = node as Json;
+    if (object['nullable'] === true && object['type'] === undefined) {
+      const type = typeOf(object);
+      if (type) object['type'] = type;
+    }
+    Object.values(object).forEach(visit);
+  };
+  visit(document);
+  return document;
 }
