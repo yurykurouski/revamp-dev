@@ -474,6 +474,22 @@ export const getTheme = (mode: ThemeMode = 'light', language: AppLanguage = 'en'
                   border: `1px solid ${alpha(theme.palette[severity].main, 0.35)}`,
                   '& .MuiAlert-icon': { color: theme.palette[severity].main },
                 }),
+                '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' },
+                // On a phone an alert's actions (Retry, Reject) go under the message on their own row; beside it
+                // they left the text a few words wide (REV-214). A bare close button stays where it is.
+                ...(ownerState.action && {
+                  [theme.breakpoints.down('sm')]: {
+                    flexWrap: 'wrap',
+                    '& .MuiAlert-message': { flex: '1 1 0' },
+                    '& .MuiAlert-action': {
+                      width: '100%',
+                      marginLeft: 0,
+                      paddingLeft: 0,
+                      paddingTop: 0,
+                      justifyContent: 'flex-end',
+                    },
+                  },
+                }),
               };
             },
           },

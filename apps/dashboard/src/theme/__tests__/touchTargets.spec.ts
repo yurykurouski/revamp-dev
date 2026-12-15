@@ -60,3 +60,31 @@ describe.each(['light', 'dark'] as const)('touch targets of the %s theme (REV-21
     }
   });
 });
+
+describe.each(['light', 'dark'] as const)(
+  'alert actions on a phone, %s theme (REV-214)',
+  (mode) => {
+    const theme = getTheme(mode);
+    const root = (theme.components?.MuiAlert?.styleOverrides as { root: (args: unknown) => Rule })
+      .root;
+    const phone = theme.breakpoints.down('sm');
+    const styleFor = (action: unknown) =>
+      root({ ownerState: { severity: 'error', variant: 'standard', action }, theme });
+
+    it('puts an alert action under the message below sm only', () => {
+      const rule = styleFor('button')[phone] as Rule;
+      expect(rule.flexWrap).toBe('wrap');
+      expect((rule['& .MuiAlert-action'] as Rule).width).toBe('100%');
+      // Nothing outside the phone query moves the action
+      expect(styleFor('button')['& .MuiAlert-action']).toBeUndefined();
+    });
+
+    it('leaves an alert without an action (only a close button) alone', () => {
+      expect(styleFor(undefined)[phone]).toBeUndefined();
+    });
+
+    it('lets long words in the message wrap', () => {
+      expect((styleFor(undefined)['& .MuiAlert-message'] as Rule).overflowWrap).toBe('anywhere');
+    });
+  },
+);

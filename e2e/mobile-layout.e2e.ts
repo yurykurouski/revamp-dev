@@ -58,6 +58,10 @@ async function walk(page: Page, width: number, touch: boolean): Promise<string[]
   await page.getByRole('button', { name: 'Next: Email' }).click();
   await check('queue-lead-email');
 
+  // A lead whose audit failed: its error alert with Retry and Reject (never clicked)
+  await page.getByText('Demo Auto Repair').first().click();
+  await check('queue-lead-failed');
+
   // All leads: the board and the table
   await page.goto('/leads');
   await check('leads-kanban');

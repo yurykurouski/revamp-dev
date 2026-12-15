@@ -81,6 +81,24 @@ export async function clippedElements(page: Page): Promise<string[]> {
         `${describe(el)} ends at ${Math.round(r.right)}px, past ${limit.by} (${Math.round(limit.right)}px)`,
       );
     }
+    // Text squeezed into a box narrower than its words: the box clips or scrolls it (an alert's message column
+    // left a few pixels wide by its buttons), and no child element ends past it, so it is found by the sizes
+    for (const el of Array.from(document.querySelectorAll('body *'))) {
+      if (el.closest(sel) || el.closest('svg') || el.closest('.MuiTouchRipple-root')) continue;
+      const r = el.getBoundingClientRect();
+      if (!visible(el, r) || el.matches('input, textarea')) continue;
+      const style = getComputedStyle(el);
+      if (style.overflowX === 'visible') continue;
+      // Not text squeezed by accident: an ellipsis is a chosen truncation, a 1px box is visually hidden (the page
+      // title) and a switch draws its thumb outside its track
+      if (style.textOverflow === 'ellipsis' || el.clientWidth <= 1) continue;
+      if (el.classList.contains('MuiSwitch-root')) continue;
+      if (el.scrollWidth > el.clientWidth + 1) {
+        found.push(
+          `${describe(el)} holds content ${el.scrollWidth}px wide in a ${el.clientWidth}px box that clips or scrolls it`,
+        );
+      }
+    }
     return found.slice(0, 12);
   }, SIDEWAYS_SCROLLERS);
 }
