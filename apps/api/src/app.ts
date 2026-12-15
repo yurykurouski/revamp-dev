@@ -1,13 +1,13 @@
 import express, { Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import routes from './routes/index.js';
+import { createRoutes, type RoutesDeps } from './routes/index.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 import { env } from './config/env.js';
 import { createCorsOptionsDelegate } from './config/cors.js';
 import { createObservability, metricsHandler } from './middlewares/observability.js';
 
-export const createApp = (): Express => {
+export const createApp = (deps: RoutesDeps = {}): Express => {
   const app = express();
   // REV-254: behind nginx every caller shares one socket IP; the public check's per-IP limit needs the client's (X-Forwarded-For)
   if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS);
@@ -32,7 +32,7 @@ export const createApp = (): Express => {
   app.get('/metrics', metricsHandler(registry));
 
   // API Routes
-  app.use(env.API_PREFIX, routes);
+  app.use(env.API_PREFIX, createRoutes(deps));
 
   // 404 Not Found Handler
   app.use(notFoundHandler);

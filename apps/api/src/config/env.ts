@@ -33,7 +33,7 @@ const optionalSecret = z
   .optional()
   .transform((value) => value?.trim() || undefined);
 
-const EnvSchema = z.object({
+export const EnvSchema = z.object({
   PORT: z.coerce.number().default(4000),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // Signs the sign-in tokens (REV-206); `npm run setup` generates one into .env
@@ -92,6 +92,15 @@ const EnvSchema = z.object({
   AUTH_LOGIN_RATE_WINDOW_SECONDS: z.coerce.number().int().min(10).max(86400).default(300),
   AUTH_REGISTER_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(5),
   AUTH_REGISTER_RATE_WINDOW_SECONDS: z.coerce.number().int().min(10).max(86400).default(3600),
+  // REV-195: request limits. API_RATE_*: requests per client IP over the whole API (health and the Stripe webhook are
+  // exempt); TRACK_IP_*: per IP on the open pixel, click and MVP events; TRACK_TOKEN_*: per campaign token on every
+  // /track route including unsubscribe. All fail open when Redis is down
+  API_RATE_LIMIT: z.coerce.number().int().min(1).max(100000).default(600),
+  API_RATE_WINDOW_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+  TRACK_IP_RATE_LIMIT: z.coerce.number().int().min(1).max(100000).default(300),
+  TRACK_RATE_WINDOW_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+  TRACK_TOKEN_RATE_LIMIT: z.coerce.number().int().min(1).max(10000).default(30),
+  TRACK_TOKEN_RATE_WINDOW_SECONDS: z.coerce.number().int().min(10).max(86400).default(600),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   S3_ENDPOINT: z.string().default('http://localhost:9000'),
   // REV-211: the address browsers reach the buckets at (production: the files host name); unset = S3_ENDPOINT

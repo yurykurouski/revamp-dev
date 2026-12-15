@@ -49,6 +49,8 @@ export interface KeyedRateLimiterOptions {
    * whose absence must not lock people out; the failure is reported to `onStoreError`.
    */
   failOpen?: boolean;
+  /** REV-195: requests the limit does not apply to (they are not counted); evaluated before `key` */
+  skip?: (req: Request) => boolean;
   onStoreError?: (name: string, error: unknown) => void;
   now?: () => number;
   /** How long to wait for the store before refusing the request (default 500 ms) */
@@ -66,7 +68,7 @@ export function createKeyedRateLimiter(options: KeyedRateLimiterOptions): Reques
   const timeoutMs = options.timeoutMs ?? 500;
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    const subject = options.key(req);
+    const subject = options.skip?.(req) ? undefined : options.key(req);
     if (subject === undefined) {
       next();
       return;
@@ -99,6 +101,25 @@ export function createKeyedRateLimiter(options: KeyedRateLimiterOptions): Reques
         next(new AppError(503, unavailable.code, unavailable.message));
       },
     );
+  };
+}
+
+/**
+ * REV-195: an `onStoreError` that reports a failing store at most once per `intervalMs` (default a minute) per limiter,
+ * so a Redis outage logs a line a minute instead of one per request.
+ */
+export function throttledStoreErrorLog(
+  warn: (name: string, error: unknown) => void,
+  now: () => number = Date.now,
+  intervalMs = 60_000,
+): (name: string, error: unknown) => void {
+  const lastLogged = new Map<string, number>();
+  return (name, error) => {
+    const at = now();
+    const last = lastLogged.get(name);
+    if (last !== undefined && at - last < intervalMs) return;
+    lastLogged.set(name, at);
+    warn(name, error);
   };
 }
 
