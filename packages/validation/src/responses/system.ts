@@ -26,6 +26,11 @@ export const ErrorResponseWireSchema = z.object({
 export const HealthWireSchema = z.object({
   status: z.enum(['ok', 'degraded']),
   timestamp: dateTime(),
+  release: z
+    .string()
+    .describe(
+      'The commit the running image was built from (`RELEASE`, REV-276), or `unknown` when it is not set',
+    ),
   services: z.object({
     api: z.enum(['healthy']).optional(),
     mongodb: z.enum(['connected', 'connecting', 'disconnected']).optional(),

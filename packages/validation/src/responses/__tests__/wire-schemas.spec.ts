@@ -175,6 +175,7 @@ describe('response (wire) schemas', () => {
         _id: '6740a1f09d4e5a0012ab35ab',
         status: 'QUEUED',
         createdAt: '2026-11-22T10:20:00.000Z',
+        updatedAt: '2026-11-22T10:20:00.000Z',
       };
       expect(WIRE_SCHEMAS.Audit.safeParse(queued).success).toBe(true);
     });

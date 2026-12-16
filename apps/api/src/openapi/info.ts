@@ -1,7 +1,7 @@
 import { lines } from './define.js';
 
 /** The version of the API reference; bump it when the document changes (minor for new operations, patch for prose) */
-export const OPENAPI_VERSION = '2.15.0';
+export const OPENAPI_VERSION = '2.15.1';
 
 export const OPENAPI_INFO = {
   title: 'Revamp SaaS API',
