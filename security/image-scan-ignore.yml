@@ -469,31 +469,31 @@ entries:
   - id: CVE-2026-97044
     image: grafana/alloy
     package: stdlib
-    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0 is the newest and still carries x/net 0.63.0 here). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
   - id: CVE-2026-97047
     image: grafana/alloy
     package: stdlib
-    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0 is the newest and still carries x/net 0.63.0 here). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
   - id: CVE-2026-97048
     image: grafana/alloy
     package: stdlib
-    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0 is the newest and still carries x/net 0.63.0 here). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
   - id: CVE-2026-97049
     image: grafana/alloy
     package: stdlib
-    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0 is the newest and still carries x/net 0.63.0 here). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
   - id: CVE-2026-97053
     image: grafana/alloy
     package: stdlib
-    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0 is the newest and still carries x/net 0.63.0 here). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
   - id: CVE-2026-97044
@@ -685,24 +685,24 @@ entries:
   - id: CVE-2026-119373
     image: certbot/certbot
     package: sqlite-libs
-    reason: 'A fixed Alpine package (sqlite-libs ) exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    reason: 'A fixed Alpine package of sqlite-libs exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
   - id: CVE-2026-119374
     image: certbot/certbot
     package: sqlite-libs
-    reason: 'A fixed Alpine package (sqlite-libs ) exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    reason: 'A fixed Alpine package of sqlite-libs exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
   - id: CVE-2026-119379
     image: certbot/certbot
     package: sqlite-libs
-    reason: 'A fixed Alpine package (sqlite-libs ) exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    reason: 'A fixed Alpine package of sqlite-libs exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
   - id: CVE-2026-119586
     image: certbot/certbot
     package: sqlite-libs
-    reason: 'A fixed Alpine package (sqlite-libs ) exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    reason: 'A fixed Alpine package of sqlite-libs exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
