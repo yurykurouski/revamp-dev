@@ -424,3 +424,309 @@ entries:
     reason: 'The proxy runs only in the monitoring profile on the internal monitoring-docker network, with no published port, and accepts only fixed read-only GET requests; it compiles no pattern, opens no archive and terminates no QUIC from outside. Alpine has fixed packages, but v0.5.0 is the newest tag and is not rebuilt with them yet.'
     added: 2026-12-12
     expires: 2027-03-12
+  - id: CVE-2026-97044
+    image: ghcr.io/google/cadvisor
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no ghcr.io/google/cadvisor release built with the fix exists yet (cAdvisor v0.61.1 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: ghcr.io/google/cadvisor
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no ghcr.io/google/cadvisor release built with the fix exists yet (cAdvisor v0.61.1 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97048
+    image: ghcr.io/google/cadvisor
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no ghcr.io/google/cadvisor release built with the fix exists yet (cAdvisor v0.61.1 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97049
+    image: ghcr.io/google/cadvisor
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no ghcr.io/google/cadvisor release built with the fix exists yet (cAdvisor v0.61.1 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97053
+    image: ghcr.io/google/cadvisor
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no ghcr.io/google/cadvisor release built with the fix exists yet (cAdvisor v0.61.1 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97044
+    image: ghcr.io/google/cadvisor
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no ghcr.io/google/cadvisor release built with the fix exists yet (cAdvisor v0.61.1 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: ghcr.io/google/cadvisor
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no ghcr.io/google/cadvisor release built with the fix exists yet (cAdvisor v0.61.1 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97044
+    image: grafana/alloy
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: grafana/alloy
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97048
+    image: grafana/alloy
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97050
+    image: grafana/alloy
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97049
+    image: grafana/alloy
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97053
+    image: grafana/alloy
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97044
+    image: grafana/alloy
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no Alloy release built with the fix exists yet (v1.23.0 is the newest and still carries x/net 0.63.0 here). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: grafana/alloy
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no Alloy release built with the fix exists yet (v1.23.0 is the newest and still carries x/net 0.63.0 here). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97044
+    image: grafana/grafana
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/grafana release built with the fix exists yet (Grafana 13.3.3 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: grafana/grafana
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/grafana release built with the fix exists yet (Grafana 13.3.3 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97048
+    image: grafana/grafana
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/grafana release built with the fix exists yet (Grafana 13.3.3 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97050
+    image: grafana/grafana
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/grafana release built with the fix exists yet (Grafana 13.3.3 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97049
+    image: grafana/grafana
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/grafana release built with the fix exists yet (Grafana 13.3.3 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97053
+    image: grafana/grafana
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/grafana release built with the fix exists yet (Grafana 13.3.3 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97044
+    image: grafana/grafana
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no grafana/grafana release built with the fix exists yet (Grafana 13.3.3 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: grafana/grafana
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no grafana/grafana release built with the fix exists yet (Grafana 13.3.3 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97044
+    image: grafana/loki
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/loki release built with the fix exists yet (Loki 3.7.11 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: grafana/loki
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/loki release built with the fix exists yet (Loki 3.7.11 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97048
+    image: grafana/loki
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/loki release built with the fix exists yet (Loki 3.7.11 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97049
+    image: grafana/loki
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/loki release built with the fix exists yet (Loki 3.7.11 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97053
+    image: grafana/loki
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/loki release built with the fix exists yet (Loki 3.7.11 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97044
+    image: grafana/loki
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no grafana/loki release built with the fix exists yet (Loki 3.7.11 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: grafana/loki
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no grafana/loki release built with the fix exists yet (Loki 3.7.11 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97044
+    image: prom/prometheus
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no prom/prometheus release built with the fix exists yet (Prometheus v3.17.0 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: prom/prometheus
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no prom/prometheus release built with the fix exists yet (Prometheus v3.17.0 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97048
+    image: prom/prometheus
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no prom/prometheus release built with the fix exists yet (Prometheus v3.17.0 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97050
+    image: prom/prometheus
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no prom/prometheus release built with the fix exists yet (Prometheus v3.17.0 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97049
+    image: prom/prometheus
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no prom/prometheus release built with the fix exists yet (Prometheus v3.17.0 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97053
+    image: prom/prometheus
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no prom/prometheus release built with the fix exists yet (Prometheus v3.17.0 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97044
+    image: prom/prometheus
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no prom/prometheus release built with the fix exists yet (Prometheus v3.17.0 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: prom/prometheus
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no prom/prometheus release built with the fix exists yet (Prometheus v3.17.0 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97044
+    image: mongo
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no mongo release built with the fix exists yet (mongo 7.0.50 (rebuilt upstream on 2026-12-16) is the newest 7.0 tag and still ships Go tools built with the affected versions). The findings are in the Go helper binaries of the image (the database tools such as mongodump and mongorestore, and gosu), not in mongod itself. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: mongo
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no mongo release built with the fix exists yet (mongo 7.0.50 (rebuilt upstream on 2026-12-16) is the newest 7.0 tag and still ships Go tools built with the affected versions). The findings are in the Go helper binaries of the image (the database tools such as mongodump and mongorestore, and gosu), not in mongod itself. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97048
+    image: mongo
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no mongo release built with the fix exists yet (mongo 7.0.50 (rebuilt upstream on 2026-12-16) is the newest 7.0 tag and still ships Go tools built with the affected versions). The findings are in the Go helper binaries of the image (the database tools such as mongodump and mongorestore, and gosu), not in mongod itself. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97050
+    image: mongo
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no mongo release built with the fix exists yet (mongo 7.0.50 (rebuilt upstream on 2026-12-16) is the newest 7.0 tag and still ships Go tools built with the affected versions). The findings are in the Go helper binaries of the image (the database tools such as mongodump and mongorestore, and gosu), not in mongod itself. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97049
+    image: mongo
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no mongo release built with the fix exists yet (mongo 7.0.50 (rebuilt upstream on 2026-12-16) is the newest 7.0 tag and still ships Go tools built with the affected versions). The findings are in the Go helper binaries of the image (the database tools such as mongodump and mongorestore, and gosu), not in mongod itself. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97053
+    image: mongo
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no mongo release built with the fix exists yet (mongo 7.0.50 (rebuilt upstream on 2026-12-16) is the newest 7.0 tag and still ships Go tools built with the affected versions). The findings are in the Go helper binaries of the image (the database tools such as mongodump and mongorestore, and gosu), not in mongod itself. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97044
+    image: mongo
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no mongo release built with the fix exists yet (mongo 7.0.50 (rebuilt upstream on 2026-12-16) is the newest 7.0 tag and still ships Go tools built with the affected versions). The findings are in the Go helper binaries of the image (the database tools such as mongodump and mongorestore, and gosu), not in mongod itself. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97047
+    image: mongo
+    package: golang.org/x/net
+    reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no mongo release built with the fix exists yet (mongo 7.0.50 (rebuilt upstream on 2026-12-16) is the newest 7.0 tag and still ships Go tools built with the affected versions). The findings are in the Go helper binaries of the image (the database tools such as mongodump and mongorestore, and gosu), not in mongod itself. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-137717
+    image: ghcr.io/google/cadvisor
+    package: krb5-libs
+    reason: 'A fixed Alpine package (krb5-libs 1.22.4-r0) exists, but the upstream cAdvisor v0.61.1 image is not rebuilt with it yet. Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-119373
+    image: certbot/certbot
+    package: sqlite-libs
+    reason: 'A fixed Alpine package of sqlite-libs exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-119374
+    image: certbot/certbot
+    package: sqlite-libs
+    reason: 'A fixed Alpine package of sqlite-libs exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-119379
+    image: certbot/certbot
+    package: sqlite-libs
+    reason: 'A fixed Alpine package of sqlite-libs exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-119586
+    image: certbot/certbot
+    package: sqlite-libs
+    reason: 'A fixed Alpine package of sqlite-libs exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
