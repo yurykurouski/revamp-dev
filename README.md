@@ -458,7 +458,7 @@ No third-party image follows a moving tag. Each is pinned to the patch tag whose
 
 | Image | Was | Pinned tag | Digest | Where |
 | --- | --- | --- | --- | --- |
-| `mongo` | `7.0` | `7.0.50` | `sha256:3210401160ca092340cc794e2c26a428032b9b7b17cefc96a7e347d894bb1e02` | `docker/compose/data-services.yml`, `deploy/backup.sh` |
+| `mongo` | `7.0` | `7.0.50` | `sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208` (tag rebuilt upstream 2026-12-16) | `docker/compose/data-services.yml`, `deploy/backup.sh` |
 | `redis` | `7.0-alpine`, then `7.0.15-alpine` | `7.2.17-alpine` | `sha256:2f66de68111e64c3927859f158f8e666066dae2b97d9f82770a6f37a5aa1c335` | `docker/compose/data-services.yml` |
 | `nginx` | `1.27-alpine`, then `1.27.5-alpine` | `1.30.9-alpine` | `sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5` | `docker-compose.prod.yml` |
 | `nginxinc/nginx-unprivileged` | `1.27-alpine`, then `1.27.5-alpine` | `1.30.6-alpine` | `sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03` | `apps/dashboard/Dockerfile` |
