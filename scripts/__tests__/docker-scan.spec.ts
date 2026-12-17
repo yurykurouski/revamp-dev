@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   TRIVY_IMAGE,
+  annotation,
   appImages,
   evaluateReport,
   loadIgnoreFile,
@@ -265,6 +266,63 @@ describe('summaryMarkdown', () => {
     );
     expect(summaryMarkdown([result])).toMatch(/expired/i);
   });
+
+  describe('warn mode (REV-288)', () => {
+    const warnResult = () => ({
+      ...evaluateReport('redis:7.0.15-alpine', fixture('redis-like.json'), [], TODAY),
+      local: false,
+    });
+    const appResult = () => ({
+      ...evaluateReport('revamp-api:test', fixture('redis-like.json'), [], TODAY),
+      local: true,
+    });
+
+    it('moves third-party findings under their own heading, not under Failing findings', () => {
+      const markdown = summaryMarkdown([warnResult()], { thirdPartyMode: 'warn' });
+      expect(markdown).toContain('### Third-party findings (not blocking on this run)');
+      expect(markdown).toContain('CVE-2099-0001');
+      expect(markdown).not.toContain('### Failing findings');
+      expect(markdown).toMatch(/\| `redis:7\.0\.15-alpine` \| \d+ \(warning\) \|/);
+    });
+
+    it('moves a third-party scan error there too', () => {
+      const markdown = summaryMarkdown([{ image: 'mongo:7.0.50', error: 'boom', local: false }], {
+        thirdPartyMode: 'warn',
+      });
+      expect(markdown).toContain('### Third-party findings (not blocking on this run)');
+      expect(markdown).not.toContain('### Scan errors');
+    });
+
+    it('keeps an app-image failure under Failing findings', () => {
+      const markdown = summaryMarkdown([warnResult(), appResult()], { thirdPartyMode: 'warn' });
+      expect(markdown).toContain('### Failing findings');
+      expect(markdown).toContain('### Third-party findings (not blocking on this run)');
+      expect(markdown.lastIndexOf('revamp-api:test')).toBeGreaterThan(
+        markdown.indexOf('### Failing findings'),
+      );
+    });
+
+    it('is unchanged in fail mode', () => {
+      const markdown = summaryMarkdown([warnResult()], { thirdPartyMode: 'fail' });
+      expect(markdown).toContain('### Failing findings');
+      expect(markdown).not.toContain('Third-party findings');
+      expect(markdown).not.toContain('(warning)');
+    });
+  });
+});
+
+describe('annotation (REV-288)', () => {
+  it('starts with the warning command and a title', () => {
+    expect(annotation('hello')).toMatch(
+      /^::warning title=Image scan \(third-party, not blocking\)::hello$/,
+    );
+  });
+
+  it('escapes percent, CR and LF the way GitHub expects', () => {
+    const line = annotation('a%b\r\nc');
+    expect(line.endsWith('::a%25b%0D%0Ac')).toBe(true);
+    expect(line).not.toMatch(/[\r\n]/);
+  });
 });
 
 type Call = { command: string; args: string[] };
@@ -521,5 +579,80 @@ describe('runDockerScan', () => {
     expect(out.results[0].expiredIgnores.map((e: { id: string }) => e.id)).toEqual([
       'CVE-2099-0001',
     ]);
+  });
+
+  describe('third-party mode (REV-288)', () => {
+    const redisFails = (ref: string) =>
+      Promise.resolve(fixture(ref.startsWith('redis') ? 'redis-like.json' : 'clean.json'));
+
+    it('fail mode (the default) exits 1 on a third-party finding and has no warnings', async () => {
+      const out = await runDockerScan({ ...base }, { scan: redisFails, imageExists: () => true });
+      expect(out.code).toBe(1);
+      expect(out.warnings).toEqual([]);
+    });
+
+    it('warn mode exits 0 on a third-party finding and lists it in warnings', async () => {
+      const out = await runDockerScan(
+        { ...base, thirdPartyMode: 'warn' },
+        { scan: redisFails, imageExists: () => true },
+      );
+      expect(out.code).toBe(0);
+      expect(out.warnings.map((r: { image: string }) => r.image)).toEqual(['redis:7.0.15-alpine']);
+      expect(out.results.every((r: { local: boolean }) => typeof r.local === 'boolean')).toBe(true);
+    });
+
+    it('warn mode exits 0 on a third-party scan error and lists it in warnings', async () => {
+      const out = await runDockerScan(
+        { ...base, thirdPartyMode: 'warn' },
+        {
+          scan: (ref: string) =>
+            ref === 'mongo:7.0.50' ? Promise.reject(new Error('503')) : cleanScan(),
+          imageExists: () => true,
+        },
+      );
+      expect(out.code).toBe(0);
+      expect(out.warnings.map((r: { image: string }) => r.image)).toEqual(['mongo:7.0.50']);
+    });
+
+    it('warn mode still exits 1 for a failing app image and for an app scan error', async () => {
+      const failing = await runDockerScan(
+        { ...base, thirdPartyMode: 'warn' },
+        {
+          scan: (ref: string) =>
+            Promise.resolve(
+              fixture(ref === 'revamp-api:rev267' ? 'redis-like.json' : 'clean.json'),
+            ),
+          imageExists: () => true,
+        },
+      );
+      expect(failing.code).toBe(1);
+      const errored = await runDockerScan(
+        { ...base, thirdPartyMode: 'warn' },
+        {
+          scan: (ref: string) =>
+            ref === 'revamp-dashboard:rev267' ? Promise.reject(new Error('x')) : cleanScan(),
+          imageExists: () => true,
+        },
+      );
+      expect(errored.code).toBe(1);
+    });
+
+    it('warn mode on a clean run has no warnings', async () => {
+      const out = await runDockerScan(
+        { ...base, thirdPartyMode: 'warn' },
+        { scan: cleanScan, imageExists: () => true },
+      );
+      expect(out.code).toBe(0);
+      expect(out.warnings).toEqual([]);
+    });
+
+    it('an unknown mode throws', async () => {
+      await expect(
+        runDockerScan(
+          { ...base, thirdPartyMode: 'maybe' },
+          { scan: cleanScan, imageExists: () => true },
+        ),
+      ).rejects.toThrow(/maybe/);
+    });
   });
 });
