@@ -241,8 +241,29 @@ const FINDING_HEAD = [
   '| --- | --- | --- | --- | --- | --- |',
 ];
 
-/** Markdown for the job summary. `results` holds evaluateReport results and `{ image, error }` for a failed scan. */
-export function summaryMarkdown(results) {
+/**
+ * REV-288: a result is a warning (it does not fail the run) when it belongs to a third-party image, the mode is `warn`, and
+ * the image has a scan error or a failing finding.
+ */
+const isWarning = (r, mode) =>
+  mode === 'warn' && r.local === false && Boolean(r.error || r.failing.length > 0);
+
+/**
+ * REV-288: one GitHub Actions `::warning` workflow command. The text is escaped as GitHub requires (`%`, CR, LF), so a
+ * message can never end the command or start another one.
+ */
+export function annotation(text) {
+  const escaped = String(text).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  return `::warning title=Image scan (third-party, not blocking)::${escaped}`;
+}
+
+/**
+ * Markdown for the job summary. `results` holds evaluateReport results and `{ image, error }` for a failed scan. In
+ * `thirdPartyMode: 'warn'` (REV-288) the failures of third-party images get their own section and the table marks them.
+ */
+export function summaryMarkdown(results, { thirdPartyMode = 'fail' } = {}) {
+  const warned = results.filter((r) => isWarning(r, thirdPartyMode));
+  const blocking = results.filter((r) => !warned.includes(r));
   const lines = [
     '## Image CVE scan',
     '',
@@ -250,18 +271,32 @@ export function summaryMarkdown(results) {
     '| --- | --- | --- | --- |',
   ];
   for (const r of results) {
-    if (r.error) lines.push(`| \`${r.image}\` | scan failed | | |`);
+    const mark = warned.includes(r) ? ' (warning)' : '';
+    if (r.error) lines.push(`| \`${r.image}\` | scan failed${mark} | | |`);
     else
       lines.push(
-        `| \`${r.image}\` | ${r.failing.length} | ${r.ignored.length} | ${r.unfixed.length} |`,
+        `| \`${r.image}\` | ${r.failing.length}${mark} | ${r.ignored.length} | ${r.unfixed.length} |`,
       );
   }
-  const errors = results.filter((r) => r.error);
+  if (warned.length > 0) {
+    lines.push(
+      '',
+      '### Third-party findings (not blocking on this run)',
+      '',
+      'Third-party images can only be fixed by an upstream rebuild; these findings fail the weekly scheduled run. Bump the image or add a reviewed entry to `security/image-scan-ignore.yml`.',
+      '',
+    );
+    for (const r of warned) {
+      if (r.error) lines.push(`- \`${r.image}\`: scan failed: ${r.error}`);
+      else lines.push(`**\`${r.image}\`**`, '', ...FINDING_HEAD, ...r.failing.map(findingRow), '');
+    }
+  }
+  const errors = blocking.filter((r) => r.error);
   if (errors.length > 0) {
     lines.push('', '### Scan errors (never counted as clean)', '');
     for (const r of errors) lines.push(`- \`${r.image}\`: ${r.error}`);
   }
-  const failing = results.filter((r) => !r.error && r.failing.length > 0);
+  const failing = blocking.filter((r) => !r.error && r.failing.length > 0);
   if (failing.length > 0) {
     lines.push('', '### Failing findings (HIGH or CRITICAL with a fix)', '');
     for (const r of failing)
@@ -388,9 +423,11 @@ export async function scanImage(ref, options = {}, run = defaultRun) {
 /**
  * Scans the app images of `tag` and the third-party images (or only `only`: a ref or a repository), one Trivy run each, and
  * applies the policy. A scan that errors becomes a `{ image, error }` result and `code` 1, and the rest still runs.
- * @param {{ root: string, tag: string, only?: string, ignores: object[], today: Date, thirdParty?: string[], scanOptions?: object }} options
+ * Every result carries `local` (an app image). `thirdPartyMode` (REV-288) is `fail` (default: a third-party failure gives
+ * `code` 1) or `warn` (it only lands in `warnings`); an app image failure always gives `code` 1.
+ * @param {{ root: string, tag: string, only?: string, ignores: object[], today: Date, thirdParty?: string[], thirdPartyMode?: 'fail' | 'warn', scanOptions?: object }} options
  * @param {{ scan?: (ref: string, options: object) => Promise<unknown>, imageExists?: (ref: string) => boolean, onProgress?: (line: string) => void }} [deps]
- * @returns {Promise<{ code: number, results: object[] }>}
+ * @returns {Promise<{ code: number, results: object[], warnings: object[] }>}
  */
 export async function runDockerScan(options, deps = {}) {
   const {
@@ -400,8 +437,11 @@ export async function runDockerScan(options, deps = {}) {
     ignores,
     today,
     thirdParty = thirdPartyImages(root),
+    thirdPartyMode = 'fail',
     scanOptions = {},
   } = options;
+  if (thirdPartyMode !== 'fail' && thirdPartyMode !== 'warn')
+    throw new Error(`thirdPartyMode ${thirdPartyMode}: expected fail or warn`);
   const {
     scan = scanImage,
     imageExists = (ref) =>
@@ -431,11 +471,13 @@ export async function runDockerScan(options, deps = {}) {
     onProgress(`Scanning ${target.ref}`);
     try {
       const report = await scan(target.ref, { ...scanOptions, local: target.local });
-      results.push(evaluateReport(target.ref, report, ignores, today));
+      results.push({ ...evaluateReport(target.ref, report, ignores, today), local: target.local });
     } catch (error) {
-      results.push({ image: target.ref, error: error.message });
+      results.push({ image: target.ref, error: error.message, local: target.local });
     }
   }
-  const failed = results.some((r) => r.error || r.failing.length > 0);
-  return { code: failed ? 1 : 0, results };
+  const failed = (r) => Boolean(r.error || r.failing.length > 0);
+  const warnings = results.filter((r) => isWarning(r, thirdPartyMode));
+  const blocking = results.some((r) => failed(r) && !warnings.includes(r));
+  return { code: blocking ? 1 : 0, results, warnings };
 }

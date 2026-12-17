@@ -12,9 +12,11 @@
 # - image CVE scan (REV-267): the last step of the same job runs `npm run docker:scan -- --tag test`, Trivy over the three
 #   `revamp-*:test` images that stack:test just built (no second build) and every pinned third-party image. It fails on a
 #   HIGH or CRITICAL finding that has a fixed version and no valid entry in security/image-scan-ignore.yml, and writes
-#   the findings to the job summary. The Trivy vulnerability DB is cached by date (actions/cache).
+#   the findings to the job summary. A finding in a third-party image (REV-288, `--third-party warn`) is only a warning
+#   annotation on PR, push and manual runs, because only upstream can fix it; our own images always fail, and the weekly run
+#   uses `--third-party fail`. The Trivy vulnerability DB is cached by date (actions/cache).
 # - schedule (REV-267): every Monday 05:00 UTC the workflow runs on main, so a new CVE in an image that no PR touched still
-#   shows up. Only the gate jobs and stack-test run then: images, image-retention and deploy need a push or a manual dispatch.
+#   fails there (third-party findings fail only this run, REV-288). Only the gate jobs and stack-test run then: images, image-retention and deploy need a push or a manual dispatch.
 # - images (REV-211): after the gates and the stack test pass on main, builds the production Docker images and pushes them to GHCR,
 #   tagged with the first 12 characters of the commit, with Buildx bake and a per-image Actions layer cache (REV-274). They build FROM the shared base images (REV-266,
 #   docker/base/Dockerfile), which this job builds only when their content hash is new and otherwise pulls from GHCR.
@@ -318,7 +320,7 @@ jobs:
 
       # The images stack:test built are still here (`down -v` keeps images): scan them, no second build
       - name: Scan images for known CVEs
-        run: npm run docker:scan -- --tag test --cache-dir ~/.cache/trivy-ci
+        run: npm run docker:scan -- --tag test --cache-dir ~/.cache/trivy-ci --third-party ${{ github.event_name == 'schedule' && 'fail' || 'warn' }}
 
   images:
     name: Images

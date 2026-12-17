@@ -379,6 +379,11 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(names[scanIndex]).toBe('Scan images for known CVEs');
     expect(job.steps[scanIndex]?.run).toContain('--tag test');
     expect(job.steps[scanIndex]?.run).toContain('--cache-dir ~/.cache/trivy-ci');
+    // REV-288: a third-party finding only warns, except in the weekly scheduled run
+    expect(job.steps[scanIndex]?.run).toContain(
+      "--third-party ${{ github.event_name == 'schedule' && 'fail' || 'warn' }}",
+    );
+    expect(job.steps[scanIndex]?.['continue-on-error']).toBeUndefined();
     // no condition: it fails the job, and is skipped only because an earlier step failed
     expect(job.steps[scanIndex]?.if).toBeUndefined();
     // the DB cache comes first, keyed by date with a prefix to fall back on
