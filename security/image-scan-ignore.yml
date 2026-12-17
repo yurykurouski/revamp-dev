@@ -840,3 +840,17 @@ entries:
     reason: 'A fixed Alpine package (busybox) exists, but the upstream tecnativa/docker-socket-proxy:v0.5.0 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-17
     expires: 2027-01-16
+  # REV-286 follow-up (2026-12-17): CVE-2026-150246 in Ubuntu's shadow utilities (login, passwd), fixed in 1:4.13+dfsg1-4ubuntu3.4;
+  # the upstream Alloy image (ubuntu 24.04) is not rebuilt with it yet.
+  - id: CVE-2026-150246
+    image: grafana/alloy
+    package: login
+    reason: 'A fixed Ubuntu package (shadow 1:4.13+dfsg1-4ubuntu3.4) exists, but the upstream grafana/alloy:v1.22.1 image is not rebuilt with it yet (checked 2026-12-17). Runs only in the monitoring profile (not in production). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-150246
+    image: grafana/alloy
+    package: passwd
+    reason: 'A fixed Ubuntu package (shadow 1:4.13+dfsg1-4ubuntu3.4) exists, but the upstream grafana/alloy:v1.22.1 image is not rebuilt with it yet (checked 2026-12-17). Runs only in the monitoring profile (not in production). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
