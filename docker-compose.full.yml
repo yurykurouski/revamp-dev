@@ -428,7 +428,7 @@ services:
   # through the proxy (deploy/alloy/config.alloy) and pushes them to Loki.
   alloy:
     profiles: [monitoring]
-    image: grafana/alloy:v1.22.1
+    image: grafana/alloy:v1.23.0
     <<: *hardening
     # The image's own user (alloy, 473): /var/lib/alloy is alloy-only (770), so root without DAC_OVERRIDE could not even
     # open it. Its storage path is a tmpfs: the read positions are lost on a restart, and Loki drops the lines it already has
