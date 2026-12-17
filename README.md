@@ -372,7 +372,7 @@ Volumes: `mongo_data`, `mongo_config` (the replica set keyFile), `redis_data`, `
 | `mongo` | Data (replica set `rs0`, access control) | official `mongo:7.0.50` | n/a | | `mongosh` ping |
 | `redis` | BullMQ queues and tokens | official `redis:7.2.17-alpine` | n/a | | `redis-cli ping` |
 | `revamp-loki` (`docker/loki/Dockerfile`, profile `monitoring`, REV-269) | Log storage and query | `grafana/loki:3.7.11` plus a static `busybox:1.37.0-musl` binary: the Loki image holds only the `loki` binary, no shell and no `wget`, so a healthcheck had nothing to run | 153 MB | `10001`, 3100 | `busybox wget` on `/ready` |
-| `grafana/alloy` (profile `monitoring`) | Log shipper: Docker API to Loki (Promtail is end of life, Alloy is its successor) | official `grafana/alloy:v1.22.1` (Ubuntu 24.04, has `bash` for the healthcheck) | 721 MB | `alloy` (473), 12345 inside | `bash` `/dev/tcp` request to `/-/ready` |
+| `grafana/alloy` (profile `monitoring`) | Log shipper: Docker API to Loki (Promtail is end of life, Alloy is its successor) | official `grafana/alloy:v1.23.0` (Ubuntu 24.04, has `bash` for the healthcheck) | 586 MB | `alloy` (473), 12345 inside | `bash` `/dev/tcp` request to `/-/ready` |
 | `ghcr.io/google/cadvisor` (profile `monitoring`) | Per-container CPU, memory, network, start time | official `cadvisor:v0.61.1`, the reference exporter for container cgroups | 63.5 MB | root, 8080 | `wget` on `/healthz` |
 | `grafana/grafana` (profile `monitoring`) | Dashboards over Prometheus and Loki | official `grafana/grafana:13.3.3` | 1.38 GB | `grafana` (472), 3000 | `wget` on `/api/health` |
 | `tecnativa/docker-socket-proxy` (profile `monitoring`) | The only reader of `docker.sock`: a read-only Docker API for Alloy and cAdvisor | official `v0.5.0` (HAProxy on Alpine, 44 MB) | 44.2 MB | root, 2375 inside | `wget` on `/version` |
@@ -475,7 +475,7 @@ No third-party image follows a moving tag. Each is pinned to the patch tag whose
 | `certbot/certbot` | `v5.10.0` | `v5.11.0` | `sha256:4f127fb6dd85678252f90895a50ff724508d0623f159c8c846fb4203a012b430` | `docker-compose.prod.yml`, `deploy/init-cert.sh` |
 | `grafana/loki` (base of `revamp-loki`) | none (new, REV-269) | `3.7.11` | `sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e` | `docker/loki/Dockerfile` |
 | `busybox` (stage of `revamp-loki`) | none (new, REV-269) | `1.37.0-musl` | `sha256:f6a95d611e0a8780fabdb2aec43e31275b2720dfefa3e41b16835bfc42454478` | `docker/loki/Dockerfile` |
-| `grafana/alloy` | none (new, REV-269) | `v1.22.1` | `sha256:74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9` | `docker-compose.full.yml` |
+| `grafana/alloy` | `v1.22.1` | `v1.23.0` | `sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74` | `docker-compose.full.yml` |
 | `ghcr.io/google/cadvisor` | none (new, REV-269) | `v0.61.1` | `sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916` | `docker-compose.full.yml` |
 | `grafana/grafana` | none (new, REV-269) | `13.3.3` | `sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64` | `docker-compose.full.yml` |
 | `tecnativa/docker-socket-proxy` | none (new, REV-269) | `v0.5.0` | `sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459` | `docker-compose.full.yml` |

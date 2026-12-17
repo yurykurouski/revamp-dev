@@ -95,11 +95,6 @@ entries:
     reason: 'cAdvisor runs only in the monitoring profile (not in production) and publishes no port; it is reachable only from other containers on the internal Compose networks and parses no input from outside. The affected Go module is the version built into the upstream binary, and v0.61.1 is the newest release.'
     added: 2026-12-12
     expires: 2027-03-12
-  - id: GHSA-vf52-ppm4-c35w
-    image: grafana/alloy
-    reason: 'Alloy runs only in the monitoring profile (not in production) and publishes no port; it accepts no OTLP gRPC traffic here (it only reads Docker logs and pushes them to Loki), so the pre-authentication gRPC decoder is not exposed. v1.22.1 is the newest stable release.'
-    added: 2026-12-12
-    expires: 2027-03-12
   - id: CVE-2026-107494
     image: grafana/grafana
     reason: 'Affects only the QUIC implementation of OpenSSL; nothing in this image speaks QUIC or HTTP/3. A fixed Alpine package exists, but the upstream image is not rebuilt with it yet.'
@@ -155,11 +150,6 @@ entries:
     image: mongo
     package: stdlib
     reason: 'The finding is in the Go standard library built into gosu, the start-up helper that only switches user and execs mongod. It links none of the affected packages and reads no external input. The upstream mongo 7.0.50 image is the newest 7.0 tag and ships this gosu build.'
-    added: 2026-12-12
-    expires: 2027-03-12
-  - id: CVE-2026-136270
-    image: mongo
-    reason: 'Needs a set-uid (AT_SECURE) program and an attacker who controls its environment. The container runs one fixed command as the unprivileged mongodb user and has no untrusted local users. Ubuntu fixed it in 2.35-0ubuntu3.19, but the upstream image is not rebuilt with it yet.'
     added: 2026-12-12
     expires: 2027-03-12
   - id: CVE-2026-25679
@@ -464,42 +454,6 @@ entries:
     image: ghcr.io/google/cadvisor
     package: golang.org/x/net
     reason: 'Go flaw published 2026-12-16, fixed in golang.org/x/net 0.64.0; no ghcr.io/google/cadvisor release built with the fix exists yet (cAdvisor v0.61.1 is the newest release). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
-    added: 2026-12-16
-    expires: 2027-01-15
-  - id: CVE-2026-97044
-    image: grafana/alloy
-    package: stdlib
-    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
-    added: 2026-12-16
-    expires: 2027-01-15
-  - id: CVE-2026-97047
-    image: grafana/alloy
-    package: stdlib
-    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
-    added: 2026-12-16
-    expires: 2027-01-15
-  - id: CVE-2026-97048
-    image: grafana/alloy
-    package: stdlib
-    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
-    added: 2026-12-16
-    expires: 2027-01-15
-  - id: CVE-2026-97050
-    image: grafana/alloy
-    package: stdlib
-    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
-    added: 2026-12-16
-    expires: 2027-01-15
-  - id: CVE-2026-97049
-    image: grafana/alloy
-    package: stdlib
-    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
-    added: 2026-12-16
-    expires: 2027-01-15
-  - id: CVE-2026-97053
-    image: grafana/alloy
-    package: stdlib
-    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
   - id: CVE-2026-97044
@@ -845,12 +799,12 @@ entries:
   - id: CVE-2026-150246
     image: grafana/alloy
     package: login
-    reason: 'A fixed Ubuntu package (shadow 1:4.13+dfsg1-4ubuntu3.4) exists, but the upstream grafana/alloy:v1.22.1 image is not rebuilt with it yet (checked 2026-12-17). Runs only in the monitoring profile (not in production). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    reason: 'A fixed Ubuntu package (shadow 1:4.13+dfsg1-4ubuntu3.4) exists, but the upstream grafana/alloy:v1.23.0 image is not rebuilt with it yet (checked 2026-12-17). Runs only in the monitoring profile (not in production). Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-17
     expires: 2027-01-16
   - id: CVE-2026-150246
     image: grafana/alloy
     package: passwd
-    reason: 'A fixed Ubuntu package (shadow 1:4.13+dfsg1-4ubuntu3.4) exists, but the upstream grafana/alloy:v1.22.1 image is not rebuilt with it yet (checked 2026-12-17). Runs only in the monitoring profile (not in production). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    reason: 'A fixed Ubuntu package (shadow 1:4.13+dfsg1-4ubuntu3.4) exists, but the upstream grafana/alloy:v1.23.0 image is not rebuilt with it yet (checked 2026-12-17). Runs only in the monitoring profile (not in production). Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-17
     expires: 2027-01-16

@@ -39,7 +39,7 @@ describe('thirdPartyImages', () => {
         'prom/prometheus:v3.17.0',
         'tecnativa/docker-socket-proxy:v0.5.0',
         'ghcr.io/google/cadvisor:v0.61.1',
-        'grafana/alloy:v1.22.1',
+        'grafana/alloy:v1.23.0',
         'grafana/grafana:13.3.3',
       ]),
     );
