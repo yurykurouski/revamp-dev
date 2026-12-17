@@ -484,6 +484,12 @@ entries:
     reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
+  - id: CVE-2026-97050
+    image: grafana/alloy
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no Alloy release built with the fix exists yet (v1.23.0, the newest, still fails this scan). Runs only in the monitoring profile (not in production). It publishes no port and is reachable only from other containers on the internal Compose networks. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
   - id: CVE-2026-97049
     image: grafana/alloy
     package: stdlib
@@ -521,6 +527,12 @@ entries:
     added: 2026-12-16
     expires: 2027-01-15
   - id: CVE-2026-97048
+    image: grafana/grafana
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/grafana release built with the fix exists yet (Grafana 13.3.3 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97050
     image: grafana/grafana
     package: stdlib
     reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no grafana/grafana release built with the fix exists yet (Grafana 13.3.3 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
@@ -610,6 +622,12 @@ entries:
     reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no prom/prometheus release built with the fix exists yet (Prometheus v3.17.0 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
+  - id: CVE-2026-97050
+    image: prom/prometheus
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no prom/prometheus release built with the fix exists yet (Prometheus v3.17.0 is the newest release). Runs only in the monitoring profile (not in production). Its port is published on 127.0.0.1 only. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
   - id: CVE-2026-97049
     image: prom/prometheus
     package: stdlib
@@ -647,6 +665,12 @@ entries:
     added: 2026-12-16
     expires: 2027-01-15
   - id: CVE-2026-97048
+    image: mongo
+    package: stdlib
+    reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no mongo release built with the fix exists yet (mongo 7.0.50 (rebuilt upstream on 2026-12-16) is the newest 7.0 tag and still ships Go tools built with the affected versions). The findings are in the Go helper binaries of the image (the database tools such as mongodump and mongorestore, and gosu), not in mongod itself. Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-16
+    expires: 2027-01-15
+  - id: CVE-2026-97050
     image: mongo
     package: stdlib
     reason: 'Go flaw published 2026-12-16, fixed in Go 1.26.12 / 1.27.5; no mongo release built with the fix exists yet (mongo 7.0.50 (rebuilt upstream on 2026-12-16) is the newest 7.0 tag and still ships Go tools built with the affected versions). The findings are in the Go helper binaries of the image (the database tools such as mongodump and mongorestore, and gosu), not in mongod itself. Short 30-day entry: bump the image as soon as upstream rebuilds.'
