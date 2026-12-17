@@ -266,7 +266,7 @@ describe('lots', () => {
     expect(created.text).not.toContain('"__v"');
     const list = await as(admin).get('/admin/lots');
     expect(list.status).toBe(200);
-    expect(list.body.data.length ?? list.body.data.items?.length).toBeGreaterThan(0);
+    expect(list.body.data.length).toBeGreaterThan(0);
     expect(list.text).not.toContain('"__v"');
   });
 
