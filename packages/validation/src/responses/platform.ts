@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ObjectIdWireSchema, dateTime, integer, anyObject, versionKey } from './common.js';
+import { ObjectIdWireSchema, dateTime, integer, anyObject } from './common.js';
 import { NicheWireSchema } from './leads.js';
 
 export const PlatformAuditRequestWireSchema = z.object({
@@ -78,7 +78,6 @@ export const PlatformScanWireSchema = z
     finishedAt: dateTime().optional(),
     createdAt: dateTime(),
     updatedAt: dateTime(),
-    __v: versionKey(),
   })
   .describe(
     '`IPlatformScan` in `@revamp/shared-types`. One scan of a niche and a city; platform-owned, never shown to a studio.',

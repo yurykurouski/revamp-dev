@@ -48,7 +48,7 @@ describe('the generated OpenAPI document (REV-178)', () => {
 
   it('carries the registry version and a relative server', () => {
     expect(doc['info'].version).toBe(OPENAPI_VERSION);
-    expect(OPENAPI_VERSION).toBe('2.15.1');
+    expect(OPENAPI_VERSION).toBe('2.15.2');
     expect(doc['servers']).toEqual([{ url: '/api/v1' }]);
   });
 

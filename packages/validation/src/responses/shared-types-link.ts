@@ -127,18 +127,17 @@ linked<
 >();
 
 // Lot: `live` is the database flag behind the one-live-lot index; the API sends it, the interface does not declare it.
-// `__v` is Mongoose's version key, which `POST /admin/lots` sends (REV-215)
-linked<SameExcept<Serialized<ILot>, Infer<typeof W.LotWireSchema>, 'live' | '__v'>>();
+linked<SameExcept<Serialized<ILot>, Infer<typeof W.LotWireSchema>, 'live'>>();
 
 // Lead: `id` is the alias of `_id` that the lead model adds when it serializes a document (REV-215)
 linked<SameExcept<Serialized<ILead>, Infer<typeof W.LeadWireSchema>, 'id'>>();
 
-// PlatformScan: the scan routes send the model's `cityKey` and `requestedBy` and its version key `__v` (REV-215)
+// PlatformScan: the scan routes send the model's `cityKey` and `requestedBy` (REV-215)
 linked<
   SameExcept<
     Serialized<IPlatformScan>,
     Infer<typeof W.PlatformScanWireSchema>,
-    'cityKey' | 'requestedBy' | '__v'
+    'cityKey' | 'requestedBy'
   >
 >();
 

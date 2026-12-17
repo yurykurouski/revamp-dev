@@ -5,12 +5,15 @@ import { createRoutes, type RoutesDeps } from './routes/index.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 import { env } from './config/env.js';
 import { createCorsOptionsDelegate } from './config/cors.js';
+import { omitVersionKey } from './http/json-replacer.js';
 import { createObservability, metricsHandler } from './middlewares/observability.js';
 
 export const createApp = (deps: RoutesDeps = {}): Express => {
   const app = express();
   // REV-254: behind nginx every caller shares one socket IP; the public check's per-IP limit needs the client's (X-Forwarded-For)
   if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS);
+  // REV-287: every res.json drops Mongoose's `__v` (lean reads included)
+  app.set('json replacer', omitVersionKey);
   const { registry, requestLogger } = createObservability();
   // index.ts adds the queue gauges to this registry (they need the real queues, which route tests mock)
   app.locals.metricsRegistry = registry;
