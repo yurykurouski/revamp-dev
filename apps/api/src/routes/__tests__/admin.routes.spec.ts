@@ -257,6 +257,19 @@ describe('lots', () => {
     expect(res.body.data.priceSignals.length).toBe(expected.signals.length);
   });
 
+  it('sends no Mongoose version key: not from the created document, not from the lean list (REV-287)', async () => {
+    const { business } = await completedBusiness('version-key.example');
+    const created = await as(admin)
+      .post('/admin/lots')
+      .send({ businessId: String(business._id) });
+    expect(created.status).toBe(201);
+    expect(created.text).not.toContain('"__v"');
+    const list = await as(admin).get('/admin/lots');
+    expect(list.status).toBe(200);
+    expect(list.body.data.length ?? list.body.data.items?.length).toBeGreaterThan(0);
+    expect(list.text).not.toContain('"__v"');
+  });
+
   it('prices from a lead audit too: the audit is shared', async () => {
     const business = await Business.create({
       domain: 'shared.example',

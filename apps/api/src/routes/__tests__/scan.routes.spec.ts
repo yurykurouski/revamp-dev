@@ -308,6 +308,15 @@ describe('admin scans (REV-237)', () => {
     expect((await as(admin).get('/admin/scans?status=DONE')).body.data).toEqual([]);
   });
 
+  it('sends no Mongoose version key: not from the created scan, not from the lean list (REV-287)', async () => {
+    const created = await as(admin).post('/admin/scans').send({ niche: 'auto', city: 'Kaunas' });
+    expect(created.status).toBe(201);
+    expect(created.text).not.toContain('"__v"');
+    const list = await as(admin).get('/admin/scans');
+    expect(list.body.data).toHaveLength(1);
+    expect(list.text).not.toContain('"__v"');
+  });
+
   it('answers 409 SCAN_ALREADY_ACTIVE for an area that is being scanned, whatever the spelling', async () => {
     await as(admin).post('/admin/scans').send({ niche: 'dental', city: 'Vilnius' });
     const again = await as(admin).post('/admin/scans').send({ niche: 'dental', city: ' vilnius' });

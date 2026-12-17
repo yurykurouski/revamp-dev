@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ObjectIdWireSchema, dateTime, integer, lines, versionKey } from './common.js';
+import { ObjectIdWireSchema, dateTime, integer, lines } from './common.js';
 import { NicheWireSchema } from './leads.js';
 
 export const LotStatusWireSchema = z
@@ -67,7 +67,6 @@ export const LotWireSchema = z
       .optional(),
     createdAt: dateTime(),
     updatedAt: dateTime(),
-    __v: versionKey(),
   })
   .describe(
     '`ILot` in `@revamp/shared-types`. A priced offer of one business and its audit; the platform owns it until a studio buys it.',

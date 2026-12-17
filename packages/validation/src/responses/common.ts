@@ -35,15 +35,6 @@ export const idAlias = () =>
     'The same value as `_id`; present when the API serializes a document, not a lean read',
   ).optional();
 
-/**
- * `__v`: Mongoose's document version key. A route that sends a document of a model without a `toJSON` transform sends it
- * too. It is an implementation detail: do not rely on it.
- */
-export const versionKey = () =>
-  integer()
-    .describe('Mongoose version key (an implementation detail; do not rely on it)')
-    .optional();
-
 /** An object whose keys are not listed (the nested shapes this reference only summarises) */
 export const anyObject = () => z.record(z.string(), z.unknown());
 
