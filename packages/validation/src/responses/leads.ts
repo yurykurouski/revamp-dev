@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ObjectIdWireSchema, dateTime, uri, email, integer } from './common.js';
+import { ObjectIdWireSchema, idAlias, dateTime, uri, email, integer } from './common.js';
 import { NicheEnumSchema } from '../niche.js';
 import { LEAD_STATUSES } from '@revamp/shared-types';
 import { MvpCompletenessSummaryWireSchema } from './mvp.js';
@@ -15,6 +15,7 @@ export const NicheWireSchema = NicheEnumSchema;
 export const LeadWireSchema = z
   .object({
     _id: ObjectIdWireSchema,
+    id: idAlias(),
     tenantId: ObjectIdWireSchema.optional(),
     businessId: ObjectIdWireSchema.optional(),
     businessName: z.string(),

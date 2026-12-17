@@ -95,7 +95,6 @@ linked<Same<Serialized<IMvpPageVersion>, Infer<typeof W.MvpPageVersionWireSchema
 linked<Same<Serialized<ILlmProvidersResponse>, Infer<typeof W.LlmProvidersResponseWireSchema>>>();
 linked<Same<Serialized<IMaskedLot>, Infer<typeof W.MaskedLotWireSchema>>>();
 linked<Same<Serialized<IReleaseSchedule>, Infer<typeof W.ReleaseScheduleWireSchema>>>();
-linked<Same<Serialized<IPlatformScan>, Infer<typeof W.PlatformScanWireSchema>>>();
 linked<Same<Serialized<IReserveLotResponse>, Infer<typeof W.ReservationCreatedWireSchema>>>();
 linked<Same<Serialized<IReservationView>, Infer<typeof W.ReservationWireSchema>>>();
 linked<Same<Serialized<IInterest>, Infer<typeof W.InterestWireSchema>>>();
@@ -105,7 +104,6 @@ linked<Same<Serialized<ISimulationScenario>, Infer<typeof W.SimulationScenarioWi
 linked<Same<Serialized<ISimulationReport>, Infer<typeof W.SimulationReportWireSchema>>>();
 linked<Same<Serialized<IDiscoveryImportResult>, Infer<typeof W.DiscoveryImportResultWireSchema>>>();
 linked<Same<Serialized<IReverseGeocodeResult>, Infer<typeof W.ReverseGeocodeResultWireSchema>>>();
-linked<Same<Serialized<ILead>, Infer<typeof W.LeadWireSchema>>>();
 
 // Exception: `IApiError.details` is `unknown` (any `AppError` may carry anything); every route that sends details sends
 // an object, which is what the document promises, so the schema narrows it to a record
@@ -128,8 +126,21 @@ linked<
   >
 >();
 
-// Lot: `live` is the database flag behind the one-live-lot index; the API sends it, the interface does not declare it
-linked<SameExcept<Serialized<ILot>, Infer<typeof W.LotWireSchema>, 'live'>>();
+// Lot: `live` is the database flag behind the one-live-lot index; the API sends it, the interface does not declare it.
+// `__v` is Mongoose's version key, which `POST /admin/lots` sends (REV-215)
+linked<SameExcept<Serialized<ILot>, Infer<typeof W.LotWireSchema>, 'live' | '__v'>>();
+
+// Lead: `id` is the alias of `_id` that the lead model adds when it serializes a document (REV-215)
+linked<SameExcept<Serialized<ILead>, Infer<typeof W.LeadWireSchema>, 'id'>>();
+
+// PlatformScan: the scan routes send the model's `cityKey` and `requestedBy` and its version key `__v` (REV-215)
+linked<
+  SameExcept<
+    Serialized<IPlatformScan>,
+    Infer<typeof W.PlatformScanWireSchema>,
+    'cityKey' | 'requestedBy' | '__v'
+  >
+>();
 
 // DiscoveryCandidate: `assessment` is `ISiteAssessment` (a union of two shapes); the document summarises it as an object
 linked<
@@ -164,14 +175,18 @@ type AuditSummarised =
   | 'siteComplexity' // ISiteComplexity
   | 'scores' // required by the interface; absent until the audit measured something
   | 'webVitals' // required by the interface; absent until the page was measured
-  | 'screenshotUrls'; // required by the interface; absent until the screenshots were taken
+  | 'screenshotUrls' // required by the interface; absent until the screenshots were taken
+  | 'id' // the alias of `_id` the audit model adds when it serializes a document (REV-215)
+  | 'updatedAt'; // the model's timestamp; the interface does not declare it (REV-215)
 linked<SameExcept<Serialized<IAudit>, Infer<typeof W.AuditWireSchema>, AuditSummarised>>();
 
 // MvpProject: the nested reports and the theme are summarised as free-form objects (`IMvpCompletenessReport`,
 // `IMvpStandards`, `IMvpPerformance`, `IMvpTheme`, `IMvpGroundingFlag[]`); `versions` and `controls` are compared
 type MvpSummarised =
-  'completenessReport' | 'standards' | 'performance' | 'theme' | 'controls' | 'grounding';
+  'completenessReport' | 'standards' | 'performance' | 'theme' | 'controls' | 'grounding' | 'id'; // the alias of `_id` the MVP model adds when it serializes a document (REV-215)
 linked<SameExcept<Serialized<IMvpProject>, Infer<typeof W.MvpProjectWireSchema>, MvpSummarised>>();
 
 // LeadListItem: a Lead plus the short MVP completeness summary the list adds (`completeness`, linked above)
-linked<SameExcept<Serialized<ILead>, Infer<typeof W.LeadListItemWireSchema>, 'completeness'>>();
+linked<
+  SameExcept<Serialized<ILead>, Infer<typeof W.LeadListItemWireSchema>, 'completeness' | 'id'>
+>();

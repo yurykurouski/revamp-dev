@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ObjectIdWireSchema, dateTime, integer, anyObject } from './common.js';
+import { ObjectIdWireSchema, dateTime, integer, anyObject, versionKey } from './common.js';
 import { NicheWireSchema } from './leads.js';
 
 export const PlatformAuditRequestWireSchema = z.object({
@@ -52,6 +52,11 @@ export const PlatformScanWireSchema = z
     _id: ObjectIdWireSchema,
     niche: NicheWireSchema,
     city: z.string().max(100),
+    cityKey: z
+      .string()
+      .describe(
+        'The city as the scans compare it (lower case, no accents); one live scan per niche and key',
+      ),
     trigger: z.enum(['demand', 'admin']),
     demandStudios: integer()
       .min(0)
@@ -67,11 +72,13 @@ export const PlatformScanWireSchema = z
       skipped: integer().min(0),
       lots: integer().min(0),
     }),
+    requestedBy: ObjectIdWireSchema.describe('The admin who asked for an `admin` scan').optional(),
     error: z.string().max(500).optional(),
     startedAt: dateTime().optional(),
     finishedAt: dateTime().optional(),
     createdAt: dateTime(),
     updatedAt: dateTime(),
+    __v: versionKey(),
   })
   .describe(
     '`IPlatformScan` in `@revamp/shared-types`. One scan of a niche and a city; platform-owned, never shown to a studio.',

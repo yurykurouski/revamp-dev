@@ -34,13 +34,22 @@ export const discoveryOperations: OperationDef[] = [
             schema: wire.envelope(
               z.object({
                 jobId: z.string(),
+                params: wire.anyObject().describe('The search as it was queued'),
               }),
               { message: true },
             ),
             example: {
               success: true,
               message: 'Discovery job queued successfully',
-              data: { jobId: '128' },
+              data: {
+                jobId: '128',
+                params: {
+                  provider: 'osm',
+                  niche: 'dental',
+                  location: 'Vilnius, Lithuania',
+                  limit: 20,
+                },
+              },
             },
           },
         },

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ObjectIdWireSchema, dateTime, uri, integer, anyObject } from './common.js';
+import { ObjectIdWireSchema, idAlias, dateTime, uri, integer, anyObject } from './common.js';
 
 export const MvpCompletenessSummaryWireSchema = z.object({
   status: z.enum(['verified', 'unverified']),
@@ -31,6 +31,7 @@ export const MvpPageVersionWireSchema = z.object({
 export const MvpProjectWireSchema = z
   .object({
     _id: ObjectIdWireSchema,
+    id: idAlias(),
     tenantId: ObjectIdWireSchema.optional(),
     leadId: ObjectIdWireSchema,
     auditId: ObjectIdWireSchema,

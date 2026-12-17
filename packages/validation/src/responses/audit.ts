@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ObjectIdWireSchema, dateTime, uri, anyObject, lines } from './common.js';
+import { ObjectIdWireSchema, idAlias, dateTime, uri, anyObject, lines } from './common.js';
 
 export const AuditScoresWireSchema = z
   .object({
@@ -37,6 +37,7 @@ export const MeasurementErrorWireSchema = z
 export const AuditWireSchema = z
   .object({
     _id: ObjectIdWireSchema,
+    id: idAlias(),
     leadId: ObjectIdWireSchema.describe('Absent on a platform audit (REV-232)').optional(),
     businessId: ObjectIdWireSchema.optional(),
     status: z.enum(['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED']),
@@ -61,8 +62,9 @@ export const AuditWireSchema = z
     siteEra: anyObject().optional(),
     screenshotUrls: z
       .object({
-        desktopOriginal: uri().optional(),
-        mobileOriginal: uri().optional(),
+        // The model's default is an empty string: a QUEUED or PROCESSING audit has no screenshot yet
+        desktopOriginal: z.union([uri(), z.literal('')]).optional(),
+        mobileOriginal: z.union([uri(), z.literal('')]).optional(),
         desktopFull: uri().optional(),
         mobileFull: uri().optional(),
         comparisonBanner: uri().optional(),
@@ -82,6 +84,7 @@ export const AuditWireSchema = z
       .optional(),
     errorMessage: z.string().optional(),
     createdAt: dateTime(),
+    updatedAt: dateTime(),
     completedAt: dateTime().optional(),
   })
   .describe(

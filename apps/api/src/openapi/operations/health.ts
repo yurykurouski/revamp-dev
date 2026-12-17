@@ -23,6 +23,7 @@ export const healthOperations: OperationDef[] = [
             example: {
               status: 'ok',
               timestamp: '2026-11-22T10:15:00.000Z',
+              release: '3f9c2ab',
               services: { api: 'healthy', mongodb: 'connected', redis: 'connected' },
             },
           },
@@ -36,6 +37,7 @@ export const healthOperations: OperationDef[] = [
             example: {
               status: 'degraded',
               timestamp: '2026-11-22T10:15:00.000Z',
+              release: '3f9c2ab',
               services: { api: 'healthy', mongodb: 'disconnected', redis: 'connected' },
             },
           },

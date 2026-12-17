@@ -283,6 +283,13 @@ Production deployment uses `.env.production.example`, `docker-compose.prod.yml` 
 * Measured (22 Nov 2026, Docker Desktop on an M-series Mac): `stack:up` with a warm Docker layer cache (the base images pulled, the dependency layers cached) took 123 s including the three builds; starting from empty volumes with the images present took 31 s. Idle, the stack uses about 390 MB of memory (workers 125 MB, MongoDB 125 MB, MinIO 73 MB, API 41 MB).
 * Not in the stack: LLM keys and discovery settings come from `.env` like in development. The preview links of generated MVPs use MinIO's address inside the stack (`http://minio:9000`), so open them through the dashboard only after pointing `S3_ENDPOINT` at an address the browser can reach; a public MinIO endpoint is part of the production setup.
 
+## Property-based and contract tests (REV-215)
+
+Both run in `npm test`, with no model call, no email, no Stripe and no shared database.
+
+* **Property tests** (fast-check, `packages/validation/__tests__/*.property.spec.ts`): the lead, lot and partial-refund state tables (the sources of a target are exactly the statuses that move to it, nothing leaves a final status, every status is reachable from the start, no way back after `SENT` except the inbound grant) and the `.strict()` schemas and the add-lead body (valid input round-trips, an extra key is rejected or stripped, values outside the bounds are rejected). Each property draws 100 cases with a random seed; a failure prints the seed and the shrunk counterexample.
+* **Contract test** (`apps/api/src/openapi/__tests__/contract.spec.ts`): the real `createApp()` on an in-memory MongoDB replica set seeded with the demo data; a user signs in through `POST /auth/login`, every operation of the registry is called, and each answer is checked with ajv against `buildOpenApiDocument()`: the status is documented, the body fits the schema of that status, and no object carries a property the schema does not name. Redis, the queues, Stripe, the captcha, DNS and the geocoding service are test doubles at their boundary. A new operation needs a call there, or an entry with a reason in `NO_SUCCESS_CASE`.
+
 ## Browser e2e tests (REV-213)
 
 `npm run test:e2e` runs real-browser specs (Playwright, Chromium) against the built dashboard and the real API, and nothing else of yours. The specs are `e2e/*.e2e.ts` (never `.spec.ts`, so Vitest does not collect them); today two scenarios: an owner signs in and reads the seeded `NEEDS_APPROVAL` lead through the Audit, Prototype and Email steps, and a viewer sees the same lead read-only (the notice, Approve, Send test and Reject disabled, no Add lead and no Find businesses).

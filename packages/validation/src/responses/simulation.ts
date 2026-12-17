@@ -17,7 +17,11 @@ export const SimulationRuleMetricsWireSchema = z
       .describe('Herfindahl index of purchase counts across studios'),
     topBuyerShare: z.number().min(0).max(1),
     overpaidShare: z.number().min(0).max(1).describe('Purchases priced above their realized value'),
-    overpaymentCents: integer(),
+    overpaymentCents: z
+      .number()
+      .describe(
+        'The mean overpayment of the purchases priced above their value, in minor units: a fraction of a cent is possible',
+      ),
     meanSurplusCents: z.number(),
     capBoundShare: z
       .number()
