@@ -730,3 +730,113 @@ entries:
     reason: 'A fixed Alpine package of sqlite-libs exists, but neither certbot v5.11.0 nor v5.12.0 (the newest) is rebuilt with it yet. Certbot only runs ACME certificate commands in this container. Short 30-day entry: bump the image as soon as upstream rebuilds.'
     added: 2026-12-16
     expires: 2027-01-15
+  # REV-286 follow-up (2026-12-17): CVE-2026-38754 in Alpine's busybox, published 2026-12-17. A fixed Alpine package exists;
+  # these upstream images are not rebuilt with it yet. 30-day entries: bump each image when upstream rebuilds it.
+  - id: CVE-2026-38754
+    image: nginx
+    package: busybox
+    reason: 'A fixed Alpine package (busybox 1.37.0-r33) exists, but the upstream nginx:1.30.9-alpine image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: nginx
+    package: busybox-binsh
+    reason: 'A fixed Alpine package (busybox 1.37.0-r33) exists, but the upstream nginx:1.30.9-alpine image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: nginx
+    package: ssl_client
+    reason: 'A fixed Alpine package (busybox 1.37.0-r33) exists, but the upstream nginx:1.30.9-alpine image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: redis
+    package: busybox
+    reason: 'A fixed Alpine package (busybox 1.37.0-r22) exists, but the upstream redis:7.2.17-alpine image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: redis
+    package: busybox-binsh
+    reason: 'A fixed Alpine package (busybox 1.37.0-r22) exists, but the upstream redis:7.2.17-alpine image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: redis
+    package: ssl_client
+    reason: 'A fixed Alpine package (busybox 1.37.0-r22) exists, but the upstream redis:7.2.17-alpine image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: certbot/certbot
+    package: busybox
+    reason: 'A fixed Alpine package (busybox 1.37.0-r32) exists, but the upstream certbot/certbot:v5.11.0 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: certbot/certbot
+    package: busybox-binsh
+    reason: 'A fixed Alpine package (busybox 1.37.0-r32) exists, but the upstream certbot/certbot:v5.11.0 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: certbot/certbot
+    package: ssl_client
+    reason: 'A fixed Alpine package (busybox 1.37.0-r32) exists, but the upstream certbot/certbot:v5.11.0 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: ghcr.io/google/cadvisor
+    package: busybox
+    reason: 'A fixed Alpine package (busybox 1.37.0-r32) exists, but the upstream cAdvisor v0.61.1 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: ghcr.io/google/cadvisor
+    package: busybox-binsh
+    reason: 'A fixed Alpine package (busybox 1.37.0-r32) exists, but the upstream cAdvisor v0.61.1 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: ghcr.io/google/cadvisor
+    package: ssl_client
+    reason: 'A fixed Alpine package (busybox 1.37.0-r32) exists, but the upstream cAdvisor v0.61.1 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: grafana/grafana
+    package: busybox
+    reason: 'A fixed Alpine package (busybox 1.37.0-r33) exists, but the upstream grafana/grafana:13.3.3 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: grafana/grafana
+    package: busybox-binsh
+    reason: 'A fixed Alpine package (busybox 1.37.0-r33) exists, but the upstream grafana/grafana:13.3.3 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: grafana/grafana
+    package: ssl_client
+    reason: 'A fixed Alpine package (busybox 1.37.0-r33) exists, but the upstream grafana/grafana:13.3.3 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: tecnativa/docker-socket-proxy
+    package: busybox
+    reason: 'A fixed Alpine package (busybox) exists, but the upstream tecnativa/docker-socket-proxy:v0.5.0 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: tecnativa/docker-socket-proxy
+    package: busybox-binsh
+    reason: 'A fixed Alpine package (busybox) exists, but the upstream tecnativa/docker-socket-proxy:v0.5.0 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
+  - id: CVE-2026-38754
+    image: tecnativa/docker-socket-proxy
+    package: ssl_client
+    reason: 'A fixed Alpine package (busybox) exists, but the upstream tecnativa/docker-socket-proxy:v0.5.0 image is not rebuilt with it yet (checked 2026-12-17). Short 30-day entry: bump the image as soon as upstream rebuilds.'
+    added: 2026-12-17
+    expires: 2027-01-16
