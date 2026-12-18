@@ -121,6 +121,27 @@ describe('useReviewQueue (REV-79, REV-86, REV-247)', () => {
     });
   });
 
+  it('writes nothing to the URL once the browser has left the queue (REV-292)', async () => {
+    // Default happy-dom location for these specs
+    expect(window.location.pathname).toBe('/');
+    let release: (value: { leads: ILeadItem[]; total: number }) => void = () => {};
+    vi.mocked(apiClient.getLeads).mockReturnValue(new Promise((resolve) => (release = resolve)));
+    hook = mount();
+    await flush();
+    try {
+      // A rail click moves the browser at once; the MemoryRouter (the transition) still renders the queue
+      window.history.pushState({}, '', '/analytics');
+      release({ leads: LEADS, total: LEADS.length });
+      await flush();
+      await flush();
+      expect(hook.result.current.selectedId).toBe('n1');
+      expect(query().get('lead')).toBeNull();
+      expect(query().get('bucket')).toBeNull();
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
+  });
+
   it('takes the bucket from the URL', async () => {
     await start('/?bucket=outreach');
     expect(hook!.result.current.bucket).toBe('outreach');

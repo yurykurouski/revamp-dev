@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLeadsQuery } from './useLeads.js';
 import { useOpenLead } from './useOpenLead.js';
@@ -35,6 +35,7 @@ export function useReviewQueue() {
   const { t } = useTranslation();
   const openLead = useOpenLead();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { pathname } = useLocation();
   const { data, isLoading, isError, dataUpdatedAt } = useLeadsQuery();
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -101,7 +102,10 @@ export function useReviewQueue() {
   }, [data, ids]);
 
   const setQuery = useCallback(
-    (next: { bucket?: LeadBucket; lead?: string | null }) =>
+    (next: { bucket?: LeadBucket; lead?: string | null }) => {
+      // REV-292: BrowserRouter applies a navigation in a transition, so for a moment the queue is still rendered
+      // after the browser moved on (a rail click). Writing the query then would replace the new page with the queue.
+      if (typeof window !== 'undefined' && window.location.pathname !== pathname) return;
       setSearchParams(
         (current) => {
           const params = new URLSearchParams(current);
@@ -111,8 +115,9 @@ export function useReviewQueue() {
           return params;
         },
         { replace: true },
-      ),
-    [setSearchParams],
+      );
+    },
+    [setSearchParams, pathname],
   );
 
   // Keep the URL on the bucket and lead actually shown, so a reload and Back return to them. The bucket

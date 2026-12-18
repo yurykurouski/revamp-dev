@@ -9,6 +9,8 @@ test('an owner opens Analytics from the rail and sees the tiles and the funnel',
   const pageErrors = trackPageErrors(page);
   await signIn(page, DEMO_OWNER);
 
+  // REV-292: let the queue pin its lead in the URL first; a rail click while the list loads used to be replaced by it
+  await expect(page).toHaveURL(/[?&]lead=/);
   await page.getByRole('link', { name: 'Analytics' }).click();
   await expect(page).toHaveURL(/\/analytics$/);
   await expect(page.getByRole('heading', { name: 'Analytics', level: 1 })).toBeVisible();
