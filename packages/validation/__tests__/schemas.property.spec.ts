@@ -10,6 +10,7 @@ import {
   NicheEnumSchema,
   OwnerConsentSchema,
   OwnerWithdrawalTokenSchema,
+  SaveOutreachDraftSchema,
   SIMULATION_LIMITS,
   SimulationRequestSchema,
 } from '../src/index.js';
@@ -157,6 +158,32 @@ describe('OwnerConsentSchema (strict)', () => {
           expect(OwnerConsentSchema.safeParse({ ...x, accepted }).success).toBe(false);
         },
       ),
+    );
+  });
+});
+
+describe('SaveOutreachDraftSchema (strict, REV-196)', () => {
+  const valid = fc.record({
+    subject: fc.string({ maxLength: 300 }),
+    preheader: fc.option(fc.string({ maxLength: 300 }), { nil: undefined }),
+    body: fc.string({ maxLength: 2000 }),
+  });
+  strictSchemaProperties(SaveOutreachDraftSchema, valid, (x) => {
+    const { preheader, ...rest } = x;
+    return preheader === undefined ? rest : x;
+  });
+
+  it('rejects a subject over 300 or a body over 20000 characters', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 50 }), (extra) => {
+        expect(
+          SaveOutreachDraftSchema.safeParse({ subject: 'x'.repeat(300 + extra), body: '' }).success,
+        ).toBe(false);
+        expect(
+          SaveOutreachDraftSchema.safeParse({ subject: '', body: 'x'.repeat(20000 + extra) })
+            .success,
+        ).toBe(false);
+      }),
     );
   });
 });

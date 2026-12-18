@@ -45,6 +45,8 @@ import type {
   IWebVitals,
   IEmailTestJobResult,
   IOutboxView,
+  IAnalyticsOverview,
+  IOutreachDraftSaved,
   ISenderView,
   ICreatedInvitation,
   LeadStatus,
@@ -89,6 +91,8 @@ linked<
 linked<Same<Serialized<IOwnerWithdrawalView>, Infer<typeof W.OwnerWithdrawalViewWireSchema>>>();
 linked<Same<Serialized<ISenderView>, Infer<typeof W.SenderViewWireSchema>>>();
 linked<Same<Serialized<IOutboxView>, Infer<typeof W.OutboxViewWireSchema>>>();
+linked<Same<Serialized<IAnalyticsOverview>, Infer<typeof W.AnalyticsOverviewWireSchema>>>();
+linked<Same<Serialized<IOutreachDraftSaved>, Infer<typeof W.OutreachDraftSavedWireSchema>>>();
 linked<Same<Serialized<IEmailTestJobResult>, Infer<typeof W.TestEmailResultWireSchema>>>();
 linked<Same<Serialized<IPlatformEmailView>, Infer<typeof W.PlatformEmailWireSchema>>>();
 linked<Same<Serialized<IMvpPageVersion>, Infer<typeof W.MvpPageVersionWireSchema>>>();

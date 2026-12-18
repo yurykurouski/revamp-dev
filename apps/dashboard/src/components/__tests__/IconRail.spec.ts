@@ -51,7 +51,13 @@ describe('IconRail (REV-76)', () => {
 
   it('links Review queue, All leads and Settings to their routes', () => {
     const html = render();
-    expect(RAIL_PAGES.map((p) => p.page)).toEqual(['queue', 'leads', 'market', 'settings']);
+    expect(RAIL_PAGES.map((p) => p.page)).toEqual([
+      'queue',
+      'leads',
+      'market',
+      'analytics',
+      'settings',
+    ]);
     expect(entry(html, 'queue')).toContain('href="/"');
     expect(entry(html, 'leads')).toContain('href="/leads"');
     expect(entry(html, 'settings')).toContain('href="/settings"');
@@ -64,6 +70,20 @@ describe('IconRail (REV-76)', () => {
       expect(entry(html, 'market')).toContain('aria-keyshortcuts="4"');
     }
     expect(entry(render({ activePage: 'market' }), 'market')).toContain('aria-current="page"');
+  });
+
+  it('links Analytics for every role, after the Market, with its label and shortcut 5 (REV-196)', () => {
+    for (const html of [render(), render({ canWrite: false })]) {
+      expect(entry(html, 'analytics')).toContain('href="/analytics"');
+      expect(entry(html, 'analytics')).toContain(`aria-label="${en.rail.analytics}"`);
+      expect(entry(html, 'analytics')).toContain('aria-keyshortcuts="5"');
+      expect(html.indexOf('data-rail="analytics"')).toBeGreaterThan(
+        html.indexOf('data-rail="market"'),
+      );
+    }
+    expect(entry(render({ activePage: 'analytics' }), 'analytics')).toContain(
+      'aria-current="page"',
+    );
   });
 
   it('shows the Admin page only to a platform admin (REV-238)', () => {

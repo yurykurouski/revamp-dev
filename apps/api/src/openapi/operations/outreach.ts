@@ -6,7 +6,9 @@ import {
   LeadWireSchema,
   ObjectIdWireSchema,
   OutboxViewWireSchema,
+  OutreachDraftSavedWireSchema,
   RejectOutreachSchema,
+  SaveOutreachDraftSchema,
   SenderViewWireSchema,
   TestEmailOutreachSchema,
   TestEmailResultWireSchema,
@@ -85,6 +87,49 @@ export const outreachOperations: OperationDef[] = [
       '404': {
         description:
           "`LEAD_NOT_FOUND` (also another studio's lead) or `OUTBOX_NOT_FOUND` (no email recorded for the lead)",
+        content: { 'application/json': { schema: ErrorResponseWireSchema } },
+      },
+    },
+  },
+  {
+    method: 'put',
+    path: '/outreach/{id}/draft',
+    tag: 'Outreach',
+    operationId: 'putOutreachDraft',
+    summary: "Save the operator's outreach draft on the lead",
+    description: lines(
+      'Stores the draft as the editor holds it: `subject`, `preheader` and `body` as template text with its',
+      '`{{variables}}`, not rendered (REV-196). Empty strings are allowed because a draft may be unfinished; approval',
+      'keeps its own rules. Allowed only while the lead awaits approval (`NEEDS_APPROVAL`); the write is filtered on',
+      'that status. It changes nothing else: not the lead status, not the campaign, no queue, and nothing is sent.',
+      'The lead carries the draft as `outreachDraft`.',
+    ),
+    parameters: ['ObjectIdPath'],
+    body: {
+      required: true,
+      schema: SaveOutreachDraftSchema,
+      example: {
+        subject: 'A new home page for Smile Dental Clinic',
+        preheader: 'We rebuilt your page from your own content',
+        body: 'Hello,\n\nWe built a prototype of your updated website:\n{{demoUrl}}\n\nBest regards',
+      },
+    },
+    responses: {
+      '200': {
+        description: 'Saved',
+        content: {
+          'application/json': { schema: wire.envelope(OutreachDraftSavedWireSchema) },
+        },
+      },
+      '400': {
+        description: '`INVALID_ID` or `VALIDATION_ERROR`',
+        content: { 'application/json': { schema: ErrorResponseWireSchema } },
+      },
+      '401': 'Unauthenticated',
+      '403': 'Forbidden',
+      '404': 'LeadNotFound',
+      '409': {
+        description: '`LEAD_NOT_AWAITING_APPROVAL`: the lead is not in `NEEDS_APPROVAL`',
         content: { 'application/json': { schema: ErrorResponseWireSchema } },
       },
     },

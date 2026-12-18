@@ -8,6 +8,7 @@ import leadRoutes from './lead.routes.js';
 import auditRoutes from './audit.routes.js';
 import mvpRoutes from './mvp.routes.js';
 import outreachRoutes from './outreach.routes.js';
+import analyticsRoutes from './analytics.routes.js';
 import { createTrackRoutes, type TrackRoutesDeps } from './track.routes.js';
 import discoveryRoutes from './discovery.routes.js';
 import adminRoutes from './admin.routes.js';
@@ -116,6 +117,8 @@ export function createRoutes(deps: RoutesDeps = {}): Router {
   router.use('/audits', requireAuth, requireWriter, auditRoutes);
   router.use('/outreach', requireAuth, requireWriter, outreachRoutes);
   router.use('/discovery', requireAuth, requireWriter, discoveryRoutes);
+  // REV-196: the studio's analytics overview; GET only, so every member reads it
+  router.use('/analytics', requireAuth, requireWriter, analyticsRoutes);
   // Public: GET /mvp/preview/:slug is loaded in an iframe, which cannot send a header; the rest of /mvp is guarded
   router.use(
     '/mvp',

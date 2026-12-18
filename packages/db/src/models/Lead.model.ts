@@ -17,6 +17,7 @@ export interface ILeadDocument
       | 'tenantId'
       | 'businessId'
       | 'outreachError'
+      | 'outreachDraft'
       | 'ownerRequestId'
       | 'ownerConsentedAt'
       | 'createdAt'
@@ -31,6 +32,8 @@ export interface ILeadDocument
   businessId?: Types.ObjectId;
   /** Why an approved send was returned to review (REV-226) */
   outreachError?: { code: (typeof LEAD_OUTREACH_ERROR_CODES)[number]; message: string; at: Date };
+  /** REV-196: the operator's saved outreach draft (template text, not rendered); never read by the send */
+  outreachDraft?: { subject: string; preheader?: string; body: string; savedAt: Date };
   /** REV-257: the owner consent this lead's studio holds the right under (never another studio's lead) */
   ownerRequestId?: Types.ObjectId;
   ownerConsentedAt?: Date;
@@ -159,6 +162,18 @@ const LeadSchema = new Schema<ILeadDocument>(
           code: { type: String, enum: [...LEAD_OUTREACH_ERROR_CODES], required: true },
           message: { type: String, required: true, maxlength: 500 },
           at: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+    },
+    // REV-196: the saved draft; the editor's template text with its {{variables}}, so approval still takes what the editor shows
+    outreachDraft: {
+      type: new Schema(
+        {
+          subject: { type: String, default: '', maxlength: 300 },
+          preheader: { type: String, maxlength: 300 },
+          body: { type: String, default: '', maxlength: 20000 },
+          savedAt: { type: Date, required: true },
         },
         { _id: false },
       ),

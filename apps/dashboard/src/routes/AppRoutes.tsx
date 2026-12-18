@@ -10,6 +10,7 @@ import { RequireAuth } from './RequireAuth.js';
 import { ROUTES } from './paths.js';
 import {
   loadAdminPage,
+  loadAnalyticsPage,
   loadAllLeadsPage,
   loadInvitePage,
   loadMarketPage,
@@ -43,6 +44,7 @@ const OwnerConfirmPage = lazy(() =>
   loadOwnerConfirmPage().then((m) => ({ default: m.OwnerConfirmPage })),
 );
 const TeamPage = lazy(() => loadTeamPage().then((m) => ({ default: m.TeamPage })));
+const AnalyticsPage = lazy(() => loadAnalyticsPage().then((m) => ({ default: m.AnalyticsPage })));
 const MarketPage = lazy(() => loadMarketPage().then((m) => ({ default: m.MarketPage })));
 const AdminPage = lazy(() => loadAdminPage().then((m) => ({ default: m.AdminPage })));
 
@@ -74,6 +76,7 @@ export const APP_ROUTES: RouteObject[] = [
           { path: ROUTES.leads, element: <AllLeadsPage /> },
           { path: ROUTES.lead, element: <LeadRoute /> },
           { path: ROUTES.market, element: <MarketPage /> },
+          { path: ROUTES.analytics, element: <AnalyticsPage /> },
           { path: ROUTES.settings, element: <SettingsPage /> },
           // Members and invitations are for owners (REV-207)
           { element: <RequireOwner />, children: [{ path: ROUTES.team, element: <TeamPage /> }] },

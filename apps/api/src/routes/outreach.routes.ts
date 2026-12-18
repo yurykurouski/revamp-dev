@@ -7,6 +7,7 @@ import {
   OUTREACH_APPROVABLE_STATUSES,
   OUTREACH_REJECTABLE_STATUSES,
   RejectOutreachSchema,
+  SaveOutreachDraftSchema,
   TestEmailOutreachSchema,
   canApproveOutreach,
   requiresContactRight,
@@ -19,6 +20,7 @@ import { approveOutreachWithCampaign } from '../models/EmailCampaign.model.js';
 import { calculateDispatchDelay } from '../queues/email.queue.js';
 import { enqueueEmailOrRevert } from '../services/email-enqueue.js';
 import { sendTestEmailJob } from '../queues/email-test.queue.js';
+import { saveOutreachDraft } from '../services/outreach-draft.service.js';
 import { readSender, requireSender } from '../services/sender.service.js';
 import { tenantIdOf } from '../data/tenant-scope.js';
 import { activeContactRight, latestContactRight } from '../data/contact-rights.js';
@@ -118,6 +120,24 @@ router.get('/pending', async (req: Request, res: Response, next: NextFunction) =
     next(error);
   }
 });
+
+// PUT /outreach/:id/draft - Save the operator's draft on the lead (REV-196). Writes the draft only: no status change,
+// no campaign, no queue, nothing is sent
+router.put(
+  '/:id/draft',
+  validateBody(SaveOutreachDraftSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params['id'] || '';
+      if (!mongoose.Types.ObjectId.isValid(id)) throw invalidId();
+      res
+        .status(200)
+        .json({ success: true, data: await saveOutreachDraft(req.tenant!, id, req.body) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 
 // POST /outreach/:id/approve - HITL Manual Approval Gate
 router.post(

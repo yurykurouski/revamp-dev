@@ -8,6 +8,7 @@ import { leadOperations } from './leads.js';
 import { auditOperations } from './audits.js';
 import { mvpOperations } from './mvp.js';
 import { outreachOperations } from './outreach.js';
+import { analyticsOperations } from './analytics.js';
 import { discoveryOperations } from './discovery.js';
 import { trackingOperations } from './tracking.js';
 import { purchaseOperations } from './purchases.js';
@@ -27,6 +28,7 @@ export const OPERATIONS: readonly OperationDef[] = [
   ...auditOperations,
   ...mvpOperations,
   ...outreachOperations,
+  ...analyticsOperations,
   ...discoveryOperations,
   ...trackingOperations,
   ...ownerCheckOperations,

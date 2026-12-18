@@ -57,8 +57,17 @@ describe('dashboard routes (REV-76)', () => {
     expect(activeRailPage('/leads/')).toBe('leads');
     expect(activeRailPage('/leads/abc')).toBe('leads');
     expect(activeRailPage('/settings')).toBe('settings');
+    expect(activeRailPage('/analytics')).toBe('analytics');
+    expect(activeRailPage('/analytics/')).toBe('analytics');
+    expect(activeRailPage('/analyticsx')).toBeNull();
     expect(activeRailPage('/leadsx')).toBeNull();
     expect(activeRailPage('/unknown')).toBeNull();
+  });
+
+  it('has Analytics inside the app shell, for every member (REV-196)', () => {
+    expect(ROUTES.analytics).toBe('/analytics');
+    const analytics = matchRoutes(APP_ROUTES, '/analytics')!;
+    expect(analytics.map((m) => m.route.path)).toEqual([undefined, ROUTES.queue, ROUTES.analytics]);
   });
 
   it('has the Market inside the app shell and the Admin page behind its own guard (REV-238)', () => {

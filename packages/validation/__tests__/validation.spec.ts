@@ -5,6 +5,7 @@ import {
   GenerateMvpSchema,
   ApproveOutreachSchema,
   RejectOutreachSchema,
+  SaveOutreachDraftSchema,
   TestEmailOutreachSchema,
   DesignCritiqueOutputSchema,
   EmailDraftOutputSchema,
@@ -430,6 +431,49 @@ describe('Validation Schemas (@revamp/validation)', () => {
       expect(parsed.reason).toBe('Website already renovated');
 
       expect(() => RejectOutreachSchema.parse({ reason: 'no' })).toThrow();
+    });
+  });
+
+  describe('SaveOutreachDraftSchema (REV-196)', () => {
+    const draft = { subject: 'A subject', preheader: 'Hi', body: 'Hello {{demoUrl}}' };
+
+    it('parses a draft and keeps its variables as written', () => {
+      expect(SaveOutreachDraftSchema.parse(draft)).toEqual(draft);
+    });
+
+    it('allows empty strings and no preheader: a draft may be unfinished', () => {
+      expect(SaveOutreachDraftSchema.safeParse({ subject: '', body: '' }).success).toBe(true);
+      expect(SaveOutreachDraftSchema.safeParse({ ...draft, preheader: '' }).success).toBe(true);
+    });
+
+    it('requires a subject and a body', () => {
+      expect(SaveOutreachDraftSchema.safeParse({ body: 'x' }).success).toBe(false);
+      expect(SaveOutreachDraftSchema.safeParse({ subject: 'x' }).success).toBe(false);
+    });
+
+    it('bounds the fields like the approved draft', () => {
+      expect(
+        SaveOutreachDraftSchema.safeParse({ ...draft, subject: 'x'.repeat(300) }).success,
+      ).toBe(true);
+      expect(
+        SaveOutreachDraftSchema.safeParse({ ...draft, subject: 'x'.repeat(301) }).success,
+      ).toBe(false);
+      expect(
+        SaveOutreachDraftSchema.safeParse({ ...draft, preheader: 'x'.repeat(301) }).success,
+      ).toBe(false);
+      expect(SaveOutreachDraftSchema.safeParse({ ...draft, body: 'x'.repeat(20000) }).success).toBe(
+        true,
+      );
+      expect(SaveOutreachDraftSchema.safeParse({ ...draft, body: 'x'.repeat(20001) }).success).toBe(
+        false,
+      );
+    });
+
+    it('rejects an unknown key such as status or tenantId', () => {
+      expect(SaveOutreachDraftSchema.safeParse({ ...draft, status: 'SCHEDULED' }).success).toBe(
+        false,
+      );
+      expect(SaveOutreachDraftSchema.safeParse({ ...draft, tenantId: 'x' }).success).toBe(false);
     });
   });
 
