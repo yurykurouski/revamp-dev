@@ -76,6 +76,20 @@ export interface ILeadStats {
   byStatus: Partial<Record<LeadStatus, number>>;
 }
 
+/** GET /api/v1/analytics/overview (REV-196): the studio's own counts. Rates are 0..1 and 0 while their denominator is 0 */
+export interface IAnalyticsOverview {
+  leads: { total: number; byStatus: Record<LeadStatus, number> };
+  /** `sent` counts simulated sends (REV-221): an email recorded in the outbox, never a delivery */
+  emails: { sent: number; opened: number; clicked: number; openRate: number; clickRate: number };
+  score: { scoredLeads: number; average: number };
+}
+
+/** PUT /api/v1/outreach/:id/draft answer (REV-196) */
+export interface IOutreachDraftSaved {
+  leadId: string;
+  savedAt: string | Date;
+}
+
 export type AuditStatus = 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
 
 export type EmailCampaignStatus =
@@ -121,6 +135,14 @@ export interface ILeadOutreachError {
   at: string | Date;
 }
 
+/** The operator's saved outreach draft: template text with `{{variables}}`, not rendered HTML (REV-196) */
+export interface IOutreachDraft {
+  subject: string;
+  preheader?: string;
+  body: string;
+  savedAt: string | Date;
+}
+
 export interface ILead {
   _id: string;
   /** The studio this lead belongs to (REV-208) */
@@ -159,6 +181,8 @@ export interface ILead {
   auditError?: string;
   /** Why outreach was returned to review at send time; cleared by the next approval (REV-226) */
   outreachError?: ILeadOutreachError;
+  /** The draft the operator saved while the lead awaits approval; approval still takes the editor's text (REV-196) */
+  outreachDraft?: IOutreachDraft;
   /** REV-257: the owner's consent, set on the one studio with the right (never on another studio's lead) */
   ownerRequestId?: string;
   ownerConsentedAt?: string | Date;

@@ -81,6 +81,17 @@ export const LeadWireSchema = z
         'Why the email worker stopped a send and returned the lead to review (REV-226); cleared by the next approval',
       )
       .optional(),
+    outreachDraft: z
+      .object({
+        subject: z.string().max(300),
+        preheader: z.string().max(300).optional(),
+        body: z.string().max(20000),
+        savedAt: dateTime(),
+      })
+      .describe(
+        "The operator's saved outreach draft: template text with `{{variables}}`, not rendered (REV-196)",
+      )
+      .optional(),
     siteComplexity: z
       .enum(['ONE_PAGE_BROCHURE', 'SMALL_MULTI_PAGE', 'COMPLEX', 'UNKNOWN'])
       .optional(),

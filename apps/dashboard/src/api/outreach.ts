@@ -1,4 +1,10 @@
-import type { IOutboxView, LeadStatus } from '@revamp/shared-types';
+import { SaveOutreachDraftSchema } from '@revamp/validation';
+import type {
+  IOutboxView,
+  IOutreachDraftSaved,
+  LeadStatus,
+  Serialized,
+} from '@revamp/shared-types';
 import { API_BASE_URL, authFetch, readDataOrThrow } from './http.js';
 
 /** An outreach draft with its variables substituted, as the preview shows it (REV-60, REV-72) */
@@ -53,6 +59,23 @@ export const outreachApi = {
       body: JSON.stringify({ testEmail, ...draft }),
     });
     return readDataOrThrow<ITestEmailResult>(res);
+  },
+
+  /**
+   * Saves the draft as the editor holds it, `{{variables}}` unrendered (REV-196). Only while the lead awaits approval
+   * (409 LEAD_NOT_AWAITING_APPROVAL otherwise); nothing is sent and the lead's status is untouched.
+   */
+  async saveOutreachDraft(
+    leadId: string,
+    draft: { subject: string; preheader?: string; body: string },
+  ): Promise<Serialized<IOutreachDraftSaved>> {
+    const body = SaveOutreachDraftSchema.parse(draft);
+    const res = await authFetch(`${API_BASE_URL}/outreach/${encodeURIComponent(leadId)}/draft`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return readDataOrThrow<Serialized<IOutreachDraftSaved>>(res);
   },
 
   /** The simulated email recorded for a lead (REV-221); 404 OUTBOX_NOT_FOUND for one sent before the outbox existed */

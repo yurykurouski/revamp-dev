@@ -14,12 +14,14 @@ export const loadOwnerRequestPage = () => import('../pages/OwnerRequestPage.js')
 export const loadOwnerConfirmPage = () => import('../pages/OwnerConfirmPage.js');
 export const loadTeamPage = () => import('../pages/TeamPage.js');
 export const loadMarketPage = () => import('../pages/MarketPage.js');
+export const loadAnalyticsPage = () => import('../pages/AnalyticsPage.js');
 export const loadAdminPage = () => import('../pages/AdminPage.js');
 
 /** The loader of each rail page that is lazy; the queue is in the entry chunk, so it has none */
 export const RAIL_PAGE_LOADERS: Partial<Record<RailPage, () => Promise<unknown>>> = {
   leads: loadAllLeadsPage,
   market: loadMarketPage,
+  analytics: loadAnalyticsPage,
   settings: loadSettingsPage,
   team: loadTeamPage,
   admin: loadAdminPage,

@@ -49,6 +49,7 @@ export const Layout: React.FC = () => {
     goQueue: () => navigate(ROUTES.queue),
     goLeads: () => navigate(ROUTES.leads),
     goMarket: () => navigate(ROUTES.market),
+    goAnalytics: () => navigate(ROUTES.analytics),
     goSettings: () => navigate(ROUTES.settings),
     // Adding leads and discovery are for roles that can write (REV-207)
     openDiscovery: canWrite ? openDiscovery : undefined,

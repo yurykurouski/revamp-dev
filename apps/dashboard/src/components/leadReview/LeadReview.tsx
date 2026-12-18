@@ -19,6 +19,7 @@ import { SENDER_QUERY_KEY, useSenderQuery } from '../../hooks/useSender.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { criticalIssueFields } from '../../utils/completeness.js';
 import { isDashboardNiche } from '../../i18n/niches.js';
+import { useDraftAutosave } from '../../hooks/useDraftAutosave.js';
 import { EmailDraftEditor } from '../EmailDraftEditor.js';
 import { ContactRightChip } from '../ContactRightChip.js';
 import { OwnerConsentChip } from '../OwnerConsentChip.js';
@@ -95,6 +96,7 @@ export const LeadReview: React.FC<LeadReviewProps> = ({
   const { data: sender } = useSenderQuery();
   const organizationName = useAuthStore((s) => s.session?.organization.name);
   const draft = useEmailDraft(lead, audit, draftSignerName(sender, organizationName));
+  const draftSaveStatus = useDraftAutosave(lead, draft);
   const [outboxOpen, setOutboxOpen] = useState(false);
 
   const approveMutation = useApproveOutreachMutation();
@@ -294,7 +296,13 @@ export const LeadReview: React.FC<LeadReviewProps> = ({
                     />
                   </Box>
                 )}
-                <EmailDraftEditor lead={lead} draft={draft} mvp={mvp} sender={sender} />
+                <EmailDraftEditor
+                  lead={lead}
+                  draft={draft}
+                  mvp={mvp}
+                  sender={sender}
+                  saveStatus={draftSaveStatus}
+                />
               </>
             )}
           </Box>

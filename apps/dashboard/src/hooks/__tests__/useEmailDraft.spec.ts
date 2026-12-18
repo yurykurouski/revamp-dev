@@ -5,6 +5,7 @@ import { describe, expect, it, afterEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { IAuditDetail, ILeadItem } from '../../api/client.js';
+import { renderHook } from './renderHook.js';
 import { renderEmailDraft } from '../../utils/emailTemplate.js';
 import {
   defaultEmailDraft,
@@ -186,5 +187,55 @@ describe('useEmailDraft signer (REV-223)', () => {
     render('Studio Kraków');
     expect(current.subject).toBe(subject);
     expect(current.preheader).toBe(preheader);
+  });
+});
+
+describe('useEmailDraft saved draft (REV-196)', () => {
+  const saved = {
+    subject: 'My subject',
+    preheader: 'My preheader',
+    body: 'My body {{demoUrl}}',
+    savedAt: '2026-12-18T10:00:00.000Z',
+  };
+  const mount = (item: ILeadItem, signer?: string) =>
+    renderHook((props: { signer?: string }) => useEmailDraft(item, audit, props.signer), {
+      signer,
+    });
+
+  it('starts from the draft saved on the lead, template text and all', () => {
+    const { result, unmount } = mount({ ...lead, outreachDraft: saved }, 'Org');
+    expect(result.current.subject).toBe('My subject');
+    expect(result.current.preheader).toBe('My preheader');
+    expect(result.current.body).toBe('My body {{demoUrl}}');
+    unmount();
+  });
+
+  it('reads a saved draft without a preheader as an empty one', () => {
+    const { savedAt, ...rest } = saved;
+    const { result, unmount } = mount(
+      { ...lead, outreachDraft: { subject: rest.subject, body: rest.body, savedAt } },
+      'Org',
+    );
+    expect(result.current.preheader).toBe('');
+    unmount();
+  });
+
+  it('never lets a signer change overwrite a restored body', () => {
+    const view = mount({ ...lead, outreachDraft: saved }, 'Org');
+    view.rerender({ signer: 'Studio Kraków' });
+    expect(view.result.current.body).toBe('My body {{demoUrl}}');
+    view.unmount();
+  });
+
+  it("counts only the operator's edits, not the default following the signer", () => {
+    const view = mount(lead, 'Org');
+    expect(view.result.current.editCount).toBe(0);
+    view.rerender({ signer: 'Studio Kraków' });
+    expect(view.result.current.editCount).toBe(0);
+    act(() => view.result.current.setSubject('New'));
+    expect(view.result.current.editCount).toBe(1);
+    act(() => view.result.current.insertTag('{{city}}'));
+    expect(view.result.current.editCount).toBe(2);
+    view.unmount();
   });
 });

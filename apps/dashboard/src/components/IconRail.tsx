@@ -7,6 +7,7 @@ import ViewListOutlinedIcon from '@mui/icons-material/ViewListOutlined';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import TuneIcon from '@mui/icons-material/Tune';
 import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
+import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import KeyboardOutlinedIcon from '@mui/icons-material/KeyboardOutlined';
@@ -34,6 +35,7 @@ const PAGE_SHORTCUT: Partial<Record<RailPage, ShortcutId>> = {
   queue: 'goQueue',
   leads: 'goLeads',
   market: 'goMarket',
+  analytics: 'goAnalytics',
   settings: 'goSettings',
 };
 
@@ -42,6 +44,7 @@ export const RAIL_PAGES: ReadonlyArray<{ page: RailPage; to: string; icon: React
   { page: 'queue', to: ROUTES.queue, icon: <InboxOutlinedIcon /> },
   { page: 'leads', to: ROUTES.leads, icon: <ViewListOutlinedIcon /> },
   { page: 'market', to: ROUTES.market, icon: <StorefrontOutlinedIcon /> },
+  { page: 'analytics', to: ROUTES.analytics, icon: <InsightsOutlinedIcon /> },
   { page: 'settings', to: ROUTES.settings, icon: <TuneIcon /> },
 ];
 
@@ -187,6 +190,7 @@ export const IconRail: React.FC<IconRailProps> = ({
       {pageItem('queue')}
       {pageItem('leads')}
       {pageItem('market')}
+      {pageItem('analytics')}
 
       {canWrite && (
         <Tooltip

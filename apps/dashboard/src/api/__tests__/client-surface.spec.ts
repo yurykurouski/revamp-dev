@@ -53,6 +53,7 @@ describe('api/client.js surface (REV-246)', () => {
       'restoreMvpVersion',
       'retryAudit',
       'reverseGeocode',
+      'saveOutreachDraft',
       'sendTestEmail',
       'startDiscovery',
       'updateMvpTokens',

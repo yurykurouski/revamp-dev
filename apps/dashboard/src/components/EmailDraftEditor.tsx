@@ -10,6 +10,7 @@ import { mvpPreviewVersion, withPreviewVersion } from '../hooks/useLeads.js';
 import { useTranslation } from 'react-i18next';
 import type { Translation } from '../i18n/locales/en.js';
 import type { EmailDraft } from '../hooks/useEmailDraft.js';
+import type { DraftSaveStatus } from '../hooks/useDraftAutosave.js';
 import { RADIUS, TOKENS } from '../theme/theme.js';
 
 /** The recipient preview mimics a light inbox in both dashboard modes, colored by the light tokens */
@@ -23,6 +24,8 @@ interface EmailDraftEditorProps {
   mvp?: IMvpProjectDetail | null;
   /** The studio's sender, shown as the From of the preview (REV-221); never a platform address */
   sender?: ISenderView;
+  /** Whether the draft is being saved on the lead (REV-196); nothing is shown while idle */
+  saveStatus?: DraftSaveStatus;
 }
 
 const TEMPLATE_VARIABLES: Array<keyof Translation['email']['variables']> = [
@@ -35,7 +38,13 @@ const TEMPLATE_VARIABLES: Array<keyof Translation['email']['variables']> = [
 ];
 
 /** The outreach email editor with a live inbox preview; approving and rejecting live in the review's action bar */
-export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({ lead, draft, mvp, sender }) => {
+export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({
+  lead,
+  draft,
+  mvp,
+  sender,
+  saveStatus = 'idle',
+}) => {
   const { t } = useTranslation();
   const { subject, preheader, body, setSubject, setPreheader, setBody, insertTag, renderText } =
     draft;
@@ -57,6 +66,16 @@ export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({ lead, draft,
           <MailOutlineIcon color="primary" />
           {t('email.editorTitle')}
         </Typography>
+        {saveStatus !== 'idle' && (
+          <Typography
+            variant="caption"
+            role="status"
+            data-testid="draft-save-status"
+            sx={{ color: saveStatus === 'error' ? 'error.main' : 'text.secondary' }}
+          >
+            {t(`email.draftStatus.${saveStatus}`)}
+          </Typography>
+        )}
 
         <TextField
           label={t('email.subject')}

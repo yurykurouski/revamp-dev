@@ -596,6 +596,13 @@ describe('MVPs', () => {
   });
 });
 
+describe('analytics', () => {
+  it('reads the overview of the demo studio', async () => {
+    const overview = await api('get', '/analytics/overview', 200, { as: owner });
+    expect(overview.body.data.leads.total).toBeGreaterThan(0);
+  });
+});
+
 describe('outreach', () => {
   it('lists the drafts, the sender and an outbox', async () => {
     await api('get', '/outreach/pending', 200, { as: owner });
@@ -624,10 +631,21 @@ describe('outreach', () => {
       body: { ...draft, testEmail: 'me@contract.test' },
     });
 
+    // REV-196: the draft is saved while the lead awaits approval, and refused once it is approved
+    const saved = await api('put', `/outreach/${id}/draft`, 200, {
+      as: owner,
+      body: { ...draft, preheader: 'A prototype' },
+    });
+    expect(saved.body.data.leadId).toBe(id);
+    await api('put', `/outreach/${id}/draft`, 400, { as: owner, body: { subject: 'x' } });
+    await api('put', '/outreach/not-an-id/draft', 400, { as: owner, body: draft });
+    await api('put', `/outreach/${GHOST_ID}/draft`, 404, { as: owner, body: draft });
+
     await api('post', `/outreach/${id}/approve`, 400, { as: owner, body: {} });
     const approved = await api('post', `/outreach/${id}/approve`, 200, { as: owner, body: draft });
     expect(approved.body.data.status).toBe('SCHEDULED');
     await api('post', `/outreach/${id}/approve`, 409, { as: owner, body: draft });
+    await api('put', `/outreach/${id}/draft`, 409, { as: owner, body: draft });
     await api('post', `/outreach/${GHOST_ID}/approve`, 404, { as: owner, body: draft });
 
     const beauty = await demoLead('beauty-salon.test');

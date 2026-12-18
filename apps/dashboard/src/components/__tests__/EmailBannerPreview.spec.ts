@@ -37,6 +37,7 @@ const draft: EmailDraft = {
   setPreheader: () => undefined,
   setBody: () => undefined,
   insertTag: () => undefined,
+  editCount: 0,
   renderText: (text) => text,
   rendered: () => ({ subject: 'Subject', body: 'Body' }),
 };

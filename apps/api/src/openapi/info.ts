@@ -59,6 +59,10 @@ export const OPENAPI_TAGS = [
   },
   { name: 'MVP', description: 'The model-designed prototype page, its changes and versions' },
   { name: 'Outreach', description: 'Human-in-the-Loop approval gate and test sends' },
+  {
+    name: 'Analytics',
+    description: "The studio's lead funnel, email opens and clicks, and mean audit score",
+  },
   { name: 'Discovery', description: 'Finding local businesses on OpenStreetMap or Google Places' },
   {
     name: 'Tracking',

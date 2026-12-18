@@ -5,6 +5,8 @@ export const ROUTES = {
   lead: '/leads/:id',
   leadPreview: '/leads/:id/preview',
   market: '/market',
+  /** REV-196: the studio's lead funnel, email opens and clicks, and mean audit score; every member reads it */
+  analytics: '/analytics',
   admin: '/admin',
   settings: '/settings',
   login: '/login',
@@ -39,7 +41,7 @@ export const ownerRequestPath = (viewToken: string): string =>
   `${ROUTES.ownerRequest}#${viewToken}`;
 
 /** Rail entries that are pages; Discovery opens its overlay instead */
-export type RailPage = 'queue' | 'leads' | 'market' | 'settings' | 'team' | 'admin';
+export type RailPage = 'queue' | 'leads' | 'market' | 'analytics' | 'settings' | 'team' | 'admin';
 
 /** The rail entry to mark as the current page; a lead belongs to All leads */
 export function activeRailPage(pathname: string): RailPage | null {
@@ -47,6 +49,7 @@ export function activeRailPage(pathname: string): RailPage | null {
   if (path === ROUTES.queue) return 'queue';
   if (path === ROUTES.leads || path.startsWith(`${ROUTES.leads}/`)) return 'leads';
   if (path === ROUTES.market || path.startsWith(`${ROUTES.market}/`)) return 'market';
+  if (path === ROUTES.analytics || path.startsWith(`${ROUTES.analytics}/`)) return 'analytics';
   if (path === ROUTES.admin || path.startsWith(`${ROUTES.admin}/`)) return 'admin';
   if (path === ROUTES.settings || path.startsWith(`${ROUTES.settings}/`)) return 'settings';
   if (path === ROUTES.team || path.startsWith(`${ROUTES.team}/`)) return 'team';

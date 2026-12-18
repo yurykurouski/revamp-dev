@@ -833,6 +833,20 @@ export const ApproveOutreachSchema = z.object({
 export type ApproveOutreachDto = z.infer<typeof ApproveOutreachSchema>;
 
 /**
+ * Schema for PUT /api/v1/outreach/:id/draft (REV-196): the draft as the editor holds it, with its `{{variables}}`
+ * unrendered. Empty strings are allowed because a draft may be unfinished; approval keeps its own min-1 rules.
+ */
+export const SaveOutreachDraftSchema = z
+  .object({
+    subject: z.string().max(300),
+    preheader: z.string().max(300).optional(),
+    body: z.string().max(20000),
+  })
+  .strict();
+
+export type SaveOutreachDraftDto = z.infer<typeof SaveOutreachDraftSchema>;
+
+/**
  * Schema for POST /api/v1/outreach/:id/reject
  */
 export const RejectOutreachSchema = z.object({

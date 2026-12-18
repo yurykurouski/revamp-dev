@@ -159,6 +159,8 @@ const as = (studio: Studio) => {
       agent.post(`${PREFIX}${url}`).set('Authorization', `Bearer ${studio.token}`),
     patch: (url: string) =>
       agent.patch(`${PREFIX}${url}`).set('Authorization', `Bearer ${studio.token}`),
+    put: (url: string) =>
+      agent.put(`${PREFIX}${url}`).set('Authorization', `Bearer ${studio.token}`),
     delete: (url: string) =>
       agent.delete(`${PREFIX}${url}`).set('Authorization', `Bearer ${studio.token}`),
   };
@@ -321,6 +323,55 @@ describe('a record of another studio answers 404 and nothing changes (REV-209)',
       'NEEDS_APPROVAL',
     );
     noSideEffects();
+  });
+
+  it("PUT /outreach/:id/draft saves nothing on another studio's lead (REV-196)", async () => {
+    const draft = { subject: 'Mine', body: 'Hello {{demoUrl}}' };
+    const res = await as(B).put(`/outreach/${A.leadId}/draft`).send(draft);
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('LEAD_NOT_FOUND');
+    expect((await Lead.findById(A.leadId).lean())?.outreachDraft).toBeUndefined();
+
+    const own = await as(A).put(`/outreach/${A.leadId}/draft`).send(draft);
+    expect(own.status).toBe(200);
+    expect((await Lead.findById(A.leadId).lean())?.outreachDraft).toMatchObject(draft);
+    expect((await Lead.findById(B.leadId).lean())?.outreachDraft).toBeUndefined();
+    noSideEffects();
+  });
+
+  it("GET /analytics/overview counts only the caller's studio (REV-196)", async () => {
+    await Lead.create({
+      tenantId: A.tenantId,
+      businessName: 'Alpha Two',
+      originalUrl: 'https://alpha-two.example',
+      domain: 'alpha-two.example',
+      niche: 'dental',
+      status: 'QUEUED',
+      totalScore: 80,
+    });
+    await EmailCampaign.updateOne(
+      { leadId: A.leadId },
+      { $set: { sentAt: new Date(), 'metrics.openedAt': new Date() } },
+    );
+    const a = await as(A).get('/analytics/overview');
+    expect(a.status).toBe(200);
+    expect(a.body.data.leads).toMatchObject({
+      total: 2,
+      byStatus: { NEEDS_APPROVAL: 1, QUEUED: 1, SENT: 0 },
+    });
+    expect(a.body.data.emails).toMatchObject({ sent: 1, opened: 1, clicked: 0, openRate: 1 });
+    expect(a.body.data.score).toEqual({ scoredLeads: 1, average: 80 });
+
+    const b = await as(B).get('/analytics/overview');
+    expect(b.body.data.leads.total).toBe(1);
+    expect(b.body.data.emails).toEqual({
+      sent: 0,
+      opened: 0,
+      clicked: 0,
+      openRate: 0,
+      clickRate: 0,
+    });
+    expect(b.body.data.score).toEqual({ scoredLeads: 0, average: 0 });
   });
 
   it('POST /outreach/:id/reject', async () => {
@@ -978,6 +1029,9 @@ const TENANT_OWNED = [
   'POST /outreach/:id/reject',
   'POST /outreach/:id/test',
   'GET /outreach/:id/outbox',
+  // REV-196: covered in the draft and analytics tests above
+  'PUT /outreach/:id/draft',
+  'GET /analytics/overview',
   'POST /discovery',
   'GET /discovery/:jobId',
   'POST /discovery/:jobId/import',

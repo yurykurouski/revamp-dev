@@ -24,6 +24,8 @@ export interface EmailDraft extends EmailDraftFields {
   renderText: (text: string) => string;
   /** The draft as the preview shows it, with its variables substituted (REV-72) */
   rendered: () => IEmailDraft;
+  /** How many times the operator changed a field (REV-196); 0 while the draft is as it was opened, so nothing is saved for it */
+  editCount: number;
 }
 
 /**
@@ -75,26 +77,51 @@ ${draftSignOff(signerName)}`,
  * The operator's outreach draft for one lead (REV-77). It lives in the lead review rather than in the
  * editor, so moving between the review steps keeps unsaved edits and the action bar approves what the
  * editor shows. The default body follows the signer (REV-223) for as long as the operator has not changed it.
+ * It starts from the draft saved on the lead (REV-196) when there is one; a restored body counts as edited, so the
+ * signer-following default never overwrites it.
  */
 export function useEmailDraft(
   lead: ILeadItem,
   audit?: IAuditDetail | null,
   signerName?: string,
 ): EmailDraft {
-  const [initial] = useState(() => defaultEmailDraft(lead, audit, signerName));
-  const [subject, setSubject] = useState(initial.subject);
-  const [preheader, setPreheader] = useState(initial.preheader);
-  const [body, setBody] = useState(initial.body);
+  const [initial] = useState(() => {
+    const fallback = defaultEmailDraft(lead, audit, signerName);
+    const saved = lead.outreachDraft;
+    return {
+      fallback,
+      start: saved
+        ? { subject: saved.subject, preheader: saved.preheader ?? '', body: saved.body }
+        : fallback,
+    };
+  });
+  const [subject, setSubjectState] = useState(initial.start.subject);
+  const [preheader, setPreheaderState] = useState(initial.start.preheader);
+  const [body, setBodyState] = useState(initial.start.body);
+  const [editCount, setEditCount] = useState(0);
+  // Only the operator's own changes count as edits; the signer-following default below writes the body directly
+  const setSubject = useCallback((value: string) => {
+    setSubjectState(value);
+    setEditCount((n) => n + 1);
+  }, []);
+  const setPreheader = useCallback((value: string) => {
+    setPreheaderState(value);
+    setEditCount((n) => n + 1);
+  }, []);
+  const setBody = useCallback((value: string) => {
+    setBodyState(value);
+    setEditCount((n) => n + 1);
+  }, []);
 
   // The body counts as untouched while it equals the last default written; any edit ends the following
   const bodyRef = useRef(body);
   bodyRef.current = body;
-  const lastDefault = useRef(initial.body);
+  const lastDefault = useRef(initial.fallback.body);
   useEffect(() => {
     const next = defaultEmailDraft(lead, audit, signerName).body;
     if (bodyRef.current === lastDefault.current && next !== lastDefault.current) {
       lastDefault.current = next;
-      setBody(next);
+      setBodyState(next);
     }
     // Only a new signer re-derives the default; the lead and audit are read as they are at that moment
   }, [signerName]);
@@ -108,7 +135,10 @@ export function useEmailDraft(
     criticalFlaws: audit?.criticalFlaws,
   };
 
-  const insertTag = useCallback((tag: string) => setBody((prev) => `${prev} ${tag}`), []);
+  const insertTag = useCallback((tag: string) => {
+    setBodyState((prev) => `${prev} ${tag}`);
+    setEditCount((n) => n + 1);
+  }, []);
 
   return {
     subject,
@@ -118,6 +148,7 @@ export function useEmailDraft(
     setPreheader,
     setBody,
     insertTag,
+    editCount,
     renderText: (text) => renderEmailTemplate(text, context),
     rendered: () => renderEmailDraft({ subject, preheader, body }, context),
   };
