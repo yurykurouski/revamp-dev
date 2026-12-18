@@ -16,6 +16,7 @@ import LightModeIcon from '@mui/icons-material/LightMode';
 import { useTranslation } from 'react-i18next';
 import { useThemeStore, ThemeMode } from '../store/useThemeStore.js';
 import { useLanguageStore } from '../store/useLanguageStore.js';
+import { switchLanguage } from '../i18n/index.js';
 import { useLlmProvidersQuery } from '../hooks/useLeads.js';
 import { LlmModelSelect } from '../components/LlmModelSelect.js';
 import { SenderSection } from '../components/settings/SenderSection.js';
@@ -115,7 +116,6 @@ export const SettingsPage: React.FC = () => {
   const mode = useThemeStore((s) => s.mode);
   const setTheme = useThemeStore((s) => s.setTheme);
   const language = useLanguageStore((s) => s.language);
-  const setLanguage = useLanguageStore((s) => s.setLanguage);
 
   return (
     <Box sx={{ display: 'flex', justifyContent: 'center' }}>
@@ -165,7 +165,7 @@ export const SettingsPage: React.FC = () => {
               <Select
                 labelId="settings-language-label"
                 value={language}
-                onChange={(e) => setLanguage(e.target.value as AppLanguage)}
+                onChange={(e) => void switchLanguage(e.target.value as AppLanguage)}
               >
                 {SUPPORTED_LANGUAGES.map((code) => (
                   <MenuItem key={code} value={code} lang={code}>

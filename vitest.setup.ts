@@ -16,4 +16,10 @@ beforeEach(async () => {
       role: 'owner',
     },
   });
+  // REV-253: only English ships in the entry bundle; specs switch languages synchronously, so load the rest first.
+  // loadLanguage.ts imports only the i18next singleton, so a spec that never imports i18n/index.js is not affected.
+  const i18next = (await import('i18next')).default;
+  if (i18next.isInitialized) {
+    await (await import('./apps/dashboard/src/i18n/loadLanguage.js')).loadAllLanguages();
+  }
 });
