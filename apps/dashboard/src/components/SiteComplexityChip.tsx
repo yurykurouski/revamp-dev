@@ -15,18 +15,24 @@ const CHIP_COLOR: Record<SiteComplexityClass, 'success' | 'default' | 'warning'>
  * How complex the original site is (REV-38). One-page brochure sites are the easiest to replace
  * with an MVP, so their badge stands out; unknown (not yet audited) renders nothing.
  */
-export const SiteComplexityChip: React.FC<{ complexity: SiteComplexityClass | undefined }> = ({
-  complexity,
-}) => {
+export const SiteComplexityChip: React.FC<{
+  complexity: SiteComplexityClass | undefined;
+  /** The All leads table's short label (REV-290); the tooltip's hint already names the full class */
+  short?: boolean;
+}> = ({ complexity, short }) => {
   const { t } = useTranslation();
   if (!complexity || complexity === 'UNKNOWN') return null;
 
   const isBrochure = complexity === 'ONE_PAGE_BROCHURE';
+  const label = short
+    ? t(`grid.short.siteComplexity.${complexity}`)
+    : t(`siteComplexity.classes.${complexity}`);
+  const hint = t(`siteComplexity.hints.${complexity}`);
   return (
-    <Tooltip title={t(`siteComplexity.hints.${complexity}`)}>
+    <Tooltip title={hint}>
       <Chip
         icon={isBrochure ? <WebAssetIcon sx={{ fontSize: 14 }} /> : undefined}
-        label={t(`siteComplexity.classes.${complexity}`)}
+        label={label}
         size="small"
         color={CHIP_COLOR[complexity]}
         variant={isBrochure ? 'filled' : 'outlined'}

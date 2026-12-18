@@ -78,6 +78,34 @@ describe('Dashboard translations (REV-24)', () => {
     }
   });
 
+  it('has a table short label for every status, niche, site type and the retry button, never longer than the full one (REV-290; a cheap guard that a short label does not grow)', () => {
+    for (const [language, dictionary] of Object.entries(dictionaries)) {
+      const d = dictionary as typeof en;
+      const short = d.grid.short;
+      expect(Object.keys(short.statuses).sort(), language).toEqual(Object.keys(d.statuses).sort());
+      expect(Object.keys(short.niches).sort(), language).toEqual(Object.keys(d.niches).sort());
+      for (const [key, label] of Object.entries(short.statuses)) {
+        const full = d.statuses[key as keyof typeof d.statuses];
+        expect([...label].length, `${language} status ${key}`).toBeLessThanOrEqual(
+          [...full].length,
+        );
+      }
+      for (const [key, label] of Object.entries(short.niches)) {
+        const full = d.niches[key as keyof typeof d.niches];
+        expect([...label].length, `${language} niche ${key}`).toBeLessThanOrEqual([...full].length);
+      }
+      for (const [key, label] of Object.entries(short.siteComplexity)) {
+        const full = d.siteComplexity.classes[key as keyof typeof d.siteComplexity.classes];
+        expect([...label].length, `${language} site type ${key}`).toBeLessThanOrEqual(
+          [...full].length,
+        );
+      }
+      expect([...short.retryAudit].length, `${language} retry`).toBeLessThanOrEqual(
+        [...d.auditFailure.retry].length,
+      );
+    }
+  });
+
   it('labels every selectable niche in each niche list', () => {
     expect(NICHES).toContain('real_estate');
     for (const niche of NICHES) {

@@ -5,9 +5,12 @@ import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material';
 import '../../i18n/index.js';
 import { en } from '../../i18n/locales/en.js';
+import { ru } from '../../i18n/locales/ru.js';
+import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { getTheme } from '../../theme/theme.js';
 import type { ILeadItem } from '../../api/client.js';
 import { LeadsDataGrid, LEADS_GRID_WIDTHS, LEADS_GRID_BUSINESS_LAYOUT } from '../LeadsDataGrid.js';
@@ -139,5 +142,57 @@ describe('LeadsDataGrid column widths (REV-252)', () => {
     expect(LEADS_GRID_BUSINESS_LAYOUT.flex).toBeGreaterThan(0);
     expect(LEADS_GRID_BUSINESS_LAYOUT.minWidth).toBe(240);
     expect(LEADS_GRID_WIDTHS.businessMin).toBe(240);
+  });
+});
+
+describe('LeadsDataGrid short labels (REV-290)', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => useLanguageStore.getState().setLanguage('ru'));
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    act(() => useLanguageStore.getState().setLanguage('en'));
+  });
+
+  it('shows the short label in the table and keeps the full one for the tooltip', async () => {
+    await act(async () => {
+      root.render(
+        React.createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          React.createElement(
+            MemoryRouter,
+            null,
+            React.createElement(
+              ThemeProvider,
+              { theme: getTheme('dark', 'ru') },
+              React.createElement(LeadsDataGrid, {
+                leads: [
+                  lead('a', { siteComplexity: 'SMALL_MULTI_PAGE', status: 'ENGAGED' }),
+                  lead('b', { status: 'AUDIT_FAILED', auditError: 'boom' }),
+                ],
+              }),
+            ),
+          ),
+        ),
+      );
+    });
+    const text = container.textContent ?? '';
+    expect(text).toContain(ru.grid.short.siteComplexity.SMALL_MULTI_PAGE);
+    expect(text).not.toContain(ru.siteComplexity.classes.SMALL_MULTI_PAGE);
+    expect(text).toContain(ru.grid.short.statuses.ENGAGED);
+    expect(text).not.toContain(ru.statuses.ENGAGED);
+    expect(text).toContain(ru.grid.short.niches.dental);
+    const retry = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === ru.grid.short.retryAudit,
+    );
+    expect(retry, 'short Retry button').toBeDefined();
+    expect(retry!.getAttribute('aria-label')).toBe(ru.auditFailure.retry);
   });
 });
