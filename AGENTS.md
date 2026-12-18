@@ -112,7 +112,7 @@ Revamp-dev/
 6. **Dashboard:** theme tokens only, routes, the lead review, shortcuts and the design tools: [apps/dashboard/AGENTS.md](apps/dashboard/AGENTS.md).
 7. **One Schema per Collection (REV-48):**
    * Mongoose schemas are defined only in `packages/db` (`@revamp/db`). `apps/api/src/models` and `apps/workers/src/models` only re-export them; never add or change a schema inside an app.
-   * Queue names come from `QUEUE_NAMES` in `@revamp/shared-types`.
+   * Queue names come from `QUEUE_NAMES` and each queue's default job options from `QUEUE_JOB_OPTIONS` (REV-70), both in `@revamp/shared-types`; never declare a `Queue` with its own options.
    * A lead has at most one `MvpProject` and one `EmailCampaign` (unique `leadId`, REV-201): write them with an upsert filtered on `{ leadId }` and keep `leadId` out of the update body. Every `Schema.Types.Mixed` field validated with its Zod schema, real-MongoDB tests in one file: [packages/db/AGENTS.md](packages/db/AGENTS.md).
 8. **One Lead State Machine (REV-62):**
    * `LEAD_STATUSES` (`@revamp/shared-types`) lists every lead status; `LEAD_TRANSITIONS`, `canTransition` and `leadStatusesInto` (`@revamp/validation`) define the allowed moves. `UNSUBSCRIBED → AUDITED` (REV-257) is used only by the inbound grant (`INBOUND_GRANT_REOPENABLE`, passed in `InboundPlacementSettings`): no other code may ask for the statuses into `AUDITED` (`inbound-edge-guard.spec.ts` fails on it).

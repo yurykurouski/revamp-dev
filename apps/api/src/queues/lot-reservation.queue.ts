@@ -1,7 +1,7 @@
 import { Queue } from 'bullmq';
 import type { ILotReservationJobData, IPartialRefundJobData } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
-import { QUEUE_NAMES } from './queue.constants.js';
+import { JOB_RETRY_OPTIONS, QUEUE_JOB_OPTIONS, QUEUE_NAMES } from './queue.constants.js';
 
 // REV-234: delayed jobs that expire an unpaid reservation (REV-235: and the job that re-checks the site of a paid one). The job is idempotent and the workers' startup sweep covers
 // jobs lost with Redis, so a failed enqueue is logged, not fatal.
@@ -9,12 +9,7 @@ export const lotReservationQueue = new Queue<ILotReservationJobData | IPartialRe
   QUEUE_NAMES.LOT_RESERVATION,
   {
     connection: redisConnection,
-    defaultJobOptions: {
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 3000 },
-      removeOnComplete: { count: 100 },
-      removeOnFail: { count: 500 },
-    },
+    defaultJobOptions: QUEUE_JOB_OPTIONS[QUEUE_NAMES.LOT_RESERVATION],
   },
 );
 
@@ -43,8 +38,7 @@ export async function addPurchaseVerificationJob(data: ILotReservationJobData) {
   if (old && ((await old.isFailed()) || (await old.isCompleted()))) await old.remove();
   return lotReservationQueue.add('verify-purchase', data, {
     jobId,
-    attempts: 4,
-    backoff: { type: 'exponential', delay: 60_000 },
+    ...JOB_RETRY_OPTIONS.VERIFY_PURCHASE,
   });
 }
 
@@ -59,7 +53,6 @@ export async function addPartialRefundJob(data: IPartialRefundJobData) {
   if (old && ((await old.isFailed()) || (await old.isCompleted()))) await old.remove();
   return lotReservationQueue.add('partial-refund', data, {
     jobId,
-    attempts: 5,
-    backoff: { type: 'exponential', delay: 30_000 },
+    ...JOB_RETRY_OPTIONS.PARTIAL_REFUND,
   });
 }

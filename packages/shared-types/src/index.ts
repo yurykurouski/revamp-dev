@@ -785,6 +785,82 @@ export const QUEUE_NAMES = {
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
+/** A queue's default job options (REV-70), structurally what BullMQ's `defaultJobOptions` accepts; shared-types has no bullmq dependency */
+export interface QueueJobOptions {
+  attempts: number;
+  backoff?: { type: 'exponential'; delay: number };
+  removeOnComplete: { count: number; age?: number };
+  removeOnFail: { count: number };
+}
+
+/**
+ * Every queue's default job options, defined once (REV-70): BullMQ applies the options of the `Queue` instance that adds a
+ * job, so the API and the workers must declare each queue with these, never with their own. Values: blueprint.md §6.
+ */
+export const QUEUE_JOB_OPTIONS = {
+  [QUEUE_NAMES.AUDIT]: {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 3000 },
+    removeOnComplete: { count: 100 },
+    removeOnFail: { count: 500 },
+  },
+  [QUEUE_NAMES.AI_GENERATION]: {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 5000 },
+    removeOnComplete: { count: 200 },
+    removeOnFail: { count: 500 },
+  },
+  [QUEUE_NAMES.DEPLOY]: {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 5000 },
+    removeOnComplete: { count: 200 },
+    removeOnFail: { count: 500 },
+  },
+  [QUEUE_NAMES.EMAIL_DISPATCH]: {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 5000 },
+    removeOnComplete: { count: 200 },
+    removeOnFail: { count: 500 },
+  },
+  [QUEUE_NAMES.EMAIL_TEST]: {
+    // The operator is waiting for the answer, so a failure is reported instead of retried
+    attempts: 1,
+    removeOnComplete: { count: 100 },
+    removeOnFail: { count: 100 },
+  },
+  [QUEUE_NAMES.DISCOVERY]: {
+    attempts: 2,
+    backoff: { type: 'exponential', delay: 10000 },
+    // Keep finished jobs so the operator can poll their result
+    removeOnComplete: { age: 7 * 24 * 3600, count: 200 },
+    removeOnFail: { count: 200 },
+  },
+  [QUEUE_NAMES.MVP_PAGE]: {
+    // The operator is waiting for the answer, so a failure is reported instead of retried
+    attempts: 1,
+    removeOnComplete: { count: 100 },
+    removeOnFail: { count: 100 },
+  },
+  [QUEUE_NAMES.LOT_RESERVATION]: {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 3000 },
+    removeOnComplete: { count: 100 },
+    removeOnFail: { count: 500 },
+  },
+  [QUEUE_NAMES.OWNER_PREVIEW]: {
+    // REV-256: no BullMQ retries; a failure is stored on the request and the owner decides to retry (keeps the daily cap's count honest)
+    attempts: 1,
+    removeOnComplete: { count: 100 },
+    removeOnFail: { count: 500 },
+  },
+} as const satisfies Record<QueueName, QueueJobOptions>;
+
+/** Job-level retry policies used by more than one producer (REV-70): the API queues them, and the workers' sweeps queue them again */
+export const JOB_RETRY_OPTIONS = {
+  VERIFY_PURCHASE: { attempts: 4, backoff: { type: 'exponential', delay: 60_000 } },
+  PARTIAL_REFUND: { attempts: 5, backoff: { type: 'exponential', delay: 30_000 } },
+} as const satisfies Record<string, Pick<QueueJobOptions, 'attempts' | 'backoff'>>;
+
 export interface IAuditJobData {
   /** The studio the job runs for (REV-210): a worker refuses a job whose tenant is missing or is not its lead's */
   tenantId: string;

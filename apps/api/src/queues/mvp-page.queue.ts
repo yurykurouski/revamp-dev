@@ -1,7 +1,7 @@
 import { Queue, QueueEvents } from 'bullmq';
 import { IMvpPageJobData, IMvpPageJobResult } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
-import { QUEUE_NAMES } from './queue.constants.js';
+import { QUEUE_JOB_OPTIONS, QUEUE_NAMES } from './queue.constants.js';
 
 /**
  * How long the API waits for a change in the operator's words (REV-139): up to two model calls (the generator keeps to
@@ -16,12 +16,7 @@ export const mvpPageQueue = new Queue<IMvpPageJobData, IMvpPageJobResult, string
   QUEUE_NAMES.MVP_PAGE,
   {
     connection: redisConnection,
-    defaultJobOptions: {
-      // The operator is waiting for the answer, so a failure is reported instead of retried
-      attempts: 1,
-      removeOnComplete: { count: 100 },
-      removeOnFail: { count: 100 },
-    },
+    defaultJobOptions: QUEUE_JOB_OPTIONS[QUEUE_NAMES.MVP_PAGE],
   },
 );
 

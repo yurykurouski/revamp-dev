@@ -1,17 +1,13 @@
 import { Queue } from 'bullmq';
 import { OWNER_PREVIEW_JOB_NAMES, type IOwnerPreviewJobData } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
-import { QUEUE_NAMES } from './queue.constants.js';
+import { QUEUE_JOB_OPTIONS, QUEUE_NAMES } from './queue.constants.js';
 
 // REV-256: the platform's prototype for a confirmed owner. No BullMQ retries: every failure is stored on the request and
 // the owner decides to retry, which keeps the daily cap's count honest.
 export const ownerPreviewQueue = new Queue<IOwnerPreviewJobData>(QUEUE_NAMES.OWNER_PREVIEW, {
   connection: redisConnection,
-  defaultJobOptions: {
-    attempts: 1,
-    removeOnComplete: { count: 100 },
-    removeOnFail: { count: 500 },
-  },
+  defaultJobOptions: QUEUE_JOB_OPTIONS[QUEUE_NAMES.OWNER_PREVIEW],
 });
 
 /**

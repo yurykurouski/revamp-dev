@@ -1,7 +1,7 @@
 import { Queue, JobsOptions } from 'bullmq';
 import { IEmailDispatchJobData } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
-import { QUEUE_NAMES } from './queue.constants.js';
+import { QUEUE_JOB_OPTIONS, QUEUE_NAMES } from './queue.constants.js';
 
 /**
  * Generates a randomized jitter in seconds between minSeconds and maxSeconds (inclusive).
@@ -30,19 +30,7 @@ export const emailQueue = new Queue<IEmailDispatchJobData, unknown, string>(
   QUEUE_NAMES.EMAIL_DISPATCH,
   {
     connection: redisConnection,
-    defaultJobOptions: {
-      attempts: 3,
-      backoff: {
-        type: 'exponential',
-        delay: 5000,
-      },
-      removeOnComplete: {
-        count: 200,
-      },
-      removeOnFail: {
-        count: 500,
-      },
-    },
+    defaultJobOptions: QUEUE_JOB_OPTIONS[QUEUE_NAMES.EMAIL_DISPATCH],
   },
 );
 
