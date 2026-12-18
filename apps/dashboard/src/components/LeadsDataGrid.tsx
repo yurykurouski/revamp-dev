@@ -19,6 +19,29 @@ import { useLanguageStore } from '../store/useLanguageStore.js';
 import { formatDate } from '../i18n/languages.js';
 import { NICHE_EMOJI, isDashboardNiche } from '../i18n/niches.js';
 
+/**
+ * Column widths of the All leads table (REV-252). The fixed columns plus the business name's minimum must fit the grid at a
+ * 1440 px window (1440 − rail − page padding − border ≈ 1318 px), so the Actions column is never cut off; the business name
+ * takes every pixel left over. Contact right keeps 170 px for its compact chip (REV-229).
+ */
+export const LEADS_GRID_WIDTHS = {
+  businessMin: 240,
+  niche: 128,
+  status: 160,
+  score: 98,
+  siteComplexity: 134,
+  city: 80,
+  contactRight: 170,
+  createdAt: 120,
+  actions: 178,
+} as const;
+
+/** The business name takes the width the fixed columns leave (happy-dom has no layout, so a test reads this). */
+export const LEADS_GRID_BUSINESS_LAYOUT = {
+  flex: 1.5,
+  minWidth: LEADS_GRID_WIDTHS.businessMin,
+} as const;
+
 interface LeadsDataGridProps {
   leads: ILeadItem[];
   isLoading?: boolean;
@@ -34,8 +57,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
     {
       field: 'businessName',
       headerName: t('grid.company'),
-      flex: 1.5,
-      minWidth: 240,
+      ...LEADS_GRID_BUSINESS_LAYOUT,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => (
         <Box
           sx={{
@@ -73,7 +95,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
     {
       field: 'niche',
       headerName: t('grid.niche'),
-      width: 160,
+      width: LEADS_GRID_WIDTHS.niche,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => (
         <Chip
           label={
@@ -90,7 +112,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
     {
       field: 'status',
       headerName: t('grid.status'),
-      width: 170,
+      width: LEADS_GRID_WIDTHS.status,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => {
         const status = params.row.status;
         // A status the dashboard does not know (e.g. from a newer API) is shown as is
@@ -109,7 +131,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
     {
       field: 'totalScore',
       headerName: t('grid.score'),
-      width: 110,
+      width: LEADS_GRID_WIDTHS.score,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => {
         const score = params.row.totalScore;
         if (score === undefined) {
@@ -130,7 +152,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
     {
       field: 'siteComplexity',
       headerName: t('siteComplexity.label'),
-      width: 160,
+      width: LEADS_GRID_WIDTHS.siteComplexity,
       renderCell: (params: GridRenderCellParams<ILeadItem>) =>
         params.row.siteComplexity && params.row.siteComplexity !== 'UNKNOWN' ? (
           <SiteComplexityChip complexity={params.row.siteComplexity} />
@@ -148,7 +170,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
     {
       field: 'city',
       headerName: t('grid.city'),
-      width: 140,
+      width: LEADS_GRID_WIDTHS.city,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => (
         <Typography
           variant="body2"
@@ -163,8 +185,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
     {
       field: 'contactRight',
       headerName: t('contactRight.column'),
-      width: 170,
-      minWidth: 160,
+      width: LEADS_GRID_WIDTHS.contactRight,
       // Sorted by the expiry date; a lead without a right sorts last
       valueGetter: (_value, row) =>
         row.contactRight ? new Date(row.contactRight.expiresAt).getTime() : null,
@@ -175,7 +196,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
     {
       field: 'createdAt',
       headerName: t('grid.dateAdded'),
-      width: 140,
+      width: LEADS_GRID_WIDTHS.createdAt,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => (
         <Typography
           variant="body2"
@@ -194,7 +215,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
     {
       field: 'actions',
       headerName: t('grid.actions'),
-      width: 180,
+      width: LEADS_GRID_WIDTHS.actions,
       sortable: false,
       renderCell: (params: GridRenderCellParams<ILeadItem>) => {
         const isNeedsApproval = params.row.status === 'NEEDS_APPROVAL';
