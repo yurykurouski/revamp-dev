@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
 import { describe, it, expect } from 'vitest';
 import { EnvSchema } from '../env.js';
 
@@ -106,5 +110,20 @@ describe('worker env schema: shutdown deadline (REV-270)', () => {
   it('rejects a deadline below 5 000 or above 600 000', () => {
     expect(() => EnvSchema.parse({ WORKERS_SHUTDOWN_TIMEOUT_MS: '1000' })).toThrow();
     expect(() => EnvSchema.parse({ WORKERS_SHUTDOWN_TIMEOUT_MS: '700000' })).toThrow();
+  });
+});
+
+describe('.env.example (REV-293)', () => {
+  it('is accepted by the workers environment schema', () => {
+    const file = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../../../../../.env.example',
+    );
+    const example = dotenv.parse(readFileSync(file));
+    const result = EnvSchema.safeParse(example);
+    const issues = result.success
+      ? ''
+      : result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    expect(issues).toBe('');
   });
 });
