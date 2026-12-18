@@ -17,6 +17,8 @@ const entryFor = (lines: Entry[], path: string): Promise<Entry> =>
 /** `holdFirstWrite` keeps the first log line back until the second one is written, which is what a late `finish` does */
 const setup = ({ holdFirstWrite = false }: { holdFirstWrite?: boolean } = {}) => {
   const lines: Entry[] = [];
+  /** Every entry in the order the logger wrote it, before any hold */
+  const written: Entry[] = [];
   let held: Entry | undefined;
   let writes = 0;
   const logger = createLogger({
@@ -24,6 +26,7 @@ const setup = ({ holdFirstWrite = false }: { holdFirstWrite?: boolean } = {}) =>
     format: 'json',
     write: (_level, line) => {
       const entry = JSON.parse(line) as Entry;
+      written.push(entry);
       if (writes++ === 0 && holdFirstWrite) {
         held = entry;
         return;
@@ -54,7 +57,7 @@ const setup = ({ holdFirstWrite = false }: { holdFirstWrite?: boolean } = {}) =>
     res.status(500).json({ success: false });
   });
   app.use('/api/v1', api);
-  return { app, lines, registry };
+  return { app, lines, written, registry };
 };
 
 describe('request logging (REV-220)', () => {
@@ -124,7 +127,7 @@ describe('request logging (REV-220)', () => {
   });
 
   it('matches each line to its request when the first one is written late (REV-250)', async () => {
-    const { app, lines } = setup({ holdFirstWrite: true });
+    const { app, lines, written } = setup({ holdFirstWrite: true });
     await request(app).get('/api/v1/broken');
     await request(app).get('/nope/with/ids/123');
     expect(await entryFor(lines, '/api/v1/broken')).toMatchObject({
@@ -138,8 +141,9 @@ describe('request logging (REV-220)', () => {
       route: 'unmatched',
     });
     await vi.waitFor(() => expect(lines).toHaveLength(2));
-    // The hold really reordered the lines, so this test cannot pass by accident
-    expect(lines[0]!.path).toBe('/nope/with/ids/123');
+    // The hold really reordered the lines, so this test cannot pass by accident; compared with the write
+    // order, not a fixed path, because under load the 404's `finish` itself may run first
+    expect(lines).toEqual([written[1], written[0]]);
   });
 
   it('does not log the health probe or the metrics scrape line by line', async () => {
