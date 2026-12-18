@@ -18,16 +18,19 @@ import { usePermissions } from '../hooks/usePermissions.js';
 import { ILeadItem } from '../api/client.js';
 import { useRejectLeadMutation, useRetryAuditMutation } from '../hooks/useLeads.js';
 import { auditFailureRejectReason } from '../utils/auditFailure.js';
+import { tableLabel } from '../utils/tableLabel.js';
 
 interface AuditFailedActionsProps {
   lead: Pick<ILeadItem, 'id' | 'businessName' | 'auditError'>;
+  /** The All leads table's short Retry label, the full one in a tooltip (REV-290) */
+  compact?: boolean;
 }
 
 /**
  * Retry / Reject for a lead whose audit failed (REV-44). Retrying re-queues the audit; rejecting
  * archives the lead as REJECTED. Nothing is sent from here.
  */
-export const AuditFailedActions: React.FC<AuditFailedActionsProps> = ({ lead }) => {
+export const AuditFailedActions: React.FC<AuditFailedActionsProps> = ({ lead, compact }) => {
   const { t } = useTranslation();
   const { canWrite } = usePermissions();
   const retryAuditMutation = useRetryAuditMutation();
@@ -40,25 +43,33 @@ export const AuditFailedActions: React.FC<AuditFailedActionsProps> = ({ lead }) 
     (rejectLeadMutation.isPending && rejectLeadMutation.variables?.leadId === lead.id);
   const onError = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
 
+  const fullRetry = t('auditFailure.retry');
+  const retry = compact ? tableLabel(t('grid.short.retryAudit'), fullRetry) : null;
+
   // A viewer cannot change data (REV-207); the API would answer 403
   if (!canWrite) return null;
 
+  const retryButton = (
+    <Button
+      variant="outlined"
+      color="primary"
+      size="small"
+      disabled={isPending}
+      aria-label={retry?.tooltip ? fullRetry : undefined}
+      startIcon={<ReplayIcon sx={{ fontSize: 14 }} />}
+      onClick={(event) => {
+        // Kanban cards open the inspector on click; keep this action separate
+        event.stopPropagation();
+        retryAuditMutation.mutate({ leadId: lead.id }, { onError });
+      }}
+    >
+      {retry ? retry.label : fullRetry}
+    </Button>
+  );
+
   return (
     <>
-      <Button
-        variant="outlined"
-        color="primary"
-        size="small"
-        disabled={isPending}
-        startIcon={<ReplayIcon sx={{ fontSize: 14 }} />}
-        onClick={(event) => {
-          // Kanban cards open the inspector on click; keep this action separate
-          event.stopPropagation();
-          retryAuditMutation.mutate({ leadId: lead.id }, { onError });
-        }}
-      >
-        {t('auditFailure.retry')}
-      </Button>
+      {retry?.tooltip ? <Tooltip title={retry.tooltip}>{retryButton}</Tooltip> : retryButton}
 
       <Tooltip title={t('auditFailure.reject')}>
         <span>

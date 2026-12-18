@@ -14,6 +14,7 @@ import type { ILeadItem } from '../../api/client.js';
 import { getTheme } from '../../theme/theme.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { AuditFailedActions } from '../AuditFailedActions.js';
+import { SiteComplexityChip } from '../SiteComplexityChip.js';
 import { GenerateMvpButton } from '../GenerateMvpButton.js';
 import { RegenerateMvpButton } from '../RegenerateMvpButton.js';
 import { MvpGenerationFailure } from '../leadReview/MvpGenerationFailure.js';
@@ -136,6 +137,23 @@ describe('write actions by role (REV-207)', () => {
       as('viewer');
       await mount(element());
       expect(container.querySelector(selector)).toBeNull();
+    });
+  });
+
+  describe('table short labels stay out of the other screens (REV-290)', () => {
+    it('Retry keeps its full label without compact', async () => {
+      as('operator');
+      await mount(
+        React.createElement(AuditFailedActions, {
+          lead: { ...lead, status: 'AUDIT_FAILED' } as never,
+        }),
+      );
+      expect(buttonByText(en.auditFailure.retry)).toBeDefined();
+    });
+
+    it('the site type chip keeps its full label without short', async () => {
+      await mount(React.createElement(SiteComplexityChip, { complexity: 'SMALL_MULTI_PAGE' }));
+      expect(container.textContent).toContain(en.siteComplexity.classes.SMALL_MULTI_PAGE);
     });
   });
 

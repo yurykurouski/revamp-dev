@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useLanguageStore } from '../store/useLanguageStore.js';
 import { formatDate } from '../i18n/languages.js';
 import { NICHE_EMOJI, isDashboardNiche } from '../i18n/niches.js';
+import { tableLabel } from '../utils/tableLabel.js';
 
 /**
  * Column widths of the All leads table (REV-252). The fixed columns plus the business name's minimum must fit the grid at a
@@ -96,18 +97,25 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
       field: 'niche',
       headerName: t('grid.niche'),
       width: LEADS_GRID_WIDTHS.niche,
-      renderCell: (params: GridRenderCellParams<ILeadItem>) => (
-        <Chip
-          label={
-            isDashboardNiche(params.row.niche)
-              ? `${NICHE_EMOJI[params.row.niche]} ${t(`niches.${params.row.niche}`)}`
-              : params.row.niche
-          }
-          size="small"
-          variant="outlined"
-          sx={{ fontWeight: 500 }}
-        />
-      ),
+      renderCell: (params: GridRenderCellParams<ILeadItem>) => {
+        const niche = params.row.niche;
+        if (!isDashboardNiche(niche)) {
+          return <Chip label={niche} size="small" variant="outlined" sx={{ fontWeight: 500 }} />;
+        }
+        const { label, tooltip } = tableLabel(
+          t(`grid.short.niches.${niche}`),
+          t(`niches.${niche}`),
+        );
+        const chip = (
+          <Chip
+            label={`${NICHE_EMOJI[niche]} ${label}`}
+            size="small"
+            variant="outlined"
+            sx={{ fontWeight: 500 }}
+          />
+        );
+        return tooltip ? <Tooltip title={tooltip}>{chip}</Tooltip> : chip;
+      },
     },
     {
       field: 'status',
@@ -116,16 +124,21 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
       renderCell: (params: GridRenderCellParams<ILeadItem>) => {
         const status = params.row.status;
         // A status the dashboard does not know (e.g. from a newer API) is shown as is
-        const conf = isKnownLeadStatus(status)
-          ? { label: t(`statuses.${status}`), color: LEAD_STATUS_CHIP_COLOR[status] }
-          : { label: status, color: 'default' as const };
-        const chip = <Chip label={conf.label} size="small" color={conf.color} />;
-        // REV-44: the reason a failed audit failed is in the tooltip
-        return isAuditFailed(params.row) && params.row.auditError ? (
-          <Tooltip title={params.row.auditError}>{chip}</Tooltip>
-        ) : (
-          chip
+        const known = isKnownLeadStatus(status);
+        const { label, tooltip: fullLabel } = known
+          ? tableLabel(t(`grid.short.statuses.${status}`), t(`statuses.${status}`))
+          : { label: status, tooltip: null };
+        const chip = (
+          <Chip
+            label={label}
+            size="small"
+            color={known ? LEAD_STATUS_CHIP_COLOR[status] : 'default'}
+          />
         );
+        // REV-44: the reason a failed audit failed is in the tooltip; otherwise a shortened label's full text (REV-290)
+        const tooltip =
+          isAuditFailed(params.row) && params.row.auditError ? params.row.auditError : fullLabel;
+        return tooltip ? <Tooltip title={tooltip}>{chip}</Tooltip> : chip;
       },
     },
     {
@@ -155,7 +168,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
       width: LEADS_GRID_WIDTHS.siteComplexity,
       renderCell: (params: GridRenderCellParams<ILeadItem>) =>
         params.row.siteComplexity && params.row.siteComplexity !== 'UNKNOWN' ? (
-          <SiteComplexityChip complexity={params.row.siteComplexity} />
+          <SiteComplexityChip complexity={params.row.siteComplexity} short />
         ) : (
           <Typography
             variant="caption"
@@ -222,7 +235,7 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
         return (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             {isAuditFailed(params.row) ? (
-              <AuditFailedActions lead={params.row} />
+              <AuditFailedActions lead={params.row} compact />
             ) : isNeedsApproval ? (
               <Button
                 variant="contained"
