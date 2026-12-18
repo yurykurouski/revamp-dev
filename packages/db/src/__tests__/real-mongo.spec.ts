@@ -27,7 +27,12 @@ import {
 import { Invitation } from '../models/Invitation.model.js';
 import { Business } from '../models/Business.model.js';
 import { LeadAlreadyExistsError, addLeadToBusiness } from '../add-lead-to-business.js';
-import { auditBelongsToLead, findAuditForLead } from '../audit-for-lead.js';
+import {
+  auditBelongsToLead,
+  findAuditForLead,
+  findGenerationAudit,
+  findGenerationAuditForLead,
+} from '../audit-for-lead.js';
 import {
   MIGRATE_BUSINESSES_COMMAND,
   checkBusinessLinks,
@@ -2134,6 +2139,155 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       });
       expect(await auditBelongsToLead(stranger._id, b.lead)).toBe(false);
       expect(await auditBelongsToLead(new Types.ObjectId(), b.lead)).toBe(false);
+    });
+  });
+  describe('findGenerationAudit (REV-55, REV-208, REV-68)', () => {
+    const studioA = new Types.ObjectId();
+    const studioB = new Types.ObjectId();
+    const domain = 'generation.example';
+    const derive = () => ({ set: {}, clearsEmailGuess: false });
+    const add = (tenantId: Types.ObjectId) =>
+      addLeadToBusiness({
+        tenantId,
+        lead: {
+          businessName: 'Generation',
+          originalUrl: `https://${domain}`,
+          domain,
+          niche: 'dental',
+          status: 'QUEUED',
+        },
+        deriveFromAudit: derive as never,
+      });
+    const finish = (id: unknown) =>
+      Audit.updateOne({ _id: id }, { status: 'COMPLETED', 'scores.total': 70 });
+    const idOf = (audit: { _id: unknown } | null) => String(audit?._id);
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-generation-audit-test' });
+      await Promise.all([Business.init(), Lead.init(), Audit.init()]);
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+    beforeEach(async () => {
+      await Promise.all([Business.deleteMany({}), Lead.deleteMany({}), Audit.deleteMany({})]);
+    });
+
+    it('uses the given audit when it is completed and is the lead own', async () => {
+      const a = await add(studioA);
+      await finish(a.audit!._id);
+      const newer = await Audit.create({
+        leadId: a.lead._id,
+        businessId: a.business._id,
+        status: 'COMPLETED',
+      });
+      expect(idOf(await findGenerationAudit(String(a.lead._id), String(a.audit!._id)))).toBe(
+        String(a.audit!._id),
+      );
+      expect(idOf(await findGenerationAudit(String(a.lead._id)))).toBe(String(newer._id));
+    });
+
+    it('uses the given audit when it is completed and belongs to the lead business', async () => {
+      const a = await add(studioA);
+      await finish(a.audit!._id);
+      const b = await add(studioB);
+      expect(idOf(await findGenerationAudit(String(b.lead._id), String(a.audit!._id)))).toBe(
+        String(a.audit!._id),
+      );
+    });
+
+    it.each(['FAILED', 'PROCESSING', 'QUEUED'] as const)(
+      'falls back to the newest completed audit of the lead when the given one is %s',
+      async (status) => {
+        const a = await add(studioA);
+        await finish(a.audit!._id);
+        const given = await Audit.create({
+          leadId: a.lead._id,
+          businessId: a.business._id,
+          status,
+        });
+        // a newer unfinished audit is skipped, the older completed one is found
+        expect(idOf(await findGenerationAudit(String(a.lead._id), String(given._id)))).toBe(
+          String(a.audit!._id),
+        );
+      },
+    );
+
+    it('refuses a given audit of neither the lead nor its business, and falls back', async () => {
+      const a = await add(studioA);
+      await finish(a.audit!._id);
+      const stranger = await Audit.create({
+        leadId: new Types.ObjectId(),
+        businessId: new Types.ObjectId(),
+        status: 'COMPLETED',
+      });
+      expect(idOf(await findGenerationAudit(String(a.lead._id), String(stranger._id)))).toBe(
+        String(a.audit!._id),
+      );
+    });
+
+    it('falls back when the given audit does not exist, or the id is not an ObjectId, without an error', async () => {
+      const a = await add(studioA);
+      await finish(a.audit!._id);
+      expect(
+        idOf(await findGenerationAudit(String(a.lead._id), String(new Types.ObjectId()))),
+      ).toBe(String(a.audit!._id));
+      expect(idOf(await findGenerationAudit(String(a.lead._id), 'lead-or-garbage'))).toBe(
+        String(a.audit!._id),
+      );
+    });
+
+    it("gives a lead that took another studio's audit the completed audit of its business", async () => {
+      const a = await add(studioA);
+      await finish(a.audit!._id);
+      const b = await add(studioB);
+      await Audit.create({ leadId: b.lead._id, businessId: b.business._id, status: 'FAILED' });
+      expect(idOf(await findGenerationAudit(String(b.lead._id)))).toBe(String(a.audit!._id));
+    });
+
+    it('works for a lead made before the split: no business, its own audits only', async () => {
+      const legacy = await Lead.create({
+        businessName: 'Old',
+        originalUrl: 'https://old-generation.example',
+        domain: 'old-generation.example',
+        niche: 'dental',
+      });
+      await Audit.create({
+        leadId: new Types.ObjectId(),
+        businessId: new Types.ObjectId(),
+        status: 'COMPLETED',
+      });
+      expect(await findGenerationAudit(String(legacy._id))).toBeNull();
+      const own = await Audit.create({ leadId: legacy._id, status: 'COMPLETED' });
+      expect(idOf(await findGenerationAudit(String(legacy._id)))).toBe(String(own._id));
+    });
+
+    it('returns null when there is no completed audit', async () => {
+      const a = await add(studioA);
+      expect(await findGenerationAudit(String(a.lead._id))).toBeNull();
+      expect(await findGenerationAudit(String(a.lead._id), String(a.audit!._id))).toBeNull();
+    });
+
+    it('for a missing lead reads only the audits that name that id as their lead', async () => {
+      const ghost = new Types.ObjectId();
+      expect(await findGenerationAudit(String(ghost))).toBeNull();
+      const own = await Audit.create({ leadId: ghost, status: 'COMPLETED' });
+      expect(idOf(await findGenerationAudit(String(ghost)))).toBe(String(own._id));
+    });
+
+    it('findGenerationAuditForLead takes the lead as an object and the audit id as an ObjectId', async () => {
+      const a = await add(studioA);
+      await finish(a.audit!._id);
+      const retry = await Audit.create({
+        leadId: a.lead._id,
+        businessId: a.business._id,
+        status: 'FAILED',
+      });
+      expect(idOf(await findGenerationAuditForLead(a.lead, a.audit!._id))).toBe(
+        String(a.audit!._id),
+      );
+      expect(idOf(await findGenerationAuditForLead(a.lead, retry._id))).toBe(String(a.audit!._id));
+      expect(idOf(await findGenerationAuditForLead(a.lead))).toBe(String(a.audit!._id));
     });
   });
   describe('migrateBusinesses (REV-208)', () => {

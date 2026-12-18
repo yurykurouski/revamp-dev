@@ -18,7 +18,7 @@ import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { Lead } from '../models/Lead.model.js';
 import { MvpProject } from '../models/MvpProject.model.js';
-import { findGenerationAudit } from '../services/audit-lookup.js';
+import { findGenerationAudit } from '@revamp/db';
 import { pageVersionEntry } from '../services/mvp-page-version.js';
 import { desktopCapture } from '../services/desktop-capture.js';
 import { checkMvpPage } from '../services/mvp-page-check.js';

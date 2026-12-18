@@ -6,12 +6,11 @@ import {
   IMvpPageVersion,
   MVP_MAX_VERSIONS,
 } from '@revamp/shared-types';
-import { retryOnDuplicateKey } from '@revamp/db';
 import { env } from '../config/env.js';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { Lead } from '../models/Lead.model.js';
-import { findGenerationAudit } from '../services/audit-lookup.js';
+import { findGenerationAudit, retryOnDuplicateKey } from '@revamp/db';
 import { MvpProject } from '../models/MvpProject.model.js';
 import { storageService } from '../services/storage.service.js';
 import { handleGenerationFailure } from './generation-failure.js';

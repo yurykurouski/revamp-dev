@@ -46,7 +46,7 @@ Read this when you change the workers: audit, site assessment, content and brand
 
 A COMPLETED audit with no `leadId` is a platform audit (REV-232, below): a studio's Add lead of the same business reuses it instead of queuing a second audit.
 
-* An audit is computed once per business and read by every studio's lead of it. Read a lead's audit with `findAuditForLead` / `findGenerationAudit` (own newest audit, else the business's COMPLETED one), never `Audit.findOne({ leadId })` for a lead that may have taken another studio's audit, and never take the lead from the audit (`audit.leadId` is the lead that ran it). A COMPLETED audit is **read-only**: write nothing derived from one MVP or lead onto it (the comparison banner lives on the lead and the MVP project, because its URL names that MVP's slug). Only the audit worker writes an audit, and only its own lead's.
+* An audit is computed once per business and read by every studio's lead of it. Read a lead's audit with `findAuditForLead` / `findGenerationAudit` (both from `@revamp/db`, REV-68; own newest audit, else the business's COMPLETED one), never `Audit.findOne({ leadId })` for a lead that may have taken another studio's audit, and never take the lead from the audit (`audit.leadId` is the lead that ran it). A COMPLETED audit is **read-only**: write nothing derived from one MVP or lead onto it (the comparison banner lives on the lead and the MVP project, because its URL names that MVP's slug). Only the audit worker writes an audit, and only its own lead's.
 
 ## Platform audit (REV-232)
 

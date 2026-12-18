@@ -6,7 +6,7 @@ import mongoose from 'mongoose';
 import { createApp } from '../../app.js';
 import { LeadService } from '../../services/lead.service.js';
 import { AppError } from '../../middlewares/errorHandler.js';
-import { Audit, auditBelongsToLead, findAuditForLead } from '../../models/Audit.model.js';
+import { Audit, findGenerationAuditForLead } from '../../models/Audit.model.js';
 import { Lead } from '../../models/Lead.model.js';
 import { MvpProject } from '../../models/MvpProject.model.js';
 import {
@@ -1401,6 +1401,12 @@ describe('API Routes Integration Tests (Supertest)', () => {
       vi.spyOn(Audit, 'findById').mockReturnValue({
         exec: vi.fn().mockResolvedValue({ _id: auditId, leadId, status: 'COMPLETED' }),
       } as any);
+      // The shared generation-audit rule (@revamp/db, REV-68) gives a completed audit back as it is
+      vi.mocked(findGenerationAuditForLead).mockResolvedValue({
+        _id: auditId,
+        leadId,
+        status: 'COMPLETED',
+      } as never);
       // The id sent is an audit id, so it is no lead (REV-208); the audit's lead is found next
       vi.spyOn(Lead, 'findById')
         .mockReset()
@@ -1524,13 +1530,13 @@ describe('API Routes Integration Tests (Supertest)', () => {
     describe('audit resolution when the lead has several audits (REV-55)', () => {
       const newestAuditId = new mongoose.Types.ObjectId().toString();
 
-      /** Audit.findById answers the id sent; `findAuditForLead` is the lead's own completed audit, else its business's */
+      /** Audit.findById answers the id sent; `findGenerationAuditForLead` is the lead's own completed audit, else its business's */
       const mockAudits = (byId: unknown, newest: unknown) => {
         mockLeadWithStatus('NEEDS_APPROVAL');
         vi.spyOn(Audit, 'findById').mockReturnValue({
           exec: vi.fn().mockResolvedValue(byId),
         } as any);
-        vi.mocked(findAuditForLead).mockResolvedValue(newest as never);
+        vi.mocked(findGenerationAuditForLead).mockResolvedValue(newest as never);
       };
 
       it("uses the lead's newest completed audit when the dashboard sends the lead id", async () => {
@@ -1545,7 +1551,7 @@ describe('API Routes Integration Tests (Supertest)', () => {
               status: 'NEEDS_APPROVAL',
             }),
           } as any);
-        vi.mocked(findAuditForLead).mockResolvedValue({
+        vi.mocked(findGenerationAuditForLead).mockResolvedValue({
           _id: newestAuditId,
           leadId,
           status: 'COMPLETED',
@@ -1557,9 +1563,9 @@ describe('API Routes Integration Tests (Supertest)', () => {
 
         expect(res.status).toBe(202);
         expect(res.body.data.auditId).toBe(newestAuditId);
-        expect(findAuditForLead).toHaveBeenCalledWith(expect.objectContaining({ _id: leadId }), {
-          completedOnly: true,
-        });
+        expect(findGenerationAuditForLead).toHaveBeenCalledWith(
+          expect.objectContaining({ _id: leadId }),
+        );
         expect(addAiGenerationJob).toHaveBeenCalledWith(
           expect.objectContaining({ leadId, auditId: newestAuditId }),
         );
@@ -1581,7 +1587,7 @@ describe('API Routes Integration Tests (Supertest)', () => {
           exec: vi.fn().mockResolvedValue({ _id: askingLead, status: 'GENERATING' }),
         } as any);
         // The audit was run by another studio's lead
-        vi.mocked(findAuditForLead).mockResolvedValue({
+        vi.mocked(findGenerationAuditForLead).mockResolvedValue({
           _id: sharedAuditId,
           leadId: new mongoose.Types.ObjectId(),
           status: 'COMPLETED',
@@ -1619,7 +1625,11 @@ describe('API Routes Integration Tests (Supertest)', () => {
             status: 'COMPLETED',
           }),
         } as any);
-        vi.mocked(auditBelongsToLead).mockResolvedValue(true);
+        vi.mocked(findGenerationAuditForLead).mockResolvedValue({
+          _id: sharedAuditId,
+          leadId: new mongoose.Types.ObjectId(),
+          status: 'COMPLETED',
+        } as never);
         vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({
           exec: vi.fn().mockResolvedValue({ _id: askingLead, status: 'GENERATING' }),
         } as any);
