@@ -5,7 +5,7 @@ import { leadStatusesInto } from '@revamp/validation';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { Lead } from '../models/Lead.model.js';
-import { findGenerationAudit } from '../services/audit-lookup.js';
+import { findGenerationAudit } from '@revamp/db';
 import { pageContext } from '../services/mvp-page-publish.js';
 import { pageReviewRenderer } from '../services/mvp-page-review.js';
 import { env } from '../config/env.js';

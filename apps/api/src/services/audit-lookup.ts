@@ -1,10 +1,5 @@
 import mongoose from 'mongoose';
-import {
-  Audit,
-  IAuditDocument,
-  auditBelongsToLead,
-  findAuditForLead,
-} from '../models/Audit.model.js';
+import { Audit, IAuditDocument, findGenerationAuditForLead } from '../models/Audit.model.js';
 import type { ILeadDocument } from '../models/Lead.model.js';
 import type { TenantScope } from '../data/tenant-scope.js';
 
@@ -17,6 +12,10 @@ import type { TenantScope } from '../data/tenant-scope.js';
  * returned is always the one asked about: a lead that took another studio's audit is not confused with the lead
  * that ran it. A request that names its lead (`leadId`) always gets that lead; an audit id alone is refused when
  * several leads read the audit.
+ *
+ * REV-68: the rule itself (the given audit when it is COMPLETED and belongs to the lead or its business, else the
+ * lead's newest completed audit) lives in `@revamp/db` and is shared with the workers; this function only resolves
+ * the lead in the studio's scope, which `@revamp/db` knows nothing about.
  */
 export async function findGenerationAudit(
   scope: TenantScope,
@@ -31,18 +30,16 @@ export async function findGenerationAudit(
     if (!mongoose.isValidObjectId(leadId)) return null;
     const named = await scope.leads.findById(leadId).exec();
     if (!named) return null;
-    if (auditOrLeadId !== leadId) {
-      const given = await Audit.findById(auditOrLeadId).exec();
-      if (given?.status === 'COMPLETED' && (await auditBelongsToLead(given._id, named)))
-        return { audit: given, lead: named };
-    }
-    const audit = await findAuditForLead(named, { completedOnly: true });
+    const audit = await findGenerationAuditForLead(
+      named,
+      auditOrLeadId !== leadId ? auditOrLeadId : undefined,
+    );
     return audit ? { audit, lead: named } : null;
   }
 
   const asLead = await scope.leads.findById(auditOrLeadId).exec();
   if (asLead) {
-    const audit = await findAuditForLead(asLead, { completedOnly: true });
+    const audit = await findGenerationAuditForLead(asLead);
     return audit ? { audit, lead: asLead } : null;
   }
 
@@ -61,7 +58,7 @@ export async function findGenerationAudit(
   const readers = await scope.leads.find({ $or: readerFilters }).limit(2).exec();
   if (readers.length !== 1) return null;
   const lead = readers[0]!;
-  if (exact.status === 'COMPLETED') return { audit: exact, lead };
-  const audit = await findAuditForLead(lead, { completedOnly: true });
+  // The lead was found as a reader of this audit, so it belongs to the lead: a completed one is returned as is
+  const audit = await findGenerationAuditForLead(lead, exact._id);
   return audit ? { audit, lead } : null;
 }

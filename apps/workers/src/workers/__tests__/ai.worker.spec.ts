@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createAiWorker } from '../ai.worker.js';
-import { findGenerationAudit } from '../../services/audit-lookup.js';
+import { findGenerationAudit } from '@revamp/db';
 import { Lead } from '../../models/Lead.model.js';
 import { MvpPageGenerator, defaultPageGenerator } from '../../services/mvp-page-generator.js';
 import { addDeployJob } from '../../queues/deploy.queue.js';
@@ -8,7 +8,10 @@ import { env } from '../../config/env.js';
 
 const TENANT = '5eed00000000000000000009';
 
-vi.mock('../../services/audit-lookup.js');
+vi.mock('@revamp/db', async (orig) => ({
+  ...(await orig<typeof import('@revamp/db')>()),
+  findGenerationAudit: vi.fn(),
+}));
 vi.mock('../../models/Lead.model.js');
 vi.mock('../../services/mvp-page-generator.js', () => ({
   MvpPageGenerator: vi.fn(),

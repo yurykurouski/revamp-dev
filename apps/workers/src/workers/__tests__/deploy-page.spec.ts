@@ -4,7 +4,7 @@ import { UnrecoverableError } from 'bullmq';
 import { createDeployWorker } from '../deploy.worker.js';
 import { Lead } from '../../models/Lead.model.js';
 import { Audit } from '../../models/Audit.model.js';
-import { findGenerationAudit } from '../../services/audit-lookup.js';
+import { findGenerationAudit } from '@revamp/db';
 import { MvpProject } from '../../models/MvpProject.model.js';
 import { storageService } from '../../services/storage.service.js';
 import { browserService } from '../../services/browser.service.js';
@@ -15,7 +15,10 @@ import { VALID } from '../../services/__tests__/fixtures/page-gen/page.js';
 
 vi.mock('../../models/Lead.model.js');
 vi.mock('../../models/Audit.model.js');
-vi.mock('../../services/audit-lookup.js');
+vi.mock('@revamp/db', async (orig) => ({
+  ...(await orig<typeof import('@revamp/db')>()),
+  findGenerationAudit: vi.fn(),
+}));
 vi.mock('../../models/MvpProject.model.js');
 vi.mock('../../services/storage.service.js');
 vi.mock('../../services/browser.service.js');
