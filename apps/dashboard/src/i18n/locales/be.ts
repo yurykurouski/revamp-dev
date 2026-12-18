@@ -633,7 +633,7 @@ export const be: Translation = {
     short: {
       siteComplexity: {
         ONE_PAGE_BROCHURE: '1 старонка',
-        SMALL_MULTI_PAGE: 'Некалькі стар.',
+        SMALL_MULTI_PAGE: 'Мала старонак',
         COMPLEX: 'Складаны',
       },
       statuses: {

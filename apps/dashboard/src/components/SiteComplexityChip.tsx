@@ -3,7 +3,6 @@ import { Chip, Tooltip } from '@mui/material';
 import WebAssetIcon from '@mui/icons-material/WebAsset';
 import { useTranslation } from 'react-i18next';
 import { SiteComplexityClass } from '@revamp/shared-types';
-import { tableLabel } from '../utils/tableLabel.js';
 
 const CHIP_COLOR: Record<SiteComplexityClass, 'success' | 'default' | 'warning'> = {
   ONE_PAGE_BROCHURE: 'success',
@@ -18,20 +17,19 @@ const CHIP_COLOR: Record<SiteComplexityClass, 'success' | 'default' | 'warning'>
  */
 export const SiteComplexityChip: React.FC<{
   complexity: SiteComplexityClass | undefined;
-  /** The All leads table's short label; the full one moves into the tooltip (REV-290) */
+  /** The All leads table's short label (REV-290); the tooltip's hint already names the full class */
   short?: boolean;
 }> = ({ complexity, short }) => {
   const { t } = useTranslation();
   if (!complexity || complexity === 'UNKNOWN') return null;
 
   const isBrochure = complexity === 'ONE_PAGE_BROCHURE';
-  const full = t(`siteComplexity.classes.${complexity}`);
-  const { label, tooltip } = short
-    ? tableLabel(t(`grid.short.siteComplexity.${complexity}`), full)
-    : { label: full, tooltip: null };
+  const label = short
+    ? t(`grid.short.siteComplexity.${complexity}`)
+    : t(`siteComplexity.classes.${complexity}`);
   const hint = t(`siteComplexity.hints.${complexity}`);
   return (
-    <Tooltip title={tooltip ? `${tooltip}: ${hint}` : hint}>
+    <Tooltip title={hint}>
       <Chip
         icon={isBrochure ? <WebAssetIcon sx={{ fontSize: 14 }} /> : undefined}
         label={label}
