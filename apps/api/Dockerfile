@@ -27,6 +27,11 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000
 
+# REV-291: Alpine security updates the node image has not picked up yet (BusyBox CVE-2026-124747 on 18 Dec 2026) are applied
+# at build time, as the dashboard runner does (REV-267), so a fixed base-package finding never blocks `main`. This means the
+# image is not bit-for-bit reproducible from the pinned tag alone.
+RUN apk upgrade --no-cache
+
 # REV-267: the runtime only ever runs `node`, so npm, npx and corepack go: their bundled dependencies (tar, brace-expansion,
 # pacote, ...) are what the image CVE scan reports in a Node image, and nothing here needs a package manager
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \

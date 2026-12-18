@@ -187,6 +187,10 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         );
       }
       expect(runnerOf('workers')).toContain('apt-get upgrade -y');
+      // REV-291: the API runner applies Alpine security updates too, as root before the user switch
+      const api = runnerOf('api');
+      expect(api).toContain('apk upgrade --no-cache');
+      expect(api.indexOf('apk upgrade')).toBeLessThan(api.indexOf('USER node'));
       const dashboard = runnerOf('dashboard');
       expect(dashboard).toContain('apk upgrade --no-cache');
       // the upgrade needs root; the image still ends as the unprivileged user
