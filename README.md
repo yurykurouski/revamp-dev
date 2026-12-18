@@ -213,6 +213,7 @@ Generated MVPs are served from the `revamp-demos` bucket, not the API, so the pa
 | `npm test` | Vitest, all workspaces |
 | `npm run screenshots` | REV-214: the layout guard only, saving every page state at 375 and 1440 px as PNG into `reports/screenshots/` (same requirements as `test:e2e`) |
 | `npm run test:e2e` | REV-213: the browser specs in `e2e/` against a throw-away system (in-memory MongoDB with the demo data, the production dashboard build, the API on free ports); see [Browser e2e tests](#browser-e2e-tests-rev-213). Needs Redis (`npm run docker:up`) and Chromium (`npm run setup`) |
+| `npm run test:load` | REV-216: a manual load test of the leads list, lead detail, sign-in and Add lead (autocannon) against a throw-away API on the demo data; see [Load test](#load-test-rev-216). Needs Redis only (`npm run docker:up`); not a gate, not run by CI |
 | `npm run test:coverage` | REV-179: the same tests measured with v8; prints a text summary, writes the JSON test report `reports/vitest.json` (REV-273, git-ignored), writes the HTML report to `coverage/index.html` and fails below 70 % lines, branches, functions or statements, globally or in any one workspace. `npm run coverage:summary` then prints the per-workspace table |
 | `npm run test:summary` | REV-273: prints the test count, the failed tests and the five slowest files from `reports/vitest.json`; in CI it also goes to the job summary |
 | `npm run docker:up` / `docker:down` / `docker:logs` | Local infrastructure; `docker:up` also sets up the MongoDB users and replica set |
@@ -289,6 +290,25 @@ Both run in `npm test`, with no model call, no email, no Stripe and no shared da
 
 * **Property tests** (fast-check, `packages/validation/__tests__/*.property.spec.ts`): the lead, lot and partial-refund state tables (the sources of a target are exactly the statuses that move to it, nothing leaves a final status, every status is reachable from the start, no way back after `SENT` except the inbound grant) and the `.strict()` schemas and the add-lead body (valid input round-trips, an extra key is rejected or stripped, values outside the bounds are rejected). Each property draws 100 cases with a random seed; a failure prints the seed and the shrunk counterexample.
 * **Contract test** (`apps/api/src/openapi/__tests__/contract.spec.ts`): the real `createApp()` on an in-memory MongoDB replica set seeded with the demo data; a user signs in through `POST /auth/login`, every operation of the registry is called, and each answer is checked with ajv against `buildOpenApiDocument()`: the status is documented, the body fits the schema of that status, and no object carries a property the schema does not name. Redis, the queues, Stripe, the captcha, DNS and the geocoding service are test doubles at their boundary. A new operation needs a call there, or an entry with a reason in `NO_SUCCESS_CASE`.
+
+## Load test (REV-216)
+
+`npm run test:load` measures how the API answers under load and prints the numbers; it is a manual measurement, not a gate, and CI does not run it. It needs only Redis (`npm run docker:up`).
+
+It starts, and at the end stops, its own copy of the system, built like the one of `npm run test:e2e`: an in-memory MongoDB replica set with the demo data and the API on a free port, started with an environment built from scratch (no `.env`, no model, payment, captcha or admin setting). It starts no worker, so Add lead only writes the lead and queues its audit job; nothing crawls a site, calls a model or sends an email, and the generated URLs (`https://loadtest-<run>-<n>.example/`) are never fetched. It never touches `revamp-mongo`, the dev ports or Redis database 0.
+
+Redis is shared, so the API gets a spare database index (default 13, `--redis-db <n>`, never 0). The run refuses to start when that index holds any key and, at the end, runs `FLUSHDB` on that index only (never `FLUSHALL`), so queued jobs and rate-limit counters stay out of the dev workers and do not pile up.
+
+Four scenarios run one after another, all signed in as the demo owner:
+
+| Scenario | Request | Default load |
+|---|---|---|
+| `leads-list` | `GET /api/v1/leads?page=1&limit=20` | 20 connections, 20 s |
+| `lead-detail` | `GET /api/v1/leads/{id}` over the seeded leads | 20 connections, 20 s |
+| `login` | `POST /api/v1/auth/login` | 10 connections, 400 requests (below the per-IP login limit; a 429 counts as an error) |
+| `add-lead` | `POST /api/v1/leads` with a unique URL each | 2 req/s, 20 s (about 40 leads) |
+
+Flags: `--quick` (3 s per scenario, 50 sign-ins, 6 leads: a smoke run), `--duration <s>`, `--connections <n>`, `--redis-db <n>`, `--out <file>`. The latency of every answer is recorded and p50, p95, p99 and max are computed by `scripts/lib/load-test.ts` (tested in `scripts/__tests__/load-test.spec.ts`). The output is a Markdown table (requests, requests per second, percentiles, errors) with the machine (CPU, memory, OS, Node, 1-minute load average at start and end: other work on the machine is part of the result) and the audit queue's job counts, and the JSON report goes to `reports/load-test/<timestamp>.json` (git-ignored). The leads created and the queued jobs can exceed the `add-lead` request count by one or two: autocannon drops the requests still in flight when its time is up and the API finishes them. The exit code is 1 when a scenario's error rate is above 1 %.
 
 ## Browser e2e tests (REV-213)
 
