@@ -1,7 +1,7 @@
 import { Queue } from 'bullmq';
 import type { ILotReservationJobData, IPartialRefundJobData } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
-import { QUEUE_NAMES } from './queue.constants.js';
+import { JOB_RETRY_OPTIONS, QUEUE_JOB_OPTIONS, QUEUE_NAMES } from './queue.constants.js';
 
 /** The repeating sweep job carries no data and no studio */
 export type LotReservationSweepJobData = Record<string, never>;
@@ -19,12 +19,7 @@ export const lotReservationQueue = new Queue<
   ILotReservationJobData | IPartialRefundJobData | LotReservationSweepJobData
 >(QUEUE_NAMES.LOT_RESERVATION, {
   connection: redisConnection,
-  defaultJobOptions: {
-    attempts: 3,
-    backoff: { type: 'exponential', delay: 3000 },
-    removeOnComplete: { count: 100 },
-    removeOnFail: { count: 500 },
-  },
+  defaultJobOptions: QUEUE_JOB_OPTIONS[QUEUE_NAMES.LOT_RESERVATION],
 });
 
 /**
@@ -57,8 +52,7 @@ export async function addPurchaseVerificationJob(data: ILotReservationJobData) {
   }
   await lotReservationQueue.add(VERIFY_JOB_NAME, data, {
     jobId,
-    attempts: 4,
-    backoff: { type: 'exponential', delay: 60_000 },
+    ...JOB_RETRY_OPTIONS.VERIFY_PURCHASE,
   });
   return true;
 }
@@ -77,8 +71,7 @@ export async function addPartialRefundJob(data: IPartialRefundJobData) {
   }
   await lotReservationQueue.add(PARTIAL_REFUND_JOB_NAME, data, {
     jobId,
-    attempts: 5,
-    backoff: { type: 'exponential', delay: 30_000 },
+    ...JOB_RETRY_OPTIONS.PARTIAL_REFUND,
   });
   return true;
 }

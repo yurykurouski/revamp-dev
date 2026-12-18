@@ -1,7 +1,7 @@
 import { Queue, QueueEvents } from 'bullmq';
 import { IEmailTestJobData, IEmailTestJobResult } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
-import { QUEUE_NAMES } from './queue.constants.js';
+import { QUEUE_JOB_OPTIONS, QUEUE_NAMES } from './queue.constants.js';
 
 /** How long the API waits for the workers to report a test send */
 export const EMAIL_TEST_TIMEOUT_MS = 30_000;
@@ -10,12 +10,7 @@ export const emailTestQueue = new Queue<IEmailTestJobData, IEmailTestJobResult, 
   QUEUE_NAMES.EMAIL_TEST,
   {
     connection: redisConnection,
-    defaultJobOptions: {
-      // The operator is waiting for the answer, so a failure is reported instead of retried
-      attempts: 1,
-      removeOnComplete: { count: 100 },
-      removeOnFail: { count: 100 },
-    },
+    defaultJobOptions: QUEUE_JOB_OPTIONS[QUEUE_NAMES.EMAIL_TEST],
   },
 );
 

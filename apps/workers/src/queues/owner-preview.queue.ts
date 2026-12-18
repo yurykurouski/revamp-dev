@@ -1,7 +1,7 @@
 import { Queue } from 'bullmq';
 import { OWNER_PREVIEW_JOB_NAMES, type IOwnerPreviewJobData } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
-import { QUEUE_NAMES } from './queue.constants.js';
+import { QUEUE_JOB_OPTIONS, QUEUE_NAMES } from './queue.constants.js';
 
 /** The repeating sweep job carries no data and no studio */
 export type OwnerPreviewSweepJobData = Record<string, never>;
@@ -14,11 +14,7 @@ export const ownerPreviewQueue = new Queue<IOwnerPreviewJobData | OwnerPreviewSw
   QUEUE_NAMES.OWNER_PREVIEW,
   {
     connection: redisConnection,
-    defaultJobOptions: {
-      attempts: 1,
-      removeOnComplete: { count: 100 },
-      removeOnFail: { count: 500 },
-    },
+    defaultJobOptions: QUEUE_JOB_OPTIONS[QUEUE_NAMES.OWNER_PREVIEW],
   },
 );
 
