@@ -148,8 +148,10 @@ describe('store subscription safety net (REV-253)', () => {
   it('loads a missing bundle when the store is set directly, then follows it', async () => {
     const { loader, i18next, useLanguageStore } = await fresh({ saved: 'en' });
     useLanguageStore.getState().setLanguage('lt');
-    expect(document.documentElement.lang).toBe('lt');
+    // <html lang> waits for the text: until the bundle is in, the page is still English
+    expect(document.documentElement.lang).toBe('en');
     await loader.loadLanguage('lt');
     await vi.waitFor(() => expect(i18next.language).toBe('lt'));
+    expect(document.documentElement.lang).toBe('lt');
   });
 });

@@ -64,14 +64,17 @@ export async function prepareInitialLanguage(): Promise<void> {
 useLanguageStore.subscribe((state, previous) => {
   if (state.language === previous.language) return;
   const language = state.language;
-  applyDocumentLanguage(language);
   if (isLanguageLoaded(language)) {
     void i18n.changeLanguage(language);
+    applyDocumentLanguage(language);
     return;
   }
+  // <html lang> follows only once the text is in that language: a failed chunk leaves both as they were
   loadLanguage(language).then(
     () => {
-      if (useLanguageStore.getState().language === language) void i18n.changeLanguage(language);
+      if (useLanguageStore.getState().language !== language) return;
+      void i18n.changeLanguage(language);
+      applyDocumentLanguage(language);
     },
     (error: unknown) => logLoadFailure(language, error),
   );
