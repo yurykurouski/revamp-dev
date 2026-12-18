@@ -37,6 +37,7 @@ Read this when you change the operator dashboard (React, MUI, Zustand, React Que
 * Every page except `/login` and `/register` sits under `RequireAuth` in `APP_ROUTES`; a new page goes inside it. The session (`useAuthStore`: token, user, organization, role) is kept in local storage, and signing out drops the React Query cache so the next user sees none of it.
 * Call the API through `authFetch` (`api/http.ts`), never plain `fetch`: it sends the bearer token and signs out on a 401. Only `authApi.register` / `login` use plain `fetch`, because a 401 there is a wrong password. A `src` or `href` the browser loads itself (an iframe, an image) cannot send the header, so its route must be public on the API side, and that is decided in `apps/api/src/routes/index.ts`.
 * Labels of the sign-in pages are the `auth` block of all five locales.
+* Interface languages (REV-253): only English ships in the entry chunk; ru, be, pl and lt are lazy chunks added to i18next by `i18n/loadLanguage.ts`. The language switchers call `switchLanguage` (`i18n/index.ts`), never the store's `setLanguage` directly (a failed chunk keeps the current language and is logged), and `main.tsx` awaits `prepareInitialLanguage` before the first render. A new language needs an entry in `LOADERS` there; the test setup (`vitest.setup.ts`) loads every bundle with `loadAllLanguages` so specs can switch languages synchronously.
 
 ## Roles, Team and invitations (REV-207)
 

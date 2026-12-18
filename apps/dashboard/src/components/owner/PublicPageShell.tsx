@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { RevampLogo } from '../RevampLogo.js';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, type AppLanguage } from '../../i18n/languages.js';
 import { useLanguageStore } from '../../store/useLanguageStore.js';
+import { switchLanguage } from '../../i18n/index.js';
 
 interface PublicPageShellProps {
   /** The page's one `h1` */
@@ -29,7 +30,6 @@ export const PublicPageShell: React.FC<PublicPageShellProps> = ({
 }) => {
   const { t } = useTranslation();
   const language = useLanguageStore((s) => s.language);
-  const setLanguage = useLanguageStore((s) => s.setLanguage);
   const heading = useRef<HTMLHeadingElement | null>(null);
   const lastFocusKey = useRef(focusKey);
 
@@ -64,7 +64,7 @@ export const PublicPageShell: React.FC<PublicPageShellProps> = ({
               native
               size="small"
               value={language}
-              onChange={(event) => setLanguage(event.target.value as AppLanguage)}
+              onChange={(event) => void switchLanguage(event.target.value as AppLanguage)}
               inputProps={{ 'aria-label': t('language.label') }}
               sx={{ minWidth: 130 }}
             >
