@@ -19,8 +19,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import mongoose from 'mongoose';
-import { assertLocalSeedTarget, buildDemoDataset, seedDemoDataset } from '@revamp/db';
 import {
   buildApiEnv,
   findFreePorts,
@@ -29,6 +27,7 @@ import {
   stopChild,
   waitUntil,
 } from './lib/e2e-stack.js';
+import { seedDemoData } from './lib/demo-seed.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'node_modules', '.bin');
@@ -107,22 +106,6 @@ async function teardown(): Promise<void> {
   log('Stopped everything this run started.');
 }
 
-async function seed(uri: string, storageEndpoint: string): Promise<void> {
-  assertLocalSeedTarget(uri, 'development');
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10_000 });
-  try {
-    // Dummy storage address: no MinIO runs, so the seeded prototype frames stay empty
-    const ds = buildDemoDataset(new Date(), {
-      s3Endpoint: storageEndpoint,
-      demosBucket: 'revamp-demos',
-    });
-    await seedDemoDataset(ds, { reset: true });
-    log(`Seeded ${ds.leads.length} demo leads and ${ds.users.length} demo users.`);
-  } finally {
-    await mongoose.disconnect();
-  }
-}
-
 /** `--screenshots [dir]` (default reports/screenshots) or an `E2E_SCREENSHOTS_DIR` that is already set */
 function screenshotsDirFromArgs(args: string[]): string | undefined {
   const at = args.indexOf('--screenshots');
@@ -158,7 +141,8 @@ async function main(): Promise<number> {
   replSet = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
   await replSet.waitUntilRunning();
   const mongoUri = replSet.getUri(DB_NAME);
-  await seed(mongoUri, 'http://127.0.0.1:9');
+  const seeded = await seedDemoData(mongoUri, 'http://127.0.0.1:9');
+  log(`Seeded ${seeded.leads} demo leads and ${seeded.users} demo users.`);
 
   log('Building the dashboard (production build)...');
   const buildEnv = {
