@@ -281,6 +281,26 @@ describe('buildDemoDataset (REV-199)', () => {
     }
   });
 
+  it('gives every demo lead the country of its city, for the marketing-email rules (REV-298)', () => {
+    const byCity = new Map(ds.leads.map((l) => [l.city, l.countryCode]));
+    expect(Object.fromEntries(byCity)).toEqual({
+      Warsaw: 'PL',
+      Vilnius: 'LT',
+      Krakow: 'PL',
+      Gdansk: 'PL',
+      Wroclaw: 'PL',
+      Poznan: 'PL',
+      Lodz: 'PL',
+      Kaunas: 'LT',
+      Riga: 'LV',
+      Minsk: 'BY',
+    });
+    // The lead awaiting approval is Polish and has no owner consent: its Approve is refused until the owner consents
+    const review = ds.leads.find((l) => l.status === 'NEEDS_APPROVAL');
+    expect(review?.countryCode).toBe('PL');
+    expect(ds.contactRights.every((r) => r.ownerRequestId === undefined)).toBe(true);
+  });
+
   it('marks every lead as demo data', () => {
     for (const l of ds.leads) {
       expect(l.tags).toContain('demo-seed');

@@ -49,6 +49,36 @@ const overpassElements = {
 };
 
 describe('OsmDiscoveryProvider', () => {
+  it('reads the country from the addr:country tag and ignores a value that is not a code (REV-298)', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse([{ osm_type: 'relation', osm_id: 1 }]))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          elements: [
+            {
+              type: 'node',
+              id: 1,
+              tags: { name: 'A', website: 'https://a.pl', 'addr:country': 'pl' },
+            },
+            {
+              type: 'node',
+              id: 2,
+              tags: { name: 'B', website: 'https://b.lt', 'addr:country': 'Lithuania' },
+            },
+            { type: 'node', id: 3, tags: { name: 'C', website: 'https://c.lt' } },
+          ],
+        }),
+      );
+    const provider = new OsmDiscoveryProvider({ ...config, fetchFn });
+    const { businesses } = await provider.search({
+      niche: 'dental',
+      location: 'X',
+      maxResults: 30,
+    });
+    expect(businesses.map((b) => b.countryCode)).toEqual(['PL', undefined, undefined]);
+  });
+
   it('should resolve a relation to an Overpass area and normalise elements', async () => {
     const fetchFn = vi
       .fn()

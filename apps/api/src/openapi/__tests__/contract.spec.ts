@@ -645,8 +645,24 @@ describe('outreach', () => {
     await api('put', `/outreach/${GHOST_ID}/draft`, 404, { as: owner, body: draft });
 
     await api('post', `/outreach/${id}/approve`, 400, { as: owner, body: {} });
-    const approved = await api('post', `/outreach/${id}/approve`, 200, { as: owner, body: draft });
+    // REV-298: the demo lead is in Poland and has no owner consent, so the country's rule refuses it; in Lithuania the
+    // operator's company confirmation is enough, and the campaign stores the basis
+    const refusedPl = await api('post', `/outreach/${id}/approve`, 409, { as: owner, body: draft });
+    expect(refusedPl.body.error.code).toBe('MARKETING_CONSENT_REQUIRED');
+    await Lead.updateOne({ _id: fitness._id }, { $set: { countryCode: 'LT' } });
+    const refusedLt = await api('post', `/outreach/${id}/approve`, 409, { as: owner, body: draft });
+    expect(refusedLt.body.error.code).toBe('LEGAL_PERSON_CONFIRMATION_REQUIRED');
+    const approved = await api('post', `/outreach/${id}/approve`, 200, {
+      as: owner,
+      body: { ...draft, recipientIsLegalPerson: true },
+    });
     expect(approved.body.data.status).toBe('SCHEDULED');
+    const campaign = await EmailCampaign.findOne({ leadId: fitness._id }).lean().exec();
+    expect(campaign?.legalBasis).toEqual({
+      rule: 'LEGAL_PERSON_ONLY',
+      country: 'LT',
+      recipientIsLegalPerson: true,
+    });
     await api('post', `/outreach/${id}/approve`, 409, { as: owner, body: draft });
     await api('put', `/outreach/${id}/draft`, 409, { as: owner, body: draft });
     await api('post', `/outreach/${GHOST_ID}/approve`, 404, { as: owner, body: draft });

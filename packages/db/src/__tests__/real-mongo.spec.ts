@@ -911,6 +911,40 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(campaign?.scheduledAt).toBeUndefined();
     });
 
+    it('stores the legal basis of the approval on the campaign, and drops it when the approval is reverted (REV-298)', async () => {
+      const consentRequestId = new Types.ObjectId();
+      const lead = await Lead.create({
+        ...leadFields,
+        status: 'NEEDS_APPROVAL',
+        countryCode: 'lt',
+      });
+      expect((await Lead.findById(lead._id).lean())?.countryCode).toBe('LT');
+      const result = await approveOutreachWithCampaign(String(lead._id), {
+        ...approved(11),
+        legalBasis: {
+          rule: 'LEGAL_PERSON_ONLY',
+          country: 'LT',
+          recipientIsLegalPerson: true,
+          consentRequestId,
+        },
+      });
+      expect(result?.campaign.legalBasis).toMatchObject({
+        rule: 'LEGAL_PERSON_ONLY',
+        country: 'LT',
+        recipientIsLegalPerson: true,
+      });
+      expect(String(result?.campaign.legalBasis?.consentRequestId)).toBe(String(consentRequestId));
+
+      expect(await revertOutreachApproval(String(lead._id))).toBe(true);
+      expect(
+        (await EmailCampaign.findOne({ leadId: lead._id }).lean())?.legalBasis,
+      ).toBeUndefined();
+    });
+
+    it('refuses a lead country that is not a two-letter code (REV-298)', async () => {
+      await expect(Lead.create({ ...leadFields, countryCode: 'Poland' })).rejects.toThrow();
+    });
+
     it.each(['SENDING', 'DELIVERED'])(
       'does not revert a lead whose campaign the worker already took (%s, review I1)',
       async (status) => {

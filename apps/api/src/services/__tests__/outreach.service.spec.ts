@@ -6,7 +6,11 @@ import { calculateDispatchDelay } from '../../queues/email.queue.js';
 import { enqueueEmailOrRevert } from '../email-enqueue.js';
 import { sendTestEmailJob } from '../../queues/email-test.queue.js';
 import { requireSender } from '../sender.service.js';
-import { activeContactRight, latestContactRight } from '../../data/contact-rights.js';
+import {
+  activeContactRight,
+  latestContactRight,
+  ownerConsentOf,
+} from '../../data/contact-rights.js';
 import { isAddressSuppressed, isBusinessOptedOut } from '@revamp/db';
 import { scopeFor } from '../../data/tenant-scope.js';
 
@@ -22,6 +26,7 @@ vi.mock('../sender.service.js', () => ({ requireSender: vi.fn() }));
 vi.mock('../../data/contact-rights.js', () => ({
   activeContactRight: vi.fn(),
   latestContactRight: vi.fn(),
+  ownerConsentOf: vi.fn(),
 }));
 vi.mock('@revamp/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@revamp/db')>()),
@@ -54,6 +59,7 @@ describe('OutreachService.approve', () => {
     vi.mocked(isBusinessOptedOut).mockResolvedValue(false);
     vi.mocked(isAddressSuppressed).mockResolvedValue(false);
     vi.mocked(activeContactRight).mockResolvedValue({} as never);
+    vi.mocked(ownerConsentOf).mockResolvedValue(null);
     vi.mocked(calculateDispatchDelay).mockReturnValue(20_000);
     vi.mocked(enqueueEmailOrRevert).mockResolvedValue({ jobId: 'job-1' } as never);
     vi.mocked(approveOutreachWithCampaign).mockResolvedValue({
@@ -167,6 +173,111 @@ describe('OutreachService.approve', () => {
       approvedAt: 'approved-at',
       subject: 'Stored subject',
       preheader: 'Stored pre',
+    });
+  });
+
+  describe('the country rule for marketing email (REV-298)', () => {
+    const inCountry = (countryCode?: string, domain = 'clinic.example') =>
+      vi.mocked(Lead.findById).mockReturnValue(exec(existing({ countryCode, domain })) as never);
+    const written = () => vi.mocked(approveOutreachWithCampaign).mock.calls[0]![1];
+
+    it('refuses a Polish lead without the owner consent, before anything is written', async () => {
+      inCountry('PL');
+      await expect(approve()).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'MARKETING_CONSENT_REQUIRED',
+        details: { country: 'PL' },
+      });
+      expect(approveOutreachWithCampaign).not.toHaveBeenCalled();
+      expect(enqueueEmailOrRevert).not.toHaveBeenCalled();
+    });
+
+    it('does not let the operator confirmation open Poland', async () => {
+      inCountry('PL');
+      await expect(
+        OutreachService.approve(scope, ORG, ID, { ...draft, recipientIsLegalPerson: true }),
+      ).rejects.toMatchObject({ code: 'MARKETING_CONSENT_REQUIRED' });
+    });
+
+    it('reads Poland from the .pl domain of a lead the audit has not given a country yet', async () => {
+      inCountry(undefined, 'klinika.pl');
+      await expect(approve()).rejects.toMatchObject({ code: 'MARKETING_CONSENT_REQUIRED' });
+    });
+
+    it('approves a Polish lead whose owner consented, and stores the consent as the basis', async () => {
+      inCountry('PL');
+      vi.mocked(ownerConsentOf).mockResolvedValue({ ownerRequestId: 'req-1' });
+      await approve();
+      expect(written()).toMatchObject({
+        legalBasis: { rule: 'CONSENT_REQUIRED', country: 'PL', consentRequestId: 'req-1' },
+      });
+      expect(enqueueEmailOrRevert).toHaveBeenCalled();
+    });
+
+    it('asks for the company confirmation in Lithuania without consent', async () => {
+      inCountry('LT');
+      await expect(approve()).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'LEGAL_PERSON_CONFIRMATION_REQUIRED',
+        details: { country: 'LT' },
+      });
+      await expect(
+        OutreachService.approve(scope, ORG, ID, { ...draft, recipientIsLegalPerson: false }),
+      ).rejects.toMatchObject({ code: 'LEGAL_PERSON_CONFIRMATION_REQUIRED' });
+      expect(approveOutreachWithCampaign).not.toHaveBeenCalled();
+    });
+
+    it('stores the operator confirmation as the basis in Lithuania', async () => {
+      inCountry('LT');
+      await OutreachService.approve(scope, ORG, ID, { ...draft, recipientIsLegalPerson: true });
+      expect(written()).toMatchObject({
+        legalBasis: { rule: 'LEGAL_PERSON_ONLY', country: 'LT', recipientIsLegalPerson: true },
+      });
+    });
+
+    it('needs no confirmation in Lithuania when the owner consented', async () => {
+      inCountry('LT');
+      vi.mocked(ownerConsentOf).mockResolvedValue({ ownerRequestId: 'req-2' });
+      await approve();
+      const basis = (written() as { legalBasis: Record<string, unknown> }).legalBasis;
+      expect(basis).toEqual({
+        rule: 'LEGAL_PERSON_ONLY',
+        country: 'LT',
+        consentRequestId: 'req-2',
+      });
+    });
+
+    it('allows another country and an unknown one on legitimate interest', async () => {
+      inCountry('DE');
+      await approve();
+      expect(written()).toMatchObject({
+        legalBasis: { rule: 'LEGITIMATE_INTEREST', country: 'DE' },
+      });
+      vi.mocked(approveOutreachWithCampaign).mockClear();
+      inCountry(undefined, 'clinic.test');
+      await approve();
+      expect((written() as { legalBasis: Record<string, unknown> }).legalBasis).toEqual({
+        rule: 'LEGITIMATE_INTEREST',
+      });
+    });
+
+    it('answers the right first when the studio has none, then the country rule', async () => {
+      inCountry('PL');
+      vi.mocked(activeContactRight).mockResolvedValue(null as never);
+      vi.mocked(latestContactRight).mockResolvedValue(null as never);
+      await expect(approve()).rejects.toMatchObject({ code: 'CONTACT_RIGHT_REQUIRED' });
+    });
+
+    it('does not gate the test send', async () => {
+      inCountry('PL');
+      vi.mocked(sendTestEmailJob).mockResolvedValue({ status: 'sent', result: {} } as never);
+      await expect(
+        OutreachService.sendTest(scope, ORG, ID, {
+          testEmail: 'me@x.example',
+          subject: 's',
+          body: 'b',
+        }),
+      ).resolves.toBeDefined();
     });
   });
 });

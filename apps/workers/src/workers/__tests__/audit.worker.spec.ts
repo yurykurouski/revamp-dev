@@ -832,6 +832,7 @@ describe('AuditWorker (@revamp/workers)', () => {
     vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValue({
       exec: vi.fn().mockResolvedValue({
         businessName: 'Found Clinic',
+        domain: 'found-clinic.lt',
         tags: [],
       }),
     } as any);
@@ -909,7 +910,12 @@ describe('AuditWorker (@revamp/workers)', () => {
 
     expect(Lead.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'lead-disc', status: 'AUDITING', tenantId: TENANT_ID },
-      expect.objectContaining({ status: 'AUDITED', contactEmail: 'reception@found-clinic.lt' }),
+      expect.objectContaining({
+        status: 'AUDITED',
+        contactEmail: 'reception@found-clinic.lt',
+        // REV-298: no discovery country and no address on the site, so the domain's TLD names it
+        countryCode: 'LT',
+      }),
     );
     const audited = vi
       .mocked(Lead.findOneAndUpdate)
