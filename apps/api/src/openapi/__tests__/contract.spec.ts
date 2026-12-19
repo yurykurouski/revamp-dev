@@ -842,6 +842,11 @@ describe('the public check of a business owner', () => {
     await api('post', '/public/confirm', 200, { body: { token: ownerCheck.confirmToken } });
     const confirmed = await api('get', `/public/checks/${ownerCheck.viewToken}`, 200);
     expect(confirmed.body.data.status).toBe('CONFIRMED');
+    expect(confirmed.body.data.consentOffer).toMatchObject({ textVersion: 'v3', language: 'en' });
+    // REV-176: the offer in another language, and an unknown one
+    const polish = await api('get', `/public/checks/${ownerCheck.viewToken}?lang=pl`, 200);
+    expect(polish.body.data.consentOffer).toMatchObject({ textVersion: 'v3', language: 'pl' });
+    await api('get', `/public/checks/${ownerCheck.viewToken}?lang=de`, 400);
 
     // The prototype: not retryable while it is queued, retryable once it failed
     await api('post', `/public/checks/${ownerCheck.viewToken}/preview/retry`, 409);
@@ -855,17 +860,21 @@ describe('the public check of a business owner', () => {
     await api('post', `/public/checks/${UNKNOWN_TOKEN}/preview/retry`, 404);
 
     await api('post', `/public/checks/${ownerCheck.viewToken}/consent`, 409, {
-      body: { accepted: true, textVersion: 'v1' },
+      body: { accepted: true, textVersion: 'v2' },
     });
     await api('post', `/public/checks/${ownerCheck.viewToken}/consent`, 400, {
-      body: { accepted: false, textVersion: 'v2' },
+      body: { accepted: false, textVersion: 'v3' },
+    });
+    await api('post', `/public/checks/${ownerCheck.viewToken}/consent`, 400, {
+      body: { accepted: true, textVersion: 'v3', language: 'de' },
     });
     const consent = await api('post', `/public/checks/${ownerCheck.viewToken}/consent`, 200, {
-      body: { accepted: true, textVersion: 'v2' },
+      body: { accepted: true, textVersion: 'v3', language: 'pl' },
     });
     expect(consent.body.data.status).toBe('CONSENTED');
+    expect(consent.body.data.consent).toMatchObject({ textVersion: 'v3', language: 'pl' });
     await api('post', `/public/checks/${UNKNOWN_TOKEN}/consent`, 404, {
-      body: { accepted: true, textVersion: 'v2' },
+      body: { accepted: true, textVersion: 'v3' },
     });
   });
 

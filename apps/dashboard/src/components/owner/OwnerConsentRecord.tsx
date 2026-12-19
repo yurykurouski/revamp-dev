@@ -28,7 +28,7 @@ export const OwnerConsentRecord: React.FC<{
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
         {t('ownerCheck.consented.storedLabel', { version: consent.textVersion })}
       </Typography>
-      <ConsentText text={consent.text} />
+      <ConsentText text={consent.text} language={consent.language} />
       {canWithdraw && (
         <Typography variant="body2">
           {t('ownerCheck.consented.withdrawHint', { email: consent.email })}

@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import {
   LOT_BANDS,
+  OPERATOR_LOCALES,
   OWNER_CONSENT_PLACEMENTS,
   OWNER_CONSENT_SOURCES,
   OWNER_CONSENT_TEXT_VERSIONS,
@@ -9,6 +10,7 @@ import {
   OWNER_REQUEST_STATUSES,
   type LotBandCode,
   type NicheType,
+  type OperatorLocale,
   type OwnerConsentPlacement,
   type OwnerConsentTextVersion,
   type OwnerPreviewFailureCode,
@@ -72,6 +74,8 @@ export interface IOwnerConsentLotPrice {
 export interface IOwnerConsent {
   at: Date;
   textVersion: OwnerConsentTextVersion;
+  /** REV-176: the language the text was shown in; missing on the v1 and v2 consents made before it (English) */
+  language?: OperatorLocale;
   /** The exact text the owner saw, rendered with the confirmed address */
   text: string;
   /** Lowercased confirmed address, in plain text: the one studio with the right contacts it */
@@ -169,6 +173,7 @@ const ConsentSchema = new Schema<IOwnerConsent>(
   {
     at: { type: Date, required: true },
     textVersion: { type: String, enum: [...OWNER_CONSENT_TEXT_VERSIONS], required: true },
+    language: { type: String, enum: [...OPERATOR_LOCALES] },
     text: { type: String, required: true, maxlength: 2000 },
     email: { type: String, required: true, lowercase: true, trim: true, maxlength: 254 },
     source: { type: String, enum: [...OWNER_CONSENT_SOURCES], required: true },

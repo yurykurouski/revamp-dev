@@ -10,6 +10,7 @@ import '../../i18n/index.js';
 import { en } from '../../i18n/locales/en.js';
 import { ApiError } from '../../api/client.js';
 import { ownerCheckApi } from '../../api/owner.js';
+import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { useOwnerCheckStore } from '../../store/useOwnerCheckStore.js';
 import { OWNER_POLL_LIMIT_MS } from '../../utils/ownerCheck.js';
 import { useOwnerRequest } from '../useOwnerRequest.js';
@@ -35,7 +36,7 @@ const confirmed = (over: Partial<IOwnerCheckView> = {}) =>
   view({
     status: 'CONFIRMED',
     canConsent: true,
-    consentOffer: { textVersion: 'v2', text: 'I agree for a@b.test' },
+    consentOffer: { textVersion: 'v3', language: 'en', text: 'I agree for a@b.test' },
     confirmation: {
       email: 'a@b.test',
       expiresAt: '2026-12-12T00:00:00.000Z',
@@ -97,7 +98,7 @@ describe('useOwnerRequest (REV-259)', () => {
     const hook = await open();
     expect(replace).not.toHaveBeenCalled();
     expect(hook.result.current.token).toBe(TOKEN);
-    expect(ownerCheckApi.view).toHaveBeenCalledWith(TOKEN);
+    expect(ownerCheckApi.view).toHaveBeenCalledWith(TOKEN, 'en');
   });
 
   it('AUDITING polls every 10 s; AUDITED stops polling', async () => {
@@ -243,13 +244,14 @@ describe('useOwnerRequest (REV-259)', () => {
     expect(hook.result.current.previewError).toBe(en.ownerCheck.errors.previewRetryLimit);
   });
 
-  it('consent sends consentOffer.textVersion and shows the answer at once, without another read', async () => {
+  it('consent sends consentOffer.textVersion and language and shows the answer at once, without another read', async () => {
     vi.mocked(ownerCheckApi.view).mockResolvedValue(confirmed());
     const consented = view({
       status: 'CONSENTED',
       consent: {
         at: '2026-12-10T10:00:00.000Z',
-        textVersion: 'v2',
+        textVersion: 'v3',
+        language: 'en',
         email: 'a@b.test',
         text: 'I agree for a@b.test',
       },
@@ -259,10 +261,36 @@ describe('useOwnerRequest (REV-259)', () => {
     const hook = await open();
     await act(async () => hook.result.current.consent());
     await tick(0);
-    expect(ownerCheckApi.consent).toHaveBeenCalledWith(TOKEN, 'v2');
+    expect(ownerCheckApi.consent).toHaveBeenCalledWith(TOKEN, 'v3', 'en');
     expect(hook.result.current.screen).toBe('consented');
     expect(hook.result.current.view).toEqual(consented);
     expect(ownerCheckApi.view).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the view in the interface language and again when it changes; a consent sends the language of the text it shows (REV-176)', async () => {
+    const offer = (language: 'en' | 'pl', text: string) =>
+      confirmed({ consentOffer: { textVersion: 'v3', language, text } });
+    vi.mocked(ownerCheckApi.view).mockImplementation(async (_token, language) =>
+      language === 'pl' ? offer('pl', 'Zgoda dla a@b.test') : offer('en', 'I agree for a@b.test'),
+    );
+    const consented = view({ status: 'CONSENTED' });
+    vi.spyOn(ownerCheckApi, 'consent').mockResolvedValue(consented);
+    try {
+      const hook = await open();
+      expect(ownerCheckApi.view).toHaveBeenLastCalledWith(TOKEN, 'en');
+      expect(hook.result.current.view?.consentOffer?.text).toBe('I agree for a@b.test');
+
+      await act(async () => useLanguageStore.getState().setLanguage('pl'));
+      await tick(0);
+      expect(ownerCheckApi.view).toHaveBeenLastCalledWith(TOKEN, 'pl');
+      expect(hook.result.current.view?.consentOffer?.text).toBe('Zgoda dla a@b.test');
+
+      await act(async () => hook.result.current.consent());
+      await tick(0);
+      expect(ownerCheckApi.consent).toHaveBeenCalledWith(TOKEN, 'v3', 'pl');
+    } finally {
+      await act(async () => useLanguageStore.getState().setLanguage('en'));
+    }
   });
 
   it('OWNER_CONSENT_TEXT_OUTDATED refetches and sets textChanged, which the next consent clears', async () => {

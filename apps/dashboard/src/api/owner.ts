@@ -5,6 +5,7 @@ import type {
   IOwnerConfirmationRecorded,
   IOwnerPreviewView,
   IOwnerWithdrawalView,
+  OperatorLocale,
   OwnerConsentTextVersion,
 } from '@revamp/shared-types';
 import {
@@ -67,9 +68,12 @@ export const ownerCheckApi = {
     );
   },
 
-  async view(viewToken: string): Promise<IOwnerCheckView> {
+  /** `language`: the language of the consent text the view carries (REV-176) */
+  async view(viewToken: string, language: OperatorLocale = 'en'): Promise<IOwnerCheckView> {
     return readDataOrThrow<IOwnerCheckView>(
-      await loggedFetch(`${API_BASE_URL}/public/checks/${viewTokenOrThrow(viewToken)}`),
+      await loggedFetch(
+        `${API_BASE_URL}/public/checks/${viewTokenOrThrow(viewToken)}?lang=${language}`,
+      ),
     );
   },
 
@@ -95,10 +99,14 @@ export const ownerCheckApi = {
     );
   },
 
-  /** Consent to the shown text version; the answer is the new view */
-  async consent(viewToken: string, textVersion: OwnerConsentTextVersion): Promise<IOwnerCheckView> {
+  /** Consent to the shown text version in the language it was shown in (REV-176); the answer is the new view */
+  async consent(
+    viewToken: string,
+    textVersion: OwnerConsentTextVersion,
+    language: OperatorLocale,
+  ): Promise<IOwnerCheckView> {
     const token = viewTokenOrThrow(viewToken);
-    const parsed = OwnerConsentSchema.safeParse({ accepted: true, textVersion });
+    const parsed = OwnerConsentSchema.safeParse({ accepted: true, textVersion, language });
     if (!parsed.success) throw invalid('consent');
     return readDataOrThrow<IOwnerCheckView>(
       await loggedFetch(

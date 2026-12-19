@@ -35,6 +35,24 @@ describe('simulated email delivery (REV-221)', () => {
       expect(message.text).toContain('Unsubscribe in one click:');
     });
 
+    it('links the platform privacy notice in the text and html footer, built from PUBLIC_APP_URL, and keeps the studio as sender (REV-176)', () => {
+      const message = simulateDelivery({
+        sender,
+        to: 'director@listonosz.site',
+        subject: 'Audit',
+        html: '<p>Hello</p>',
+        text: 'Hello',
+        trackingToken: 'token-abc-123',
+      });
+      const privacy = `${env.PUBLIC_APP_URL.replace(/\/+$/, '')}/privacy`;
+      expect(message.html).toContain(`<a href="${privacy}"`);
+      expect(message.html).toContain('This message was prepared with Revamp.');
+      expect(message.text).toContain(
+        `This message was prepared with Revamp. Privacy notice: ${privacy}`,
+      );
+      expect(message.from).toBe('"Studio A" <a@studio-a.test>');
+    });
+
     it('leaves out the open pixel but keeps the footer when trackOpens is false (REV-60)', () => {
       const message = simulateDelivery({
         sender,

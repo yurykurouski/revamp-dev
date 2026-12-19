@@ -17,6 +17,7 @@ import { RegisterSchema } from '@revamp/validation';
 import type { IInvitationPreview } from '@revamp/shared-types';
 import { ApiError, authApi, invitationApi } from '../api/client.js';
 import { RevampLogo } from '../components/RevampLogo.js';
+import { PrivacyLink } from '../components/legal/PrivacyLink.js';
 import { ROUTES } from '../routes/paths.js';
 import { useAuthStore } from '../store/useAuthStore.js';
 
@@ -142,7 +143,12 @@ export const InvitePage: React.FC = () => {
       }}
     >
       <Card component="main" sx={{ width: '100%', maxWidth: 420, p: 3.5 }}>
-        <Stack spacing={2}>{children}</Stack>
+        <Stack spacing={2}>
+          {children}
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            <PrivacyLink />
+          </Typography>
+        </Stack>
       </Card>
     </Box>
   );

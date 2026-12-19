@@ -22,6 +22,11 @@ export interface IRenderOutreachMessageInput {
   publicApiUrl: string;
   /** Adds the open-tracking pixel; off for test sends to the operator (REV-60) */
   trackOpens?: boolean;
+  /**
+   * REV-176: the platform's public privacy notice (`<PUBLIC_APP_URL>/privacy`). When given, the footer says the message
+   * was prepared with Revamp and links it; the studio stays the sender.
+   */
+  privacyUrl?: string;
   /** The mailbox of the mailto: part of List-Unsubscribe; defaults to `unsubscribe@` on the sender's domain */
   unsubscribeEmail?: string;
 }
@@ -37,11 +42,25 @@ export function renderOutreachMessage(input: IRenderOutreachMessageInput): IOutb
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
   };
 
+  const privacyUrl = input.privacyUrl;
+  const escapeAttribute = (value: string): string =>
+    value
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  const privacyHtml = privacyUrl
+    ? `\n  <p style="margin: 0 0 6px 0;">This message was prepared with Revamp. <a href="${escapeAttribute(privacyUrl)}" style="color: #64748b; text-decoration: underline;">Revamp privacy notice</a></p>`
+    : '';
+  const privacyText = privacyUrl
+    ? `\nThis message was prepared with Revamp. Privacy notice: ${privacyUrl}`
+    : '';
+
   let html = input.html;
   if (!html.includes(unsubscribeUrl)) {
     const footer = `
 <div style="margin-top: 32px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-family: sans-serif; font-size: 12px; color: #64748b; text-align: center;">
-  <p style="margin: 0 0 6px 0;">You are receiving this email because your business is listed in public directories.</p>
+  <p style="margin: 0 0 6px 0;">You are receiving this email because your business is listed in public directories.</p>${privacyHtml}
   <p style="margin: 0;"><a href="${unsubscribeUrl}" style="color: #64748b; text-decoration: underline;">Unsubscribe in one click</a></p>
 </div>`;
     html = html.includes('</body>')
@@ -60,7 +79,7 @@ export function renderOutreachMessage(input: IRenderOutreachMessageInput): IOutb
   let text = input.text || '';
   if (!text.includes(unsubscribeUrl)) {
     text =
-      `${text}\n\n---\nYou are receiving this email because your business is listed in public directories.\nUnsubscribe in one click: ${unsubscribeUrl}`.trim();
+      `${text}\n\n---\nYou are receiving this email because your business is listed in public directories.${privacyText}\nUnsubscribe in one click: ${unsubscribeUrl}`.trim();
   }
 
   return {

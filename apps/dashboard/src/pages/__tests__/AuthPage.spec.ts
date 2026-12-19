@@ -118,6 +118,19 @@ describe('AuthPage (REV-206)', () => {
     expect(link?.textContent).toBe(en.auth.goRegister);
   });
 
+  it.each(['login', 'register'] as const)(
+    '%s: links the privacy notice under the form, in a new tab (REV-176)',
+    async (mode) => {
+      await mount(mode, mode === 'login' ? '/login' : '/register');
+      const link = [...document.querySelectorAll<HTMLAnchorElement>('a')].find(
+        (a) => a.textContent === en.legal.privacyLink,
+      )!;
+      expect(link.getAttribute('href')).toBe('/privacy');
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    },
+  );
+
   it('login: sends the trimmed lowercase email, stores the session and goes to the queue', async () => {
     const login = vi.spyOn(authApi, 'login').mockResolvedValue(session);
     await mount('login');

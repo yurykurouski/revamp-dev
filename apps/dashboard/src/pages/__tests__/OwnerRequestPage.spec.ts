@@ -56,7 +56,8 @@ const preview = (over: Partial<IOwnerPreviewView> = {}): IOwnerPreviewView => ({
 });
 const CONFIRMATION = { email: 'info@example-clinic.test', expiresAt: '2099-01-01T00:00:00.000Z' };
 const OFFER = {
-  textVersion: 'v2' as const,
+  textVersion: 'v3' as const,
+  language: 'en' as const,
   text: 'I speak for this business. Contact me only at info@example-clinic.test.',
 };
 const confirmed = (p?: IOwnerPreviewView, over: Partial<IOwnerCheckView> = {}) =>
@@ -74,7 +75,8 @@ const consented = (over: Partial<IOwnerCheckView> = {}) =>
     confirmation: CONFIRMATION,
     consent: {
       at: '2026-12-10T10:00:00.000Z',
-      textVersion: 'v2',
+      textVersion: 'v3',
+      language: 'en',
       email: 'info@example-clinic.test',
       text: OFFER.text,
     },
@@ -332,7 +334,7 @@ describe('OwnerRequestPage (REV-259)', () => {
     );
     await act(async () => button(c.consent.agree)!.click());
     await settle();
-    expect(consent).toHaveBeenCalledWith(TOKEN, 'v2');
+    expect(consent).toHaveBeenCalledWith(TOKEN, 'v3', 'en');
     expect(text()).toContain(c.consented.neutral.replace('{{email}}', 'info@example-clinic.test'));
   });
 
@@ -340,7 +342,7 @@ describe('OwnerRequestPage (REV-259)', () => {
     await mount(consented({ preview: undefined }));
     const neutral = c.consented.neutral.replace('{{email}}', 'info@example-clinic.test');
     expect(text()).toContain(neutral);
-    expect(text()).toContain(c.consented.storedLabel.replace('{{version}}', 'v2'));
+    expect(text()).toContain(c.consented.storedLabel.replace('{{version}}', 'v3'));
     expect(container.querySelector('blockquote[lang="en"]')!.textContent).toBe(OFFER.text);
     expect(text()).toContain('10 December 2026');
     expect(text()).toContain(
@@ -391,7 +393,7 @@ describe('OwnerRequestPage (REV-259)', () => {
         status: 'WITHDRAWN',
         consent: {
           at: '2026-12-10T10:00:00.000Z',
-          textVersion: 'v2',
+          textVersion: 'v3',
           email: 'info@example-clinic.test',
           text: OFFER.text,
           withdrawnAt: '2026-12-12T09:00:00.000Z',

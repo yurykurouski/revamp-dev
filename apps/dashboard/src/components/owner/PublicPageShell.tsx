@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Box, Card, Select, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { RevampLogo } from '../RevampLogo.js';
+import { PrivacyLink } from '../legal/PrivacyLink.js';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, type AppLanguage } from '../../i18n/languages.js';
 import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { switchLanguage } from '../../i18n/index.js';
@@ -14,6 +15,8 @@ interface PublicPageShellProps {
   wide?: boolean;
   /** Changing it moves focus to the heading, so a screen reader hears the new state; going from undefined to a value does not (REV-259) */
   focusKey?: string;
+  /** The privacy page itself leaves the footer link out (REV-176) */
+  hidePrivacyLink?: boolean;
   children?: React.ReactNode;
 }
 
@@ -26,6 +29,7 @@ export const PublicPageShell: React.FC<PublicPageShellProps> = ({
   subtitle,
   wide,
   focusKey,
+  hidePrivacyLink,
   children,
 }) => {
   const { t } = useTranslation();
@@ -92,6 +96,11 @@ export const PublicPageShell: React.FC<PublicPageShellProps> = ({
             )}
           </Box>
           {children}
+          {!hidePrivacyLink && (
+            <Typography variant="body2" component="footer" sx={{ color: 'text.secondary' }}>
+              <PrivacyLink />
+            </Typography>
+          )}
         </Stack>
       </Card>
     </Box>

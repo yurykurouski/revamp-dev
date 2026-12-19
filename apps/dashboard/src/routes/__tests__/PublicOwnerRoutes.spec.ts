@@ -31,7 +31,7 @@ vi.mock('../../pages/OwnerWithdrawPage.js', async () => {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe('public owner routes (REV-259)', () => {
+describe('public owner routes (REV-259, REV-176)', () => {
   let container: HTMLDivElement;
   let root: Root;
   beforeEach(() => {
@@ -69,7 +69,9 @@ describe('public owner routes (REV-259)', () => {
         ),
       );
     });
-    await act(async () => new Promise((r) => setTimeout(r, 0)));
+    // The lazy page (the privacy page bundles the notice) needs more than one macrotask to load, longer under load
+    for (let i = 0; i < 100 && !container.querySelector('h1'); i += 1)
+      await act(async () => new Promise((r) => setTimeout(r, 30)));
   };
 
   it.each([
@@ -77,6 +79,7 @@ describe('public owner routes (REV-259)', () => {
     ['/check/r#' + 'x'.repeat(43), 'Request page'],
     ['/check/confirm#' + 'x'.repeat(43), 'Confirm page'],
     ['/check/withdraw#' + 'x'.repeat(43), 'Withdraw page'],
+    ['/privacy', 'Revamp Privacy Notice'],
   ])(
     '%s renders its page signed out, never the sign-in page, with no rail',
     async (path, heading) => {

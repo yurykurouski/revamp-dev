@@ -24,6 +24,8 @@ const appUrl = (): string => env.PUBLIC_APP_URL.replace(/\/+$/, '');
 const confirmLink = (token: string): string => `${appUrl()}/check/confirm#${token}`;
 /** REV-258: the token is in the fragment, so it never reaches a server log */
 const withdrawLink = (token: string): string => `${appUrl()}/check/withdraw#${token}`;
+/** REV-176: the public privacy notice */
+const privacyLink = (): string => `${appUrl()}/privacy`;
 
 /** Records the confirmation message for an address that belongs to the business; see the file header */
 export async function requestOwnerConfirmation(
@@ -60,6 +62,7 @@ export async function requestOwnerConfirmation(
         renderOwnerConfirmationEmail({
           link: confirmLink(token),
           withdrawLink: withdrawLink(withdrawToken),
+          privacyLink: privacyLink(),
           domain: request.domain,
           expiresAt,
         }).text,
@@ -67,6 +70,7 @@ export async function requestOwnerConfirmation(
         renderOwnerConfirmationEmail({
           link: confirmLink(token),
           withdrawLink: withdrawLink(withdrawToken),
+          privacyLink: privacyLink(),
           domain: request.domain,
           expiresAt,
         }).html,

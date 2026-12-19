@@ -96,4 +96,30 @@ describe('renderOutreachMessage (REV-221)', () => {
     const m = renderOutreachMessage({ ...base, text: undefined });
     expect(m.text.startsWith('---')).toBe(true);
   });
+
+  it('without privacyUrl the footer has no privacy line (REV-176)', () => {
+    const m = renderOutreachMessage(base);
+    expect(m.html).not.toContain('privacy');
+    expect(m.text).not.toContain('rivacy');
+  });
+
+  it('with privacyUrl both the html and the text footer name Revamp and link the notice, and the studio stays the sender (REV-176)', () => {
+    const m = renderOutreachMessage({ ...base, privacyUrl: 'https://app.example.test/privacy' });
+    expect(m.html).toContain('This message was prepared with Revamp.');
+    expect(m.html).toContain('<a href="https://app.example.test/privacy"');
+    expect(m.html).toContain('Revamp privacy notice</a>');
+    expect(m.text).toContain(
+      'This message was prepared with Revamp. Privacy notice: https://app.example.test/privacy',
+    );
+    // The unsubscribe line stays the last line of the text, and the sender is the studio
+    expect(m.text.endsWith('/track/unsubscribe/token-abc-123')).toBe(true);
+    expect(m.from).toBe('"Studio A" <a@studio-a.test>');
+    // The footer is added once
+    expect(m.html.split('Revamp privacy notice').length).toBe(2);
+  });
+
+  it('escapes the privacy URL in the html attribute (REV-176)', () => {
+    const m = renderOutreachMessage({ ...base, privacyUrl: 'https://x.test/p?a=1&b="2"' });
+    expect(m.html).toContain('href="https://x.test/p?a=1&amp;b=&quot;2&quot;"');
+  });
 });

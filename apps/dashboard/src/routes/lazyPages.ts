@@ -12,6 +12,7 @@ export const loadOwnerWithdrawPage = () => import('../pages/OwnerWithdrawPage.js
 export const loadOwnerCheckPage = () => import('../pages/OwnerCheckPage.js');
 export const loadOwnerRequestPage = () => import('../pages/OwnerRequestPage.js');
 export const loadOwnerConfirmPage = () => import('../pages/OwnerConfirmPage.js');
+export const loadPrivacyPage = () => import('../pages/PrivacyPage.js');
 export const loadTeamPage = () => import('../pages/TeamPage.js');
 export const loadMarketPage = () => import('../pages/MarketPage.js');
 export const loadAnalyticsPage = () => import('../pages/AnalyticsPage.js');

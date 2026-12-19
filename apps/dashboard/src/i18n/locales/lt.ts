@@ -4,6 +4,10 @@ export const lt: Translation = {
   language: {
     label: 'Sąsajos kalba',
   },
+  legal: {
+    privacyLink: 'Privatumo pranešimas',
+    englishOnlyNote: 'Šis privatumo pranešimas skelbiamas anglų kalba.',
+  },
   auth: {
     signInTitle: 'Prisijungimas',
     signInSubtitle: 'prie jūsų studijos darbo erdvės',

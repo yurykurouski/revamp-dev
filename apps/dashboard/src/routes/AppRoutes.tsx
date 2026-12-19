@@ -19,6 +19,7 @@ import {
   loadOwnerConfirmPage,
   loadOwnerRequestPage,
   loadOwnerWithdrawPage,
+  loadPrivacyPage,
   loadSettingsPage,
   loadTeamPage,
 } from './lazyPages.js';
@@ -43,6 +44,7 @@ const OwnerRequestPage = lazy(() =>
 const OwnerConfirmPage = lazy(() =>
   loadOwnerConfirmPage().then((m) => ({ default: m.OwnerConfirmPage })),
 );
+const PrivacyPage = lazy(() => loadPrivacyPage().then((m) => ({ default: m.PrivacyPage })));
 const TeamPage = lazy(() => loadTeamPage().then((m) => ({ default: m.TeamPage })));
 const AnalyticsPage = lazy(() => loadAnalyticsPage().then((m) => ({ default: m.AnalyticsPage })));
 const MarketPage = lazy(() => loadMarketPage().then((m) => ({ default: m.MarketPage })));
@@ -63,6 +65,8 @@ export const APP_ROUTES: RouteObject[] = [
   { path: ROUTES.ownerCheck, element: <OwnerCheckPage /> },
   { path: ROUTES.ownerRequest, element: <OwnerRequestPage /> },
   { path: ROUTES.ownerConfirm, element: <OwnerConfirmPage /> },
+  // The privacy notice is public (REV-176): no session, linked from every public page, the sign-in pages and the emails
+  { path: ROUTES.privacy, element: <PrivacyPage /> },
   {
     // Everything else needs a session (REV-206)
     element: <RequireAuth />,

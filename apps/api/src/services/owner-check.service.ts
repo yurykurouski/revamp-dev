@@ -12,6 +12,7 @@ import {
   type IOwnerAuditSummary,
   type IOwnerCheckCreated,
   type IOwnerCheckView,
+  type OperatorLocale,
   type OwnerRequestStatus,
 } from '@revamp/shared-types';
 import {
@@ -103,7 +104,10 @@ const WITH_CONTACT_OPTIONS: readonly OwnerRequestStatus[] = [
   'WITHDRAWN',
 ];
 
-async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> {
+async function viewOf(
+  request: IOwnerRequestDocument,
+  language: OperatorLocale = 'en',
+): Promise<IOwnerCheckView> {
   const audit = await findAudit(request);
   const siteEmail = audit?.extractedContacts?.email;
   const confirmation = request.confirmation;
@@ -138,7 +142,8 @@ async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> 
           canConsent: true,
           consentOffer: {
             textVersion: OWNER_CONSENT_TEXT_VERSION,
-            text: renderOwnerConsentText(OWNER_CONSENT_TEXT_VERSION, confirmation.email),
+            language,
+            text: renderOwnerConsentText(OWNER_CONSENT_TEXT_VERSION, confirmation.email, language),
           },
         }
       : {}),
@@ -147,6 +152,7 @@ async function viewOf(request: IOwnerRequestDocument): Promise<IOwnerCheckView> 
           consent: {
             at: request.consent.at.toISOString(),
             textVersion: request.consent.textVersion,
+            ...(request.consent.language ? { language: request.consent.language } : {}),
             email: request.consent.email,
             text: request.consent.text,
             ...(request.consent.withdrawnAt
@@ -257,6 +263,9 @@ export async function loadOwnerRequest(viewToken: string): Promise<IOwnerRequest
 }
 
 /** The request behind a view token and its audit; an unknown or expired token is a 404 (one answer for both) */
-export async function getOwnerCheck(viewToken: string): Promise<IOwnerCheckView> {
-  return viewOf(await loadOwnerRequest(viewToken));
+export async function getOwnerCheck(
+  viewToken: string,
+  language: OperatorLocale = 'en',
+): Promise<IOwnerCheckView> {
+  return viewOf(await loadOwnerRequest(viewToken), language);
 }

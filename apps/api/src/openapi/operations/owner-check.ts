@@ -8,13 +8,14 @@ import {
   OwnerCheckCreatedWireSchema,
   OwnerCheckViewWireSchema,
   OwnerConfirmationRecordedWireSchema,
+  OwnerCheckQuerySchema,
   OwnerConsentSchema,
   OwnerPreviewViewWireSchema,
   OwnerWithdrawalTokenSchema,
   OwnerWithdrawalViewWireSchema,
   wire,
 } from '@revamp/validation';
-import { lines } from '../define.js';
+import { lines, queryParameters } from '../define.js';
 import type { OperationDef } from '../types.js';
 
 export const ownerCheckOperations: OperationDef[] = [
@@ -242,7 +243,12 @@ export const ownerCheckOperations: OperationDef[] = [
       '`PUBLIC_VIEW_RATE_LIMIT`, 120 per `PUBLIC_CHECK_RATE_WINDOW_SECONDS`, 3600 s). The answer never names a studio, a right, a lot or a refund.',
     ),
     public: true,
-    parameters: ['ViewToken'],
+    parameters: [
+      'ViewToken',
+      ...queryParameters(OwnerCheckQuerySchema, {
+        lang: 'REV-176: the language of `consentOffer.text` (`en`, `ru`, `be`, `pl` or `lt`); `en` when missing',
+      }),
+    ],
     responses: {
       '200': {
         description: 'The request as the owner sees it',
@@ -497,9 +503,10 @@ export const ownerCheckOperations: OperationDef[] = [
     operationId: 'consentToOwnerCheck',
     summary: 'Consent to one studio contacting the owner',
     description: lines(
-      'Public (REV-257; text `v2` since REV-259). The view token is the credential; no captcha. Uses the per-IP limit',
+      'Public (REV-257; text `v2` since REV-259, final `v3` in five languages since REV-176). The view token is the credential; no captcha. Uses the per-IP limit',
       '(`public-check-ip`, shared with the other check calls). Consent is allowed only from `CONFIRMED`. The body must name',
-      'the current consent text (`textVersion`), which `consentOffer` of `GET /public/checks/{viewToken}` shows.',
+      'the current consent text (`textVersion`), which `consentOffer` of `GET /public/checks/{viewToken}` shows, and',
+      'the `language` it was shown in (default `en`); the stored consent keeps the exact rendered text and the language.',
       '',
       "The answer is the owner's view whatever the consent did, and never names a lot, a right or a studio. A repeat on",
       '`CONSENTED` is the same `200`. Consent sends no email: the withdrawal link is in the confirmation email recorded',
@@ -510,7 +517,7 @@ export const ownerCheckOperations: OperationDef[] = [
     body: {
       required: true,
       schema: OwnerConsentSchema,
-      example: { accepted: true, textVersion: 'v2' },
+      example: { accepted: true, textVersion: 'v3', language: 'pl' },
     },
     responses: {
       '200': {

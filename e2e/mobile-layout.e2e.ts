@@ -45,6 +45,8 @@ async function walk(page: Page, width: number, touch: boolean): Promise<string[]
   await check('invite-invalid');
   await page.goto('/check');
   await check('owner-check');
+  await page.goto('/privacy');
+  await check('privacy');
 
   // The queue and the open lead through its three steps
   await signIn(page, DEMO_OWNER);

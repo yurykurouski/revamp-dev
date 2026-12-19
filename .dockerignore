@@ -39,3 +39,8 @@ scripts
 *.docx
 *.md
 **/*.md
+
+# REV-176: the dashboard bundles the public privacy notice (apps/dashboard/src/pages/PrivacyPage.tsx imports it with ?raw), so
+# the dashboard image build needs these files although `docs` and `*.md` are excluded above (the last matching line wins)
+!docs/legal
+!docs/legal/*.md

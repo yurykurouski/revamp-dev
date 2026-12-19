@@ -12,6 +12,8 @@ ARG VITE_API_URL=/api/v1
 ENV VITE_API_URL=${VITE_API_URL}
 
 COPY apps/dashboard ./apps/dashboard
+# REV-176: the privacy page bundles docs/legal/privacy-notice.md (imported with ?raw)
+COPY docs/legal ./docs/legal
 
 RUN npm run build --workspace=@revamp/dashboard
 

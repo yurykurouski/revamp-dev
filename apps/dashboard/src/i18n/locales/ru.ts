@@ -4,6 +4,10 @@ export const ru: Translation = {
   language: {
     label: 'Язык интерфейса',
   },
+  legal: {
+    privacyLink: 'Уведомление о конфиденциальности',
+    englishOnlyNote: 'Это уведомление о конфиденциальности опубликовано на английском языке.',
+  },
   auth: {
     signInTitle: 'Вход',
     signInSubtitle: 'в рабочее пространство вашей студии',

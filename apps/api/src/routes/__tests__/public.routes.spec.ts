@@ -19,6 +19,7 @@ import {
   hashOwnerToken,
 } from '@revamp/db';
 import {
+  OPERATOR_LOCALES,
   OWNER_CONSENT_TEXT_VERSION,
   OWNER_PREVIEW_FAILED_MESSAGE,
   OWNER_PREVIEW_MAX_ATTEMPTS,
@@ -1446,14 +1447,59 @@ describe('POST /public/checks/:viewToken/consent (REV-257)', () => {
     expect((await OwnerRequest.findById(id))!.status).toBe('CONFIRMED');
   });
 
-  it('a v1 consent POST answers 409 OWNER_CONSENT_TEXT_OUTDATED with details.textVersion v2', async () => {
+  it.each(['v1', 'v2'])(
+    'a %s consent POST answers 409 OWNER_CONSENT_TEXT_OUTDATED with details.textVersion v3 (REV-176)',
+    async (textVersion) => {
+      const { server, viewToken, id } = await setup();
+      const res = await consent(server, viewToken, { textVersion });
+      expect([res.status, res.body.error.code, res.body.error.details]).toEqual([
+        409,
+        'OWNER_CONSENT_TEXT_OUTDATED',
+        { textVersion: 'v3' },
+      ]);
+      expect((await OwnerRequest.findById(id))!.status).toBe('CONFIRMED');
+    },
+  );
+
+  it.each(OPERATOR_LOCALES)(
+    'the consent text is offered and stored in %s, exactly as shown (REV-176)',
+    async (language) => {
+      const { server, viewToken, id } = await setup();
+      const view = await request(server).get(`/public/checks/${viewToken}?lang=${language}`);
+      expect(view.body.data.consentOffer).toEqual({
+        textVersion: 'v3',
+        language,
+        text: renderOwnerConsentText('v3', 'info@example-clinic.test', language),
+      });
+      const res = await consent(server, viewToken, { language });
+      expect(res.status).toBe(200);
+      const stored = await OwnerRequest.findById(id);
+      expect(stored!.consent!.language).toBe(language);
+      expect(stored!.consent!.text).toBe(view.body.data.consentOffer.text);
+      expect(res.body.data.consent).toMatchObject({ textVersion: 'v3', language });
+      expect(res.body.data.consent.text).toBe(view.body.data.consentOffer.text);
+    },
+  );
+
+  it('the language defaults to English in the view and in the stored consent (REV-176)', async () => {
     const { server, viewToken, id } = await setup();
-    const res = await consent(server, viewToken, { textVersion: 'v1' });
-    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([
-      409,
-      'OWNER_CONSENT_TEXT_OUTDATED',
-      { textVersion: 'v2' },
-    ]);
+    const view = await request(server).get(`/public/checks/${viewToken}`);
+    expect(view.body.data.consentOffer.language).toBe('en');
+    expect(view.body.data.consentOffer.text).toBe(
+      renderOwnerConsentText('v3', 'info@example-clinic.test', 'en'),
+    );
+    await consent(server, viewToken);
+    const stored = await OwnerRequest.findById(id);
+    expect(stored!.consent!.language).toBe('en');
+    expect(stored!.consent!.text).toBe(view.body.data.consentOffer.text);
+  });
+
+  it('400 on an unknown language in the query or the body, and nothing is written (REV-176)', async () => {
+    const { server, viewToken, id } = await setup();
+    const view = await request(server).get(`/public/checks/${viewToken}?lang=de`);
+    expect([view.status, view.body.error.code]).toEqual([400, 'VALIDATION_ERROR']);
+    const post = await consent(server, viewToken, { language: 'de' });
+    expect([post.status, post.body.error.code]).toEqual([400, 'VALIDATION_ERROR']);
     expect((await OwnerRequest.findById(id))!.status).toBe('CONFIRMED');
   });
 
@@ -1622,6 +1668,10 @@ describe('POST /public/checks/:viewToken/consent (REV-257)', () => {
       .post(`/public/checks/${viewToken}/confirmations`)
       .send({ email: 'info@example-clinic.test' });
     const mail = await PlatformEmail.findOne({});
+    // REV-176: the confirmation message links the public privacy notice, in text and html
+    const privacy = `${env.PUBLIC_APP_URL.replace(/\/+$/, '')}/privacy`;
+    expect(mail!.text).toContain(privacy);
+    expect(mail!.html).toContain(`href="${privacy}"`);
     await request(server)
       .post('/public/confirm')
       .send({ token: tokenIn(mail!.text) });

@@ -179,10 +179,13 @@ describe('OwnerCheckPage (REV-259)', () => {
     await act(async () => useLanguageStore.getState().setLanguage('en'));
   });
 
-  it('renders signed out and links nowhere into the studio app', async () => {
+  it('renders signed out and links nowhere into the studio app, only to the privacy notice (REV-176)', async () => {
     useAuthStore.setState({ session: null });
     await mount();
     expect(container.querySelector('input[name="url"]')).toBeTruthy();
-    expect(container.querySelectorAll('a[href]')).toHaveLength(0);
+    const links = [...container.querySelectorAll('a[href]')];
+    expect(links.map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
+      ['/privacy', en.legal.privacyLink],
+    ]);
   });
 });

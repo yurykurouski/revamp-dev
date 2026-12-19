@@ -4,6 +4,10 @@ export const be: Translation = {
   language: {
     label: 'Мова інтэрфейсу',
   },
+  legal: {
+    privacyLink: 'Паведамленне аб прыватнасці',
+    englishOnlyNote: 'Гэтае паведамленне аб прыватнасці апублікавана на англійскай мове.',
+  },
   auth: {
     signInTitle: 'Уваход',
     signInSubtitle: 'у працоўную прастору вашай студыі',

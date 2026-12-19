@@ -2,6 +2,7 @@ import mongoose, { Types, type ClientSession } from 'mongoose';
 import type {
   LeadStatus,
   LotStatus,
+  OperatorLocale,
   OwnerConsentPlacement,
   OwnerConsentTextVersion,
   OwnerRequestStatus,
@@ -171,6 +172,8 @@ export interface RecordOwnerConsentInput {
   /** `OWNER_CONSENTABLE` (`ownerRequestStatusesInto('CONSENTED')`) */
   into: readonly OwnerRequestStatus[];
   textVersion: OwnerConsentTextVersion;
+  /** REV-176: the language the text was shown in; left out for the English-only v1 and v2 */
+  language?: OperatorLocale;
   /** The exact text shown to the owner, rendered with the confirmed address */
   text: string;
   /** HMAC of the requester's IP; never the address */
@@ -218,6 +221,7 @@ export async function recordOwnerConsent(
           consent: {
             at: now,
             textVersion: input.textVersion,
+            ...(input.language ? { language: input.language } : {}),
             text: input.text,
             email,
             source: 'public_check',

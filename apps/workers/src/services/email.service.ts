@@ -25,5 +25,10 @@ export async function loadStudioSender(tenant: Types.ObjectId): Promise<IStudioS
 export function simulateDelivery(
   input: Omit<Parameters<typeof renderOutreachMessage>[0], 'publicApiUrl'>,
 ): IOutboxMessage {
-  return renderOutreachMessage({ ...input, publicApiUrl: env.PUBLIC_API_URL });
+  return renderOutreachMessage({
+    ...input,
+    publicApiUrl: env.PUBLIC_API_URL,
+    // REV-176: the footer links the platform's privacy notice; the studio stays the named sender
+    privacyUrl: `${env.PUBLIC_APP_URL.replace(/\/+$/, '')}/privacy`,
+  });
 }

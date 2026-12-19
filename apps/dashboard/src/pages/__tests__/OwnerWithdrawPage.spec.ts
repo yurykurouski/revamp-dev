@@ -167,14 +167,16 @@ describe('OwnerWithdrawPage (REV-258)', () => {
     expect(dialog()).toBeNull();
   });
 
-  it('has no link at all, in particular none to /check', async () => {
+  const hrefs = () => [...container.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
+
+  it('has no link but the privacy notice, in particular none to /check (REV-176)', async () => {
     await mount();
-    expect(container.querySelectorAll('a[href]')).toHaveLength(0);
+    expect(hrefs()).toEqual(['/privacy']);
     vi.mocked(ownerWithdrawalApi.lookup).mockResolvedValue(WITHDRAWN);
     act(() => root.unmount());
     root = createRoot(container);
     await mount();
-    expect(container.querySelectorAll('a[href]')).toHaveLength(0);
+    expect(hrefs()).toEqual(['/privacy']);
   });
 
   it('shows the withdrawn state straight away for a link that was already used', async () => {
