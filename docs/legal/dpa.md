@@ -57,7 +57,7 @@ The Platform may change this agreement by giving the Studio 30 days' notice; the
 * **Containers.** Containers run without extra privileges and with all Linux capabilities dropped, read-only where possible; images are scanned for known vulnerabilities.
 * **Model use.** The language model never receives contact values from our software, and the generated page uses placeholders that code fills with checked data.
 * **Human approval.** A person approves every email. Email delivery is simulated at this stage.
-* **Backups.** A daily backup of the database and stored files is kept on the server (the newest 7 copies).
+* **Backups.** A daily backup of the database and stored files is kept on the same server (the newest 7 copies) and then overwritten; no copy is kept elsewhere. After a restore, erasures and opt-outs recorded since the backup are applied again.
 * **Logs.** Container logs rotate (5 files of 20 MB); the optional monitoring log store keeps 72 hours.
 * **Known gaps** (planned, see the internal privacy document): tracking events have no automatic expiry; the hash salt has a default in code; some worker log lines show a recipient address; there is no tool yet to erase or export one record.
 

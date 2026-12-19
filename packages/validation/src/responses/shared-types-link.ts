@@ -34,6 +34,9 @@ import type {
   IOwnerPreviewView,
   IOwnerWithdrawalView,
   IPlatformEmailView,
+  IPrivacyEraseResult,
+  IPrivacyExport,
+  IPrivacyLookup,
   IPlatformScan,
   IReleaseSchedule,
   IReservationView,
@@ -95,6 +98,9 @@ linked<Same<Serialized<IAnalyticsOverview>, Infer<typeof W.AnalyticsOverviewWire
 linked<Same<Serialized<IOutreachDraftSaved>, Infer<typeof W.OutreachDraftSavedWireSchema>>>();
 linked<Same<Serialized<IEmailTestJobResult>, Infer<typeof W.TestEmailResultWireSchema>>>();
 linked<Same<Serialized<IPlatformEmailView>, Infer<typeof W.PlatformEmailWireSchema>>>();
+linked<Same<Serialized<IPrivacyLookup>, Infer<typeof W.PrivacyLookupWireSchema>>>();
+linked<Same<Serialized<IPrivacyExport>, Infer<typeof W.PrivacyExportWireSchema>>>();
+linked<Same<Serialized<IPrivacyEraseResult>, Infer<typeof W.PrivacyEraseResultWireSchema>>>();
 linked<Same<Serialized<IMvpPageVersion>, Infer<typeof W.MvpPageVersionWireSchema>>>();
 linked<Same<Serialized<ILlmProvidersResponse>, Infer<typeof W.LlmProvidersResponseWireSchema>>>();
 linked<Same<Serialized<IMaskedLot>, Infer<typeof W.MaskedLotWireSchema>>>();

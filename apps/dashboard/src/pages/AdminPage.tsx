@@ -4,14 +4,15 @@ import { useTranslation } from 'react-i18next';
 import { AdminLotsTab } from '../components/admin/AdminLotsTab.js';
 import { DemandTab } from '../components/admin/DemandTab.js';
 import { PlatformOutboxTab } from '../components/admin/PlatformOutboxTab.js';
+import { PrivacyTab } from '../components/admin/PrivacyTab.js';
 import { ScansTab } from '../components/admin/ScansTab.js';
 import { SimulationTab } from '../components/admin/SimulationTab.js';
 
-const TABS = ['demand', 'scans', 'outbox', 'lots', 'simulation'] as const;
+const TABS = ['demand', 'scans', 'outbox', 'lots', 'simulation', 'privacy'] as const;
 type AdminTab = (typeof TABS)[number];
 
 /**
- * The platform admin's page (REV-238): demand, scans, the simulated outbox, lots and the market simulation. The route guard (`RequireAdmin`) keeps everyone else
+ * The platform admin's page (REV-238): demand, scans, the simulated outbox, lots, the market simulation and data-subject requests (REV-295). The route guard (`RequireAdmin`) keeps everyone else
  * out and the API answers 403 to them; only the open tab loads its data.
  */
 export const AdminPage: React.FC = () => {
@@ -53,6 +54,7 @@ export const AdminPage: React.FC = () => {
         {tab === 'outbox' && <PlatformOutboxTab />}
         {tab === 'lots' && <AdminLotsTab />}
         {tab === 'simulation' && <SimulationTab />}
+        {tab === 'privacy' && <PrivacyTab />}
       </Box>
     </Box>
   );

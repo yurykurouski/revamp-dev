@@ -1,6 +1,6 @@
 # Revamp Privacy Notice
 
-**Version 1.0**. **Effective 2026-12-19**.
+**Version 1.3**. **Effective 2026-12-19**.
 
 **This is a draft written for a diploma project. It is not legal advice and has not been reviewed by a lawyer. A lawyer must review it before any real launch.**
 
@@ -18,7 +18,7 @@ If you received an email from a studio, the studio named in that email is the co
 ## 2. Whose data we process and where it comes from
 
 * **Business contacts.** Small businesses whose websites we audit. We find them in public sources (OpenStreetMap through Nominatim and Overpass, and, when configured, Google Places) or because a studio or the business owner entered the website address. From the public website, using fixed software rules and never a language model, we read the business name, address, email address, phone number, the owner's or contact person's name when the site shows it, the site text, images, screenshots and technical measurements. When a business is run by a sole trader, this information identifies a natural person.
-* **People who open or click our outreach emails.** If a studio sends an email, the email contains a one-pixel image and tracked links. When they load we record the event type and time, a shortened hash of the IP address (SHA-256 with a secret salt, never the IP address itself) and the browser's user agent text.
+* **People who open or click our outreach emails.** If a studio sends an email, the email contains a one-pixel image and tracked links. When they load we record the event type and time, a shortened hash of the IP address (a keyed hash, HMAC-SHA-256 with a server secret, never the IP address itself) and the browser's user agent text.
 * **Business owners who use the public website check.** If you enter your website on the check page, we store the address, the audit result, a keyed hash of your IP address, the email address you confirm, the exact consent text you accept (its version, language and time), and the prototype page we prepare for you.
 * **Studio users.** Email address, name, a salted password hash, role, invitations, the studio's interests in markets, lot reservations and payment records (Stripe identifiers and amounts; we never see card numbers).
 * **Opt-out registry.** When a business opts out we keep the business marked as opted out and a one-way hash of the opted-out email address, so that the opt-out holds for every studio.
@@ -59,17 +59,19 @@ We share data only as needed to run the service.
 | Data | Period |
 |---|---|
 | Lead contacts and audits of a studio | While the studio keeps the lead, at most 24 months after the last activity. Unusable at once after an opt-out. |
-| Tracking events | 12 months |
-| Owner request that was never confirmed | Until its confirmation link expires, plus 30 days |
+| Tracking events | 12 months, deleted automatically by the database |
+| Owner request that was never confirmed | Until the request expires, plus 30 days |
+| Confirmation emails to owners (the address and the confirmation link) | 90 days, deleted automatically by the database |
 | Consent record | While the consent is active, then 3 years after withdrawal or end, as proof of consent |
+| Record of a request about personal data (what was looked up, exported or erased, without the personal data itself) | 3 years, deleted automatically by the database |
 | Opt-out entry | Indefinitely, with the least data possible, because it is needed to honour the opt-out |
 | Studio user account | Until deleted, then 30 days |
 | Payment and ledger records | 5 years from the end of the financial year |
 | Owner prototype page | Until the owner withdraws consent or the request expires without consent |
 | Server logs | 72 hours in the monitoring log store, and up to 5 rolling files of 20 MB per container on the server |
-| Backups | Daily, the newest 7 copies are kept |
+| Backups | Daily, the newest 7 copies are kept on the same server and then overwritten. Data erased or opted out after a backup is erased again when a backup is restored. No copy is kept elsewhere. |
 
-Some of these periods are applied by an operator's manual deletion until automatic deletion is in place.
+The periods for leads, tracking events, owner requests, confirmation emails, consent records and records of requests are applied automatically: the database deletes tracking events, confirmation emails and records of requests when their period ends, and a daily job deletes leads, owner requests and consent records that have outlived theirs. Records that a payment, a right in force or an opt-out still needs are kept as described in the table.
 
 ## 6. Your rights
 
@@ -99,3 +101,6 @@ We publish changes on this page and change the version and the effective date. E
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-19 | First version |
+| 1.1 | 2026-12-19 | The hash of an email recipient's IP address is a keyed hash (HMAC-SHA-256) with a server secret instead of SHA-256 with a salt |
+| 1.2 | 2026-12-19 | Backups: kept 7 days on the same server and then overwritten, with no copy elsewhere; erasures and opt-outs are applied again after a restore |
+| 1.3 | 2026-12-19 | The retention periods of leads, tracking events, owner requests, consent records and requests are applied automatically; new rows for confirmation emails (90 days) and records of requests about personal data (3 years) |

@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import { isValidObjectId } from 'mongoose';
 import { recordBusinessOptOut } from '@revamp/db';
 import {
@@ -8,6 +7,7 @@ import {
   leadStatusesInto,
 } from '@revamp/validation';
 import { bySecret, scopeFor, type TenantScope } from '../data/tenant-scope.js';
+import { hashTrackingIp } from './ip-hash.js';
 import { queuePartialRefund } from './partial-refund-enqueue.js';
 
 export interface IRequestMetadata {
@@ -25,12 +25,11 @@ const scopeOf = (record: { tenantId?: unknown } | null | undefined): TenantScope
 
 export class TrackingService {
   /**
-   * Hashes client IP using SHA-256 for GDPR-compliant privacy
+   * Hashes the client IP with a keyed HMAC (REV-296, key derived from JWT_SECRET) so it cannot be reversed by trying
+   * every address
    */
   public hashClientIp(ip: string): string {
-    if (!ip) return '';
-    const salt = process.env['IP_SALT'] || 'revamp_telemetry_salt';
-    return crypto.createHash('sha256').update(`${ip}_${salt}`).digest('hex').slice(0, 32);
+    return hashTrackingIp(ip);
   }
 
   /**

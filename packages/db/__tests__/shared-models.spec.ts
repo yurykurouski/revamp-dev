@@ -74,6 +74,7 @@ describe('@revamp/db shared by the API and the workers', () => {
       'mvp-page-queue',
       'lot-reservation-queue',
       'owner-preview-queue',
+      'retention-queue',
     ]);
   });
 });

@@ -32,12 +32,23 @@ describe('modelFieldPaths (REV-200)', () => {
       'ownerrequests',
       'platformemails',
       'platformscans',
+      'privacyrequests',
       'rightrefunds',
       'schemamigrations',
       'suppressedaddresses',
       'users',
     ]);
     expect(paths.schemamigrations).toEqual(expect.arrayContaining(['appliedAt', 'release']));
+    expect(paths.privacyrequests).toEqual(
+      expect.arrayContaining([
+        'kind',
+        'subjectHash',
+        'actorUserId',
+        'counts.collectionName',
+        'erasedIds.ids',
+      ]),
+    );
+    expect(paths.privacyrequests).not.toContain('subject');
     expect(paths.businesses).toEqual(
       expect.arrayContaining(['domain', 'originalUrl', 'businessName', 'niche']),
     );
@@ -127,9 +138,9 @@ describe('undocumentedFields (REV-200)', () => {
 describe('model indexes and the data dictionary (REV-180)', () => {
   const indexes = modelIndexes();
 
-  it('lists the 56 declared indexes of the 21 collections', () => {
-    expect(Object.keys(indexes)).toHaveLength(21);
-    expect(Object.values(indexes).reduce((sum, list) => sum + list.length, 0)).toBe(56);
+  it('lists the 59 declared indexes of the 22 collections', () => {
+    expect(Object.keys(indexes)).toHaveLength(22);
+    expect(Object.values(indexes).reduce((sum, list) => sum + list.length, 0)).toBe(59);
     expect(indexes.leads).toHaveLength(8);
     expect(indexes.schemamigrations).toEqual([]);
   });
