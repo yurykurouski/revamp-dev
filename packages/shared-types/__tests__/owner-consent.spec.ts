@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   API_ERROR_CODES,
@@ -70,6 +71,23 @@ describe('owner consent constants (REV-257)', () => {
     }
     // the five texts are different from each other
     expect(new Set(OPERATOR_LOCALES.map((l) => texts![l])).size).toBe(OPERATOR_LOCALES.length);
+  });
+
+  it('v3 is byte-identical to the text the lawyer and native speakers approved (REV-300)', () => {
+    // A wording change is a new version (v4), never an edit of v3: stored consents quote v3 exactly.
+    const approved: Record<string, string> = {
+      en: '3b5d6360bdd82828653ebea3fa62a5027057e4722a6c438268ca3e6f22ce7d9a',
+      pl: 'efa05371a452da3d3c65c66e7694639f10138a02d798bbede154f410798b2f2a',
+      lt: '7f62f6136452b6ec41a16d25008f31175c1bc3463544c47c5940cffecd54fd76',
+      be: '9522659735132e78f28de9593a5f4a6d2a050b7761c7aa1d1079fd9706ebc131',
+      ru: '5e02b0177a9e4dd3da6beac6fb00ef2f2450c22812e6405103c2254623d84a65',
+    };
+    for (const language of OPERATOR_LOCALES) {
+      const hash = createHash('sha256')
+        .update(OWNER_CONSENT_TEXTS.v3.texts![language], 'utf8')
+        .digest('hex');
+      expect(hash, `consent v3 (${language}) changed: add v4 instead`).toBe(approved[language]);
+    }
   });
 
   it('the language defaults to English and v1/v2 ignore it', () => {
