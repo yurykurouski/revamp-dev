@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   Audit,
   Business,
+  ContactRight,
   DEMO_OWNER_EMAIL,
   DEMO_OWNER_PASSWORD,
   DEMO_VIEWER_EMAIL,
@@ -645,8 +646,12 @@ describe('outreach', () => {
     await api('put', `/outreach/${GHOST_ID}/draft`, 404, { as: owner, body: draft });
 
     await api('post', `/outreach/${id}/approve`, 400, { as: owner, body: {} });
-    // REV-298: the demo lead is in Poland and has no owner consent, so the country's rule refuses it; in Lithuania the
-    // operator's company confirmation is enough, and the campaign stores the basis
+    // REV-298: the demo lead is in Poland and the seed gives it an owner consent; without that consent the country's rule
+    // refuses it. In Lithuania the operator's company confirmation is enough, and the campaign stores the basis
+    await ContactRight.updateMany(
+      { businessId: fitness.businessId },
+      { $unset: { ownerRequestId: 1 } },
+    );
     const refusedPl = await api('post', `/outreach/${id}/approve`, 409, { as: owner, body: draft });
     expect(refusedPl.body.error.code).toBe('MARKETING_CONSENT_REQUIRED');
     await Lead.updateOne({ _id: fitness._id }, { $set: { countryCode: 'LT' } });
