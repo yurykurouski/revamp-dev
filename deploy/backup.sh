@@ -8,7 +8,7 @@
 # Writes mongo-<UTC time>.archive.gz (mongodump of the revamp database as revamp_app, which holds readWrite on it; the
 # password is read inside the container from its secret file, never from a command line) and
 # storage-<UTC time>.tar.gz (the MinIO volume), then removes all but the newest BACKUP_KEEP of each kind.
-# A copy outside the server is a separate step. Restore: README, "Backups".
+# No copy leaves the server (REV-299 decision, README). Restore: deploy/restore.sh (README, "Backups and restore").
 set -euo pipefail
 
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/revamp}"
