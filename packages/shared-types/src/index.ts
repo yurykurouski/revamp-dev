@@ -805,6 +805,8 @@ export const QUEUE_NAMES = {
   LOT_RESERVATION: 'lot-reservation-queue',
   /** The platform's prototype for a confirmed business owner, plus the hourly expiry sweep (REV-256) */
   OWNER_PREVIEW: 'owner-preview-queue',
+  /** The daily retention sweep that erases what the Privacy Notice's periods have outlived (REV-294) */
+  RETENTION: 'retention-queue',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -877,6 +879,12 @@ export const QUEUE_JOB_OPTIONS = {
     removeOnComplete: { count: 100 },
     removeOnFail: { count: 500 },
   },
+  [QUEUE_NAMES.RETENTION]: {
+    // REV-294: the sweep is idempotent and the next daily run catches up, so a failed run is not retried
+    attempts: 1,
+    removeOnComplete: { count: 30 },
+    removeOnFail: { count: 100 },
+  },
 } as const satisfies Record<QueueName, QueueJobOptions>;
 
 /** Job-level retry policies used by more than one producer (REV-70): the API queues them, and the workers' sweeps queue them again */
@@ -908,6 +916,9 @@ export interface IPlatformAuditJobData {
   /** Set when a platform scan queued the audit (REV-237): a completed audit then becomes a lot at the next release slot */
   scanId?: string;
 }
+
+/** The one repeating job of the retention queue (REV-294); it carries no data and no studio */
+export const RETENTION_JOB_NAMES = { SWEEP: 'retention-sweep' } as const;
 
 /** Job names on the owner preview queue (REV-256): one prototype for one request, and the repeating expiry sweep */
 export const OWNER_PREVIEW_JOB_NAMES = {

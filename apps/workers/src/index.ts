@@ -24,6 +24,7 @@ import {
   recoverOwnerPreviews,
   sweepOwnerPreviews,
 } from './workers/owner-preview.worker.js';
+import { createRetentionWorker } from './workers/retention.worker.js';
 import { redisConnection } from './queues/connection.js';
 import { browserService } from './services/browser.service.js';
 import { recoverStalledAuditedLeads } from './services/stalled-lead-recovery.js';
@@ -69,6 +70,8 @@ async function startWorkers(): Promise<void> {
     const mvpPageWorker = createMvpPageWorker();
     const lotReservationWorker = createLotReservationWorker();
     const ownerPreviewWorker = createOwnerPreviewWorker();
+    // REV-294: the daily retention sweep (a repeating job at 03:00 UTC, registered by the worker)
+    const retentionWorker = createRetentionWorker();
 
     // REV-220: job counters and durations for Prometheus, on their own port
     const { registry, track } = createWorkerMetrics();
@@ -82,6 +85,7 @@ async function startWorkers(): Promise<void> {
       mvpPageWorker,
       lotReservationWorker,
       ownerPreviewWorker,
+      retentionWorker,
     ])
       track(worker);
     const metricsServer = await startMetricsServer(registry, env.METRICS_PORT);
@@ -126,6 +130,7 @@ async function startWorkers(): Promise<void> {
       { name: QUEUE_NAMES.MVP_PAGE, worker: mvpPageWorker },
       { name: QUEUE_NAMES.LOT_RESERVATION, worker: lotReservationWorker },
       { name: QUEUE_NAMES.OWNER_PREVIEW, worker: ownerPreviewWorker },
+      { name: QUEUE_NAMES.RETENTION, worker: retentionWorker },
     ].map(({ name, worker }) => ({
       name,
       pause: () => worker.pause(),

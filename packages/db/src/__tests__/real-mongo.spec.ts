@@ -156,6 +156,13 @@ import { PrivacyRequest } from '../models/PrivacyRequest.model.js';
 import {
   LEAD_ERASED_TAG,
   PrivacyEraseBlockedError,
+  RETENTION_DEFAULTS,
+  RETENTION_MINIMUMS,
+  applyRetention,
+  findExpiredConsentRequests,
+  findInactiveLeads,
+  findUnconfirmedExpiredRequests,
+  retentionCutoffs,
   anonymiseBusiness,
   anonymiseUser,
   eraseLead,
@@ -172,6 +179,11 @@ import {
   userBlockReasons,
   type StorageTarget,
 } from '../privacy/index.js';
+import {
+  ANALYTICS_EVENT_TTL_SECONDS,
+  PLATFORM_EMAIL_TTL_SECONDS,
+  PRIVACY_REQUEST_TTL_SECONDS,
+} from '../retention-periods.js';
 import { verifyPassword } from '../password.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { MODELS } from '../data-dictionary.js';
@@ -10222,6 +10234,337 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     });
   });
 
+  describe('retention sweep (REV-294)', () => {
+    const NOW = at('2027-01-01T00:00:00Z');
+    const cutoffs = retentionCutoffs(NOW, RETENTION_DEFAULTS);
+    const day = 86_400_000;
+    const storage = () => {
+      const calls: StorageTarget[][] = [];
+      return {
+        calls,
+        deleteStorage: async (targets: StorageTarget[]): Promise<StorageTarget[]> => {
+          calls.push(targets);
+          return [];
+        },
+      };
+    };
+
+    const makeLead = async (updatedAt: Date, tags: string[] = []) => {
+      const tenantId = new Types.ObjectId();
+      const lead = await Lead.create({
+        tenantId,
+        businessName: 'Smile Dental',
+        originalUrl: `https://d-${new Types.ObjectId()}.example/`,
+        domain: `d-${new Types.ObjectId()}.example`,
+        niche: 'dental',
+        contactEmail: 'jane@smile.example',
+        status: 'AUDITED',
+        tags,
+      });
+      await Lead.collection.updateOne({ _id: lead._id }, { $set: { updatedAt } });
+      const audit = await Audit.create({ leadId: lead._id, status: 'COMPLETED' });
+      return { lead, tenantId, audit };
+    };
+    const makeCampaign = async (
+      lead: { _id: Types.ObjectId },
+      tenantId: Types.ObjectId,
+      updatedAt: Date,
+    ) => {
+      const campaign = await EmailCampaign.create({
+        tenantId,
+        leadId: lead._id,
+        auditId: new Types.ObjectId(),
+        status: 'NEEDS_APPROVAL',
+        senderEmail: 'studio@example.com',
+        recipientEmail: 'jane@smile.example',
+        subject: 'Hello',
+        bodyHtml: '<p>Hi</p>',
+        bodyPlainText: 'Hi',
+        trackingToken: `tok-${lead._id}`,
+      });
+      await EmailCampaign.collection.updateOne({ _id: campaign._id }, { $set: { updatedAt } });
+      return campaign;
+    };
+
+    const makeRequest = async (
+      over: {
+        status?: string;
+        expiresAt?: Date;
+        consent?: { at: Date; withdrawnAt?: Date };
+        rightId?: Types.ObjectId;
+        erasedAt?: Date;
+      } = {},
+    ) => {
+      const businessId = new Types.ObjectId();
+      const request = await OwnerRequest.create({
+        businessId,
+        auditId: new Types.ObjectId(),
+        domain: `o-${businessId}.example`,
+        niche: 'dental',
+        city: 'Vilnius',
+        status: over.status ?? 'EXPIRED',
+        viewTokenHash: new Types.ObjectId().toString().padEnd(64, '0'),
+        requesterIpHash: 'b'.repeat(64),
+        expiresAt: over.expiresAt ?? at('2026-01-01T00:00:00Z'),
+        confirmation: {
+          email: `o-${businessId}@o.example`,
+          tokenHash: new Types.ObjectId().toString().padEnd(64, '1'),
+          expiresAt: at('2026-01-01T00:00:00Z'),
+          sentAt: at('2025-12-01T00:00:00Z'),
+        },
+        ...(over.rightId ? { rightId: over.rightId } : {}),
+        ...(over.erasedAt ? { erasedAt: over.erasedAt } : {}),
+        ...(over.consent
+          ? {
+              consent: {
+                at: over.consent.at,
+                ...(over.consent.withdrawnAt ? { withdrawnAt: over.consent.withdrawnAt } : {}),
+                textVersion: 'v3',
+                text: 'I consent',
+                email: `o-${businessId}@o.example`,
+                source: 'public_check',
+                ipHash: 'c'.repeat(64),
+                lotPrice: {
+                  amountCents: 14900,
+                  currency: 'EUR',
+                  need: 0.6,
+                  band: 'B',
+                  signals: [],
+                },
+                placement: 'LOT_CREATED',
+              },
+            }
+          : {}),
+      });
+      await PlatformEmail.create({
+        kind: 'OWNER_CONFIRMATION',
+        deliveryMode: 'SIMULATED',
+        from: 'Revamp <no-reply@revampdemo.com>',
+        to: `o-${businessId}@o.example`,
+        subject: 'Confirm',
+        text: 'link',
+        html: '<p>link</p>',
+        ownerRequestId: request._id,
+      });
+      return request;
+    };
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-retention-test' });
+      await Promise.all(
+        [Lead, Audit, EmailCampaign, AnalyticsEvent, OwnerRequest, PlatformEmail, ContactRight].map(
+          (model) => model.init(),
+        ),
+      );
+    });
+    beforeEach(async () => {
+      await mongoose.connection.db!.dropDatabase();
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+
+    it('computes each cutoff from the settings', () => {
+      expect(cutoffs.unconfirmedRequest).toEqual(at('2026-12-02T00:00:00Z'));
+      expect(cutoffs.consent).toEqual(at('2024-01-01T00:00:00Z'));
+      expect(cutoffs.lead).toEqual(at('2025-01-01T00:00:00Z'));
+      expect(RETENTION_MINIMUMS.leadInactiveMonths).toBeGreaterThanOrEqual(6);
+    });
+
+    it('unconfirmed requests: one day before 30 days after expiry stays, one day after goes, with their emails', async () => {
+      const stays = await makeRequest({
+        expiresAt: new Date(cutoffs.unconfirmedRequest.getTime() + day),
+      });
+      const goes = await makeRequest({
+        expiresAt: new Date(cutoffs.unconfirmedRequest.getTime() - day),
+        status: 'FAILED',
+      });
+      const live = await makeRequest({
+        status: 'CONFIRMED',
+        expiresAt: at('2027-02-01T00:00:00Z'),
+      });
+      expect(await findUnconfirmedExpiredRequests(NOW, RETENTION_DEFAULTS)).toEqual([goes._id]);
+      const { calls, deleteStorage } = storage();
+      const counts = await applyRetention(NOW, RETENTION_DEFAULTS, { deleteStorage });
+      expect(counts).toMatchObject({
+        unconfirmedRequests: 1,
+        consentRequests: 0,
+        leads: 0,
+        failed: 0,
+      });
+      expect(await OwnerRequest.exists({ _id: goes._id })).toBeNull();
+      expect(await PlatformEmail.countDocuments({ ownerRequestId: goes._id })).toBe(0);
+      expect(await OwnerRequest.exists({ _id: stays._id })).not.toBeNull();
+      expect(await OwnerRequest.exists({ _id: live._id })).not.toBeNull();
+      expect(calls).toEqual([]);
+    });
+
+    it('consent requests: withdrawn 3 years ago goes, a day short stays; the end of the right counts for a live consent', async () => {
+      const withdrawnOld = await makeRequest({
+        status: 'WITHDRAWN',
+        consent: {
+          at: at('2023-01-01T00:00:00Z'),
+          withdrawnAt: new Date(cutoffs.consent.getTime() - day),
+        },
+      });
+      const withdrawnRecent = await makeRequest({
+        status: 'WITHDRAWN',
+        consent: {
+          at: at('2023-01-01T00:00:00Z'),
+          withdrawnAt: new Date(cutoffs.consent.getTime() + day),
+        },
+      });
+      const rightEnded = await ContactRight.create({
+        tenantId: new Types.ObjectId(),
+        businessId: new Types.ObjectId(),
+        leadId: new Types.ObjectId(),
+        source: 'INBOUND',
+        grantedAt: at('2023-01-01T00:00:00Z'),
+        expiresAt: at('2023-12-01T00:00:00Z'),
+        cooldownUntil: at('2024-01-01T00:00:00Z'),
+      });
+      const rightEndedLongAgo = await makeRequest({
+        status: 'CONSENTED',
+        rightId: rightEnded._id,
+        consent: { at: at('2023-01-01T00:00:00Z') },
+      });
+      const rightStillRunning = await ContactRight.create({
+        tenantId: new Types.ObjectId(),
+        businessId: new Types.ObjectId(),
+        leadId: new Types.ObjectId(),
+        source: 'INBOUND',
+        grantedAt: at('2023-01-01T00:00:00Z'),
+        expiresAt: at('2025-06-01T00:00:00Z'),
+        cooldownUntil: at('2025-07-01T00:00:00Z'),
+      });
+      const consentedRecentEnd = await makeRequest({
+        status: 'CONSENTED',
+        rightId: rightStillRunning._id,
+        consent: { at: at('2023-01-01T00:00:00Z') },
+      });
+      const scrubbed = await makeRequest({
+        status: 'WITHDRAWN',
+        erasedAt: at('2026-06-01T00:00:00Z'),
+        consent: { at: at('2022-01-01T00:00:00Z'), withdrawnAt: at('2022-06-01T00:00:00Z') },
+      });
+      const found = (await findExpiredConsentRequests(NOW, RETENTION_DEFAULTS)).map(String).sort();
+      expect(found).toEqual([withdrawnOld._id, rightEndedLongAgo._id].map(String).sort());
+      const counts = await applyRetention(NOW, RETENTION_DEFAULTS, storage());
+      expect(counts.consentRequests).toBe(2);
+      expect(await OwnerRequest.exists({ _id: withdrawnOld._id })).toBeNull();
+      expect(await OwnerRequest.exists({ _id: rightEndedLongAgo._id })).toBeNull();
+      for (const kept of [withdrawnRecent, consentedRecentEnd, scrubbed])
+        expect(await OwnerRequest.exists({ _id: kept._id })).not.toBeNull();
+      expect(await ContactRight.countDocuments({})).toBe(2);
+    });
+
+    it('leads: last activity is the latest of the lead, its campaign and its newest event', async () => {
+      const before = new Date(cutoffs.lead.getTime() - day);
+      const after = new Date(cutoffs.lead.getTime() + day);
+      const idle = await makeLead(before);
+      const recent = await makeLead(after);
+      const campaignActive = await makeLead(before);
+      await makeCampaign(campaignActive.lead, campaignActive.tenantId, after);
+      const campaignIdle = await makeLead(before);
+      await makeCampaign(campaignIdle.lead, campaignIdle.tenantId, before);
+      const eventActive = await makeLead(before);
+      await AnalyticsEvent.create({
+        tenantId: eventActive.tenantId,
+        leadId: eventActive.lead._id,
+        eventType: 'pageview',
+        timestamp: after,
+      });
+      const demo = await makeLead(before, ['demo-seed']);
+      const shell = await makeLead(before, [LEAD_ERASED_TAG]);
+      expect((await findInactiveLeads(NOW, RETENTION_DEFAULTS)).map(String).sort()).toEqual(
+        [idle.lead._id, campaignIdle.lead._id].map(String).sort(),
+      );
+      const { calls, deleteStorage } = storage();
+      const counts = await applyRetention(NOW, RETENTION_DEFAULTS, { deleteStorage });
+      expect(counts).toMatchObject({ leads: 2, failed: 0, storageFailed: 0 });
+      for (const gone of [idle, campaignIdle]) {
+        expect(await Lead.exists({ _id: gone.lead._id })).toBeNull();
+        expect(await Audit.exists({ leadId: gone.lead._id })).toBeNull();
+      }
+      expect(await EmailCampaign.exists({ leadId: campaignIdle.lead._id })).toBeNull();
+      for (const kept of [recent, campaignActive, eventActive, demo, shell])
+        expect(await Lead.exists({ _id: kept.lead._id })).not.toBeNull();
+      expect(calls.flat().some((t) => t.bucket === 'assets')).toBe(true);
+    });
+
+    it('respects the batch limit and a second run is a no-op', async () => {
+      const before = new Date(cutoffs.lead.getTime() - day);
+      for (let i = 0; i < 3; i++) await makeLead(before);
+      for (let i = 0; i < 3; i++) await makeRequest();
+      const first = await applyRetention(NOW, RETENTION_DEFAULTS, { ...storage(), limit: 2 });
+      expect(first).toMatchObject({ leads: 2, unconfirmedRequests: 2 });
+      const second = await applyRetention(NOW, RETENTION_DEFAULTS, { ...storage(), limit: 2 });
+      expect(second).toMatchObject({ leads: 1, unconfirmedRequests: 1 });
+      const third = await applyRetention(NOW, RETENTION_DEFAULTS, storage());
+      expect(third).toEqual({
+        unconfirmedRequests: 0,
+        consentRequests: 0,
+        leads: 0,
+        failed: 0,
+        storageFailed: 0,
+      });
+    });
+
+    it('a failure on one record is reported and the run continues; a failed storage delete is counted', async () => {
+      const before = new Date(cutoffs.lead.getTime() - day);
+      await makeLead(before);
+      await makeLead(before);
+      const warnings: string[] = [];
+      const spy = vi.spyOn(Lead, 'findById').mockImplementationOnce(() => {
+        throw new Error('boom');
+      });
+      const counts = await applyRetention(NOW, RETENTION_DEFAULTS, {
+        deleteStorage: async (targets) => targets,
+        warn: (m) => warnings.push(m),
+      });
+      spy.mockRestore();
+      expect(counts.failed).toBe(1);
+      expect(counts.leads).toBe(1);
+      expect(counts.storageFailed).toBeGreaterThan(0);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).not.toMatch(/@/);
+      expect(await Lead.countDocuments({})).toBe(1);
+    });
+
+    it('builds the TTL indexes with the periods of the notice', async () => {
+      for (const model of [AnalyticsEvent, PlatformEmail, PrivacyRequest]) {
+        await model.createCollection().catch(() => undefined);
+        await model.createIndexes();
+      }
+      const ttl = async (
+        model: {
+          collection: { indexes(): Promise<{ name?: string; expireAfterSeconds?: number }[]> };
+        },
+        name: string,
+      ) => (await model.collection.indexes()).find((i) => i.name === name)?.expireAfterSeconds;
+      expect(await ttl(AnalyticsEvent, 'timestamp_1')).toBe(ANALYTICS_EVENT_TTL_SECONDS);
+      expect(ANALYTICS_EVENT_TTL_SECONDS).toBe(365 * 86_400);
+      expect(await ttl(PlatformEmail, 'createdAt_1')).toBe(PLATFORM_EMAIL_TTL_SECONDS);
+      expect(PLATFORM_EMAIL_TTL_SECONDS).toBe(90 * 86_400);
+      expect(await ttl(PrivacyRequest, 'createdAt_1')).toBe(PRIVACY_REQUEST_TTL_SECONDS);
+      expect(PRIVACY_REQUEST_TTL_SECONDS).toBe(3 * 365 * 86_400);
+    });
+
+    it('2026-12-19-retention-ttl-indexes converts a plain timestamp_1 index and can run twice', async () => {
+      const entry = MIGRATIONS.find((m) => m.id === '2026-12-19-retention-ttl-indexes');
+      expect(entry).toBeDefined();
+      await AnalyticsEvent.collection.dropIndexes();
+      await AnalyticsEvent.collection.createIndex({ timestamp: 1 });
+      const note = await entry!.up();
+      expect(note).toContain('dropped the plain analyticsevents.timestamp_1');
+      const built = (await AnalyticsEvent.collection.indexes()).find(
+        (i) => i.name === 'timestamp_1',
+      );
+      expect(built?.expireAfterSeconds).toBe(ANALYTICS_EVENT_TTL_SECONDS);
+      expect(await entry!.up()).not.toContain('dropped');
+    }, 30_000);
+  });
+
   describe('schema migrations (REV-276)', () => {
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-migrations-test' });
@@ -10349,14 +10692,13 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(await names()).toContain('createdAt_-1__id_-1');
     }, 30_000);
 
-    // REV-285 PR B: the 20 indexes no query reads (the previous release stopped declaring them)
+    // REV-285 PR B: the 19 indexes no query reads (the previous release stopped declaring them)
     const OLD_INDEXES: [string, Record<string, 1 | -1>][] = [
       ['analyticsevents', { leadId: 1 }],
       ['analyticsevents', { campaignId: 1 }],
       ['analyticsevents', { mvpProjectId: 1 }],
       ['analyticsevents', { trackingToken: 1 }],
       ['analyticsevents', { eventType: 1 }],
-      ['analyticsevents', { timestamp: 1 }],
       ['analyticsevents', { trackingToken: 1, eventType: 1 }],
       ['analyticsevents', { leadId: 1, timestamp: -1 }],
       ['leads', { niche: 1 }],
@@ -10387,7 +10729,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       }
     };
 
-    it('2026-12-15-drop-unread-indexes drops the 20 unread indexes, keeps every declared one and reports no drift', async () => {
+    it('2026-12-15-drop-unread-indexes drops the 19 unread indexes, keeps every declared one and reports no drift', async () => {
       await buildDeclared();
       for (const [collection, key] of OLD_INDEXES) {
         await mongoose.connection.collection(collection).createIndex(key);
@@ -10401,7 +10743,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       for (const drift of await readIndexDrift()) {
         expect(drift).toEqual({ collection: drift.collection, extra: [], missing: [] });
       }
-      expect(note).toContain('dropped 20');
+      expect(note).toContain('dropped 19');
       expect(note).toContain('indexes match the models');
       expect(note).not.toContain('\n');
       expect(note.length).toBeLessThanOrEqual(1500);
@@ -10409,7 +10751,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
 
       const again = await dropEntry().up();
       expect(again).toContain('dropped 0');
-      expect(again).toContain('already absent 20');
+      expect(again).toContain('already absent 19');
       expect(again).toContain('indexes match the models');
     }, 60_000);
 
@@ -10420,7 +10762,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       }
       const note = await dropEntry().up();
       expect(note).toContain('dropped 0');
-      expect(note).toContain('already absent 20');
+      expect(note).toContain('already absent 19');
       expect(note).toContain('missing:');
       await buildDeclared();
     }, 60_000);
@@ -10432,7 +10774,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         dropUnreadIndexes({ leads: ['niche_1', 'tenantId_1_status_1'] }),
       ).rejects.toThrow(/leads\.tenantId_1_status_1/);
       expect(await indexNames('leads')).toContain('tenantId_1_status_1');
-      expect(Object.values(UNREAD_INDEXES).flat()).toHaveLength(20);
+      expect(Object.values(UNREAD_INDEXES).flat()).toHaveLength(19);
     }, 60_000);
   });
   // REV-180: every index the models declare is either the winning plan of a query the code runs, or listed with the reason it is not
@@ -11163,6 +11505,24 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       reason: string;
       probe?: Omit<Plan, 'index'>;
     }[] = [
+      {
+        collection: 'analyticsevents',
+        index: 'timestamp_1',
+        reason:
+          'TTL index (REV-294, expireAfterSeconds 365 days): MongoDB reads it to delete expired events; the retention sweep also range-scans it once per run for the leads with a recent event; proven by "builds the TTL indexes with the periods of the notice"',
+      },
+      {
+        collection: 'platformemails',
+        index: 'createdAt_1',
+        reason:
+          'TTL index (REV-294, expireAfterSeconds 90 days): MongoDB reads it to delete expired messages, no query does; proven by "builds the TTL indexes with the periods of the notice"',
+      },
+      {
+        collection: 'privacyrequests',
+        index: 'createdAt_1',
+        reason:
+          'TTL index (REV-294, expireAfterSeconds 3 years): MongoDB reads it to delete expired records, no query does (the admin lists none); proven by "builds the TTL indexes with the periods of the notice"',
+      },
       {
         collection: 'leads',
         index: 'tenantId_1_businessId_1',

@@ -5,6 +5,7 @@ import {
   type EmailDeliveryMode,
   type PlatformEmailKind,
 } from '@revamp/shared-types';
+import { PLATFORM_EMAIL_TTL_SECONDS } from '../retention-periods.js';
 
 /**
  * REV-255: the platform outbox. Mail the platform itself would send (today the owner's address confirmation) is rendered
@@ -41,6 +42,8 @@ const PlatformEmailSchema = new Schema<IPlatformEmailDocument>(
 // The admin outbox, newest first: the list sorts on createdAt then _id (a stable page order), so the index has both keys
 // and no SORT stage is needed (REV-285)
 PlatformEmailSchema.index({ createdAt: -1, _id: -1 });
+// REV-294: a message is deleted 90 days after it was written (Privacy Notice section 5): it holds an address and a token link
+PlatformEmailSchema.index({ createdAt: 1 }, { expireAfterSeconds: PLATFORM_EMAIL_TTL_SECONDS });
 
 export const PlatformEmail: Model<IPlatformEmailDocument> =
   (mongoose.models.PlatformEmail as Model<IPlatformEmailDocument>) ||

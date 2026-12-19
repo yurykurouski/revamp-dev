@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import { SchemaMigration } from './models/schema-migration.js';
+import { AnalyticsEvent } from './models/AnalyticsEvent.model.js';
 import { PlatformEmail } from './models/PlatformEmail.model.js';
+import { PrivacyRequest } from './models/PrivacyRequest.model.js';
 import { declaredIndexNames, readIndexDrift } from './index-drift.js';
 
 /**
@@ -27,7 +29,8 @@ export interface MigrationRunResult {
 /**
  * REV-285: indexes no query reads (the release before stopped declaring them), by collection. Only a registry
  * migration drops them, never a model change: Mongoose's autoIndex never drops, and the old release still serves
- * while the new one migrates.
+ * while the new one migrates. `analyticsevents.timestamp_1` is not listed any more: REV-294 declares it again as the TTL
+ * index of the 365-day retention, and a registry migration (`2026-12-19-retention-ttl-indexes`) rebuilds a plain one.
  */
 export const UNREAD_INDEXES: Record<string, string[]> = {
   analyticsevents: [
@@ -36,7 +39,6 @@ export const UNREAD_INDEXES: Record<string, string[]> = {
     'mvpProjectId_1',
     'trackingToken_1',
     'eventType_1',
-    'timestamp_1',
     'trackingToken_1_eventType_1',
     'leadId_1_timestamp_-1',
   ],
@@ -138,10 +140,40 @@ export const MIGRATIONS: Migration[] = [
   {
     id: '2026-12-15-drop-unread-indexes',
     description:
-      'Drop the 20 indexes no query reads, which the previous release stopped declaring, and report drift from the models (REV-285)',
+      'Drop the 19 indexes no query reads, which the previous release stopped declaring, and report drift from the models (REV-285)',
     up: () => dropUnreadIndexes(),
   },
+  {
+    id: '2026-12-19-retention-ttl-indexes',
+    description:
+      'Build the TTL indexes of the Privacy Notice periods: analytics events 365 days, platform emails 90 days, privacy requests 3 years (REV-294)',
+    up: () => buildRetentionTtlIndexes(),
+  },
 ];
+
+/**
+ * REV-294: builds the three TTL indexes. The first deletes, within about a minute, every event and email already past its
+ * period. An old `timestamp_1` that is not a TTL index (the plain index of earlier releases, when a database still has
+ * it) is dropped first: the same key with other options is an IndexOptionsConflict. Idempotent.
+ */
+async function buildRetentionTtlIndexes(): Promise<string> {
+  const notes: string[] = [];
+  try {
+    const plain = (await AnalyticsEvent.collection.indexes()).find(
+      (index) => index.name === 'timestamp_1' && index.expireAfterSeconds === undefined,
+    );
+    if (plain) {
+      await AnalyticsEvent.collection.dropIndex('timestamp_1');
+      notes.push('dropped the plain analyticsevents.timestamp_1');
+    }
+  } catch (error) {
+    // 26 NamespaceNotFound: no collection yet, createIndexes below makes it
+    if (errorCode(error) !== 26) throw error;
+  }
+  for (const model of [AnalyticsEvent, PlatformEmail, PrivacyRequest]) await model.createIndexes();
+  notes.push('TTL indexes checked for analyticsevents, platformemails, privacyrequests');
+  return notes.join('; ');
+}
 
 const isDuplicateKey = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;

@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
-import { loadFileSecrets } from '@revamp/db';
+import { RETENTION_DEFAULTS, RETENTION_MINIMUMS, loadFileSecrets } from '@revamp/db';
 import { DEFAULT_CONTACT_COOLDOWN_DAYS, DEFAULT_CONTACT_RIGHT_DAYS } from '@revamp/shared-types';
 import {
   inboundPlacementSettings,
@@ -104,6 +104,27 @@ export const EnvSchema = z.object({
   // Pre-assessment of each new candidate's home page: one plain fetch per site (REV-98)
   DISCOVERY_ASSESS_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(8000),
   DISCOVERY_ASSESS_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(6),
+  // REV-294: the retention periods the daily sweep applies (Privacy Notice section 5). The minimums keep a typo from erasing
+  // live data. The 365-day analytics events, the 90-day platform emails and the 3-year privacy requests are TTL indexes
+  // (`@revamp/db` `retention-periods.ts`), not settings: an index cannot read the environment.
+  RETENTION_UNCONFIRMED_REQUEST_DAYS: z.coerce
+    .number()
+    .int()
+    .min(RETENTION_MINIMUMS.unconfirmedRequestDays)
+    .max(365)
+    .default(RETENTION_DEFAULTS.unconfirmedRequestDays),
+  RETENTION_CONSENT_YEARS: z.coerce
+    .number()
+    .int()
+    .min(RETENTION_MINIMUMS.consentYears)
+    .max(10)
+    .default(RETENTION_DEFAULTS.consentYears),
+  RETENTION_LEAD_INACTIVE_MONTHS: z.coerce
+    .number()
+    .int()
+    .min(RETENTION_MINIMUMS.leadInactiveMonths)
+    .max(120)
+    .default(RETENTION_DEFAULTS.leadInactiveMonths),
 });
 
 export const env = EnvSchema.parse(process.env);
@@ -117,3 +138,10 @@ export const inboundPlacement = inboundPlacementSettings({
   hoursUtc: scanSettings.releaseHoursUtc,
   minLeadMinutes: scanSettings.releaseMinLeadMinutes,
 });
+
+/** REV-294: the periods of the daily retention sweep, from the settings above */
+export const retentionSettings = {
+  unconfirmedRequestDays: env.RETENTION_UNCONFIRMED_REQUEST_DAYS,
+  consentYears: env.RETENTION_CONSENT_YEARS,
+  leadInactiveMonths: env.RETENTION_LEAD_INACTIVE_MONTHS,
+};
