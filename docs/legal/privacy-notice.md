@@ -1,6 +1,6 @@
 # Revamp Privacy Notice
 
-**Version 1.2**. **Effective 2026-12-19**.
+**Version 1.3**. **Effective 2026-12-19**.
 
 **This is a draft written for a diploma project. It is not legal advice and has not been reviewed by a lawyer. A lawyer must review it before any real launch.**
 
@@ -69,7 +69,7 @@ We share data only as needed to run the service.
 | Payment and ledger records | 5 years from the end of the financial year |
 | Owner prototype page | Until the owner withdraws consent or the request expires without consent |
 | Server logs | 72 hours in the monitoring log store, and up to 5 rolling files of 20 MB per container on the server |
-| Backups | Daily, the newest 7 copies are kept |
+| Backups | Daily, the newest 7 copies are kept on the same server and then overwritten. Data erased or opted out after a backup is erased again when a backup is restored. No copy is kept elsewhere. |
 
 The periods for leads, tracking events, owner requests, confirmation emails, consent records and records of requests are applied automatically: the database deletes tracking events, confirmation emails and records of requests when their period ends, and a daily job deletes leads, owner requests and consent records that have outlived theirs. Records that a payment, a right in force or an opt-out still needs are kept as described in the table.
 
@@ -102,4 +102,5 @@ We publish changes on this page and change the version and the effective date. E
 |---|---|---|
 | 1.0 | 2026-12-19 | First version |
 | 1.1 | 2026-12-19 | The hash of an email recipient's IP address is a keyed hash (HMAC-SHA-256) with a server secret instead of SHA-256 with a salt |
-| 1.2 | 2026-12-19 | The retention periods of leads, tracking events, owner requests, consent records and requests are applied automatically; new rows for confirmation emails (90 days) and records of requests about personal data (3 years) |
+| 1.2 | 2026-12-19 | Backups: kept 7 days on the same server and then overwritten, with no copy elsewhere; erasures and opt-outs are applied again after a restore |
+| 1.3 | 2026-12-19 | The retention periods of leads, tracking events, owner requests, consent records and requests are applied automatically; new rows for confirmation emails (90 days) and records of requests about personal data (3 years) |

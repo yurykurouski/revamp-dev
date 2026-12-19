@@ -167,8 +167,12 @@ import {
   anonymiseUser,
   eraseLead,
   eraseOwnerRequest,
+  ReapplyFileError,
+  applyReapplyFile,
   eraseSubject,
+  exportReapplyFile,
   exportSubject,
+  parseReapplyFile,
   lookupSubject,
   normaliseSubject,
   privacySubjectHash,
@@ -9810,6 +9814,183 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           anonymised: {},
           storage: [],
         });
+      });
+    });
+
+    describe('re-apply after a restore (REV-299)', () => {
+      // A "backup" is every collection read raw; a "restore" drops the database and puts it back
+      const dump = async () => {
+        const out: Record<string, Record<string, unknown>[]> = {};
+        for (const collection of await mongoose.connection.db!.collections())
+          out[collection.collectionName] = await collection.find().toArray();
+        return out;
+      };
+      const restore = async (backup: Record<string, Record<string, unknown>[]>) => {
+        await mongoose.connection.db!.dropDatabase();
+        for (const [name, docs] of Object.entries(backup))
+          if (docs.length > 0)
+            await mongoose.connection.db!.collection(name).insertMany(docs as never);
+      };
+      const world = async () => {
+        const tenant = new Types.ObjectId();
+        const gone = await makeLead(tenant, {
+          email: 'jane@smile.example',
+          domain: 'smile.example',
+        });
+        const stays = await makeLead(tenant, {
+          email: 'other@else.example',
+          domain: 'else.example',
+        });
+        const owner = await makeOwnerRequest('jane@smile.example');
+        const business = await Business.create({
+          domain: 'optout.example',
+          originalUrl: 'https://optout.example',
+          businessName: 'Opt Out Ltd',
+        });
+        return { gone, stays, owner, business };
+      };
+
+      it('erases again what was erased after the backup, re-inserts suppressions and opt-outs, and a second run changes nothing', async () => {
+        const { gone, stays, owner, business } = await world();
+        const backupTime = new Date(Date.now() - 1000);
+        const backup = await dump();
+
+        // After the backup: an erasure, a suppression, an opt-out and a lead the backup never had
+        const store = storage();
+        await eraseSubject({ kind: 'email', value: 'jane@smile.example' }, ctx, {
+          deleteStorage: store.deleteStorage,
+        });
+        const optedOutAt = new Date(Date.now() + 5);
+        await Business.updateOne({ _id: business._id }, { $set: { optedOutAt } });
+        await SuppressedAddress.create({ hash: hashAddress('late@optout.example') });
+        const newer = await makeLead(new Types.ObjectId(), {
+          email: 'new@after.example',
+          domain: 'after.example',
+        });
+        await Business.updateOne({ _id: business._id }, { $set: { optedOutAt } });
+
+        const file = await exportReapplyFile(backupTime);
+        expect(file.erasures).toHaveLength(1);
+        expect(file.suppressedHashes).toEqual([hashAddress('late@optout.example')]);
+        expect(file.optOuts).toEqual([
+          { businessId: String(business._id), optedOutAt: optedOutAt.toISOString() },
+        ]);
+        // ids, hashes and times only
+        expect(JSON.stringify(file)).not.toMatch(/jane|smile|optout\.example|late@/i);
+
+        await restore(backup);
+        expect(await Lead.countDocuments({ _id: gone.lead._id })).toBe(1);
+        expect(await Audit.countDocuments({ leadId: gone.lead._id })).toBe(1);
+        expect(await OwnerRequest.countDocuments({ _id: owner.request._id })).toBe(1);
+        expect(await PrivacyRequest.countDocuments()).toBe(0);
+        expect(await Lead.countDocuments({ _id: newer.lead._id })).toBe(0);
+
+        const again = storage();
+        const report = await applyReapplyFile(parseReapplyFile(JSON.parse(JSON.stringify(file))), {
+          deleteStorage: again.deleteStorage,
+        });
+        expect(await Lead.countDocuments({ _id: gone.lead._id })).toBe(0);
+        expect(await Audit.countDocuments({ leadId: gone.lead._id })).toBe(0);
+        expect(await MvpProject.countDocuments({ leadId: gone.lead._id })).toBe(0);
+        expect(await EmailCampaign.countDocuments({ leadId: gone.lead._id })).toBe(0);
+        expect(await AnalyticsEvent.countDocuments({ leadId: gone.lead._id })).toBe(0);
+        expect(await OwnerRequest.countDocuments({ _id: owner.request._id })).toBe(0);
+        expect(await PlatformEmail.countDocuments({})).toBe(0);
+        expect(await Lead.countDocuments({ _id: stays.lead._id })).toBe(1);
+        expect(
+          await SuppressedAddress.countDocuments({ hash: hashAddress('late@optout.example') }),
+        ).toBe(1);
+        expect((await Business.findById(business._id).lean())!.optedOutAt).toEqual(optedOutAt);
+        expect(report.changed['leads']).toBe(1);
+        expect(report.suppressionsAdded).toBe(1);
+        expect(report.optOutsFlagged).toBe(1);
+        // The stored objects the restored records point at are deleted again
+        expect(again.calls[0]).toContainEqual({
+          bucket: 'assets',
+          prefix: `screenshots/${gone.lead._id}/`,
+        });
+        expect(report.storageFailed).toEqual([]);
+
+        const second = await applyReapplyFile(file, { deleteStorage: again.deleteStorage });
+        expect(second).toEqual({
+          changed: {},
+          suppressionsAdded: 0,
+          optOutsFlagged: 0,
+          storageFailed: [],
+        });
+        expect(again.calls).toHaveLength(1);
+      });
+
+      it('reports the objects the storage delete could not remove, and an empty window exports nothing', async () => {
+        const { gone } = await world();
+        const backupTime = new Date(Date.now() - 1000);
+        const backup = await dump();
+        await eraseSubject({ kind: 'email', value: 'jane@smile.example' }, ctx, {
+          deleteStorage: storage().deleteStorage,
+        });
+        const file = await exportReapplyFile(backupTime);
+        await restore(backup);
+        const prefix = `screenshots/${gone.lead._id}/`;
+        const report = await applyReapplyFile(file, {
+          deleteStorage: storage(new Set([prefix])).deleteStorage,
+        });
+        expect(report.storageFailed).toEqual([{ bucket: 'assets', prefix }]);
+
+        const empty = await exportReapplyFile(new Date(Date.now() + 60_000));
+        expect(empty).toMatchObject({ erasures: [], suppressedHashes: [], optOuts: [] });
+      });
+
+      it('does not flag a business that already has an opt-out, and rejects a malformed file before applying anything', async () => {
+        const business = await Business.create({
+          domain: 'kept.example',
+          originalUrl: 'https://kept.example',
+          businessName: 'Kept',
+          optedOutAt: at('2026-12-01T00:00:00Z'),
+        });
+        const report = await applyReapplyFile(
+          {
+            version: 1,
+            since: '2026-12-10T00:00:00.000Z',
+            exportedAt: '2026-12-16T00:00:00.000Z',
+            erasures: [],
+            suppressedHashes: [],
+            optOuts: [{ businessId: String(business._id), optedOutAt: '2026-12-15T00:00:00.000Z' }],
+          },
+          { deleteStorage: storage().deleteStorage },
+        );
+        expect(report.optOutsFlagged).toBe(0);
+        expect((await Business.findById(business._id).lean())!.optedOutAt).toEqual(
+          at('2026-12-01T00:00:00Z'),
+        );
+
+        const base = {
+          version: 1,
+          since: '2026-12-10T00:00:00.000Z',
+          exportedAt: '2026-12-16T00:00:00.000Z',
+          erasures: [],
+          suppressedHashes: [],
+          optOuts: [],
+        };
+        for (const bad of [
+          null,
+          { ...base, version: 2 },
+          { ...base, since: 'yesterday' },
+          { ...base, suppressedHashes: ['not-a-hash'] },
+          { ...base, optOuts: [{ businessId: 'x', optedOutAt: base.since }] },
+          {
+            ...base,
+            erasures: [
+              {
+                requestId: String(new Types.ObjectId()),
+                createdAt: base.since,
+                erased: [{ collectionName: 'leads', mode: 'deleted', ids: ['zz'] }],
+              },
+            ],
+          },
+        ])
+          expect(() => parseReapplyFile(bad)).toThrow(ReapplyFileError);
+        expect(parseReapplyFile(base)).toEqual(base);
+        await expect(exportReapplyFile(new Date('nope'))).rejects.toThrow(ReapplyFileError);
       });
     });
 
