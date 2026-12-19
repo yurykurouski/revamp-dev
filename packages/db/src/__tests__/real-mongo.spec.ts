@@ -608,6 +608,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         ]),
       ).toEqual([1, 3, 3]);
       expect(report.users).toEqual({ inserted: 3, kept: 0 });
+      // REV-298: the review lead's owner consent, through the model's validators, linked to the right
+      expect(report.ownerRequests).toEqual({ inserted: 1, kept: 0 });
+      const consented = await OwnerRequest.findOne({ status: 'CONSENTED' }).lean();
+      expect(consented?.consent?.textVersion).toBe('v3');
+      expect(await ContactRight.countDocuments({ ownerRequestId: consented?._id })).toBe(1);
       // REV-208: every demo lead has its business, and the unique {tenant, business} index accepted all of them
       expect(await Business.countDocuments()).toBe(ds.leads.length);
       expect(

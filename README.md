@@ -255,7 +255,7 @@ Generated MVPs are served from the `revamp-demos` bucket, not the API, so the pa
 
 ### Demo data and database export
 
-`npm run db:seed` loads a fixed demo dataset for demos and grading, so a fresh clone has data on every dashboard screen without running audits or calling a model. It is test data that lives in a script (`packages/db/src/seed/demo-dataset.ts`); the app itself never makes data up (REV-45).
+`npm run db:seed` loads a fixed demo dataset for demos and grading, so a fresh clone has data on every dashboard screen without running audits or calling a model. It is test data that lives in a script (`packages/db/src/seed/demo-dataset.ts`); the app itself never makes data up (REV-45). The demo lead awaiting approval (Demo Fitness Club, Poland) carries an owner consent in the seed, so Approve is enabled for it under the Polish rule (REV-298); an older seeded database gets it after `npm run db:seed -- --reset`.
 
 | Lead | Status | What it shows |
 |---|---|---|
