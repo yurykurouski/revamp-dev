@@ -23,6 +23,7 @@ describe('queue declarations (REV-70)', () => {
     await import('../email.queue.js');
     await import('../lot-reservation.queue.js');
     await import('../owner-preview.queue.js');
+    await import('../retention.queue.js');
     expect(queues.map((q) => q.name).sort()).toEqual(
       [
         QUEUE_NAMES.AI_GENERATION,
@@ -31,6 +32,7 @@ describe('queue declarations (REV-70)', () => {
         QUEUE_NAMES.EMAIL_DISPATCH,
         QUEUE_NAMES.LOT_RESERVATION,
         QUEUE_NAMES.OWNER_PREVIEW,
+        QUEUE_NAMES.RETENTION,
       ].sort(),
     );
     for (const { name, opts } of queues) {

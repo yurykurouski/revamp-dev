@@ -127,3 +127,40 @@ describe('.env.example (REV-293)', () => {
     expect(issues).toBe('');
   });
 });
+
+describe('worker env schema: retention periods (REV-294)', () => {
+  it('defaults to the periods of the Privacy Notice', () => {
+    const env = EnvSchema.parse({});
+    expect(env.RETENTION_UNCONFIRMED_REQUEST_DAYS).toBe(30);
+    expect(env.RETENTION_CONSENT_YEARS).toBe(3);
+    expect(env.RETENTION_LEAD_INACTIVE_MONTHS).toBe(24);
+  });
+
+  it('coerces a value and accepts the minimum', () => {
+    const env = EnvSchema.parse({
+      RETENTION_UNCONFIRMED_REQUEST_DAYS: '7',
+      RETENTION_CONSENT_YEARS: '1',
+      RETENTION_LEAD_INACTIVE_MONTHS: '6',
+    });
+    expect([
+      env.RETENTION_UNCONFIRMED_REQUEST_DAYS,
+      env.RETENTION_CONSENT_YEARS,
+      env.RETENTION_LEAD_INACTIVE_MONTHS,
+    ]).toEqual([7, 1, 6]);
+  });
+
+  it('rejects a value under the minimum, over the maximum or not a whole number, so a typo cannot erase live data', () => {
+    for (const bad of [
+      { RETENTION_UNCONFIRMED_REQUEST_DAYS: '6' },
+      { RETENTION_UNCONFIRMED_REQUEST_DAYS: '0' },
+      { RETENTION_UNCONFIRMED_REQUEST_DAYS: '366' },
+      { RETENTION_CONSENT_YEARS: '0' },
+      { RETENTION_CONSENT_YEARS: '11' },
+      { RETENTION_LEAD_INACTIVE_MONTHS: '5' },
+      { RETENTION_LEAD_INACTIVE_MONTHS: '121' },
+      { RETENTION_LEAD_INACTIVE_MONTHS: '2.5' },
+      { RETENTION_LEAD_INACTIVE_MONTHS: 'soon' },
+    ])
+      expect(() => EnvSchema.parse(bad)).toThrow();
+  });
+});

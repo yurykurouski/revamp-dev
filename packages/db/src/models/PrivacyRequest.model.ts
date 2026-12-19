@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
+import { PRIVACY_REQUEST_TTL_SECONDS } from '../retention-periods.js';
 import {
   PRIVACY_COLLECTIONS,
   PRIVACY_REQUEST_KINDS,
@@ -99,6 +100,9 @@ const PrivacyRequestSchema = new Schema<IPrivacyRequestDocument>(
   },
   { timestamps: true },
 );
+
+// REV-294: a record is deleted 3 years after it was written (Privacy Notice section 5)
+PrivacyRequestSchema.index({ createdAt: 1 }, { expireAfterSeconds: PRIVACY_REQUEST_TTL_SECONDS });
 
 export const PrivacyRequest: Model<IPrivacyRequestDocument> =
   (mongoose.models.PrivacyRequest as Model<IPrivacyRequestDocument>) ||

@@ -22,6 +22,7 @@ export * from './models/PrivacyRequest.model.js';
 export * from './models/schema-migration.js';
 export * from './index-drift.js';
 export * from './migrations.js';
+export * from './retention-periods.js';
 
 export * from './password.js';
 export * from './address-hash.js';

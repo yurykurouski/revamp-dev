@@ -1,5 +1,6 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import { IAnalyticsEvent, AnalyticsEventType } from '@revamp/shared-types';
+import { ANALYTICS_EVENT_TTL_SECONDS } from '../retention-periods.js';
 
 export interface IAnalyticsEventDocument
   extends
@@ -94,7 +95,10 @@ const AnalyticsEventSchema = new Schema<IAnalyticsEventDocument>(
 );
 
 // REV-285: events are only written, so only `tenantId` (the tenant migration's count) is indexed; a screen that reads
-// events adds the compound it needs
+// events adds the compound it needs.
+// REV-294: a TTL index deletes an event 365 days after its `timestamp` (Privacy Notice section 5); only a registry migration
+// builds it on an existing database (`2026-12-19-retention-ttl-indexes`)
+AnalyticsEventSchema.index({ timestamp: 1 }, { expireAfterSeconds: ANALYTICS_EVENT_TTL_SECONDS });
 
 export const AnalyticsEvent: Model<IAnalyticsEventDocument> =
   mongoose.models['AnalyticsEvent'] ||
