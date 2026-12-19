@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  */
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -15,6 +15,9 @@ import { getTheme } from '../../theme/theme.js';
 import type { ILeadItem } from '../../api/client.js';
 import { LeadsDataGrid, LEADS_GRID_WIDTHS, LEADS_GRID_BUSINESS_LAYOUT } from '../LeadsDataGrid.js';
 import { RAIL_WIDTH } from '../IconRail.js';
+import { apiClient } from '../../api/client.js';
+import { ROUTES } from '../../routes/paths.js';
+import { useMountHarness } from './renderHelpers.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -194,5 +197,97 @@ describe('LeadsDataGrid short labels (REV-290)', () => {
     );
     expect(retry, 'short Retry button').toBeDefined();
     expect(retry!.getAttribute('aria-label')).toBe(ru.auditFailure.retry);
+  });
+});
+
+describe('LeadsDataGrid opening a lead (REV-69)', () => {
+  const h = useMountHarness();
+
+  const leads: ILeadItem[] = [
+    lead('a', { status: 'NEEDS_APPROVAL', city: 'Warsaw', totalScore: 40 }),
+    lead('b', { status: 'SENT', previewUrl: 'about:blank#mvp-b' }),
+    lead('c', { status: 'AUDIT_FAILED', auditError: 'boom' }),
+    lead('d', { status: 'QUEUED' }),
+  ];
+  const grid = (items = leads) => React.createElement(LeadsDataGrid, { leads: items });
+  const rows = () => [...document.body.querySelectorAll<HTMLElement>('[role="row"][data-id]')];
+  const row = (id: string) => rows().find((r) => r.getAttribute('data-id') === id)!;
+  const cell = (id: string, field: string) =>
+    row(id).querySelector<HTMLElement>(`[role="gridcell"][data-field="${field}"]`)!;
+
+  it('draws one row per lead with its business, domain and status label', async () => {
+    await h.mount(grid());
+    expect(rows().map((r) => r.getAttribute('data-id'))).toEqual(['a', 'b', 'c', 'd']);
+    for (const l of leads) {
+      expect(cell(l.id, 'businessName').textContent).toContain(l.businessName);
+      expect(cell(l.id, 'businessName').textContent).toContain(l.domain);
+      expect(cell(l.id, 'status').textContent).toBe(en.grid.short.statuses[l.status]);
+    }
+  });
+
+  it('draws no row for no leads', async () => {
+    await h.mount(grid([]));
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('a click on a row opens /leads/<id> and remembers the page it was opened from', async () => {
+    await h.mount(grid(), { path: ROUTES.leads });
+    expect(h.leadRoute()).toBeNull();
+    await h.click(cell('b', 'city'));
+    expect(h.leadRoute()).toBe(`b|${ROUTES.leads}`);
+  });
+
+  it('the business name is a link to the lead and opens it once', async () => {
+    await h.mount(grid(), { path: ROUTES.leads });
+    const name = [...cell('d', 'businessName').querySelectorAll('a')].find(
+      (a) => a.textContent === 'Clinic d',
+    )!;
+    expect(name.getAttribute('href')).toBe('/leads/d');
+    await h.click(name);
+    expect(h.leadRoute()).toBe(`d|${ROUTES.leads}`);
+  });
+
+  it('HITL Review in the Actions column opens the lead awaiting review', async () => {
+    await h.mount(grid(), { path: ROUTES.leads });
+    const review = cell('a', 'actions').querySelector('button')!;
+    expect(review.textContent).toBe(en.grid.hitlReview);
+    await h.click(review);
+    expect(h.leadRoute()).toBe(`a|${ROUTES.leads}`);
+  });
+
+  it('only a lead awaiting review has the HITL Review button', async () => {
+    await h.mount(grid());
+    const reviewButtons = [...document.body.querySelectorAll('button')].filter(
+      (b) => b.textContent === en.grid.hitlReview,
+    );
+    expect(reviewButtons).toHaveLength(1);
+  });
+
+  it('the MVP demo and the website buttons are links that do not open the lead', async () => {
+    await h.mount(grid(), { path: ROUTES.leads });
+    const demo = cell('b', 'actions').querySelector('a')!;
+    expect(demo.textContent).toBe(en.grid.mvpDemo);
+    expect(demo.getAttribute('href')).toBe('about:blank#mvp-b');
+    const original = cell('d', 'businessName').querySelector('a[target="_blank"]')!;
+    expect(original.getAttribute('href')).toBe('https://d.example');
+    // A click on a link inside the row keeps its own action; the row's click does not open the lead
+    await act(async () => {
+      demo.addEventListener('click', (event) => event.preventDefault());
+      demo.click();
+    });
+    expect(h.leadRoute()).toBeNull();
+  });
+
+  it('Retry audit on a failed lead acts without opening the lead', async () => {
+    const retry = vi
+      .spyOn(apiClient, 'retryAudit')
+      .mockResolvedValue({ success: true, status: 'QUEUED' });
+    await h.mount(grid(), { path: ROUTES.leads });
+    const button = [...cell('c', 'actions').querySelectorAll('button')].find(
+      (b) => b.textContent === en.grid.short.retryAudit,
+    );
+    await h.click(button);
+    expect(retry).toHaveBeenCalledWith('c');
+    expect(h.leadRoute()).toBeNull();
   });
 });
