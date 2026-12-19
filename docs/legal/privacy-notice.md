@@ -1,6 +1,6 @@
 # Revamp Privacy Notice
 
-**Version 1.3**. **Effective 2026-12-19**.
+**Version 1.2**. **Effective 2026-12-19**.
 
 **This is a draft written for a diploma project. It is not legal advice and has not been reviewed by a lawyer. A lawyer must review it before any real launch.**
 
@@ -100,4 +100,4 @@ We publish changes on this page and change the version and the effective date. E
 |---|---|---|
 | 1.0 | 2026-12-19 | First version |
 | 1.1 | 2026-12-19 | The hash of an email recipient's IP address is a keyed hash (HMAC-SHA-256) with a server secret instead of SHA-256 with a salt |
-| 1.3 | 2026-12-19 | Backups: kept 7 days on the same server and then overwritten, with no copy elsewhere; erasures and opt-outs are applied again after a restore |
+| 1.2 | 2026-12-19 | Backups: kept 7 days on the same server and then overwritten, with no copy elsewhere; erasures and opt-outs are applied again after a restore |
