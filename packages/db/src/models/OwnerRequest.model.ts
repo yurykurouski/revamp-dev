@@ -57,6 +57,8 @@ export interface IOwnerRequestDocument extends Document {
   lotId?: Types.ObjectId;
   /** REV-257: the right the consent was linked to (the holder's) or that the inbound sale granted */
   rightId?: Types.ObjectId;
+  /** REV-295: an erasure request replaced the addresses by `erased:<hash>` and removed the prototype; the consent proof stays */
+  erasedAt?: Date;
   expiresAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -227,6 +229,7 @@ const OwnerRequestSchema = new Schema<IOwnerRequestDocument>(
     consent: { type: ConsentSchema },
     lotId: { type: Schema.Types.ObjectId, ref: 'Lot' },
     rightId: { type: Schema.Types.ObjectId, ref: 'ContactRight' },
+    erasedAt: { type: Date },
     expiresAt: { type: Date, required: true },
   },
   { timestamps: true },
