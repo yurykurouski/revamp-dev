@@ -19,9 +19,10 @@ async function main() {
     `[Backfill] ${redactMongoUri(env.MONGODB_URI)} — ${apply ? 'APPLY' : 'dry run (pass --apply to write)'}`,
   );
   const report = await backfillLeadCountries({ apply });
+  const { address: fromSite, domain: fromTld } = report.bySource;
   console.log(
     `[Backfill] Scanned ${report.scanned} lead(s) without a country: ${apply ? 'set' : 'would set'} ${report.updated} ` +
-      `(address ${report.bySource.address}, domain ${report.bySource.domain}), ${report.unknown} stay unknown`,
+      `(${fromSite} from the site, ${fromTld} from the domain), ${report.unknown} stay unknown`,
   );
   console.log(`[Backfill] By country: ${JSON.stringify(report.byCountry)}`);
 }

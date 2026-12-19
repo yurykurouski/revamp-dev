@@ -42,6 +42,7 @@ vi.mock('@revamp/db', async (importOriginal) => ({
 vi.mock('../../data/contact-rights.js', () => ({
   activeContactRight: vi.fn(),
   latestContactRight: vi.fn(),
+  ownerConsentOf: vi.fn().mockResolvedValue(null),
 }));
 vi.mock('../../services/sender.service.js', () => ({
   readSender: vi.fn(),
@@ -973,6 +974,60 @@ describe('API Routes Integration Tests (Supertest)', () => {
       expect(res.body.error.code).toBe('LEAD_NOT_AWAITING_APPROVAL');
       expect(addEmailDispatchJob).not.toHaveBeenCalled();
       expect(revertOutreachApproval).not.toHaveBeenCalled();
+    });
+
+    describe('the country rule for marketing email (REV-298)', () => {
+      const approveIn = async (countryCode: string | undefined, body: object = {}) => {
+        const leadId = new mongoose.Types.ObjectId().toString();
+        mockFindById({
+          _id: leadId,
+          status: 'NEEDS_APPROVAL',
+          contactEmail: 'owner@business.com',
+          businessId: 'biz-1',
+          countryCode,
+        });
+        mockApproval(leadId);
+        return request(app)
+          .post(`/api/v1/outreach/${leadId}/approve`)
+          .send({ ...approvedDraft, ...body });
+      };
+
+      it('answers 409 MARKETING_CONSENT_REQUIRED for a Polish lead and writes and queues nothing', async () => {
+        const res = await approveIn('PL', { recipientIsLegalPerson: true });
+        expect(res.status).toBe(409);
+        expect(res.body.error).toMatchObject({
+          code: 'MARKETING_CONSENT_REQUIRED',
+          details: { country: 'PL' },
+        });
+        expect(approveOutreachWithCampaign).not.toHaveBeenCalled();
+        expect(addEmailDispatchJob).not.toHaveBeenCalled();
+      });
+
+      it('answers 409 LEGAL_PERSON_CONFIRMATION_REQUIRED for a Lithuanian lead without the confirmation', async () => {
+        const res = await approveIn('LT');
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('LEGAL_PERSON_CONFIRMATION_REQUIRED');
+        expect(approveOutreachWithCampaign).not.toHaveBeenCalled();
+      });
+
+      it('rejects a confirmation that is not a boolean with 400', async () => {
+        const res = await approveIn('LT', { recipientIsLegalPerson: 'yes' });
+        expect(res.status).toBe(400);
+        expect(approveOutreachWithCampaign).not.toHaveBeenCalled();
+      });
+
+      it('approves a Lithuanian lead with the confirmation, storing it on the campaign', async () => {
+        const res = await approveIn('LT', { recipientIsLegalPerson: true });
+        expect(res.status).toBe(200);
+        expect(vi.mocked(approveOutreachWithCampaign).mock.calls[0]![1]).toMatchObject({
+          legalBasis: { rule: 'LEGAL_PERSON_ONLY', country: 'LT', recipientIsLegalPerson: true },
+        });
+      });
+
+      it('approves a lead of another country and one with no country', async () => {
+        expect((await approveIn('DE')).status).toBe(200);
+        expect((await approveIn(undefined)).status).toBe(200);
+      });
     });
 
     it('returns 404 when the lead does not exist', async () => {
