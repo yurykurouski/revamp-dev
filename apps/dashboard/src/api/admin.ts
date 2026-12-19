@@ -3,6 +3,9 @@ import type {
   ILot,
   IPlatformEmailView,
   IPlatformScan,
+  IPrivacyEraseResult,
+  IPrivacyExport,
+  IPrivacyLookup,
   ISimulationParams,
   ISimulationReport,
   LotStatus,
@@ -19,6 +22,10 @@ import {
   readPaged,
   type IPaged,
 } from './http.js';
+
+/** The body of a data-subject call: exactly one of the two */
+export type PrivacySubjectBody =
+  { email: string; domain?: never } | { domain: string; email?: never };
 
 /** The platform admin's calls (REV-238); the API answers 403 FORBIDDEN to anyone else */
 export const adminApi = {
@@ -99,6 +106,27 @@ export const adminApi = {
       },
     );
     return readPaged<Serialized<IPlatformEmailView>>(res, 'id', 'platform email');
+  },
+
+  /** REV-295: what holds an email address or a domain; `body` is exactly one of the two (`privacySubjectOf`) */
+  async privacyLookup(body: PrivacySubjectBody): Promise<IPrivacyLookup> {
+    return readDataOrThrow<IPrivacyLookup>(
+      await authFetch(`${API_BASE_URL}/admin/privacy/lookup`, jsonInit('POST', body)),
+    );
+  },
+
+  /** REV-295: the personal data of the subject, to be saved as a file */
+  async privacyExport(body: PrivacySubjectBody): Promise<IPrivacyExport> {
+    return readDataOrThrow<IPrivacyExport>(
+      await authFetch(`${API_BASE_URL}/admin/privacy/export`, jsonInit('POST', body)),
+    );
+  },
+
+  /** REV-295: `confirm` repeats the subject; the API answers 409 PRIVACY_ERASE_BLOCKED with `details.blockers` */
+  async privacyErase(body: PrivacySubjectBody & { confirm: string }): Promise<IPrivacyEraseResult> {
+    return readDataOrThrow<IPrivacyEraseResult>(
+      await authFetch(`${API_BASE_URL}/admin/privacy/erase`, jsonInit('POST', body)),
+    );
   },
 
   /** REV-239: a synthetic, seeded market simulation; the same numbers always give the same report */
