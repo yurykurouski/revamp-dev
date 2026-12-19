@@ -15,6 +15,7 @@ import { LedgerEntry } from './models/LedgerEntry.model.js';
 import { OwnerRequest } from './models/OwnerRequest.model.js';
 import { RightRefund } from './models/RightRefund.model.js';
 import { PlatformEmail } from './models/PlatformEmail.model.js';
+import { PrivacyRequest } from './models/PrivacyRequest.model.js';
 import { MvpProject } from './models/MvpProject.model.js';
 import { Membership } from './models/Membership.model.js';
 import { Organization } from './models/Organization.model.js';
@@ -60,6 +61,7 @@ export const MODELS = [
   LedgerEntry,
   OwnerRequest,
   PlatformEmail,
+  PrivacyRequest,
   RightRefund,
   SchemaMigration,
 ];

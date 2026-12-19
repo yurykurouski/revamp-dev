@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const envMock = vi.hoisted(() => ({ JWT_SECRET: 'a'.repeat(40) }));
 vi.mock('../../config/env.js', () => ({ env: envMock }));
 
-import { hashTrackingIp, ipHashKey, trackingIpKey } from '../ip-hash.js';
+import { hashTrackingIp, ipHashKey, privacySubjectKey, trackingIpKey } from '../ip-hash.js';
 
 describe('hashTrackingIp (REV-296)', () => {
   beforeEach(() => {
@@ -40,5 +40,17 @@ describe('hashTrackingIp (REV-296)', () => {
 
   it('uses a key separate from the owner-check key', () => {
     expect(trackingIpKey()).not.toBe(ipHashKey());
+  });
+});
+
+describe('privacySubjectKey (REV-295)', () => {
+  it('is a key of its own, derived from JWT_SECRET and changing with it', () => {
+    envMock.JWT_SECRET = 'a'.repeat(40);
+    const key = privacySubjectKey();
+    expect(key).toMatch(/^[a-f0-9]{64}$/);
+    expect(key).not.toBe(ipHashKey());
+    expect(key).not.toBe(trackingIpKey());
+    envMock.JWT_SECRET = 'b'.repeat(40);
+    expect(privacySubjectKey()).not.toBe(key);
   });
 });

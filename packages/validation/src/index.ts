@@ -1405,4 +1405,69 @@ export const StudioSenderSchema = z.object({
   name: z.string().trim().min(1).max(100),
   address: z.string().trim().toLowerCase().email().max(320),
 });
+
+// ==============================================================================
+// Data-subject requests (REV-295)
+// ==============================================================================
+
+const privacyEmailField = z.string().trim().toLowerCase().email().max(254);
+
+/** A business domain as the platform stores it (`normalizeDomain`): a host with at least one dot, no path */
+const privacyDomainField = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .transform((value, ctx) => {
+    const domain = value.includes('@') ? undefined : normalizeDomain(value);
+    if (!domain || !domain.includes('.') || domain.length > 253 || /\s/.test(domain)) {
+      ctx.addIssue({ code: 'custom', message: 'Invalid domain' });
+      return z.NEVER;
+    }
+    return domain;
+  });
+
+const exactlyOneSubject = (value: { email?: string; domain?: string }): boolean =>
+  (value.email === undefined) !== (value.domain === undefined);
+
+/** `POST /admin/privacy/lookup` and `/export`: exactly one of an email address or a domain */
+export const PrivacySubjectSchema = z
+  .object({ email: privacyEmailField.optional(), domain: privacyDomainField.optional() })
+  .strict()
+  .refine(exactlyOneSubject, { message: 'Give exactly one of email or domain' });
+export type PrivacySubjectInput = z.infer<typeof PrivacySubjectSchema>;
+
+/**
+ * `POST /admin/privacy/erase`: the same subject, and `confirm` repeats it. The comparison is on the normalised value
+ * (an address in any case, a domain with or without `www.` or a scheme), so typing it again cannot fail on spelling.
+ */
+export const PrivacyEraseSchema = z
+  .object({
+    email: privacyEmailField.optional(),
+    domain: privacyDomainField.optional(),
+    confirm: z.string().trim().min(1).max(300),
+  })
+  .strict()
+  .refine(exactlyOneSubject, { message: 'Give exactly one of email or domain' })
+  .refine(
+    (value) => {
+      const typed = value.confirm.toLowerCase();
+      return value.email !== undefined
+        ? typed === value.email
+        : !typed.includes('@') && normalizeDomain(typed) === value.domain;
+    },
+    { message: 'confirm must repeat the email address or the domain', path: ['confirm'] },
+  );
+export type PrivacyEraseInput = z.infer<typeof PrivacyEraseSchema>;
+
+/** The subject of a parsed request body in the form the db package takes */
+export function privacySubjectOf(body: { email?: string; domain?: string }): {
+  kind: 'email' | 'domain';
+  value: string;
+} {
+  return body.email !== undefined
+    ? { kind: 'email', value: body.email }
+    : { kind: 'domain', value: body.domain ?? '' };
+}
+
 export * from './responses/index.js';

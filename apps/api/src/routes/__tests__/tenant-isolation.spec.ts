@@ -1108,6 +1108,10 @@ const NO_TENANT_DATA = [
   'GET /admin/refunds/failed',
   // REV-239: a synthetic simulation, no stored record at all; admin only
   'POST /admin/simulations',
+  // REV-295: data-subject requests span every studio on purpose; platform admin only, all work in `@revamp/db` (`privacy-guard.spec.ts`)
+  'POST /admin/privacy/lookup',
+  'POST /admin/privacy/export',
+  'POST /admin/privacy/erase',
 ];
 
 describe('every route is classified (REV-209)', () => {

@@ -152,6 +152,23 @@ import {
   type InboundPlacementSettings,
 } from '../owner-consent.js';
 import { findOwnerRequestByWithdrawToken, withdrawOwnerConsent } from '../owner-withdrawal.js';
+import { PrivacyRequest } from '../models/PrivacyRequest.model.js';
+import {
+  LEAD_ERASED_TAG,
+  PrivacyEraseBlockedError,
+  anonymiseBusiness,
+  anonymiseUser,
+  eraseLead,
+  eraseOwnerRequest,
+  eraseSubject,
+  exportSubject,
+  lookupSubject,
+  normaliseSubject,
+  privacySubjectHash,
+  userBlockReasons,
+  type StorageTarget,
+} from '../privacy/index.js';
+import { verifyPassword } from '../password.js';
 import { startMongoReplSet } from '../testing/mongo-memory.js';
 import { MODELS } from '../data-dictionary.js';
 import {
@@ -9157,6 +9174,873 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       });
     });
   });
+  describe('data-subject requests (REV-295)', () => {
+    const KEY = 'privacy-test-key';
+    const admin = new Types.ObjectId();
+    const ctx = { subjectKey: KEY, actorUserId: admin };
+
+    // A storage deleter that records what it was asked to delete and fails the targets in `failing`
+    const storage = (failing: Set<string> = new Set()) => {
+      const calls: StorageTarget[][] = [];
+      const deleteStorage = async (targets: StorageTarget[]): Promise<StorageTarget[]> => {
+        calls.push(targets);
+        return targets.filter((t) => failing.has(t.key ?? t.prefix ?? ''));
+      };
+      return { calls, deleteStorage };
+    };
+
+    // One studio's lead with an audit, an MVP, a campaign and two events, all owned by `email`
+    const makeLead = async (
+      tenantId: Types.ObjectId,
+      over: { email: string; domain: string; businessId?: Types.ObjectId },
+    ) => {
+      const lead = await Lead.create({
+        tenantId,
+        businessId: over.businessId,
+        businessName: 'Smile Dental',
+        originalUrl: `https://${over.domain}/contact?x=1`,
+        domain: over.domain,
+        niche: 'dental',
+        contactEmail: over.email,
+        contactPhone: '+37060000000',
+        ownerName: 'Jane Doe',
+        status: 'NEEDS_APPROVAL',
+      });
+      const audit = await Audit.create({
+        leadId: lead._id,
+        businessId: over.businessId,
+        status: 'COMPLETED',
+        extractedContacts: { email: over.email, phone: '+37060000000', socialLinks: [] },
+        screenshotUrls: { desktopFull: 'http://s3/revamp-assets/screenshots/x/desktop-full.webp' },
+      });
+      const mvp = await MvpProject.create({
+        tenantId,
+        leadId: lead._id,
+        auditId: audit._id,
+        previewSlug: `slug-${lead._id}`,
+        fullPreviewUrl: 'http://x/v/a/index.html',
+        storageHtmlPath: `v/slug-${lead._id}/index.html`,
+      });
+      const campaign = await EmailCampaign.create({
+        tenantId,
+        leadId: lead._id,
+        auditId: audit._id,
+        mvpProjectId: mvp._id,
+        status: 'NEEDS_APPROVAL',
+        senderEmail: 'studio@example.com',
+        recipientEmail: over.email,
+        subject: 'Hello',
+        bodyHtml: '<p>Hi</p>',
+        bodyPlainText: 'Hi',
+        trackingToken: `tok-${lead._id}`,
+      });
+      const events = await AnalyticsEvent.create([
+        {
+          tenantId,
+          leadId: lead._id,
+          campaignId: campaign._id,
+          eventType: 'open',
+          ipHash: 'a'.repeat(32),
+        },
+        { tenantId, leadId: lead._id, mvpProjectId: mvp._id, eventType: 'pageview' },
+      ]);
+      return { lead, audit, mvp, campaign, events };
+    };
+
+    const makeOwnerRequest = async (
+      email: string,
+      over: { businessId?: Types.ObjectId; domain?: string; consent?: boolean } = {},
+    ) => {
+      const businessId = over.businessId ?? new Types.ObjectId();
+      const request = await OwnerRequest.create({
+        businessId,
+        auditId: new Types.ObjectId(),
+        domain: over.domain ?? `owner-${businessId}.example`,
+        niche: 'dental',
+        city: 'Vilnius',
+        status: over.consent ? 'CONSENTED' : 'CONFIRMED',
+        viewTokenHash: new Types.ObjectId().toString().padEnd(64, '0'),
+        requesterIpHash: 'b'.repeat(64),
+        expiresAt: at('2027-01-01T00:00:00Z'),
+        confirmation: {
+          email,
+          tokenHash: new Types.ObjectId().toString().padEnd(64, '1'),
+          expiresAt: at('2027-01-01T00:00:00Z'),
+          sentAt: at('2026-12-01T00:00:00Z'),
+          confirmedAt: at('2026-12-01T01:00:00Z'),
+          withdrawTokenHash: new Types.ObjectId().toString().padEnd(64, '2'),
+        },
+        preview: {
+          status: 'READY',
+          attempts: 1,
+          queuedAt: at('2026-12-01T01:00:00Z'),
+          storagePath: `owner-previews/${new Types.ObjectId()}/${'A'.repeat(22)}/index.html`,
+          url: 'http://x/owner-previews/a',
+        },
+        ...(over.consent
+          ? {
+              consent: {
+                at: at('2026-12-02T00:00:00Z'),
+                textVersion: 'v3',
+                text: 'I consent',
+                email,
+                source: 'public_check',
+                ipHash: 'c'.repeat(64),
+                lotPrice: {
+                  amountCents: 14900,
+                  currency: 'EUR',
+                  need: 0.6,
+                  band: 'B',
+                  signals: [],
+                },
+                placement: 'LOT_CREATED',
+              },
+            }
+          : {}),
+      });
+      const mail = await PlatformEmail.create({
+        kind: 'OWNER_CONFIRMATION',
+        deliveryMode: 'SIMULATED',
+        from: 'Revamp <no-reply@revampdemo.com>',
+        to: email,
+        subject: 'Confirm',
+        text: 'open https://app/check/withdraw#SECRETTOKEN',
+        html: '<p>SECRETTOKEN</p>',
+        ownerRequestId: request._id,
+      });
+      return { request, mail };
+    };
+
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-privacy-test' });
+      await Promise.all(
+        [Lead, Audit, MvpProject, EmailCampaign, AnalyticsEvent, OwnerRequest, PlatformEmail].map(
+          (model) => model.init(),
+        ),
+      );
+    });
+    beforeEach(async () => {
+      await mongoose.connection.db!.dropDatabase();
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+
+    it('subjects are normalised the way the code stores them and hashed with a key', () => {
+      expect(normaliseSubject({ kind: 'email', value: '  Jane.Doe@Example.COM ' })).toEqual({
+        kind: 'email',
+        value: 'jane.doe@example.com',
+      });
+      expect(normaliseSubject({ kind: 'domain', value: ' WWW.Smile.example ' }).value).toBe(
+        'smile.example',
+      );
+      const a = privacySubjectHash({ kind: 'email', value: 'A@x.example' }, KEY);
+      expect(a).toMatch(/^[a-f0-9]{64}$/);
+      expect(a).toBe(privacySubjectHash({ kind: 'email', value: ' a@X.example' }, KEY));
+      expect(a).not.toBe(privacySubjectHash({ kind: 'email', value: 'a@x.example' }, 'other-key'));
+      expect(a).not.toBe(privacySubjectHash({ kind: 'domain', value: 'a@x.example' }, KEY));
+    });
+
+    it('looks an email up across every collection, in any case, and records only its hash', async () => {
+      const tenant = new Types.ObjectId();
+      const business = await Business.create({
+        domain: 'smile.example',
+        originalUrl: 'https://smile.example',
+        businessName: 'Smile',
+      });
+      const mine = await makeLead(tenant, {
+        email: 'Jane@Smile.example',
+        domain: 'smile.example',
+        businessId: business._id,
+      });
+      const other = await makeLead(tenant, { email: 'other@else.example', domain: 'else.example' });
+      const owner = await makeOwnerRequest('jane@smile.example', { consent: true });
+      const user = await User.create({
+        email: 'jane@smile.example',
+        passwordHash: 'scrypt$aa$bb',
+        name: 'Jane',
+      });
+      const org = await Organization.create({
+        name: 'Studio',
+        sender: { name: 'Jane', address: 'jane@smile.example' },
+      });
+      await Membership.create({ userId: user._id, organizationId: org._id, role: 'owner' });
+      const invitation = await Invitation.create({
+        organizationId: org._id,
+        email: 'jane@smile.example',
+        role: 'viewer',
+        tokenHash: 'h'.repeat(64),
+        invitedBy: user._id,
+        expiresAt: at('2027-01-01T00:00:00Z'),
+      });
+      await SuppressedAddress.create({ hash: hashAddress('JANE@smile.example') });
+      const reservation = await LotReservation.create({
+        tenantId: org._id,
+        lotId: new Types.ObjectId(),
+        businessId: business._id,
+        auditId: mine.audit._id,
+        userId: user._id,
+        amountCents: 1000,
+        currency: 'EUR',
+        status: 'SUCCEEDED',
+        expiresAt: at('2027-01-01T00:00:00Z'),
+      });
+
+      const result = await lookupSubject({ kind: 'email', value: ' JANE@Smile.example ' }, ctx);
+      const byName = Object.fromEntries(result.matches.map((m) => [m.collection, m]));
+      expect(result.subject).toEqual({ kind: 'email', value: 'jane@smile.example' });
+      expect(byName['users']!.ids).toEqual([String(user._id)]);
+      expect(byName['memberships']!.count).toBe(1);
+      expect(byName['invitations']!.ids).toEqual([String(invitation._id)]);
+      expect(byName['organizations']!.ids).toEqual([String(org._id)]);
+      expect(byName['leads']!.ids).toEqual([String(mine.lead._id)]);
+      expect(byName['audits']!.ids).toEqual([String(mine.audit._id)]);
+      expect(byName['mvpprojects']!.ids).toEqual([String(mine.mvp._id)]);
+      expect(byName['emailcampaigns']!.ids).toEqual([String(mine.campaign._id)]);
+      expect(byName['analyticsevents']!.count).toBe(2);
+      expect(byName['ownerrequests']!.ids).toEqual([String(owner.request._id)]);
+      expect(byName['platformemails']!.ids).toEqual([String(owner.mail._id)]);
+      expect(byName['suppressedaddresses']).toMatchObject({ count: 1, ids: [] });
+      expect(String(other.lead._id)).not.toBe(byName['leads']!.ids[0]);
+      expect(result.retained.map((m) => m.collection)).toEqual(['lotreservations']);
+      expect(result.retained[0]!.ids).toEqual([String(reservation._id)]);
+
+      const record = (await PrivacyRequest.findById(result.requestId).lean())!;
+      expect(record).toMatchObject({ kind: 'lookup', subjectKind: 'email' });
+      expect(record.subjectHash).toBe(
+        privacySubjectHash({ kind: 'email', value: 'jane@smile.example' }, KEY),
+      );
+      expect(String(record.actorUserId)).toBe(String(admin));
+      const stored = JSON.stringify(await PrivacyRequest.collection.find().toArray());
+      expect(stored).not.toMatch(/jane/i);
+      expect(stored).not.toContain('smile.example');
+    });
+
+    it('looks a domain up through the business, its leads, platform audits and owner requests', async () => {
+      const tenant = new Types.ObjectId();
+      const business = await Business.create({
+        domain: 'smile.example',
+        originalUrl: 'https://smile.example',
+        businessName: 'Smile',
+      });
+      const lead = await makeLead(tenant, {
+        email: 'a@smile.example',
+        domain: 'smile.example',
+        businessId: business._id,
+      });
+      const platformAudit = await Audit.create({ businessId: business._id, status: 'COMPLETED' });
+      const owner = await makeOwnerRequest('a@smile.example', {
+        businessId: business._id,
+        domain: 'smile.example',
+      });
+      await makeLead(tenant, { email: 'b@else.example', domain: 'else.example' });
+
+      const result = await lookupSubject({ kind: 'domain', value: 'WWW.smile.example' }, ctx);
+      const byName = Object.fromEntries(result.matches.map((m) => [m.collection, m.ids.sort()]));
+      expect(byName['businesses']).toEqual([String(business._id)]);
+      expect(byName['leads']).toEqual([String(lead.lead._id)]);
+      expect(byName['audits']).toEqual([String(lead.audit._id), String(platformAudit._id)].sort());
+      expect(byName['ownerrequests']).toEqual([String(owner.request._id)]);
+      expect(byName['platformemails']).toEqual([String(owner.mail._id)]);
+      expect(byName['users']).toBeUndefined();
+    });
+
+    it('exports the personal fields and no credential or secret', async () => {
+      const tenant = new Types.ObjectId();
+      await makeLead(tenant, { email: 'jane@smile.example', domain: 'smile.example' });
+      await makeOwnerRequest('jane@smile.example', { consent: true });
+      await User.create({
+        email: 'jane@smile.example',
+        passwordHash: 'scrypt$SALTSALT$HASHHASH',
+        name: 'Jane',
+      });
+      await Invitation.create({
+        organizationId: new Types.ObjectId(),
+        email: 'jane@smile.example',
+        role: 'viewer',
+        tokenHash: 'TOKENHASH'.padEnd(64, 'x'),
+        invitedBy: new Types.ObjectId(),
+        expiresAt: at('2027-01-01T00:00:00Z'),
+      });
+
+      const exported = await exportSubject({ kind: 'email', value: 'jane@smile.example' }, ctx);
+      expect(exported.collections['users']![0]).toMatchObject({
+        email: 'jane@smile.example',
+        name: 'Jane',
+      });
+      expect(exported.collections['leads']![0]).toMatchObject({
+        contactEmail: 'jane@smile.example',
+        contactPhone: '+37060000000',
+        ownerName: 'Jane Doe',
+      });
+      expect(exported.collections['ownerrequests']![0]).toMatchObject({
+        consent: { email: 'jane@smile.example', text: 'I consent' },
+      });
+      expect(exported.collections['platformemails']![0]).toMatchObject({
+        to: 'jane@smile.example',
+      });
+      const text = JSON.stringify(exported);
+      for (const secret of [
+        'SALTSALT',
+        'HASHHASH',
+        'passwordHash',
+        'TOKENHASH',
+        'SECRETTOKEN',
+        'tokenHash',
+        'withdrawTokenHash',
+        'viewTokenHash',
+      ])
+        expect(text).not.toContain(secret);
+      const record = (await PrivacyRequest.findById(exported.requestId).lean())!;
+      expect(record.kind).toBe('export');
+    });
+
+    describe('eraseLead', () => {
+      it('deletes exactly the lead and what it owns and returns the storage to clear', async () => {
+        const tenant = new Types.ObjectId();
+        const gone = await makeLead(tenant, {
+          email: 'jane@smile.example',
+          domain: 'smile.example',
+        });
+        const stays = await makeLead(tenant, {
+          email: 'other@else.example',
+          domain: 'else.example',
+        });
+
+        const delta = await eraseLead(gone.lead._id);
+        expect(await Lead.countDocuments({ _id: gone.lead._id })).toBe(0);
+        expect(await Audit.countDocuments({ leadId: gone.lead._id })).toBe(0);
+        expect(await MvpProject.countDocuments({ leadId: gone.lead._id })).toBe(0);
+        expect(await EmailCampaign.countDocuments({ leadId: gone.lead._id })).toBe(0);
+        expect(await AnalyticsEvent.countDocuments({ leadId: gone.lead._id })).toBe(0);
+        expect(await AnalyticsEvent.countDocuments({ mvpProjectId: gone.mvp._id })).toBe(0);
+        expect(await AnalyticsEvent.countDocuments({ campaignId: gone.campaign._id })).toBe(0);
+        expect(await Lead.countDocuments({ _id: stays.lead._id })).toBe(1);
+        expect(await Audit.countDocuments({ leadId: stays.lead._id })).toBe(1);
+        expect(await EmailCampaign.countDocuments({ leadId: stays.lead._id })).toBe(1);
+        expect(await AnalyticsEvent.countDocuments({ leadId: stays.lead._id })).toBe(2);
+        expect(delta.deleted.leads).toHaveLength(1);
+        expect(delta.deleted.analyticsevents).toHaveLength(2);
+        expect(delta.storage).toEqual([
+          { bucket: 'assets', prefix: `screenshots/${gone.lead._id}/` },
+          { bucket: 'demos', prefix: `v/${gone.mvp.previewSlug}/` },
+          { bucket: 'assets', key: `banners/${gone.mvp.previewSlug}.webp` },
+        ]);
+      });
+
+      it('a second erase of the same lead changes nothing', async () => {
+        const tenant = new Types.ObjectId();
+        const lead = await makeLead(tenant, {
+          email: 'jane@smile.example',
+          domain: 'smile.example',
+        });
+        await eraseLead(lead.lead._id);
+        const again = await eraseLead(lead.lead._id);
+        expect(again).toEqual({ deleted: {}, anonymised: {}, storage: [] });
+      });
+
+      it('keeps a lead a right points at as an anonymised shell, closes it and keeps the audit a lot names', async () => {
+        const tenant = new Types.ObjectId();
+        const business = await Business.create({
+          domain: 'smile.example',
+          originalUrl: 'https://smile.example',
+          businessName: 'Smile',
+        });
+        const lead = await makeLead(tenant, {
+          email: 'jane@smile.example',
+          domain: 'smile.example',
+          businessId: business._id,
+        });
+        await ContactRight.create({
+          tenantId: tenant,
+          businessId: business._id,
+          leadId: lead.lead._id,
+          source: 'PURCHASE',
+          grantedAt: at('2026-12-01T00:00:00Z'),
+          expiresAt: at('2027-06-01T00:00:00Z'),
+          cooldownUntil: at('2027-07-01T00:00:00Z'),
+        });
+        await Lot.create({
+          businessId: business._id,
+          auditId: lead.audit._id,
+          niche: 'dental',
+          city: 'Vilnius',
+          priceCents: 5000,
+          currency: 'EUR',
+          band: 'B',
+          need: 0.5,
+        });
+
+        const delta = await eraseLead(lead.lead._id, {
+          rejectableStatuses: ['NEEDS_APPROVAL', 'AUDITED'],
+        });
+        const shell = (await Lead.collection.findOne({ _id: lead.lead._id }))!;
+        expect(shell).toMatchObject({
+          businessName: 'Erased lead',
+          status: 'REJECTED',
+          domain: 'smile.example',
+        });
+        expect(shell['originalUrl']).toBe('https://smile.example');
+        for (const field of [
+          'contactEmail',
+          'contactPhone',
+          'ownerName',
+          'ownerConsentEmail',
+          'phoneE164',
+        ])
+          expect(shell[field]).toBeUndefined();
+        expect(shell['tags']).toContain(LEAD_ERASED_TAG);
+        expect(delta.anonymised.leads).toHaveLength(1);
+        const audit = (await Audit.collection.findOne({ _id: lead.audit._id }))!;
+        expect(audit['extractedContacts']).toBeUndefined();
+        expect(audit['screenshotUrls']).toBeUndefined();
+        expect(audit['status']).toBe('COMPLETED');
+        expect(delta.anonymised.audits).toHaveLength(1);
+        expect(await ContactRight.countDocuments({ leadId: lead.lead._id })).toBe(1);
+        // Already anonymised: the next call leaves it alone
+        expect(await eraseLead(lead.lead._id)).toEqual({
+          deleted: {},
+          anonymised: {},
+          storage: [],
+        });
+      });
+    });
+
+    describe('eraseOwnerRequest', () => {
+      it('deletes a request with its outbox messages when no right or lot depends on it', async () => {
+        const { request, mail } = await makeOwnerRequest('o@shop.example', { consent: true });
+        const delta = await eraseOwnerRequest(request._id);
+        expect(await OwnerRequest.countDocuments({ _id: request._id })).toBe(0);
+        expect(await PlatformEmail.countDocuments({ _id: mail._id })).toBe(0);
+        expect(delta.storage).toEqual([{ bucket: 'demos', key: request.preview!.storagePath }]);
+        expect(await eraseOwnerRequest(request._id)).toEqual({
+          deleted: {},
+          anonymised: {},
+          storage: [],
+        });
+      });
+
+      it('scrubs a request whose consent a live right depends on and puts the address hash on the suppression list', async () => {
+        const { request, mail } = await makeOwnerRequest('O@Shop.example', { consent: true });
+        await ContactRight.create({
+          tenantId: new Types.ObjectId(),
+          businessId: request.businessId,
+          leadId: new Types.ObjectId(),
+          source: 'INBOUND',
+          ownerRequestId: request._id,
+          grantedAt: at('2026-12-02T00:00:00Z'),
+          expiresAt: at('2999-01-01T00:00:00Z'),
+          cooldownUntil: at('2999-01-01T00:00:00Z'),
+        });
+        const delta = await eraseOwnerRequest(request._id, at('2026-12-19T00:00:00Z'));
+        const kept = (await OwnerRequest.collection.findOne({ _id: request._id }))!;
+        const hash = hashAddress('o@shop.example');
+        expect(kept['confirmation']).toMatchObject({ email: `erased:${hash}` });
+        expect(kept['consent']).toMatchObject({
+          email: `erased:${hash}`,
+          text: 'I consent',
+          textVersion: 'v3',
+        });
+        expect(kept['erasedAt']).toEqual(at('2026-12-19T00:00:00Z'));
+        expect(kept['preview']).toMatchObject({
+          status: 'READY',
+          deletedAt: at('2026-12-19T00:00:00Z'),
+        });
+        expect((kept['preview'] as Record<string, unknown>)['storagePath']).toBeUndefined();
+        expect(await PlatformEmail.countDocuments({ _id: mail._id })).toBe(0);
+        expect(await isAddressSuppressed('o@shop.example')).toBe(true);
+        expect(delta.anonymised.ownerrequests).toHaveLength(1);
+        expect(await eraseOwnerRequest(request._id)).toEqual({
+          deleted: {},
+          anonymised: {},
+          storage: [],
+        });
+      });
+
+      it('an ended right does not keep the request', async () => {
+        const { request } = await makeOwnerRequest('o@shop.example', { consent: true });
+        await ContactRight.create({
+          tenantId: new Types.ObjectId(),
+          businessId: request.businessId,
+          leadId: new Types.ObjectId(),
+          source: 'INBOUND',
+          ownerRequestId: request._id,
+          grantedAt: at('2026-12-02T00:00:00Z'),
+          expiresAt: at('2999-01-01T00:00:00Z'),
+          cooldownUntil: at('2999-01-01T00:00:00Z'),
+          endedAt: at('2026-12-10T00:00:00Z'),
+          endReason: 'opted_out',
+        });
+        await eraseOwnerRequest(request._id, at('2026-12-19T00:00:00Z'));
+        expect(await OwnerRequest.countDocuments({ _id: request._id })).toBe(0);
+      });
+    });
+
+    describe('anonymiseUser', () => {
+      const studio = async (members: number) => {
+        const org = await Organization.create({
+          name: 'Studio',
+          sender: { name: 'Jane', address: 'jane@studio.example' },
+        });
+        const owner = await User.create({
+          email: 'jane@studio.example',
+          passwordHash: 'scrypt$aa$bb',
+          name: 'Jane',
+        });
+        await Membership.create({ userId: owner._id, organizationId: org._id, role: 'owner' });
+        for (let i = 0; i < members; i++) {
+          const member = await User.create({
+            email: `m${i}@studio.example`,
+            passwordHash: 'scrypt$aa$bb',
+          });
+          await Membership.create({ userId: member._id, organizationId: org._id, role: 'viewer' });
+        }
+        return { org, owner };
+      };
+
+      it('blocks the only owner of a studio with other members, a live payment and the admin themself', async () => {
+        const { org, owner } = await studio(1);
+        expect(await userBlockReasons(owner._id)).toEqual(['sole_owner_with_members']);
+        expect(await userBlockReasons(owner._id, owner._id)).toEqual([
+          'self',
+          'sole_owner_with_members',
+        ]);
+        const alone = await studio(0);
+        expect(await userBlockReasons(alone.owner._id)).toEqual([]);
+        await LotReservation.create({
+          tenantId: alone.org._id,
+          lotId: new Types.ObjectId(),
+          businessId: new Types.ObjectId(),
+          auditId: new Types.ObjectId(),
+          userId: alone.owner._id,
+          amountCents: 1000,
+          currency: 'EUR',
+          status: 'PAID',
+          expiresAt: at('2027-01-01T00:00:00Z'),
+        });
+        expect(await userBlockReasons(alone.owner._id)).toEqual(['live_reservations']);
+        // A second owner lifts the block
+        const second = await User.create({
+          email: 'second@studio.example',
+          passwordHash: 'scrypt$aa$bb',
+        });
+        await Membership.create({ userId: second._id, organizationId: org._id, role: 'owner' });
+        expect(await userBlockReasons(owner._id)).toEqual([]);
+      });
+
+      it('removes memberships and invitations, blanks the account so sign-in finds nothing, and clears an emptied studio sender', async () => {
+        const { org, owner } = await studio(0);
+        await Invitation.create({
+          organizationId: org._id,
+          email: 'jane@studio.example',
+          role: 'viewer',
+          tokenHash: 'h'.repeat(64),
+          invitedBy: owner._id,
+          expiresAt: at('2027-01-01T00:00:00Z'),
+        });
+        const delta = await anonymiseUser(owner._id);
+        const after = (await User.collection.findOne({ _id: owner._id }))!;
+        expect(after['email']).toBe(`erased-${owner._id}@invalid.local`);
+        expect(after['passwordHash']).toBe('erased');
+        expect(after['name']).toBeUndefined();
+        expect(await User.findOne({ email: 'jane@studio.example' })).toBeNull();
+        expect(await Membership.countDocuments({ userId: owner._id })).toBe(0);
+        expect(await Invitation.countDocuments({ email: 'jane@studio.example' })).toBe(0);
+        expect(
+          (await Organization.collection.findOne({ _id: org._id }))!['sender'],
+        ).toBeUndefined();
+        expect(delta.anonymised.users).toHaveLength(1);
+        expect(await verifyPassword('anything', after['passwordHash'] as string)).toBe(false);
+        expect(await anonymiseUser(owner._id)).toEqual({
+          deleted: {},
+          anonymised: {},
+          storage: [],
+        });
+      });
+    });
+
+    describe('anonymiseBusiness', () => {
+      it('deletes platform audits nothing names, strips the ones a lot names, keeps the business and its opt-out', async () => {
+        const business = await Business.create({
+          domain: 'smile.example',
+          originalUrl: 'https://smile.example',
+          businessName: 'Smile',
+          optedOutAt: at('2026-12-01T00:00:00Z'),
+        });
+        const free = await Audit.create({ businessId: business._id, status: 'COMPLETED' });
+        const named = await Audit.create({
+          businessId: business._id,
+          status: 'COMPLETED',
+          scores: { total: 40 },
+          extractedContacts: { email: 'a@smile.example', socialLinks: [] },
+        });
+        await Lot.create({
+          businessId: business._id,
+          auditId: named._id,
+          niche: 'dental',
+          city: 'Vilnius',
+          priceCents: 5000,
+          currency: 'EUR',
+          band: 'B',
+          need: 0.5,
+        });
+        const delta = await anonymiseBusiness(business._id);
+        expect(await Audit.countDocuments({ _id: free._id })).toBe(0);
+        const kept = (await Audit.collection.findOne({ _id: named._id }))!;
+        expect(kept['extractedContacts']).toBeUndefined();
+        expect(kept['scores']).toMatchObject({ total: 40 });
+        expect(delta.storage).toEqual([]);
+        expect((await Business.findById(business._id))!.optedOutAt).toEqual(
+          at('2026-12-01T00:00:00Z'),
+        );
+        expect(await anonymiseBusiness(business._id)).toEqual({
+          deleted: {},
+          anonymised: {},
+          storage: [],
+        });
+      });
+    });
+
+    describe('eraseSubject', () => {
+      it('erases an address everywhere, keeps accounting and the opt-out, records ids and hash, and is a no-op the second time', async () => {
+        const tenant = new Types.ObjectId();
+        const gone = await makeLead(tenant, {
+          email: 'jane@smile.example',
+          domain: 'smile.example',
+        });
+        const stays = await makeLead(tenant, {
+          email: 'other@else.example',
+          domain: 'else.example',
+        });
+        const owner = await makeOwnerRequest('jane@smile.example');
+        const user = await User.create({
+          email: 'jane@smile.example',
+          passwordHash: 'scrypt$aa$bb',
+          name: 'Jane',
+        });
+        const org = await Organization.create({
+          name: 'Studio',
+          sender: { name: 'Jane', address: 'jane@smile.example' },
+        });
+        await Membership.create({ userId: user._id, organizationId: org._id, role: 'owner' });
+        await SuppressedAddress.create({ hash: hashAddress('jane@smile.example') });
+        const reservation = await LotReservation.create({
+          tenantId: org._id,
+          lotId: new Types.ObjectId(),
+          businessId: new Types.ObjectId(),
+          auditId: new Types.ObjectId(),
+          userId: user._id,
+          amountCents: 1000,
+          currency: 'EUR',
+          status: 'SUCCEEDED',
+          expiresAt: at('2027-01-01T00:00:00Z'),
+        });
+        await appendLedgerEntry({
+          tenantId: org._id,
+          reservationId: reservation._id,
+          lotId: reservation.lotId,
+          type: 'PAYMENT_SUCCEEDED',
+          amountCents: 1000,
+          currency: 'EUR',
+        } as never);
+        const ledgerBefore = await LedgerEntry.countDocuments();
+        expect(ledgerBefore).toBe(1);
+        const store = storage();
+
+        const result = await eraseSubject({ kind: 'email', value: ' Jane@Smile.example' }, ctx, {
+          deleteStorage: store.deleteStorage,
+        });
+        const counts = Object.fromEntries(result.counts.map((c) => [c.collection, c]));
+        expect(counts['users']).toMatchObject({ matched: 1, anonymised: 1, deleted: 0 });
+        expect(counts['leads']).toMatchObject({ matched: 1, deleted: 1 });
+        expect(counts['ownerrequests']).toMatchObject({ matched: 1, deleted: 1 });
+        expect(counts['suppressedaddresses']).toMatchObject({
+          matched: 1,
+          retained: 1,
+          deleted: 0,
+        });
+        expect(counts['lotreservations']).toMatchObject({ matched: 1, retained: 1, deleted: 0 });
+        expect(await Lead.countDocuments({ _id: gone.lead._id })).toBe(0);
+        expect(await Lead.countDocuments({ _id: stays.lead._id })).toBe(1);
+        expect(await OwnerRequest.countDocuments({ _id: owner.request._id })).toBe(0);
+        expect(await PlatformEmail.countDocuments({})).toBe(0);
+        expect(await User.findOne({ email: 'jane@smile.example' })).toBeNull();
+        expect(
+          (await Organization.collection.findOne({ _id: org._id }))!['sender'],
+        ).toBeUndefined();
+        expect(
+          await SuppressedAddress.countDocuments({ hash: hashAddress('jane@smile.example') }),
+        ).toBe(1);
+        expect(await LotReservation.countDocuments({ _id: reservation._id })).toBe(1);
+        expect(await LedgerEntry.countDocuments()).toBe(ledgerBefore);
+        expect(store.calls).toHaveLength(1);
+        expect(store.calls[0]).toContainEqual({
+          bucket: 'assets',
+          prefix: `screenshots/${gone.lead._id}/`,
+        });
+        expect(store.calls[0]).toContainEqual({
+          bucket: 'demos',
+          key: owner.request.preview!.storagePath,
+        });
+        expect(result.storageFailed).toEqual([]);
+
+        const record = (await PrivacyRequest.findById(result.requestId).lean())!;
+        expect(record).toMatchObject({ kind: 'erase', subjectKind: 'email' });
+        expect(record.completedAt).toBeInstanceOf(Date);
+        expect(record.subjectHash).toBe(
+          privacySubjectHash({ kind: 'email', value: 'jane@smile.example' }, KEY),
+        );
+        const leadsErased = record.erasedIds.find((e) => e.collectionName === 'leads')!;
+        expect(leadsErased).toMatchObject({ mode: 'deleted' });
+        expect(leadsErased.ids.map(String)).toEqual([String(gone.lead._id)]);
+        expect(JSON.stringify(await PrivacyRequest.collection.find().toArray())).not.toMatch(
+          /jane/i,
+        );
+
+        const again = await eraseSubject({ kind: 'email', value: 'jane@smile.example' }, ctx, {
+          deleteStorage: store.deleteStorage,
+        });
+        expect(again.counts.filter((c) => c.deleted > 0 || c.anonymised > 0)).toEqual([]);
+      });
+
+      it('erases a domain: leads, owner requests and platform audits go, the business, its opt-out and its rights stay', async () => {
+        const tenant = new Types.ObjectId();
+        const business = await Business.create({
+          domain: 'smile.example',
+          originalUrl: 'https://smile.example',
+          businessName: 'Smile',
+          optedOutAt: at('2026-12-01T00:00:00Z'),
+        });
+        const lead = await makeLead(tenant, {
+          email: 'a@smile.example',
+          domain: 'smile.example',
+          businessId: business._id,
+        });
+        const platformAudit = await Audit.create({ businessId: business._id, status: 'COMPLETED' });
+        const owner = await makeOwnerRequest('a@smile.example', {
+          businessId: business._id,
+          domain: 'smile.example',
+        });
+        const right = await ContactRight.create({
+          tenantId: tenant,
+          businessId: business._id,
+          leadId: lead.lead._id,
+          source: 'ADD_LEAD',
+          grantedAt: at('2026-12-01T00:00:00Z'),
+          expiresAt: at('2026-12-02T00:00:00Z'),
+          cooldownUntil: at('2026-12-03T00:00:00Z'),
+        });
+        const store = storage();
+        const result = await eraseSubject({ kind: 'domain', value: 'Smile.example' }, ctx, {
+          deleteStorage: store.deleteStorage,
+          rejectableStatuses: ['NEEDS_APPROVAL'],
+        });
+        expect(await Audit.countDocuments({ _id: platformAudit._id })).toBe(0);
+        expect(await OwnerRequest.countDocuments({ _id: owner.request._id })).toBe(0);
+        expect(await Business.countDocuments({ _id: business._id })).toBe(1);
+        expect((await Business.findById(business._id))!.optedOutAt).toEqual(
+          at('2026-12-01T00:00:00Z'),
+        );
+        expect(await ContactRight.countDocuments({ _id: right._id })).toBe(1);
+        // The lead is named by the (expired) right: it stays as a shell
+        const counts = Object.fromEntries(result.counts.map((c) => [c.collection, c]));
+        expect(counts['leads']).toMatchObject({ matched: 1, anonymised: 1, deleted: 0 });
+        expect(counts['businesses']).toMatchObject({ matched: 1, retained: 1 });
+        expect(counts['contactrights']).toMatchObject({ matched: 1, retained: 1 });
+        expect(store.calls[0]).toContainEqual({
+          bucket: 'assets',
+          prefix: `screenshots/business-${business._id}/`,
+        });
+      });
+
+      it('refuses and changes nothing while an account is blocked, and records the refusal', async () => {
+        const org = await Organization.create({ name: 'Studio' });
+        const owner = await User.create({
+          email: 'jane@studio.example',
+          passwordHash: 'scrypt$aa$bb',
+        });
+        const member = await User.create({
+          email: 'm@studio.example',
+          passwordHash: 'scrypt$aa$bb',
+        });
+        await Membership.create({ userId: owner._id, organizationId: org._id, role: 'owner' });
+        await Membership.create({ userId: member._id, organizationId: org._id, role: 'viewer' });
+        const lead = await makeLead(new Types.ObjectId(), {
+          email: 'jane@studio.example',
+          domain: 'studio.example',
+        });
+        const store = storage();
+
+        const error = await eraseSubject({ kind: 'email', value: 'jane@studio.example' }, ctx, {
+          deleteStorage: store.deleteStorage,
+        }).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(PrivacyEraseBlockedError);
+        expect((error as PrivacyEraseBlockedError).blockers).toEqual([
+          { userId: String(owner._id), reason: 'sole_owner_with_members' },
+        ]);
+        expect(await Lead.countDocuments({ _id: lead.lead._id })).toBe(1);
+        expect((await User.findById(owner._id))!.email).toBe('jane@studio.example');
+        expect(store.calls).toEqual([]);
+        const record = (await PrivacyRequest.findOne({ kind: 'erase' }).lean())!;
+        expect(record.error).toContain('PRIVACY_ERASE_BLOCKED');
+      });
+
+      it('never lets the admin erase their own account', async () => {
+        const me = await User.create({
+          email: 'admin@platform.example',
+          passwordHash: 'scrypt$aa$bb',
+        });
+        const error = await eraseSubject(
+          { kind: 'email', value: 'admin@platform.example' },
+          { subjectKey: KEY, actorUserId: me._id },
+          { deleteStorage: storage().deleteStorage },
+        ).catch((e: unknown) => e);
+        expect((error as PrivacyEraseBlockedError).blockers[0]).toMatchObject({ reason: 'self' });
+        expect((await User.findById(me._id))!.email).toBe('admin@platform.example');
+      });
+
+      it('keeps a failed storage delete on the record and retries it at the next erase of the subject', async () => {
+        const tenant = new Types.ObjectId();
+        const lead = await makeLead(tenant, {
+          email: 'jane@smile.example',
+          domain: 'smile.example',
+        });
+        const failing = new Set([`screenshots/${lead.lead._id}/`]);
+        const first = storage(failing);
+        const result = await eraseSubject({ kind: 'email', value: 'jane@smile.example' }, ctx, {
+          deleteStorage: first.deleteStorage,
+        });
+        // The database work is done even though the storage was not
+        expect(await Lead.countDocuments({ _id: lead.lead._id })).toBe(0);
+        expect(result.storageFailed).toEqual([
+          { bucket: 'assets', prefix: `screenshots/${lead.lead._id}/` },
+        ]);
+        const stored = (await PrivacyRequest.findById(result.requestId).lean())!;
+        expect(stored.storageFailed).toHaveLength(1);
+
+        const second = storage();
+        await eraseSubject({ kind: 'email', value: 'jane@smile.example' }, ctx, {
+          deleteStorage: second.deleteStorage,
+        });
+        expect(second.calls[0]).toEqual([
+          { bucket: 'assets', prefix: `screenshots/${lead.lead._id}/` },
+        ]);
+        expect((await PrivacyRequest.findById(result.requestId).lean())!.storageFailed).toEqual([]);
+      });
+    });
+
+    it('the privacyrequests model refuses a subject hash that is not 64 hex characters', async () => {
+      await expect(
+        PrivacyRequest.create({
+          kind: 'lookup',
+          subjectKind: 'email',
+          subjectHash: 'jane@smile.example',
+          actorUserId: admin,
+        }),
+      ).rejects.toThrow(/subjectHash/);
+    });
+  });
+
   describe('schema migrations (REV-276)', () => {
     beforeAll(async () => {
       await mongoose.connect(mongo.uri, { dbName: 'revamp-migrations-test' });
