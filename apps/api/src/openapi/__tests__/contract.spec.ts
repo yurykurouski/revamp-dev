@@ -149,6 +149,9 @@ vi.mock('../../queues/owner-preview.queue.js', () => ({
   addOwnerPreviewJob: vi.fn(async () => true),
   ownerPreviewQueue: {},
 }));
+vi.mock('../../services/storage.service.js', () => ({
+  createStorageDeleter: () => async () => [],
+}));
 vi.mock('../../services/captcha.js', () => ({ verifyTurnstile: vi.fn(async () => undefined) }));
 vi.mock('node:dns/promises', () => ({
   lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]),
@@ -975,6 +978,54 @@ describe('platform admin: audits, lots, scans and reports', () => {
       body: { lots: 50, studios: 2, releases: 5 },
     });
     await api('post', '/admin/simulations', 400, { as: admin, body: { lots: 1 } });
+  });
+});
+
+describe('platform admin: data-subject requests (REV-295)', () => {
+  it('looks up and exports on the demo data, and erases a throw-away account', async () => {
+    await api('post', '/admin/privacy/lookup', 403, {
+      as: owner,
+      body: { domain: 'smile.example' },
+    });
+    await api('post', '/admin/privacy/lookup', 401, { body: { domain: 'smile.example' } });
+    const demo = await api('post', '/admin/privacy/lookup', 200, {
+      as: admin,
+      body: { email: 'contract-admin@platform.test' },
+    });
+    expect(demo.body.data.matches.map((m: { collection: string }) => m.collection)).toContain(
+      'users',
+    );
+    await api('post', '/admin/privacy/lookup', 200, {
+      as: admin,
+      body: { domain: 'WWW.example.com' },
+    });
+    await api('post', '/admin/privacy/lookup', 400, { as: admin, body: {} });
+    const exported = await api('post', '/admin/privacy/export', 200, {
+      as: admin,
+      body: { email: 'contract-admin@platform.test' },
+    });
+    expect(exported.headers['content-disposition']).toMatch(
+      /^attachment; filename="privacy-export-/,
+    );
+    await api('post', '/admin/privacy/export', 400, { as: admin, body: { email: 'nope' } });
+
+    const throwaway = await register('erase-me@throwaway.test');
+    await api('post', '/admin/privacy/erase', 400, {
+      as: admin,
+      body: { email: 'erase-me@throwaway.test', confirm: 'someone-else@throwaway.test' },
+    });
+    await api('post', '/admin/privacy/erase', 409, {
+      as: admin,
+      body: { email: 'contract-admin@platform.test', confirm: 'contract-admin@platform.test' },
+    });
+    const erased = await api('post', '/admin/privacy/erase', 200, {
+      as: admin,
+      body: { email: 'erase-me@throwaway.test', confirm: 'erase-me@throwaway.test' },
+    });
+    expect(erased.body.data.counts).toContainEqual(
+      expect.objectContaining({ collection: 'users', anonymised: 1 }),
+    );
+    await api('get', '/leads', 401, { as: throwaway });
   });
 });
 

@@ -17,6 +17,11 @@ import {
   PlatformAuditWireSchema,
   PlatformEmailWireSchema,
   PlatformScanWireSchema,
+  PrivacyEraseResultWireSchema,
+  PrivacyEraseSchema,
+  PrivacyExportWireSchema,
+  PrivacyLookupWireSchema,
+  PrivacySubjectSchema,
   SimulationReportWireSchema,
   SimulationRequestSchema,
   wire,
@@ -432,6 +437,186 @@ export const adminOperations: OperationDef[] = [
       '400': 'ValidationError',
       '401': 'Unauthenticated',
       '403': 'Forbidden',
+    },
+  },
+  {
+    method: 'post',
+    path: '/admin/privacy/lookup',
+    tag: 'Admin',
+    operationId: 'lookupPrivacySubject',
+    summary: 'Find what holds an email address or a business domain',
+    description: lines(
+      'Platform administrators only (REV-295). Give exactly one of `email` and `domain`. The email is matched in any',
+      'case against accounts, invitations, leads, audit contacts, campaign recipients, owner requests, the platform',
+      "outbox and a studio's sender; a domain against the shared business, its leads, platform audits and owner",
+      'requests. `matches` lists, per collection, the records an erasure would delete or anonymise (at most 50 ids',
+      'each); `retained` lists the accounting and consent records an erasure keeps. Each call records one',
+      '`privacyrequests` document holding the HMAC of the subject, never the value.',
+    ),
+    body: {
+      required: true,
+      schema: PrivacySubjectSchema,
+      example: { email: 'info@smile-dental.example' },
+    },
+    responses: {
+      '200': {
+        description: 'The records that hold the subject',
+        content: {
+          'application/json': {
+            schema: wire.envelope(PrivacyLookupWireSchema),
+            example: {
+              success: true,
+              data: {
+                requestId: '6757c2d09d4e5a0012ab3901',
+                subject: { kind: 'email', value: 'info@smile-dental.example' },
+                matches: [
+                  { collection: 'leads', count: 1, ids: ['6757c2d09d4e5a0012ab3101'] },
+                  { collection: 'suppressedaddresses', count: 1, ids: [] },
+                ],
+                retained: [
+                  { collection: 'lotreservations', count: 1, ids: ['6757c2d09d4e5a0012ab3701'] },
+                ],
+              },
+            },
+          },
+        },
+      },
+      '400': 'ValidationError',
+      '401': 'Unauthenticated',
+      '403': 'Forbidden',
+    },
+  },
+  {
+    method: 'post',
+    path: '/admin/privacy/export',
+    tag: 'Admin',
+    operationId: 'exportPrivacySubject',
+    summary: 'Export the personal data of an email address or a business domain',
+    description: lines(
+      'Platform administrators only (REV-295), for an access or portability request. Same body as the lookup. The answer',
+      'carries `Content-Disposition: attachment`, so a browser saves it as a file. It holds the personal fields of every',
+      'match, never a password hash, a token hash, a link of the platform outbox or a payment secret, and at most',
+      '10,000 records per collection. Records an erasure would keep (payments, ledger, rights) are under `retained`.',
+    ),
+    body: {
+      required: true,
+      schema: PrivacySubjectSchema,
+      example: { domain: 'smile-dental.example' },
+    },
+    responses: {
+      '200': {
+        description: 'The personal data of the subject',
+        headers: {
+          'Content-Disposition': {
+            description: 'An attachment named after the request',
+            schema: z.string(),
+          },
+        },
+        content: {
+          'application/json': {
+            schema: wire.envelope(PrivacyExportWireSchema),
+            example: {
+              success: true,
+              data: {
+                requestId: '6757c2d09d4e5a0012ab3902',
+                subject: { kind: 'domain', value: 'smile-dental.example' },
+                generatedAt: '2026-12-19T10:00:00.000Z',
+                collections: {
+                  leads: [
+                    {
+                      id: '6757c2d09d4e5a0012ab3101',
+                      businessName: 'Smile Dental Clinic',
+                      contactEmail: 'info@smile-dental.example',
+                    },
+                  ],
+                },
+                retained: {},
+                notes: [
+                  'Credentials are not exported: password hashes, invitation and confirmation tokens.',
+                ],
+              },
+            },
+          },
+        },
+      },
+      '400': 'ValidationError',
+      '401': 'Unauthenticated',
+      '403': 'Forbidden',
+    },
+  },
+  {
+    method: 'post',
+    path: '/admin/privacy/erase',
+    tag: 'Admin',
+    operationId: 'erasePrivacySubject',
+    summary: 'Erase or anonymise the data of an email address or a business domain',
+    description: lines(
+      'Platform administrators only (REV-295). The body is the lookup body plus `confirm`, which repeats the email or',
+      'the domain. Deletes the leads with their audits, MVP pages, campaigns, outboxes and tracking events, owner',
+      'requests with their outbox and prototype, and invitations; anonymises accounts (sign-in and old tokens stop',
+      'working) and any lead or owner request that a right or lot still depends on; removes the stored screenshots and',
+      'pages afterwards. It never deletes ledger entries, lot reservations, partial refunds, contact rights, the',
+      'opt-out list or the shared business. An account that is the only owner of a studio with other members or payments',
+      'in flight, has a payment in flight, or is the admin who asks, blocks the whole request (`409`, nothing changed).',
+      'Repeating the call finds nothing more and tries again the stored objects an earlier call could not delete.',
+    ),
+    body: {
+      required: true,
+      schema: PrivacyEraseSchema,
+      example: { email: 'info@smile-dental.example', confirm: 'info@smile-dental.example' },
+    },
+    responses: {
+      '200': {
+        description: 'What was deleted, anonymised and kept',
+        content: {
+          'application/json': {
+            schema: wire.envelope(PrivacyEraseResultWireSchema),
+            example: {
+              success: true,
+              data: {
+                requestId: '6757c2d09d4e5a0012ab3903',
+                subject: { kind: 'email', value: 'info@smile-dental.example' },
+                counts: [
+                  { collection: 'leads', matched: 1, deleted: 1, anonymised: 0, retained: 0 },
+                  {
+                    collection: 'lotreservations',
+                    matched: 1,
+                    deleted: 0,
+                    anonymised: 0,
+                    retained: 1,
+                  },
+                ],
+                storageFailed: [],
+                completedAt: '2026-12-19T10:00:05.000Z',
+              },
+            },
+          },
+        },
+      },
+      '400': 'ValidationError',
+      '401': 'Unauthenticated',
+      '403': 'Forbidden',
+      '409': {
+        description:
+          '`PRIVACY_ERASE_BLOCKED`: `details.blockers` lists the accounts (`userId`, `reason`: `sole_owner_with_members`, `live_reservations` or `self`); nothing was changed',
+        content: {
+          'application/json': {
+            schema: ErrorResponseWireSchema,
+            example: {
+              success: false,
+              error: {
+                code: 'PRIVACY_ERASE_BLOCKED',
+                message: 'Some accounts cannot be erased yet; nothing was changed',
+                details: {
+                  blockers: [
+                    { userId: '6757c2d09d4e5a0012ab3001', reason: 'sole_owner_with_members' },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
     },
   },
 ];

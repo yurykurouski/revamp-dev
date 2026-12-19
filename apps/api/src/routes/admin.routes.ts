@@ -9,6 +9,8 @@ import {
   CreatePlatformAuditSchema,
   InterestDemandQuerySchema,
   OpenLotSchema,
+  PrivacyEraseSchema,
+  PrivacySubjectSchema,
   SimulationRequestSchema,
   type InterestDemandQuery,
   type SimulationRequest,
@@ -26,6 +28,11 @@ import {
 import { listOutbox } from '../services/owner-confirmation.service.js';
 import { listScans, requestAdminScan } from '../services/scan.service.js';
 import { lotPriceSettings } from '../config/env.js';
+import {
+  erasePrivacySubject,
+  exportPrivacySubject,
+  lookupPrivacySubject,
+} from '../services/privacy.service.js';
 import { runSimulation } from '../simulation/index.js';
 
 // REV-232: platform admin routes, mounted behind `requireAuth` and `requirePlatformAdmin`. They touch platform-owned
@@ -150,6 +157,47 @@ router.post(
       success: true,
       data: runSimulation(req.body as SimulationRequest, lotPriceSettings),
     });
+  }),
+);
+
+// REV-295: data-subject requests. Platform admins only (the mount adds `requirePlatformAdmin`); every call writes one
+// `privacyrequests` record with the HMAC of the subject, never the address. `export` answers the usual envelope with a
+// `Content-Disposition: attachment`, so the dashboard saves it as a file.
+router.post(
+  '/privacy/lookup',
+  validateBody(PrivacySubjectSchema),
+  handler(async (req, res) => {
+    res
+      .status(200)
+      .json({ success: true, data: await lookupPrivacySubject(req.body, req.auth!.userId) });
+  }),
+);
+
+router.post(
+  '/privacy/export',
+  validateBody(PrivacySubjectSchema),
+  handler(async (req, res) => {
+    const data = await exportPrivacySubject(req.body, req.auth!.userId);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="privacy-export-${data.requestId}.json"`,
+    );
+    res.status(200).json({ success: true, data });
+  }),
+);
+
+router.post(
+  '/privacy/erase',
+  validateBody(PrivacyEraseSchema),
+  handler(async (req, res) => {
+    const { confirm: _confirm, ...subject } = req.body as {
+      confirm: string;
+      email?: string;
+      domain?: string;
+    };
+    res
+      .status(200)
+      .json({ success: true, data: await erasePrivacySubject(subject, req.auth!.userId) });
   }),
 );
 

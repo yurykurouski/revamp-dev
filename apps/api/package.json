@@ -24,6 +24,7 @@
     "simulate:market": "tsx src/scripts/simulate-market.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1136.0",
     "@revamp/db": "*",
     "@revamp/shared-types": "*",
     "@revamp/validation": "*",
