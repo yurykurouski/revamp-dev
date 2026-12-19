@@ -58,6 +58,7 @@ describe('Dashboard apiClient', () => {
           domain: 'smile.pl',
           niche: 'dental',
           status: 'NEEDS_APPROVAL',
+          tags: [],
           createdAt: 'x',
         },
       ]);
@@ -184,7 +185,25 @@ describe('Dashboard apiClient', () => {
           criticalIssues: [],
         },
         siteComplexity: 'ONE_PAGE_BROCHURE',
+        emailGuessed: false,
         createdAt: '2026-09-26T00:00:00.000Z',
+      });
+    });
+
+    it('maps the recipient: contact email, owner name and the guessed-address tag (REV-301)', () => {
+      expect(mapServerLead(lead)).toMatchObject({ emailGuessed: false });
+      expect(mapServerLead(lead).contactEmail).toBeUndefined();
+      expect(
+        mapServerLead({
+          ...lead,
+          contactEmail: 'info@smile.pl',
+          ownerName: 'Anna Nowak',
+          tags: ['email-guessed'],
+        }),
+      ).toMatchObject({
+        contactEmail: 'info@smile.pl',
+        ownerName: 'Anna Nowak',
+        emailGuessed: true,
       });
     });
 
@@ -1331,6 +1350,7 @@ describe('Dashboard apiClient', () => {
                   domain: 'ekomyj.com',
                   niche: 'other',
                   status: 'AUDIT_FAILED',
+                  tags: [],
                   auditError,
                   createdAt: '2026-09-26T00:00:00.000Z',
                 },
@@ -1396,6 +1416,7 @@ describe('Dashboard apiClient', () => {
       domain: `site-${i}.com`,
       niche: 'other',
       status: 'QUEUED',
+      tags: [],
       createdAt: '2026-09-26T00:00:00.000Z',
     });
 
