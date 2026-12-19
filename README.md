@@ -194,6 +194,8 @@ A business owner without an account can check their own site. `POST /api/v1/publ
 
 ### MVP telemetry
 
+**Visitor IPs (REV-296).** A tracking event stores the IP only as a 32-character HMAC-SHA-256 keyed from `JWT_SECRET` (no extra setting, no default key), never the address. Rotating `JWT_SECRET` makes new hashes incomparable with the stored ones, which keep their old values.
+
 Generated MVPs are served from the `revamp-demos` bucket, not the API, so the page loads `revamp-tracker.js` from the absolute `PUBLIC_API_URL` (e.g. `http://localhost:4000/api/v1`) and posts pageview, dwell time, scroll and CTA events to `<PUBLIC_API_URL>/track/mvp-event`. The API accepts these cross-origin calls on `/track/*` only, from the `S3_ENDPOINT` origin (local MinIO) and `https://PREVIEW_DOMAIN`. Set `PUBLIC_API_URL` to the address visitors can reach before generating MVPs. It is written into each page when the page is generated, so after changing it, regenerate existing MVPs.
 
 ## Scripts

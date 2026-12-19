@@ -1,4 +1,3 @@
-import { createHmac } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { getDomain } from 'tldts';
 import {
@@ -31,6 +30,7 @@ import { AUDIT_ENQUEUE_TIMEOUT_MS } from './audit-enqueue.js';
 import { ownerPreviewView } from './owner-preview-view.js';
 import { isBlockedAddress, rateLimitIpKey } from './ip-address.js';
 import { requestPlatformAudit } from './lot.service.js';
+import { ipHashKey } from './ip-hash.js';
 
 // REV-254: the public owner check. Platform-owned records; a response never says whether a studio holds a right for
 // the business, or which one: it is built from the request and the audit's measurements only.
@@ -41,9 +41,7 @@ export const OWNER_AUDIT_FAILED_MESSAGE = 'The audit of this site could not be c
 export type HostLookup = (host: string) => Promise<Array<{ address: string; family: number }>>;
 const resolveHost: HostLookup = (host) => dnsLookup(host, { all: true });
 
-/** The secret the requester IP is hashed under, derived from JWT_SECRET so it needs no setting of its own */
-export const ipHashKey = (): string =>
-  createHmac('sha256', env.JWT_SECRET).update('owner-ip-hash').digest('hex');
+export { ipHashKey };
 
 /**
  * The domain of a URL as the platform keys businesses (`normalizeDomain`), or undefined when it is not a public site
