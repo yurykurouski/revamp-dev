@@ -492,7 +492,7 @@ module.exports = [
               'C2',
               'Constraint',
               'GDPR and ePrivacy rules: lawful basis, identifiable sender, opt-out, consent where national law requires it [@gdpr], [@eprivacy].',
-              'Outreach is limited to markets after a legal review; the inbound flow is the consent-based channel.',
+              'Outreach is limited to markets after a legal review; the inbound flow is the consent-based channel. The review for Poland and Lithuania is done (Appendix C).',
             ],
             [
               'C3',
@@ -767,7 +767,7 @@ module.exports = [
     level: 2,
     title: '2.8 Legal and Ethical Requirements',
     blocks: [
-      '**Personal data.** The platform processes business contact details that the business itself publishes (e-mail address, phone number, address), which identify a natural person in the case of a sole trader; the account data of studio users; and consent records of the inbound flow. It processes no data about private individuals. The legal basis for outbound B2B contact is legitimate interest under Article 6(1)(f) GDPR, supported by Recital 47 and a balancing test, with the right to object under Article 21 applied across all studios [@gdpr]. The inbound flow relies on consent, which is stored with its time and text and can be withdrawn; studio accounts and payments rely on the contract. Because Article 13 of the ePrivacy Directive leaves the rules for legal persons to national law [@eprivacy], each target country needs a legal review before outreach starts there. The roles of the platform and the studios as controllers, retention periods and the handling of access and deletion requests will be fixed in a Privacy Notice and a Data Processing Agreement (task REV-176).',
+      '**Personal data.** The platform processes business contact details that the business itself publishes (e-mail address, phone number, address), which identify a natural person in the case of a sole trader; the account data of studio users; and consent records of the inbound flow. It processes no data about private individuals. The legal basis for outbound B2B contact is legitimate interest under Article 6(1)(f) GDPR, supported by Recital 47 and a balancing test, with the right to object under Article 21 applied across all studios [@gdpr]. The inbound flow relies on consent, which is stored with its time and text and can be withdrawn; studio accounts and payments rely on the contract. Because Article 13 of the ePrivacy Directive leaves the rules for legal persons to national law [@eprivacy], each target country needs a legal review before outreach starts there. The roles and the rights of data subjects are fixed in a Privacy Notice and a Data Processing Agreement (task REV-176, Appendix C). For a studio\u2019s own workspace the studio is the controller and the platform its processor; for the shared registry of businesses and opt-outs, the owner check and consent flow, the market and the platform accounts, the platform is an independent controller. A retention schedule gives each kind of data a period and marks which periods the code already enforces and which are planned. The review of marketing e-mail rules found that in Poland the Electronic Communications Law (art. 398) requires prior consent and, according to the commentaries read, does not exempt contact between businesses, so outbound e-mail to a Polish business needs consent and the inbound flow is the compliant channel; in Lithuania art. 81 of the Law on Electronic Communications requires prior consent for natural persons, which includes sole traders, but not for legal persons, who must be offered a free and easy way to refuse. These findings come from secondary sources and official texts that could not all be read, so they await a lawyer\u2019s confirmation.',
       '**Participants.** No interviews or surveys were carried out, so no participant consent was needed; Lighthouse and Clutch were tried on public pages without accounts, and Apollo with the author’s own account.',
       '**Licenses.** The main dependencies are open source: Playwright (Apache-2.0), axe-core (MPL-2.0), Express, Mongoose, BullMQ, React and Material UI (MIT). OpenStreetMap data is available under the Open Database License and requires attribution [@osmCopyright]; Google Places data is used under Google’s terms.',
       '**Standards and ethics.** The dashboard and the public audit page must meet WCAG 2.1 AA [@wcag21] (NFR8). Audit reports must never claim that a site conforms to WCAG, because automated checks cover only part of it [@vigo2013]. Every e-mail must name the sending studio and carry an opt-out, and the k threshold of masked listings prevents profiling of a single business.',
@@ -812,7 +812,7 @@ module.exports = [
               'Marketing e-mail rules differ by country',
               'M',
               'H',
-              'Legal review per market; opt-out across studios; consent-based inbound flow',
+              'Legal review per market (Poland and Lithuania done, Appendix C); opt-out across studios; consent-based inbound flow; Privacy Notice and DPA published',
               'E2, E4, REV-176',
             ],
             [
@@ -941,6 +941,37 @@ module.exports = [
           caption: 'System sequence diagram of UC1: a studio buys a contact right',
         },
       },
+    ],
+  },
+  {
+    level: 1,
+    title: 'Appendix C. Legal documents',
+    blocks: [
+      'The project publishes two legal documents (task REV-176). Both are drafts written for the diploma project, are not legal advice and must be reviewed by a lawyer before a real launch. {tab:legal} lists them.',
+      {
+        table: {
+          label: 'legal',
+          caption: 'Legal documents of the platform',
+          columns: [
+            { header: 'Document', width: 2600 },
+            { header: 'Version', width: 1200 },
+            { header: 'Location', width: 5270 },
+          ],
+          rows: [
+            [
+              'Privacy Notice',
+              '1.0, effective 2026-12-19',
+              'docs/legal/privacy-notice.md in the repository; published at /privacy on the platform',
+            ],
+            [
+              'Data Processing Agreement (platform and studio)',
+              '1.0, effective 2026-12-19',
+              'docs/legal/dpa.md in the repository',
+            ],
+          ],
+        },
+      },
+      'The documents assign the roles as follows. In a studio\u2019s own workspace (leads, audits, prototypes, campaigns, outbox and events) the studio is the controller and the platform the processor under Article 28 GDPR. The platform is an independent controller of the shared registry of businesses and the opt-out list, the owner check and consent, the market of lots and the platform accounts. The lawful bases are legitimate interest for prospecting businesses (Article 6(1)(f), with the national e-marketing rules on top), consent for the owner\u2019s request to be contacted by one studio (Article 6(1)(a)), contract for studio accounts and payments (Article 6(1)(b)), legal obligation for accounting records (Article 6(1)(c)), and legitimate interest and legal obligation for security and the opt-out registry. The agreement sets a personal data breach notice within 48 hours and deletion of a studio\u2019s workspace within 30 days after the end of service.',
     ],
   },
   {
