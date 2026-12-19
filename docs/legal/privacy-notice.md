@@ -1,6 +1,6 @@
 # Revamp Privacy Notice
 
-**Version 1.1**. **Effective 2026-12-19**.
+**Version 1.2**. **Effective 2026-12-19**.
 
 **This is a draft written for a diploma project. It is not legal advice and has not been reviewed by a lawyer. A lawyer must review it before any real launch.**
 
@@ -59,9 +59,11 @@ We share data only as needed to run the service.
 | Data | Period |
 |---|---|
 | Lead contacts and audits of a studio | While the studio keeps the lead, at most 24 months after the last activity. Unusable at once after an opt-out. |
-| Tracking events | 12 months |
-| Owner request that was never confirmed | Until its confirmation link expires, plus 30 days |
+| Tracking events | 12 months, deleted automatically by the database |
+| Owner request that was never confirmed | Until the request expires, plus 30 days |
+| Confirmation emails to owners (the address and the confirmation link) | 90 days, deleted automatically by the database |
 | Consent record | While the consent is active, then 3 years after withdrawal or end, as proof of consent |
+| Record of a request about personal data (what was looked up, exported or erased, without the personal data itself) | 3 years, deleted automatically by the database |
 | Opt-out entry | Indefinitely, with the least data possible, because it is needed to honour the opt-out |
 | Studio user account | Until deleted, then 30 days |
 | Payment and ledger records | 5 years from the end of the financial year |
@@ -69,7 +71,7 @@ We share data only as needed to run the service.
 | Server logs | 72 hours in the monitoring log store, and up to 5 rolling files of 20 MB per container on the server |
 | Backups | Daily, the newest 7 copies are kept |
 
-Some of these periods are applied by an operator's manual deletion until automatic deletion is in place.
+The periods for leads, tracking events, owner requests, confirmation emails, consent records and records of requests are applied automatically: the database deletes tracking events, confirmation emails and records of requests when their period ends, and a daily job deletes leads, owner requests and consent records that have outlived theirs. Records that a payment, a right in force or an opt-out still needs are kept as described in the table.
 
 ## 6. Your rights
 
@@ -100,3 +102,4 @@ We publish changes on this page and change the version and the effective date. E
 |---|---|---|
 | 1.0 | 2026-12-19 | First version |
 | 1.1 | 2026-12-19 | The hash of an email recipient's IP address is a keyed hash (HMAC-SHA-256) with a server secret instead of SHA-256 with a salt |
+| 1.2 | 2026-12-19 | The retention periods of leads, tracking events, owner requests, consent records and requests are applied automatically; new rows for confirmation emails (90 days) and records of requests about personal data (3 years) |
