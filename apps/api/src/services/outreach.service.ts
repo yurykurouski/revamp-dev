@@ -5,6 +5,7 @@ import {
   OUTREACH_APPROVABLE_STATUSES,
   OUTREACH_REJECTABLE_STATUSES,
   canApproveOutreach,
+  legalBasisOf,
   requiresContactRight,
 } from '@revamp/validation';
 import type { IOutboxView } from '@revamp/shared-types';
@@ -17,6 +18,7 @@ import { sendTestEmailJob } from '../queues/email-test.queue.js';
 import { requireSender } from './sender.service.js';
 import { tenantIdOf, type TenantScope } from '../data/tenant-scope.js';
 import { activeContactRight, latestContactRight } from '../data/contact-rights.js';
+import { marketingDecisionFor } from './email-marketing.js';
 
 export interface ApproveOutreachInput {
   subject: string;
@@ -24,6 +26,8 @@ export interface ApproveOutreachInput {
   body: string;
   approvedBy?: string;
   scheduleTime?: string | Date;
+  /** REV-298: the operator confirms the business is a company, not a sole trader (Lithuania, no owner consent) */
+  recipientIsLegalPerson?: boolean;
 }
 
 export interface TestEmailInput {
@@ -164,6 +168,35 @@ export class OutreachService {
       );
     }
 
+    // The country's marketing rule (REV-298), after the right so a lead the studio may no longer contact says that first.
+    // Poland needs the owner's consent; Lithuania needs it or the operator's confirmation of a company; a test send
+    // goes to the operator and is not gated. Nothing is written when it refuses
+    const { decision, consentRequestId } = await marketingDecisionFor(
+      scope,
+      existing,
+      body.recipientIsLegalPerson,
+    );
+    if (decision.outcome === 'CONSENT_REQUIRED') {
+      throw new AppError(
+        409,
+        'MARKETING_CONSENT_REQUIRED',
+        "Poland requires the business owner's prior consent before a marketing email; this lead has none.",
+        { country: decision.country },
+      );
+    }
+    if (decision.outcome === 'LEGAL_PERSON_CONFIRMATION_REQUIRED') {
+      throw new AppError(
+        409,
+        'LEGAL_PERSON_CONFIRMATION_REQUIRED',
+        'Lithuania allows a marketing email without consent only to a company. Confirm the business is a company, not a sole trader.',
+        { country: decision.country },
+      );
+    }
+    const legalBasis = legalBasisOf(decision, {
+      recipientIsLegalPerson: body.recipientIsLegalPerson,
+      ...(consentRequestId ? { consentRequestId } : {}),
+    });
+
     // 1. Store the draft exactly as the operator approved it; there is no default copy (REV-61). It is sent as
     // escaped HTML with its line breaks, plus the same text as the plain-text part, exactly like the test send (REV-72)
     const trackingToken = crypto.randomUUID().replace(/-/g, '');
@@ -182,6 +215,7 @@ export class OutreachService {
       bodyPlainText: draftBody,
       trackingToken,
       requiresManualReview: false,
+      legalBasis,
       approvedBy: body.approvedBy || 'operator',
       approvedAt: new Date(),
       scheduledAt: body.scheduleTime ? new Date(body.scheduleTime) : new Date(),

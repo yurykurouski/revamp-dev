@@ -15,6 +15,7 @@ import {
   createLeadMatcher,
   leadMatchFilter,
   leadMatchKeys,
+  normalizeCountryCode,
   normalizeDomain,
 } from '@revamp/validation';
 import { env } from '../config/env.js';
@@ -138,6 +139,7 @@ function sanitize(business: IDiscoveredBusiness, website: string): IDiscoveredBu
     email: email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : undefined,
     address: business.address?.slice(0, 200),
     city: business.city?.slice(0, 100),
+    countryCode: normalizeCountryCode(business.countryCode),
   };
 }
 
@@ -153,6 +155,7 @@ function classify(
       externalId: business.externalId,
       name: business.name.slice(0, 100),
       city: business.city?.slice(0, 100),
+      countryCode: normalizeCountryCode(business.countryCode),
     };
     const site = normalizeWebsite(business.website);
     if (!site) {
@@ -169,7 +172,7 @@ function classify(
       candidates.push({ ...base, status: 'invalid', website: site.url, domain: site.domain });
       continue;
     }
-    const { name, phone, email, address, city } = parsed.data;
+    const { name, phone, email, address, city, countryCode } = parsed.data;
     const status = seenDomains.has(site.domain) ? 'duplicate' : 'new';
     seenDomains.add(site.domain);
     candidates.push({
@@ -179,6 +182,7 @@ function classify(
       email,
       address,
       city,
+      countryCode,
       website: site.url,
       domain: site.domain,
       status,

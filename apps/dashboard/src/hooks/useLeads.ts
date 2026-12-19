@@ -9,6 +9,7 @@ import {
   ApiError,
   apiClient,
   ILeadItem,
+  IApproveOptions,
   IEmailDraft,
   IMvpPageResult,
   IMvpProjectDetail,
@@ -84,8 +85,15 @@ export const useApproveOutreachMutation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ leadId, emailData }: { leadId: string; emailData: IEmailDraft }) =>
-      apiClient.approveOutreach(leadId, emailData),
+    mutationFn: ({
+      leadId,
+      emailData,
+      options,
+    }: {
+      leadId: string;
+      emailData: IEmailDraft;
+      options?: IApproveOptions;
+    }) => apiClient.approveOutreach(leadId, emailData, options),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY });
     },

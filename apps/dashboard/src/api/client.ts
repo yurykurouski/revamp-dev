@@ -20,7 +20,7 @@ export { adminApi } from './admin.js';
 export type { PrivacySubjectBody } from './admin.js';
 export { mapServerAudit } from './audit.js';
 export type { IAuditDetail, IServerAudit } from './audit.js';
-export type { IEmailDraft, ITestEmailResult } from './outreach.js';
+export type { IApproveOptions, IEmailDraft, ITestEmailResult } from './outreach.js';
 export type { IMvpPageResult, IMvpProjectDetail } from './mvp.js';
 export { LEADS_PAGE_SIZE, fetchAllLeadPages, fetchLeadStats, mapServerLead } from './leads.js';
 export type { ILeadItem, IServerLead, LeadListFilters } from './leads.js';

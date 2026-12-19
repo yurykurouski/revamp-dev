@@ -88,6 +88,34 @@ describe('LeadService', () => {
       expect(result.jobId).toBe('job-999');
     });
 
+    it('starts the lead with the discovery country, else the listed address country (REV-298)', async () => {
+      vi.mocked(addLeadToBusiness).mockResolvedValue({
+        lead: { _id: 'l', id: 'l' },
+        audit: { _id: 'a' },
+      } as any);
+      vi.spyOn(auditQueueModule, 'addAuditJob').mockResolvedValue({ id: 'j' } as any);
+      const dto = {
+        businessName: 'Klinika',
+        originalUrl: 'https://klinika.example.com',
+        contactEmail: 'a@klinika.example.com',
+        niche: 'dental' as const,
+      };
+      const leadOf = (call: number) => vi.mocked(addLeadToBusiness).mock.calls[call]![0].lead;
+
+      await create(dto, {
+        countryCode: 'lt',
+        address: '00-001 Warszawa',
+      });
+      expect(leadOf(0)).toMatchObject({ countryCode: 'LT' });
+
+      await create(dto, { address: 'Złota 44, 00-120 Warszawa' });
+      expect(leadOf(1)).toMatchObject({ countryCode: 'PL' });
+
+      // Nothing found: left to the audit and the domain, never guessed, never taken from the request body
+      await create({ ...dto, countryCode: 'PL' } as typeof dto, { address: 'Main street 1' });
+      expect(leadOf(2)).not.toHaveProperty('countryCode');
+    });
+
     it('should throw AppError if originalUrl is unparseable', async () => {
       await expect(
         create({

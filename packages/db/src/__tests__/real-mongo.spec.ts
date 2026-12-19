@@ -608,6 +608,11 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         ]),
       ).toEqual([1, 3, 3]);
       expect(report.users).toEqual({ inserted: 3, kept: 0 });
+      // REV-298: the review lead's owner consent, through the model's validators, linked to the right
+      expect(report.ownerRequests).toEqual({ inserted: 1, kept: 0 });
+      const consented = await OwnerRequest.findOne({ status: 'CONSENTED' }).lean();
+      expect(consented?.consent?.textVersion).toBe('v3');
+      expect(await ContactRight.countDocuments({ ownerRequestId: consented?._id })).toBe(1);
       // REV-208: every demo lead has its business, and the unique {tenant, business} index accepted all of them
       expect(await Business.countDocuments()).toBe(ds.leads.length);
       expect(
@@ -909,6 +914,40 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(campaign?.approvedAt).toBeUndefined();
       expect(campaign?.approvedBy).toBeUndefined();
       expect(campaign?.scheduledAt).toBeUndefined();
+    });
+
+    it('stores the legal basis of the approval on the campaign, and drops it when the approval is reverted (REV-298)', async () => {
+      const consentRequestId = new Types.ObjectId();
+      const lead = await Lead.create({
+        ...leadFields,
+        status: 'NEEDS_APPROVAL',
+        countryCode: 'lt',
+      });
+      expect((await Lead.findById(lead._id).lean())?.countryCode).toBe('LT');
+      const result = await approveOutreachWithCampaign(String(lead._id), {
+        ...approved(11),
+        legalBasis: {
+          rule: 'LEGAL_PERSON_ONLY',
+          country: 'LT',
+          recipientIsLegalPerson: true,
+          consentRequestId,
+        },
+      });
+      expect(result?.campaign.legalBasis).toMatchObject({
+        rule: 'LEGAL_PERSON_ONLY',
+        country: 'LT',
+        recipientIsLegalPerson: true,
+      });
+      expect(String(result?.campaign.legalBasis?.consentRequestId)).toBe(String(consentRequestId));
+
+      expect(await revertOutreachApproval(String(lead._id))).toBe(true);
+      expect(
+        (await EmailCampaign.findOne({ leadId: lead._id }).lean())?.legalBasis,
+      ).toBeUndefined();
+    });
+
+    it('refuses a lead country that is not a two-letter code (REV-298)', async () => {
+      await expect(Lead.create({ ...leadFields, countryCode: 'Poland' })).rejects.toThrow();
     });
 
     it.each(['SENDING', 'DELIVERED'])(

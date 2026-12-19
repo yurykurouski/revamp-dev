@@ -170,6 +170,18 @@ describe('runDiscovery', () => {
     expect(Lead.create).not.toHaveBeenCalled();
   });
 
+  it('carries the provider country to the candidate and drops one that is not a code (REV-298)', async () => {
+    const { candidates } = await runDiscovery(
+      jobData,
+      providerReturning([
+        business('6', { countryCode: 'PL' }),
+        business('7', { countryCode: 'Poland' }),
+        business('8', { website: undefined, countryCode: 'LT' }),
+      ]),
+    );
+    expect(candidates.map((c) => c.countryCode)).toEqual(['PL', undefined, 'LT']);
+  });
+
   it('should drop unusable optional fields instead of the whole listing', async () => {
     const { candidates } = await runDiscovery(
       jobData,

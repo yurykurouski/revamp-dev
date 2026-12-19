@@ -17,6 +17,33 @@ const place = (id: string, extra: Record<string, unknown> = {}) => ({
 });
 
 describe('GooglePlacesProvider', () => {
+  it('reads the ISO country code from the country address component (REV-298)', async () => {
+    const fetchFn = vi.fn().mockResolvedValueOnce(
+      jsonResponse({
+        places: [
+          place('pl', {
+            addressComponents: [
+              { longText: 'Poland', shortText: 'PL', types: ['country', 'political'] },
+            ],
+          }),
+          place('none', { addressComponents: [{ longText: 'Vilnius', types: ['locality'] }] }),
+          place('bad', {
+            addressComponents: [
+              { longText: 'Lithuania', shortText: 'Lithuania', types: ['country'] },
+            ],
+          }),
+        ],
+      }),
+    );
+    const provider = new GooglePlacesProvider({ apiKey: 'k', fetchFn });
+    const { businesses } = await provider.search({
+      niche: 'dental',
+      location: 'X',
+      maxResults: 10,
+    });
+    expect(businesses.map((b) => b.countryCode)).toEqual(['PL', undefined, undefined]);
+  });
+
   it('should throw when the API key is missing', async () => {
     const provider = new GooglePlacesProvider({ fetchFn: vi.fn() });
     await expect(

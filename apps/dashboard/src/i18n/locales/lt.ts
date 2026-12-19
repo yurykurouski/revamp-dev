@@ -617,6 +617,24 @@ export const lt: Translation = {
     optedOut: 'Ši įmonė arba jos adresas paprašė su jais nesusisiekti.',
     rightRequired: 'Jūsų studijos teisė susisiekti su šia įmone baigėsi {{date}}.',
     rightRequiredNoDate: 'Jūsų studija neturi galiojančios teisės susisiekti su šia įmone.',
+    marketingConsentRequired:
+      "Lenkija reikalauja išankstinio savininko sutikimo rinkodaros laiškui, o šis lead'as jo neturi. Nieko nepatvirtinta.",
+    legalPersonConfirmationRequired:
+      'Lietuva leidžia rinkodaros laišką be sutikimo siųsti tik įmonei. Patvirtinkite, kad tai įmonė, o ne individualios veiklos vykdytojas.',
+  },
+  // REV-298: the country rule for marketing email, shown next to Approve
+  marketing: {
+    consentRequired:
+      "Ši įmonė yra Lenkijoje, kur rinkodaros laiškui reikia išankstinio savininko sutikimo. Šis lead'as jo neturi, todėl siuntimo patvirtinti negalima.",
+    legalPersonLabel: 'Tai įmonė, o ne individualios veiklos vykdytojas',
+    legalPersonHelp:
+      'Ši įmonė yra Lietuvoje. Be savininko sutikimo rinkodaros laišką galima siųsti tik įmonei. Patvirtinkite tai, kad galėtumėte tvirtinti.',
+    countryNote:
+      'Šalis {{country}}: sutikimo taisyklė netaikoma; rinkodaros laiškas leidžiamas remiantis teisėtu interesu, su atsisakymo nuoroda kiekviename laiške.',
+    countryUnknown:
+      "Šalis nepatikrinta: šiam lead'ui jos nepavyko nustatyti. Rinkodaros laiškas leidžiamas remiantis teisėtu interesu, su atsisakymo nuoroda kiekviename laiške.",
+    consentOnFile:
+      'Šalis {{country}}: savininkas sutiko, kad su juo būtų susisiekta, todėl šalies taisyklė įvykdyta.',
   },
   outreachError: {
     CONTACT_RIGHT_EXPIRED:

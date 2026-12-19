@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { formatFromHeader } from '@revamp/shared-types';
+import { formatFromHeader, renderOwnerConsentText } from '@revamp/shared-types';
 import {
   DesignCritiqueOutputSchema,
+  evaluateEmailMarketing,
   MvpPageVersionSchema,
   MvpStandardsSchema,
   MvpThemeSchema,
@@ -25,6 +26,7 @@ import { EmailCampaign } from '../models/EmailCampaign.model.js';
 import { Lead } from '../models/Lead.model.js';
 import { MvpProject } from '../models/MvpProject.model.js';
 import { ContactRight } from '../models/ContactRight.model.js';
+import { OwnerRequest } from '../models/OwnerRequest.model.js';
 import { SuppressedAddress } from '../models/SuppressedAddress.model.js';
 import { hashAddress } from '../address-hash.js';
 
@@ -64,6 +66,7 @@ describe('buildDemoDataset (REV-199)', () => {
       ds.businesses,
       ds.contactRights,
       ds.suppressedAddresses,
+      ds.ownerRequests,
     ]) {
       expect(docs.length).toBeGreaterThan(0);
     }
@@ -83,6 +86,7 @@ describe('buildDemoDataset (REV-199)', () => {
         | typeof Business
         | typeof ContactRight
         | typeof SuppressedAddress
+        | typeof OwnerRequest
       ),
       object[],
     ][] = [
@@ -97,6 +101,7 @@ describe('buildDemoDataset (REV-199)', () => {
       [Business, ds.businesses],
       [ContactRight, ds.contactRights],
       [SuppressedAddress, ds.suppressedAddresses],
+      [OwnerRequest, ds.ownerRequests],
     ];
     for (const [Model, docs] of pairs) {
       for (const doc of docs) {
@@ -279,6 +284,56 @@ describe('buildDemoDataset (REV-199)', () => {
       expect(m['provider']).toBeUndefined();
       for (const v of m.versions) expect(v.provider).toBeUndefined();
     }
+  });
+
+  it('gives every demo lead the country of its city, for the marketing-email rules (REV-298)', () => {
+    const byCity = new Map(ds.leads.map((l) => [l.city, l.countryCode]));
+    expect(Object.fromEntries(byCity)).toEqual({
+      Warsaw: 'PL',
+      Vilnius: 'LT',
+      Krakow: 'PL',
+      Gdansk: 'PL',
+      Wroclaw: 'PL',
+      Poznan: 'PL',
+      Lodz: 'PL',
+      Kaunas: 'LT',
+      Riga: 'LV',
+      Minsk: 'BY',
+    });
+  });
+
+  it('gives the Polish review lead an owner consent recorded as the inbound flow records it (REV-298)', () => {
+    const review = ds.leads.find((l) => l.status === 'NEEDS_APPROVAL')!;
+    expect(review.countryCode).toBe('PL');
+    const [request] = ds.ownerRequests;
+    expect(ds.ownerRequests).toHaveLength(1);
+    expect(request).toMatchObject({ status: 'CONSENTED' });
+    expect(String(request!.businessId)).toBe(String(review.businessId));
+    expect(request!.consent).toMatchObject({
+      textVersion: 'v3',
+      language: 'en',
+      source: 'public_check',
+      placement: 'LINKED_TO_RIGHT',
+      email: review.contactEmail,
+    });
+    expect(request!.consent.email.endsWith('.test')).toBe(true);
+    expect(request!.consent.text).toBe(renderOwnerConsentText('v3', request!.consent.email, 'en'));
+    // The studio's right and the lead carry the consent; no other right or lead does
+    const right = ds.contactRights.find((r) => String(r.businessId) === String(review.businessId))!;
+    expect(String(right.ownerRequestId)).toBe(String(request!._id));
+    expect(String(request!.rightId)).toBe(String(right._id));
+    expect(String(review.ownerRequestId)).toBe(String(request!._id));
+    expect(review.ownerConsentedAt).toEqual(request!.consent.at);
+    expect(review.ownerConsentEmail).toBe(request!.consent.email);
+    expect(ds.contactRights.filter((r) => r.ownerRequestId)).toHaveLength(1);
+    expect(ds.leads.filter((l) => l.ownerRequestId)).toHaveLength(1);
+    // The right is active now, and the consent is recent: no retention sweep touches either
+    expect(right.expiresAt.getTime()).toBeGreaterThan(NOW.getTime());
+    expect(NOW.getTime() - request!.consent.at.getTime()).toBeLessThan(86_400_000);
+    // So the country rule is met for the demo studio
+    expect(
+      evaluateEmailMarketing({ countryCode: review.countryCode, ownerConsent: true }).outcome,
+    ).toBe('ALLOWED');
   });
 
   it('marks every lead as demo data', () => {

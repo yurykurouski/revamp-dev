@@ -12,6 +12,10 @@ export const DiscoveryCandidateWireSchema = z.object({
   email: z.string().optional(),
   address: z.string().optional(),
   city: z.string().optional(),
+  countryCode: z
+    .string()
+    .describe('REV-298: ISO 3166-1 alpha-2 country the provider gave; absent when it gave none')
+    .optional(),
   leadId: ObjectIdWireSchema.optional(),
   assessment: anyObject().describe('Pre-assessment of the site (verdict and signs)').optional(),
   unavailable: z

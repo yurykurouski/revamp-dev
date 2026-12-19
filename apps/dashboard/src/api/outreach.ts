@@ -14,6 +14,12 @@ export interface IEmailDraft {
   body: string;
 }
 
+/** What the operator adds to an approval (REV-298) */
+export interface IApproveOptions {
+  /** The operator confirmed the business is a company, not a sole trader */
+  recipientIsLegalPerson?: boolean;
+}
+
 /** A test send is simulated (REV-221): the message that would have gone to the operator, nothing was delivered */
 export interface ITestEmailResult {
   to: string;
@@ -30,6 +36,7 @@ export const outreachApi = {
   async approveOutreach(
     leadId: string,
     emailData: IEmailDraft,
+    options: IApproveOptions = {},
   ): Promise<{ success: boolean; leadId: string; status: LeadStatus }> {
     const res = await authFetch(`${API_BASE_URL}/outreach/${encodeURIComponent(leadId)}/approve`, {
       method: 'POST',
@@ -37,6 +44,8 @@ export const outreachApi = {
       body: JSON.stringify({
         approvedBy: 'operator',
         ...emailData,
+        // REV-298: sent only when the operator ticked it (Lithuania, no owner consent)
+        ...(options.recipientIsLegalPerson ? { recipientIsLegalPerson: true } : {}),
       }),
     });
     await readDataOrThrow<unknown>(res);

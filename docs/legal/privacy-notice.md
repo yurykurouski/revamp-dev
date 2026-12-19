@@ -1,6 +1,6 @@
 # Revamp Privacy Notice
 
-**Version 1.4**. **Effective 2026-12-19**.
+**Version 1.5**. **Effective 2026-12-19**.
 
 Reviewed by a lawyer on 2026-12-19.
 
@@ -38,7 +38,7 @@ We do not buy contact lists. We do not collect special-category data on purpose.
 
 **Balancing summary for prospecting.** We use only business information that the business itself has published. The use is B2B and related to the business's own website. Every email is read and approved by a person at the studio before it leaves; nothing is sent automatically. Every email carries a one-click unsubscribe link that ends contact from every studio, and an opt-out is final. We think a business owner can reasonably expect an offer about the business's own website. You have an absolute right to object to direct marketing (section 6).
 
-**National e-marketing rules.** Legitimate interest under the GDPR does not replace the national rules on electronic marketing messages. In Poland, prior consent is required for commercial information sent by electronic means (art. 398 of the Electronic Communications Law of 2024, which applies to subscribers and end users and, according to the commentary we found, is not limited to consumers). In Lithuania, article 81 of the Law on Electronic Communications requires prior consent for direct marketing to natural persons, including sole traders, and allows it without prior consent to legal persons if a clear, free and easy way to refuse is offered. Because of this, our rule for studios is to email a business in Poland only after its owner has consented through Revamp, and not to email a natural person (including a sole trader) in Lithuania without consent. The platform does not yet enforce this rule by country; that is planned.
+**National e-marketing rules.** Legitimate interest under the GDPR does not replace the national rules on electronic marketing messages. In Poland, prior consent is required for commercial information sent by electronic means (art. 398 of the Electronic Communications Law of 2024, which applies to subscribers and end users and, according to the commentary we found, is not limited to consumers). In Lithuania, article 81 of the Law on Electronic Communications requires prior consent for direct marketing to natural persons, including sole traders, and allows it without prior consent to legal persons if a clear, free and easy way to refuse is offered. Because of this, our rule for studios is to email a business in Poland only after its owner has consented through Revamp, and not to email a natural person (including a sole trader) in Lithuania without consent. The platform enforces this rule when a studio approves an email. Each lead has a country, taken from the discovery result, the address on the business's own site or the country code of its domain, never guessed by a model. For a business in Poland, approval is refused unless its owner has consented through Revamp. For a business in Lithuania, approval needs the owner's consent or the studio's confirmation that the business is a company and not a sole trader, and the confirmation is stored with the email. For another country, or when the country could not be found, the email is allowed on legitimate interest and carries an opt-out link.
 
 ## 4. Who receives the data
 
@@ -105,3 +105,4 @@ We publish changes on this page and change the version and the effective date. E
 | 1.2 | 2026-12-19 | Backups: kept 7 days on the same server and then overwritten, with no copy elsewhere; erasures and opt-outs are applied again after a restore |
 | 1.3 | 2026-12-19 | The retention periods of leads, tracking events, owner requests, consent records and requests are applied automatically; new rows for confirmation emails (90 days) and records of requests about personal data (3 years) |
 | 1.4 | 2026-12-19 | Reviewed by a lawyer and native speakers; draft notice removed; no change to what is processed |
+| 1.5 | 2026-12-19 | The national e-marketing rules are enforced by country when a studio approves an email: consent for Poland, consent or a confirmed company for Lithuania |

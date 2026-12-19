@@ -3,6 +3,7 @@ import {
   IEmailCampaign,
   EmailCampaignStatus,
   EMAIL_DELIVERY_MODES,
+  EMAIL_MARKETING_RULES,
   IOutboxMessage,
 } from '@revamp/shared-types';
 
@@ -22,6 +23,7 @@ export interface IEmailCampaignDocument
       | 'approvedAt'
       | 'unsubscribedAt'
       | 'outbox'
+      | 'legalBasis'
     >,
     Document {
   /** The studio of the lead (REV-209); absent on records made before the migration */
@@ -31,6 +33,13 @@ export interface IEmailCampaignDocument
   mvpProjectId?: Types.ObjectId;
   /** The simulated message (REV-221); headers are a Map in the document */
   outbox?: Omit<IOutboxMessage, 'headers'> & { headers: Map<string, string> };
+  /** REV-298: why the approval was allowed (the country's rule, the owner's consent or the operator's confirmation) */
+  legalBasis?: {
+    rule: (typeof EMAIL_MARKETING_RULES)[number];
+    country?: string;
+    recipientIsLegalPerson?: boolean;
+    consentRequestId?: Types.ObjectId;
+  };
   bouncedAt?: Date;
   bounceReason?: string;
   approvedAt?: Date;
@@ -49,6 +58,16 @@ const EmailMetricsSchema = new Schema(
     clickCount: { type: Number, default: 0 },
     demoVisitCount: { type: Number, default: 0 },
     totalDwellTimeSeconds: { type: Number, default: 0 },
+  },
+  { _id: false },
+);
+
+const LegalBasisSchema = new Schema(
+  {
+    rule: { type: String, enum: [...EMAIL_MARKETING_RULES], required: true },
+    country: { type: String, match: /^[A-Z]{2}$/ },
+    recipientIsLegalPerson: { type: Boolean },
+    consentRequestId: { type: Schema.Types.ObjectId, ref: 'OwnerRequest' },
   },
   { _id: false },
 );
@@ -107,6 +126,7 @@ const EmailCampaignSchema = new Schema<IEmailCampaignDocument>(
     senderName: { type: String, trim: true },
     deliveryMode: { type: String, enum: EMAIL_DELIVERY_MODES },
     outbox: { type: OutboxSchema },
+    legalBasis: { type: LegalBasisSchema },
     recipientEmail: {
       type: String,
       required: [true, 'Recipient email is required'],

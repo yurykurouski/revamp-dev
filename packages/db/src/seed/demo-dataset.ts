@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
 import {
   AnalyticsEventType,
@@ -19,6 +20,8 @@ import {
   DEFAULT_CONTACT_RIGHT_DAYS,
   STANDARDS_CHECKS,
   STANDARDS_POINTS,
+  OWNER_CONSENT_TEXT_VERSION,
+  renderOwnerConsentText,
 } from '@revamp/shared-types';
 import { hashAddress } from '../address-hash.js';
 import { hashPasswordWithSalt } from '../password.js';
@@ -134,6 +137,17 @@ export interface DemoContactRight extends Extra {
   updatedAt: Date;
 }
 
+/** REV-298: the demo review lead's owner consent, recorded as the inbound flow (REV-257) records one for a studio that already had the lead */
+export interface DemoOwnerRequest extends Extra {
+  _id: Types.ObjectId;
+  businessId: Types.ObjectId;
+  auditId: Types.ObjectId;
+  status: 'CONSENTED';
+  rightId: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface DemoSuppressedAddress extends Extra {
   _id: Types.ObjectId;
   hash: string;
@@ -180,6 +194,8 @@ export interface DemoDataset {
   /** REV-224: one right per demo business (the studio's lead), and the opted-out florist's suppressed address */
   contactRights: DemoContactRight[];
   suppressedAddresses: DemoSuppressedAddress[];
+  /** REV-298: one consented request, for the lead awaiting approval */
+  ownerRequests: DemoOwnerRequest[];
   pages: DemoPage[];
 }
 
@@ -199,7 +215,8 @@ export type DemoCollection =
   | 'users'
   | 'memberships'
   | 'contactRights'
-  | 'suppressedAddresses';
+  | 'suppressedAddresses'
+  | 'ownerRequests';
 
 /** Fixed ids: prefix `5eed`, one byte for the collection, then the index */
 const KIND = {
@@ -214,6 +231,7 @@ const KIND = {
   business: 9,
   contactRight: 10,
   suppressedAddress: 11,
+  ownerRequest: 12,
 } as const;
 const demoId = (kind: keyof typeof KIND, n: number) =>
   new Types.ObjectId(
@@ -241,6 +259,8 @@ interface LeadSpec {
   name: string;
   niche: NicheType;
   city: string;
+  /** REV-298: the country of the city (ISO 3166-1 alpha-2); decides the e-marketing rule at approval */
+  country: string;
   status: LeadStatus;
   email?: string;
   phone: string;
@@ -254,6 +274,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Dental Studio',
     niche: 'dental',
     city: 'Warsaw',
+    country: 'PL',
     status: 'QUEUED',
     email: 'hello@dental-studio.test',
     phone: '+48 22 000 0001',
@@ -264,6 +285,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Auto Repair',
     niche: 'auto',
     city: 'Vilnius',
+    country: 'LT',
     status: 'AUDIT_FAILED',
     email: 'service@auto-repair.test',
     phone: '+370 5 000 0002',
@@ -274,6 +296,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Law Office',
     niche: 'legal',
     city: 'Krakow',
+    country: 'PL',
     status: 'AUDITED',
     email: 'office@law-office.test',
     phone: '+48 12 000 0003',
@@ -284,6 +307,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Beauty Salon',
     niche: 'beauty',
     city: 'Gdansk',
+    country: 'PL',
     status: 'AUDITED',
     phone: '+48 58 000 0004',
     age: 3,
@@ -293,6 +317,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Fitness Club',
     niche: 'fitness',
     city: 'Wroclaw',
+    country: 'PL',
     status: 'NEEDS_APPROVAL',
     email: 'team@fitness-club.test',
     phone: '+48 71 000 0005',
@@ -303,6 +328,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Bistro',
     niche: 'restaurant',
     city: 'Poznan',
+    country: 'PL',
     status: 'SENT',
     email: 'chef@bistro.test',
     phone: '+48 61 000 0006',
@@ -313,6 +339,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Builders',
     niche: 'construction',
     city: 'Lodz',
+    country: 'PL',
     status: 'OPENED',
     email: 'info@builders.test',
     phone: '+48 42 000 0007',
@@ -323,6 +350,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Clinic',
     niche: 'medical',
     city: 'Kaunas',
+    country: 'LT',
     status: 'CLICKED',
     email: 'reception@clinic.test',
     phone: '+370 37 000 0008',
@@ -333,6 +361,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Realty',
     niche: 'real_estate',
     city: 'Riga',
+    country: 'LV',
     status: 'ENGAGED',
     email: 'agents@realty.test',
     phone: '+371 6 000 0009',
@@ -343,6 +372,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Florist',
     niche: 'other',
     city: 'Minsk',
+    country: 'BY',
     status: 'UNSUBSCRIBED',
     email: 'flowers@florist.test',
     phone: '+375 17 000 0010',
@@ -513,6 +543,7 @@ export function buildDemoDataset(
     memberships: [],
     contactRights: [],
     suppressedAddresses: [],
+    ownerRequests: [],
     pages: [],
   };
   const at = (ms: number) => new Date(now.getTime() - ms);
@@ -562,6 +593,11 @@ export function buildDemoDataset(
       .toLowerCase()
       .replace(/^demo /, '')
       .replace(/\s+/g, '-')}.test`;
+    // REV-298: the lead awaiting approval is Polish; its owner consented through the public check, so the country rule
+    // that needs consent is met and the showcase keeps one approvable lead
+    const consented = spec.status === 'NEEDS_APPROVAL';
+    const ownerRequestId = demoId('ownerRequest', 1);
+    const consentAt = at(6 * HOUR);
     const added = at(spec.age * DAY + HOUR);
     const audited = new Date(added.getTime() + 10 * 60_000);
     const isOutreach = OUTREACH.includes(spec.status);
@@ -616,6 +652,8 @@ export function buildDemoDataset(
         businessId,
         leadId,
         source: 'MIGRATION',
+        // REV-298: the owner's consent was linked to the studio's right (placement LINKED_TO_RIGHT)
+        ...(consented ? { ownerRequestId } : {}),
         grantedAt,
         expiresAt: rightEnds,
         cooldownUntil: cooldownEnds,
@@ -633,6 +671,10 @@ export function buildDemoDataset(
       domain,
       niche: spec.niche,
       city: spec.city,
+      countryCode: spec.country,
+      ...(consented && spec.email
+        ? { ownerRequestId, ownerConsentedAt: consentAt, ownerConsentEmail: spec.email }
+        : {}),
       ...(spec.email ? { contactEmail: spec.email } : {}),
       contactPhone: spec.phone,
       source: 'manual',
@@ -648,6 +690,45 @@ export function buildDemoDataset(
       createdAt: added,
       updatedAt: audited,
     };
+
+    if (consented && spec.email) {
+      const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+      ds.ownerRequests.push({
+        _id: ownerRequestId,
+        businessId,
+        auditId,
+        domain,
+        niche: spec.niche,
+        city: spec.city,
+        status: 'CONSENTED',
+        viewTokenHash: sha('demo-owner-view-token'),
+        requesterIpHash: sha('demo-owner-ip'),
+        confirmation: {
+          email: spec.email,
+          tokenHash: sha('demo-owner-confirm-token'),
+          withdrawTokenHash: sha('demo-owner-withdraw-token'),
+          sentAt: new Date(consentAt.getTime() - 30 * 60_000),
+          confirmedAt: new Date(consentAt.getTime() - 20 * 60_000),
+          expiresAt: new Date(consentAt.getTime() + 24 * HOUR),
+        },
+        consent: {
+          at: consentAt,
+          textVersion: OWNER_CONSENT_TEXT_VERSION,
+          language: 'en',
+          text: renderOwnerConsentText(OWNER_CONSENT_TEXT_VERSION, spec.email, 'en'),
+          email: spec.email,
+          source: 'public_check',
+          ipHash: sha('demo-owner-ip'),
+          lotPrice: { amountCents: 4900, currency: 'EUR', need: 0.5, band: 'B', signals: [] },
+          placement: 'LINKED_TO_RIGHT',
+          placedAt: consentAt,
+        },
+        rightId,
+        expiresAt: new Date(consentAt.getTime() + 24 * HOUR),
+        createdAt: new Date(consentAt.getTime() - 40 * 60_000),
+        updatedAt: consentAt,
+      });
+    }
 
     const audit: DemoAudit = {
       _id: auditId,
@@ -865,6 +946,7 @@ export function demoDocumentIds(ds: DemoDataset): Record<DemoCollection, Types.O
     businesses: ds.businesses.map((d) => d._id),
     users: ds.users.map((d) => d._id),
     memberships: ds.memberships.map((d) => d._id),
+    ownerRequests: ds.ownerRequests.map((d) => d._id),
     contactRights: ds.contactRights.map((d) => d._id),
     suppressedAddresses: ds.suppressedAddresses.map((d) => d._id),
   };

@@ -1,4 +1,5 @@
 import { IDiscoveredBusiness, NicheType } from '@revamp/shared-types';
+import { normalizeCountryCode } from '@revamp/validation';
 import type {
   DiscoveryPage,
   DiscoveryProviderClient,
@@ -42,7 +43,7 @@ interface GooglePlace {
   nationalPhoneNumber?: string;
   internationalPhoneNumber?: string;
   formattedAddress?: string;
-  addressComponents?: Array<{ longText?: string; types?: string[] }>;
+  addressComponents?: Array<{ longText?: string; shortText?: string; types?: string[] }>;
   location?: { latitude?: number; longitude?: number };
 }
 
@@ -118,6 +119,10 @@ export class GooglePlacesProvider implements DiscoveryProviderClient {
       phone: place.internationalPhoneNumber ?? place.nationalPhoneNumber,
       address: place.formattedAddress,
       city,
+      // REV-298: Google's country component, its short form is the ISO 3166-1 alpha-2 code
+      countryCode: normalizeCountryCode(
+        place.addressComponents?.find((c) => c.types?.includes('country'))?.shortText,
+      ),
       lat: place.location?.latitude,
       lng: place.location?.longitude,
     };

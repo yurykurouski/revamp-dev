@@ -616,6 +616,24 @@ export const pl: Translation = {
     optedOut: 'Ta firma lub jej adres poprosiły, by się z nimi nie kontaktować.',
     rightRequired: 'Prawo Twojego studia do kontaktu z tą firmą wygasło {{date}}.',
     rightRequiredNoDate: 'Twoje studio nie ma aktywnego prawa do kontaktu z tą firmą.',
+    marketingConsentRequired:
+      'Polska wymaga uprzedniej zgody właściciela na e-mail marketingowy, a ten lead jej nie ma. Nic nie zatwierdzono.',
+    legalPersonConfirmationRequired:
+      'Litwa zezwala na e-mail marketingowy bez zgody tylko do firmy. Potwierdź, że to firma, a nie jednoosobowa działalność.',
+  },
+  // REV-298: the country rule for marketing email, shown next to Approve
+  marketing: {
+    consentRequired:
+      'Ta firma jest w Polsce, gdzie e-mail marketingowy wymaga uprzedniej zgody właściciela. Ten lead jej nie ma, więc nie można zatwierdzić wysyłki.',
+    legalPersonLabel: 'To firma, a nie jednoosobowa działalność',
+    legalPersonHelp:
+      'Ta firma jest na Litwie. Bez zgody właściciela e-mail marketingowy można wysłać tylko do firmy. Potwierdź to, aby zatwierdzić.',
+    countryNote:
+      'Kraj {{country}}: reguła zgody nie obowiązuje; e-mail marketingowy jest dozwolony na podstawie uzasadnionego interesu, z linkiem rezygnacji w każdej wiadomości.',
+    countryUnknown:
+      'Kraj niesprawdzony: nie udało się go ustalić dla tego leada. E-mail marketingowy jest dozwolony na podstawie uzasadnionego interesu, z linkiem rezygnacji w każdej wiadomości.',
+    consentOnFile:
+      'Kraj {{country}}: właściciel zgodził się na kontakt, więc reguła kraju jest spełniona.',
   },
   outreachError: {
     CONTACT_RIGHT_EXPIRED:

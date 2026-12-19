@@ -146,7 +146,10 @@ export const outreachOperations: OperationDef[] = [
       'approvals at once cannot both queue an email. The send is queued with a random delay of 15–45 s.',
       '',
       '`subject` and `body` are required (there is no default copy). `body` is plain text: it is stored as is and as',
-      'escaped HTML with paragraphs and a hidden preheader. If the send cannot be queued within 5 s, the lead and',
+      'escaped HTML with paragraphs and a hidden preheader. A country rule applies before anything is written (REV-298,',
+      "`email-marketing-rules.ts`): Poland needs the owner's consent, Lithuania needs it or `recipientIsLegalPerson: true`",
+      '(the operator confirms the business is a company, not a sole trader), every other country is allowed. The',
+      'campaign stores the basis as `legalBasis`. If the send cannot be queued within 5 s, the lead and',
       'campaign go back to `NEEDS_APPROVAL` and the answer is `503 EMAIL_QUEUE_UNAVAILABLE`.',
     ),
     parameters: ['ObjectIdPath'],
@@ -156,6 +159,7 @@ export const outreachOperations: OperationDef[] = [
       example: {
         subject: 'A new home page for Smile Dental Clinic',
         preheader: 'We rebuilt your page from your own content',
+        recipientIsLegalPerson: true,
         body: 'Hello Anna,\n\nwe looked at smile-dental.example and made a faster, mobile-friendly version of your home page.\n\nBest regards,\nPixel Studio',
       },
     },
@@ -191,7 +195,7 @@ export const outreachOperations: OperationDef[] = [
       '404': 'LeadNotFound',
       '409': {
         description:
-          "`LEAD_NOT_AWAITING_APPROVAL` (not in `NEEDS_APPROVAL`), `NO_CONTACT_EMAIL` (the lead has no email) `SENDER_NOT_CONFIGURED` (the studio has no sender), `BUSINESS_OPTED_OUT` (the business, or the lead's contact address under any business, asked not to be contacted; REV-227) or `CONTACT_RIGHT_REQUIRED` (the studio holds no active right to contact the business; `details.expiredAt` when it had one; REV-226). Nothing is written or queued",
+          "`LEAD_NOT_AWAITING_APPROVAL` (not in `NEEDS_APPROVAL`), `NO_CONTACT_EMAIL` (the lead has no email) `SENDER_NOT_CONFIGURED` (the studio has no sender), `BUSINESS_OPTED_OUT` (the business, or the lead's contact address under any business, asked not to be contacted; REV-227), `CONTACT_RIGHT_REQUIRED` (the studio holds no active right to contact the business; `details.expiredAt` when it had one; REV-226), `MARKETING_CONSENT_REQUIRED` (the lead is in Poland, which needs the owner's prior consent for a marketing email, and the studio's right was not made by the owner's consent; `details.country`; REV-298) or `LEGAL_PERSON_CONFIRMATION_REQUIRED` (the lead is in Lithuania without the owner's consent and the body lacks `recipientIsLegalPerson: true`; REV-298). Nothing is written or queued",
         content: {
           'application/json': {
             schema: ErrorResponseWireSchema,

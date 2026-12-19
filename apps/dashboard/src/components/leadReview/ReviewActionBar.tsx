@@ -1,5 +1,15 @@
 import React from 'react';
-import { Alert, Box, Button, Chip, CircularProgress, Tooltip, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  Chip,
+  CircularProgress,
+  FormControlLabel,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import SendIcon from '@mui/icons-material/Send';
 import DoDisturbIcon from '@mui/icons-material/DoDisturb';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -70,6 +80,11 @@ export const ReviewActionBar: React.FC<ReviewActionBarProps> = ({
     canReject,
     rightBlocked,
     optedOut,
+    marketing,
+    marketingBlocked,
+    needsLegalPersonConfirmation,
+    legalPersonConfirmed,
+    setLegalPersonConfirmed,
     senderMissing,
     approveArmed,
     successAlert,
@@ -118,6 +133,45 @@ export const ReviewActionBar: React.FC<ReviewActionBarProps> = ({
         <Alert severity="warning" data-testid="contact-right-blocked-notice">
           {optedOut ? t('contactRight.approveBlockedOptedOut') : t('contactRight.approveBlocked')}
         </Alert>
+      )}
+      {canWrite && isEmailStep && canApprove && !senderMissing && !rightBlocked && (
+        <>
+          {marketing.outcome === 'CONSENT_REQUIRED' && (
+            <Alert severity="warning" data-testid="marketing-consent-notice">
+              {t('marketing.consentRequired')}
+            </Alert>
+          )}
+          {needsLegalPersonConfirmation && (
+            <Alert severity="warning" data-testid="legal-person-notice">
+              {t('marketing.legalPersonHelp')}
+              <Box>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={legalPersonConfirmed}
+                      onChange={(event) => setLegalPersonConfirmed(event.target.checked)}
+                      disabled={isActionLoading}
+                    />
+                  }
+                  label={t('marketing.legalPersonLabel')}
+                />
+              </Box>
+            </Alert>
+          )}
+          {!marketingBlocked && !needsLegalPersonConfirmation && (
+            <Typography
+              variant="caption"
+              data-testid="marketing-country-note"
+              sx={{ color: 'text.secondary' }}
+            >
+              {!marketing.country
+                ? t('marketing.countryUnknown')
+                : marketing.ownerConsent && marketing.rule !== 'LEGITIMATE_INTEREST'
+                  ? t('marketing.consentOnFile', { country: marketing.country })
+                  : t('marketing.countryNote', { country: marketing.country })}
+            </Typography>
+          )}
+        </>
       )}
       {isEmailStep && lead.status === 'NEEDS_APPROVAL' && lead.outreachError && (
         <Alert severity="error" data-testid="outreach-error-notice">
@@ -239,7 +293,8 @@ export const ReviewActionBar: React.FC<ReviewActionBarProps> = ({
                     !approveArmed ||
                     !canWrite ||
                     senderMissing ||
-                    rightBlocked
+                    rightBlocked ||
+                    marketingBlocked
                   }
                   aria-keyshortcuts={ariaKeyShortcuts(getShortcut('approve'))}
                   sx={{ px: 2 }}

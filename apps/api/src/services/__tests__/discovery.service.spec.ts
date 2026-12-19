@@ -438,6 +438,27 @@ describe('DiscoveryService (API)', () => {
       expect(LeadService.createLead).toHaveBeenCalledTimes(2);
     });
 
+    it('hands the provider country and the listed address to the lead (REV-298)', async () => {
+      mockExistingLeads([]);
+      vi.mocked(contactAvailabilityByDomain).mockResolvedValue(availability());
+      vi.mocked(getDiscoveryJob).mockResolvedValue(
+        completedJob([
+          candidate('1', { countryCode: 'PL', address: 'Złota 44, 00-120 Warszawa' }),
+          candidate('6'),
+        ]) as any,
+      );
+      vi.mocked(LeadService.createLead).mockImplementation(
+        async () => ({ lead: { _id: { toString: () => 'L' } }, auditId: 'a' }) as any,
+      );
+      await DiscoveryService.importCandidates(scope, 'disc-9', {
+        externalIds: ['node/1', 'node/6'],
+      });
+      const [first, second] = vi.mocked(LeadService.createLead).mock.calls.map((c) => c[1]);
+      expect(first).toMatchObject({ countryCode: 'PL', address: 'Złota 44, 00-120 Warszawa' });
+      expect(second).not.toHaveProperty('countryCode');
+      expect(second).not.toHaveProperty('address');
+    });
+
     it('reports cooldown and opted_out candidates without creating them', async () => {
       mockExistingLeads([]);
       vi.mocked(contactAvailabilityByDomain).mockResolvedValue(availability());

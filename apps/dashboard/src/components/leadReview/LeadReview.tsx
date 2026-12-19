@@ -5,7 +5,7 @@ import MarkEmailReadIcon from '@mui/icons-material/MarkEmailRead';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CheckIcon from '@mui/icons-material/Check';
 import { useTranslation } from 'react-i18next';
-import type { IEmailDraft, ILeadItem } from '../../api/client.js';
+import type { IApproveOptions, IEmailDraft, ILeadItem } from '../../api/client.js';
 import {
   LEADS_QUERY_KEY,
   useApproveOutreachMutation,
@@ -103,8 +103,8 @@ export const LeadReview: React.FC<LeadReviewProps> = ({
   const sendTestMutation = useSendTestEmailMutation();
   const rejectMutation = useRejectLeadMutation();
 
-  const handleApprove = async (emailData: IEmailDraft) => {
-    await approveMutation.mutateAsync({ leadId: lead.id, emailData });
+  const handleApprove = async (emailData: IEmailDraft, options?: IApproveOptions) => {
+    await approveMutation.mutateAsync({ leadId: lead.id, emailData, options });
     onDecision?.('approved');
   };
 

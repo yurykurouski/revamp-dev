@@ -8,6 +8,7 @@ import { EmailCampaign } from '../models/EmailCampaign.model.js';
 import { Lead } from '../models/Lead.model.js';
 import { Membership } from '../models/Membership.model.js';
 import { MvpProject } from '../models/MvpProject.model.js';
+import { OwnerRequest } from '../models/OwnerRequest.model.js';
 import { Organization } from '../models/Organization.model.js';
 import { User } from '../models/User.model.js';
 import { DemoCollection, DemoDataset, demoDocumentIds } from './demo-dataset.js';
@@ -72,6 +73,7 @@ export async function seedDemoDataset(
     ['memberships', Membership as unknown as SeedModel, ds.memberships],
     ['contactRights', ContactRight as unknown as SeedModel, ds.contactRights],
     ['suppressedAddresses', SuppressedAddress as unknown as SeedModel, ds.suppressedAddresses],
+    ['ownerRequests', OwnerRequest as unknown as SeedModel, ds.ownerRequests],
   ];
   const ids = demoDocumentIds(ds);
   // Unique indexes must exist before the transaction: a collection or index cannot be created inside one reliably
