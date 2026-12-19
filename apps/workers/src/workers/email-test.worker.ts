@@ -1,5 +1,6 @@
 import { Worker, Job } from 'bullmq';
 import { IEmailTestJobData, IEmailTestJobResult, draftToHtml } from '@revamp/shared-types';
+import { maskEmail } from '@revamp/db';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { loadStudioSender, simulateDelivery } from '../services/email.service.js';
@@ -20,7 +21,9 @@ export const TEST_TRACKING_TOKEN = 'test-send';
 export async function processEmailTestJob(data: IEmailTestJobData): Promise<IEmailTestJobResult> {
   // The job names its studio and the sender is read from it: a job without one is refused (REV-210)
   const tenant = jobTenant(data.tenantId);
-  console.log(`[EmailTestWorker] Simulating a test of lead ${data.leadId}'s draft to ${data.to}`);
+  console.log(
+    `[EmailTestWorker] Simulating a test of lead ${data.leadId}'s draft to ${maskEmail(data.to)}`,
+  );
   const sender = await loadStudioSender(tenant);
   if (!sender) throw new Error('SENDER_NOT_CONFIGURED: this studio has no sender');
   const message = simulateDelivery({

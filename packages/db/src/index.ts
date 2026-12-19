@@ -29,6 +29,7 @@ export * from './opt-out.js';
 export * from './contact-availability.js';
 export * from './contact-rights-migration.js';
 export * from './redact-uri.js';
+export * from './mask-email.js';
 export * from './lead-children-migration.js';
 export * from './business-migration.js';
 export * from './tenant-migration.js';
