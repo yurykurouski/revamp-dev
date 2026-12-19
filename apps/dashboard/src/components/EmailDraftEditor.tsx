@@ -12,6 +12,7 @@ import type { Translation } from '../i18n/locales/en.js';
 import type { EmailDraft } from '../hooks/useEmailDraft.js';
 import type { DraftSaveStatus } from '../hooks/useDraftAutosave.js';
 import { RADIUS, TOKENS } from '../theme/theme.js';
+import { recipientOf } from '../utils/emailRecipient.js';
 
 /** The recipient preview mimics a light inbox in both dashboard modes, colored by the light tokens */
 const INBOX = TOKENS.light;
@@ -49,6 +50,7 @@ export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({
   const { subject, preheader, body, setSubject, setPreheader, setBody, insertTag, renderText } =
     draft;
   const demoUrl = lead.previewUrl;
+  const recipient = recipientOf(lead);
   // Versioned like the preview, so a re-publish never shows a cached banner (REV-127)
   const bannerUrl = withPreviewVersion(lead.comparisonBannerUrl, mvpPreviewVersion(lead, mvp));
 
@@ -194,10 +196,27 @@ export const EmailDraftEditor: React.FC<EmailDraftEditorProps> = ({
                       ? `${sender.name} <${sender.address}>`
                       : t('settings.sender.none')}
                   </Typography>
-                  <Typography variant="caption" sx={{ color: INBOX.text.secondary }}>
-                    {t('email.to')} {lead.phone || t('email.businessOwner')} &lt;info@{lead.domain}
-                    &gt;
+                  <Typography
+                    variant="caption"
+                    component="span"
+                    sx={{
+                      color: recipient ? INBOX.text.secondary : INBOX.tones.warning,
+                      display: 'block',
+                    }}
+                  >
+                    {recipient
+                      ? `${t('email.to')} ${recipient.name} <${recipient.address}>`
+                      : `${t('email.to')} ${t('email.noRecipient')}`}
                   </Typography>
+                  {recipient && lead.emailGuessed && (
+                    <Typography
+                      variant="caption"
+                      component="span"
+                      sx={{ color: INBOX.text.secondary, display: 'block', fontStyle: 'italic' }}
+                    >
+                      {t('email.guessedRecipient')}
+                    </Typography>
+                  )}
                 </Box>
               </Box>
 

@@ -1,4 +1,5 @@
 import { QuickAddLeadInput, QuickAddLeadSchema, TriggerAuditSchema } from '@revamp/validation';
+import { EMAIL_GUESSED_TAG } from '@revamp/shared-types';
 import type {
   ILead,
   ILeadOutreachError,
@@ -51,6 +52,11 @@ export interface ILeadItem {
   ownerConsentEmail?: string;
   /** REV-298: ISO 3166-1 alpha-2; decides the country's marketing-email rule at approval */
   countryCode?: string;
+  /** REV-301: where approval sends; absent when the lead has no address */
+  contactEmail?: string;
+  ownerName?: string;
+  /** REV-301: `contactEmail` is an `info@<domain>` guess the audit replaces (`EMAIL_GUESSED_TAG`) */
+  emailGuessed?: boolean;
   createdAt: string;
 }
 
@@ -88,6 +94,9 @@ export const mapServerLead = (l: IServerLead): ILeadItem => {
     ownerConsentedAt: l.ownerConsentedAt,
     ownerConsentEmail: l.ownerConsentEmail,
     countryCode: l.countryCode,
+    contactEmail: l.contactEmail,
+    ownerName: l.ownerName,
+    emailGuessed: l.tags.includes(EMAIL_GUESSED_TAG),
     createdAt: l.createdAt,
   };
 };
