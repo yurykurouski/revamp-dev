@@ -339,6 +339,17 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     it('lets the sample environment files through', () => {
       expect(lines).toContain('!.env.example');
     });
+
+    it('lets the privacy notice through for the dashboard image, which bundles it (REV-176)', () => {
+      expect(lines).toContain('!docs/legal');
+      expect(lines).toContain('!docs/legal/*.md');
+      // the exceptions come after the lines that exclude `docs` and `*.md`, because the last matching line wins
+      const last = (pattern: string) => lines.lastIndexOf(pattern);
+      expect(last('!docs/legal')).toBeGreaterThan(last('docs'));
+      expect(last('!docs/legal/*.md')).toBeGreaterThan(last('**/*.md'));
+      const dockerfile = fs.readFileSync(path.join(rootDir, 'apps/dashboard/Dockerfile'), 'utf-8');
+      expect(dockerfile).toContain('COPY docs/legal ./docs/legal');
+    });
   });
 
   describe('Image versions (REV-217)', () => {

@@ -117,6 +117,15 @@ describe('InvitePage (REV-207)', () => {
   const where = () => document.querySelector('[data-testid="where"]')?.textContent;
   const body = () => container.textContent ?? '';
 
+  it('links the privacy notice under the form, in a new tab (REV-176)', async () => {
+    await mount();
+    const link = [...container.querySelectorAll('a')].find(
+      (a) => a.textContent === en.legal.privacyLink,
+    )!;
+    expect(link.getAttribute('href')).toBe('/privacy');
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
+
   it('asks the API about the token in the link and shows the studio, the role and the address', async () => {
     await mount();
     expect(invitationApi.preview).toHaveBeenCalledWith('abc_DEF-1');

@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { LoginSchema, RegisterSchema } from '@revamp/validation';
 import { ApiError, authApi } from '../api/client.js';
 import { RevampLogo } from '../components/RevampLogo.js';
+import { PrivacyLink } from '../components/legal/PrivacyLink.js';
 import { openedInApp, ROUTES, type LeadLocationState } from '../routes/paths.js';
 import { useAuthStore } from '../store/useAuthStore.js';
 
@@ -204,6 +205,9 @@ export const AuthPage: React.FC<{ mode: Mode }> = ({ mode }) => {
             <MuiLink component={Link} to={registering ? ROUTES.login : ROUTES.register}>
               {t(registering ? 'auth.goSignIn' : 'auth.goRegister')}
             </MuiLink>
+          </Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            <PrivacyLink />
           </Typography>
         </Stack>
       </Card>

@@ -13,6 +13,11 @@ Read this when you change the operator dashboard (React, MUI, Zustand, React Que
 * How the dashboard shows standards results (the MVP's `https` in orange and never fixed or lost; `metaDescription` / `singleH1` as not checked on audits before REV-118) is defined with the standards checks in [apps/workers/AGENTS.md](../workers/AGENTS.md).
 * All leads table: the fixed column widths plus the business minimum fit a 1440 px window (`LEADS_GRID_WIDTHS`, REV-252); a new column must keep that sum, or the Actions column is cut off. Labels that don't fit use the table's short labels (`grid.short`, full text in a tooltip, `tableLabel`, REV-290); the other screens keep the full labels.
 
+## Privacy notice (REV-176)
+
+* `docs/legal/privacy-notice.md` is the one source of the public notice: `PrivacyPage` (`/privacy`, public, `ROUTES.privacy`) imports it with `?raw` and renders it through `components/legal/MarkdownDocument` (headings 1 to 3, paragraphs, bullet lists, tables, links, bold, inline code only; never `dangerouslySetInnerHTML`; only `http(s)` and `mailto:` links, everything else shows as text). Keep the file inside that subset. The dashboard image build copies `docs/legal` (`.dockerignore` exceptions, `apps/dashboard/Dockerfile`).
+* `PrivacyLink` (new tab, `legal.privacyLink`) sits in the footer of `PublicPageShell` (the privacy page passes `hidePrivacyLink`), under the sign-in, register and invitation forms and next to the consent text. The consent text is shown and sent in the interface language (`consentOffer.language`, the view is read per language), and `legal.englishOnlyNote` is shown above the English notice in the other four languages.
+
 ## Browser e2e specs (REV-213)
 
 * The Playwright specs in `e2e/*.e2e.ts` (`npm run test:e2e`) find the sign-in form, the queue and the review by role and visible English text and by `data-testid` (`read-only-notice`, `prototype-card`). Renaming a button, a tab, a heading, an English string in `en.ts` or one of those test ids changes what they find, so change it together with the spec that reads it (`e2e/lead-review.e2e.ts`, `e2e/viewer-read-only.e2e.ts`). A new `data-testid` is added only when no role and name identifies the element.

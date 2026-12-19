@@ -10,7 +10,8 @@ import {
   Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import type { IOwnerCheckView } from '@revamp/shared-types';
+import type { IOwnerCheckView, OperatorLocale } from '@revamp/shared-types';
+import { PrivacyLink } from '../legal/PrivacyLink.js';
 
 interface OwnerConsentPanelProps {
   offer: NonNullable<IOwnerCheckView['consentOffer']>;
@@ -21,10 +22,16 @@ interface OwnerConsentPanelProps {
   textChanged: boolean;
 }
 
-/** The text the owner agrees to is stored exactly as shown, so it is shown exactly as offered (English only), in a block of its own */
-export const ConsentText: React.FC<{ text: string }> = ({ text }) => (
+/**
+ * The text the owner agrees to is stored exactly as shown, so it is shown exactly as offered, in a block of its own, in
+ * the language it was rendered in (REV-176; English for a consent stored before it)
+ */
+export const ConsentText: React.FC<{ text: string; language?: OperatorLocale }> = ({
+  text,
+  language = 'en',
+}) => (
   <Box
-    lang="en"
+    lang={language}
     component="blockquote"
     sx={{
       m: 0,
@@ -64,7 +71,10 @@ export const OwnerConsentPanel: React.FC<OwnerConsentPanelProps> = ({
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
         {t('ownerCheck.consent.textLabel', { version: offer.textVersion })}
       </Typography>
-      <ConsentText text={offer.text} />
+      <ConsentText text={offer.text} language={offer.language} />
+      <Typography variant="body2">
+        <PrivacyLink />
+      </Typography>
       <FormControlLabel
         control={<Checkbox checked={ticked} onChange={(e) => setTicked(e.target.checked)} />}
         label={t('ownerCheck.consent.tick')}

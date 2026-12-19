@@ -7950,6 +7950,33 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       ).resolves.toBeDefined();
     });
 
+    it('consent.language (REV-176) accepts each operator language, is optional, and refuses another one', async () => {
+      for (const language of ['en', 'pl', 'lt', 'be', 'ru']) {
+        const request = await OwnerRequest.create(
+          requestFields({ consent: consent({ textVersion: 'v3', language }) }),
+        );
+        const stored = (await OwnerRequest.collection.findOne({ _id: request._id })) as Record<
+          string,
+          any
+        >;
+        expect(stored.consent.language).toBe(language);
+        expect(stored.consent.textVersion).toBe('v3');
+      }
+      // a v1 or v2 consent made before REV-176 has no language and stays valid
+      const old = await OwnerRequest.create(
+        requestFields({ consent: consent({ textVersion: 'v2' }) }),
+      );
+      expect(
+        ((await OwnerRequest.collection.findOne({ _id: old._id })) as Record<string, any>).consent
+          .language,
+      ).toBeUndefined();
+      await expect(
+        OwnerRequest.create(
+          requestFields({ consent: consent({ textVersion: 'v3', language: 'de' }) }),
+        ),
+      ).rejects.toThrow(/language/);
+    });
+
     it('OwnerRequest.consent keeps at, text, textVersion, email, source, ipHash, liftedOptOutAt, lotPrice and placement', async () => {
       const request = await OwnerRequest.create(
         requestFields({
@@ -8386,6 +8413,19 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           band: 'B',
         });
         expect(JSON.stringify(doc)).not.toContain('203.0.113');
+      });
+
+      it('stores the language the text was shown in (REV-176) and nothing when none is given', async () => {
+        const polish = await confirmedRequest();
+        await consent(polish._id, { textVersion: 'v3', language: 'pl', text: 'Zgoda' });
+        expect((await storedRequest(polish._id)).consent).toMatchObject({
+          textVersion: 'v3',
+          language: 'pl',
+          text: 'Zgoda',
+        });
+        const legacy = await confirmedRequest();
+        await consent(legacy._id);
+        expect((await storedRequest(legacy._id)).consent.language).toBeUndefined();
       });
 
       it('moves CONFIRMED to CONSENTED once; a second call writes nothing and reports recorded: false', async () => {

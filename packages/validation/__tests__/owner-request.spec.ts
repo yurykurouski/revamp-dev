@@ -20,6 +20,7 @@ import {
   CreateOwnerCheckSchema,
   OWNER_CONSENTABLE,
   OwnerConsentSchema,
+  OwnerCheckQuerySchema,
   CreateOwnerConfirmationSchema,
   FREE_MAIL_DOMAINS,
   isOwnerAddressAllowed,
@@ -265,10 +266,27 @@ describe('OWNER_PREVIEW_TRANSITIONS (REV-256)', () => {
   });
 });
 
-describe('OwnerConsentSchema (REV-257)', () => {
-  it('accepts { accepted: true, textVersion } for every known version (v1 stays valid, v2 is current: REV-259)', () => {
-    expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v1' }).success).toBe(true);
-    expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v2' }).success).toBe(true);
+describe('OwnerConsentSchema (REV-257, REV-176)', () => {
+  it('accepts { accepted: true, textVersion } for every known version (v3 is current: REV-176)', () => {
+    for (const textVersion of ['v1', 'v2', 'v3']) {
+      expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion }).success).toBe(true);
+    }
+  });
+
+  it('the language is optional and must be an operator language', () => {
+    for (const language of ['en', 'pl', 'lt', 'be', 'ru']) {
+      const parsed = OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v3', language });
+      expect(parsed.success).toBe(true);
+    }
+    expect(
+      OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v3', language: 'de' }).success,
+    ).toBe(false);
+    expect(
+      OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v3', language: 'PL' }).success,
+    ).toBe(false);
+    expect(
+      OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v3', language: 5 }).success,
+    ).toBe(false);
   });
 
   it('refuses accepted false, a missing version, an unknown version and extra keys', () => {
@@ -276,7 +294,7 @@ describe('OwnerConsentSchema (REV-257)', () => {
       false,
     );
     expect(OwnerConsentSchema.safeParse({ accepted: true }).success).toBe(false);
-    expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v3' }).success).toBe(false);
+    expect(OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v4' }).success).toBe(false);
     expect(
       OwnerConsentSchema.safeParse({ accepted: true, textVersion: 'v1', email: 'a@b.c' }).success,
     ).toBe(false);
@@ -317,5 +335,20 @@ describe('owner withdrawal (REV-258)', () => {
 
   it('OWNER_PREVIEW_REQUEST_STATUSES still leaves WITHDRAWN out', () => {
     expect(OWNER_PREVIEW_REQUEST_STATUSES).not.toContain('WITHDRAWN');
+  });
+});
+
+describe('OwnerCheckQuerySchema (REV-176)', () => {
+  it('defaults the language to en and accepts each operator language', () => {
+    expect(OwnerCheckQuerySchema.parse({})).toEqual({ lang: 'en' });
+    for (const lang of ['en', 'pl', 'lt', 'be', 'ru']) {
+      expect(OwnerCheckQuerySchema.parse({ lang })).toEqual({ lang });
+    }
+  });
+
+  it('refuses an unknown language and ignores other keys', () => {
+    expect(OwnerCheckQuerySchema.safeParse({ lang: 'de' }).success).toBe(false);
+    expect(OwnerCheckQuerySchema.safeParse({ lang: '' }).success).toBe(false);
+    expect(OwnerCheckQuerySchema.parse({ lang: 'pl', x: '1' })).toEqual({ lang: 'pl' });
   });
 });

@@ -91,6 +91,8 @@ export const EnvSchema = z.object({
   // Outreach delivery is simulated (REV-221): the message is recorded in the campaign's outbox, nothing is sent.
   // PUBLIC_API_URL builds the unsubscribe and open-pixel links inside it
   PUBLIC_API_URL: z.string().default('http://localhost:4000/api/v1'),
+  // REV-176: the dashboard's origin; the outreach footer links its public privacy notice (`<PUBLIC_APP_URL>/privacy`)
+  PUBLIC_APP_URL: z.string().url().default('http://localhost:5173'),
   // Local business discovery (REV-26)
   GOOGLE_PLACES_API_KEY: z.string().optional(),
   OVERPASS_URL: z.string().url().default('https://overpass-api.de/api/interpreter'),

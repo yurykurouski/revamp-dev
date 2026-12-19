@@ -5,6 +5,10 @@ export const en = {
   language: {
     label: 'Interface language',
   },
+  legal: {
+    privacyLink: 'Privacy notice',
+    englishOnlyNote: 'This privacy notice is published in English.',
+  },
   auth: {
     signInTitle: 'Sign in',
     signInSubtitle: 'to your studio workspace',

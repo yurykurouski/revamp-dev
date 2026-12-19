@@ -40,8 +40,9 @@ export async function consentToOwnerCheck(
   requesterIp: string,
   deps: OwnerConsentDeps = {},
 ): Promise<IOwnerCheckView> {
+  const language = body.language ?? 'en';
   const request = await loadOwnerRequest(viewToken);
-  if (request.status === 'CONSENTED') return getOwnerCheck(viewToken);
+  if (request.status === 'CONSENTED') return getOwnerCheck(viewToken, language);
   if (!OWNER_CONSENTABLE.includes(request.status) || !request.confirmation?.confirmedAt) {
     throw new AppError(409, 'OWNER_CONSENT_NOT_ALLOWED', 'This request cannot take a consent now', {
       status: request.status,
@@ -74,7 +75,8 @@ export async function consentToOwnerCheck(
       requestId: request._id,
       into: OWNER_CONSENTABLE,
       textVersion: body.textVersion,
-      text: renderOwnerConsentText(body.textVersion, request.confirmation.email),
+      language,
+      text: renderOwnerConsentText(body.textVersion, request.confirmation.email, language),
       ipHash: createHmac('sha256', ipHashKey()).update(rateLimitIpKey(requesterIp)).digest('hex'),
       lotPrice: {
         amountCents: inboundLotPriceCents,
@@ -103,11 +105,11 @@ export async function consentToOwnerCheck(
 
   if (recorded.recorded) {
     console.log(`[OwnerConsent] request ${String(request._id)} consented`);
-    return getOwnerCheck(viewToken);
+    return getOwnerCheck(viewToken, language);
   }
   // Not recorded: a racing call consented first (the same answer), or the request moved or expired since it was read
   const current = await loadOwnerRequest(viewToken);
-  if (current.status === 'CONSENTED') return getOwnerCheck(viewToken);
+  if (current.status === 'CONSENTED') return getOwnerCheck(viewToken, language);
   throw new AppError(409, 'OWNER_CONSENT_NOT_ALLOWED', 'This request cannot take a consent now', {
     status: current.status,
   });

@@ -1893,12 +1893,14 @@ export interface IOwnerCheckView {
   /** The prototype (REV-256), only from CONFIRMED on */
   preview?: IOwnerPreviewView;
   /** REV-257: only while CONFIRMED; the text is rendered with the confirmed address, exactly what is stored on consent */
-  consentOffer?: { textVersion: OwnerConsentTextVersion; text: string };
+  consentOffer?: { textVersion: OwnerConsentTextVersion; language: OperatorLocale; text: string };
   canConsent?: boolean;
   /** REV-257: CONSENTED and WITHDRAWN. Never a placement, lot, right or studio */
   consent?: {
     at: string;
     textVersion: string;
+    /** REV-176: the language of the stored text; missing on consents of v1 and v2 (English) */
+    language?: OperatorLocale;
     email: string;
     /** REV-259: the exact stored text */ text: string;
     withdrawnAt?: string;
@@ -1943,29 +1945,77 @@ export interface IOwnerCheckCreated extends IOwnerCheckView {
 export const LOT_ORIGINS = ['PLATFORM', 'INBOUND'] as const;
 export type LotOrigin = (typeof LOT_ORIGINS)[number];
 
-export const OWNER_CONSENT_TEXT_VERSIONS = ['v1', 'v2'] as const;
+export const OWNER_CONSENT_TEXT_VERSIONS = ['v1', 'v2', 'v3'] as const;
 export type OwnerConsentTextVersion = (typeof OWNER_CONSENT_TEXT_VERSIONS)[number];
-export const OWNER_CONSENT_TEXT_VERSION: OwnerConsentTextVersion = 'v2';
-/** DRAFT pending REV-176 (privacy notice and DPA): not legal wording yet */
+export const OWNER_CONSENT_TEXT_VERSION: OwnerConsentTextVersion = 'v3';
+/** HISTORICAL draft (REV-257), stored on early consents; never offered again */
 export const OWNER_CONSENT_TEXT_V1 =
   'I speak for this business and I ask Revamp to pass my request to one web design studio. ' +
   'Exactly one studio will be able to contact me, only at {email}, about a new website. ' +
   'The studio will give its name in its first email. ' +
   'I can withdraw this consent at any time with the withdrawal link on my request page; after that no studio will contact me through Revamp.';
-/** REV-259: the withdrawal link is the one in the confirmation email, never on the request page (v1 stays for stored consents) */
+/** HISTORICAL draft (REV-259): the withdrawal link is the one in the confirmation email; stored on consents, never offered again */
 export const OWNER_CONSENT_TEXT_V2 =
   'I speak for this business and I ask Revamp to pass my request to one web design studio. ' +
   'Exactly one studio will be able to contact me, only at {email}, about a new website. ' +
   'The studio will give its name in its first email. ' +
   "I can withdraw this consent at any time with the withdrawal link in Revamp's confirmation email to that address; after that no studio will contact me through Revamp.";
-export const OWNER_CONSENT_TEXTS: Readonly<
-  Record<OwnerConsentTextVersion, { text: string; draft: boolean; pendingTicket?: string }>
-> = {
-  v1: { text: OWNER_CONSENT_TEXT_V1, draft: true, pendingTicket: 'REV-176' },
-  v2: { text: OWNER_CONSENT_TEXT_V2, draft: true, pendingTicket: 'REV-176' },
+/**
+ * REV-176: the final text, one per operator language. English is the master; pl, lt, be and ru are machine-assisted
+ * translations that a native speaker and a lawyer must review before a real launch (docs/legal, Revamp-docs privacy.md).
+ */
+export const OWNER_CONSENT_TEXTS_V3: Readonly<Record<OperatorLocale, string>> = {
+  en:
+    'I speak for this business and I ask Revamp to pass my request to one web design studio. ' +
+    'Exactly one studio may contact me, only at {email}, about a new website, and it will give its name in its first email. ' +
+    'Revamp processes my data as described in its privacy notice. ' +
+    "I can withdraw this consent at any time with the withdrawal link in Revamp's confirmation email to that address; after that no studio will contact me through Revamp.",
+  pl:
+    'Występuję w imieniu tej firmy i proszę Revamp o przekazanie mojego zapytania jednemu studiu projektowania stron internetowych. ' +
+    'Tylko jedno studio może się ze mną skontaktować, wyłącznie na adres {email}, w sprawie nowej strony internetowej, i poda swoją nazwę w pierwszej wiadomości. ' +
+    'Revamp przetwarza moje dane zgodnie ze swoją informacją o prywatności. ' +
+    'Mogę w każdej chwili wycofać tę zgodę za pomocą linku do wycofania zgody w wiadomości potwierdzającej Revamp wysłanej na ten adres; po tym żadne studio nie skontaktuje się ze mną za pośrednictwem Revamp.',
+  lt:
+    'Kalbu šios įmonės vardu ir prašau „Revamp“ perduoti mano prašymą vienai interneto svetainių kūrimo studijai. ' +
+    'Su manimi gali susisiekti tik viena studija, tik adresu {email}, dėl naujos svetainės, ir savo pirmajame laiške ji nurodys savo pavadinimą. ' +
+    '„Revamp“ tvarko mano duomenis, kaip aprašyta jos privatumo pranešime. ' +
+    'Šį sutikimą galiu bet kada atšaukti naudodamas atšaukimo nuorodą, esančią „Revamp“ patvirtinimo laiške šiuo adresu; po to jokia studija su manimi per „Revamp“ nesusisieks.',
+  be:
+    'Я выступаю ад імя гэтай кампаніі і прашу Revamp перадаць мой запыт адной студыі вэб-дызайну. ' +
+    'Са мной можа звязацца толькі адна студыя, толькі па адрасе {email}, наконт новага сайта, і ў першым лісце яна назаве сваю назву. ' +
+    'Revamp апрацоўвае мае даныя так, як апісана ў яго паведамленні аб прыватнасці. ' +
+    'Я магу ў любы час адклікаць гэтую згоду праз спасылку для адкліку ў пацвярджальным лісце Revamp на гэты адрас; пасля гэтага ніводная студыя не звяжацца са мной праз Revamp.',
+  ru:
+    'Я представляю эту компанию и прошу Revamp передать мой запрос одной студии веб-дизайна. ' +
+    'Связаться со мной сможет только одна студия, только по адресу {email}, по вопросу нового сайта, и в первом письме она назовёт своё название. ' +
+    'Revamp обрабатывает мои данные так, как описано в его уведомлении о конфиденциальности. ' +
+    'Я могу в любой момент отозвать это согласие по ссылке отзыва в подтверждающем письме Revamp на этот адрес; после этого ни одна студия не свяжется со мной через Revamp.',
 };
-export const renderOwnerConsentText = (version: OwnerConsentTextVersion, email: string): string =>
-  OWNER_CONSENT_TEXTS[version].text.replace('{email}', () => email);
+export const OWNER_CONSENT_TEXTS: Readonly<
+  Record<
+    OwnerConsentTextVersion,
+    {
+      /** The English text (the master of v3) */
+      text: string;
+      /** One text per operator language; only v3 has them, v1 and v2 are English only */
+      texts?: Readonly<Record<OperatorLocale, string>>;
+      draft: boolean;
+      pendingTicket?: string;
+    }
+  >
+> = {
+  v1: { text: OWNER_CONSENT_TEXT_V1, draft: true },
+  v2: { text: OWNER_CONSENT_TEXT_V2, draft: true },
+  v3: { text: OWNER_CONSENT_TEXTS_V3.en, texts: OWNER_CONSENT_TEXTS_V3, draft: false },
+};
+export const renderOwnerConsentText = (
+  version: OwnerConsentTextVersion,
+  email: string,
+  language: OperatorLocale = 'en',
+): string => {
+  const entry = OWNER_CONSENT_TEXTS[version];
+  return (entry.texts?.[language] ?? entry.text).replace('{email}', () => email);
+};
 export const OWNER_CONSENT_SOURCES = ['public_check'] as const;
 /** What a consent did; stored on the request, never shown to the owner */
 export const OWNER_CONSENT_PLACEMENTS = [

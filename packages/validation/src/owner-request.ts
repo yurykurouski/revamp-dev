@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  OPERATOR_LOCALES,
   OWNER_CONSENT_TEXT_VERSIONS,
   OWNER_PREVIEW_STATUSES,
   OWNER_REQUEST_STATUSES,
@@ -55,9 +56,16 @@ export const OWNER_REQUEST_EXPIRABLE: readonly OwnerRequestStatus[] =
 export const OWNER_CONSENTABLE: readonly OwnerRequestStatus[] =
   ownerRequestStatusesInto('CONSENTED');
 
-/** Body of `POST /public/checks/:viewToken/consent`: the owner accepts the shown text version, nothing else */
+/**
+ * Body of `POST /public/checks/:viewToken/consent`: the owner accepts the shown text version, in the language the page
+ * showed it in (REV-176; `en` when missing), nothing else
+ */
 export const OwnerConsentSchema = z
-  .object({ accepted: z.literal(true), textVersion: z.enum(OWNER_CONSENT_TEXT_VERSIONS) })
+  .object({
+    accepted: z.literal(true),
+    textVersion: z.enum(OWNER_CONSENT_TEXT_VERSIONS),
+    language: z.enum(OPERATOR_LOCALES).optional(),
+  })
   .strict();
 export type OwnerConsent = z.infer<typeof OwnerConsentSchema>;
 
@@ -123,6 +131,10 @@ export const OwnerWithdrawalTokenSchema = z
   .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid token') })
   .strict();
 export type OwnerWithdrawalToken = z.infer<typeof OwnerWithdrawalTokenSchema>;
+
+/** Query of `GET /public/checks/:viewToken` (REV-176): the language the consent offer is rendered in */
+export const OwnerCheckQuerySchema = z.object({ lang: z.enum(OPERATOR_LOCALES).default('en') });
+export type OwnerCheckQuery = z.infer<typeof OwnerCheckQuerySchema>;
 
 /** A view token: 32 random bytes as base64url, 43 characters */
 export const OwnerViewTokenParamsSchema = z.object({

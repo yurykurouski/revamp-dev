@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import type { IOwnerCheckView } from '@revamp/shared-types';
+import type { IOwnerCheckView, OperatorLocale } from '@revamp/shared-types';
+import { isAppLanguage } from '../i18n/languages.js';
 import { ApiError } from '../api/client.js';
 import { ownerCheckApi } from '../api/owner.js';
 import { useOwnerCheckStore } from '../store/useOwnerCheckStore.js';
@@ -19,7 +20,9 @@ import { ownerCheckErrorMessage } from '../utils/ownerCheckErrors.js';
 
 export type OwnerRequestScreen = OwnerCheckScreen | 'loading' | 'invalid' | 'error';
 
-export const ownerCheckQueryKey = (token: string | null) => ['owner-check', 'view', token] as const;
+/** The view is read per language (REV-176): the consent text it carries is in that language */
+export const ownerCheckQueryKey = (token: string | null, language: OperatorLocale = 'en') =>
+  ['owner-check', 'view', token, language] as const;
 
 const isNotFound = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'OWNER_REQUEST_NOT_FOUND';
@@ -30,11 +33,12 @@ const isNotFound = (error: unknown): boolean =>
  * `OWNER_POLL_LIMIT_MS` in one state ("Still waiting? Check again"), and a 429 stops it and is retried once.
  */
 export function useOwnerRequest() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language: OperatorLocale = isAppLanguage(i18n.language) ? i18n.language : 'en';
   const location = useLocation();
   const queryClient = useQueryClient();
   const token = useMemo(() => readFragmentToken(location.hash), [location.hash]);
-  const key = ownerCheckQueryKey(token);
+  const key = ownerCheckQueryKey(token, language);
 
   const [stalledState, setStalledState] = useState(false);
   const [rateRetried, setRateRetried] = useState(false);
@@ -42,7 +46,9 @@ export function useOwnerRequest() {
 
   const query = useQuery({
     queryKey: key,
-    queryFn: () => ownerCheckApi.view(token!),
+    queryFn: () => ownerCheckApi.view(token!, language),
+    // A language change reads the view again; the old text stays (and is what a consent would send) until the new one is there
+    placeholderData: keepPreviousData,
     enabled: !!token,
     retry: false,
     refetchOnWindowFocus: true,
@@ -100,7 +106,7 @@ export function useOwnerRequest() {
   const retry = useCallback(() => void refetch(), [refetch]);
 
   const reread = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: key }),
+    () => queryClient.invalidateQueries({ queryKey: ['owner-check', 'view', token] }),
     [queryClient, token],
   );
 
@@ -119,7 +125,11 @@ export function useOwnerRequest() {
   const [textChanged, setTextChanged] = useState(false);
   const consentMutation = useMutation({
     mutationFn: (current: IOwnerCheckView) =>
-      ownerCheckApi.consent(token!, current.consentOffer!.textVersion),
+      ownerCheckApi.consent(
+        token!,
+        current.consentOffer!.textVersion,
+        current.consentOffer!.language,
+      ),
     onSuccess: (next) => queryClient.setQueryData(key, next),
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'OWNER_CONSENT_TEXT_OUTDATED')

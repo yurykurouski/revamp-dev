@@ -21,6 +21,8 @@ export const ROUTES = {
   ownerRequest: '/check/r',
   /** REV-259: public; the emailed confirmation link, the token is in the URL fragment */
   ownerConfirm: '/check/confirm',
+  /** REV-176: public; the privacy notice, rendered from docs/legal/privacy-notice.md */
+  privacy: '/privacy',
 } as const;
 
 /** The URL of one lead */

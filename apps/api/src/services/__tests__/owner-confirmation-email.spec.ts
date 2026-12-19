@@ -8,6 +8,7 @@ describe('renderOwnerConfirmationEmail (REV-255)', () => {
   const input = {
     link: 'https://app.test/check/confirm#tok',
     withdrawLink: 'https://app.test/check/withdraw#wtok',
+    privacyLink: 'https://app.test/privacy',
     domain: 'example.com',
     expiresAt: new Date('2026-12-01T10:00:00.000Z'),
   };
@@ -38,8 +39,8 @@ describe('renderOwnerConfirmationEmail (REV-255)', () => {
   it('has the same link in the html, once', () => {
     const { html } = renderOwnerConfirmationEmail(input);
     expect(html.split('https://app.test/check/confirm#tok')).toHaveLength(3); // in href and in the visible text
-    // the confirmation link and, since REV-258, the withdrawal link
-    expect(html.match(/<a /g)).toHaveLength(2);
+    // the confirmation link, the withdrawal link (REV-258) and the privacy notice (REV-176)
+    expect(html.match(/<a /g)).toHaveLength(3);
   });
 
   it('escapes the domain and the link in the html', () => {
@@ -65,7 +66,7 @@ describe('renderOwnerConfirmationEmail (REV-255)', () => {
     expect(html).toContain('href="https://app.test/check/withdraw#wtok"');
     const escaped = renderOwnerConfirmationEmail({ ...input, withdrawLink: 'https://a.test/"x#t' });
     expect(escaped.html).not.toContain('"x#t');
-    expect(escaped.html.match(/<a /g)).toHaveLength(2);
+    expect(escaped.html.match(/<a /g)).toHaveLength(3);
   });
 
   it('says the withdrawal link keeps working and never says delivered (REV-258)', () => {
@@ -75,5 +76,16 @@ describe('renderOwnerConfirmationEmail (REV-255)', () => {
       expect(part).toMatch(/keeps working/i);
       expect(part).not.toMatch(/delivered|sent to your inbox/i);
     }
+  });
+
+  it('ends with the privacy notice link, with its exact URL, in text and html (REV-176)', () => {
+    const { text, html } = renderOwnerConfirmationEmail(input);
+    expect(text.endsWith('How Revamp handles your data: https://app.test/privacy')).toBe(true);
+    expect(html).toContain(
+      '<p>How Revamp handles your data: <a href="https://app.test/privacy">https://app.test/privacy</a></p>',
+    );
+    const escaped = renderOwnerConfirmationEmail({ ...input, privacyLink: 'https://a.test/"p' });
+    expect(escaped.html).not.toContain('"p"');
+    expect(escaped.html).toContain('&quot;');
   });
 });

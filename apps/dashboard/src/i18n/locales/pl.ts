@@ -4,6 +4,10 @@ export const pl: Translation = {
   language: {
     label: 'Język interfejsu',
   },
+  legal: {
+    privacyLink: 'Informacja o prywatności',
+    englishOnlyNote: 'Ta informacja o prywatności jest opublikowana w języku angielskim.',
+  },
   auth: {
     signInTitle: 'Logowanie',
     signInSubtitle: 'do przestrzeni roboczej Twojego studia',

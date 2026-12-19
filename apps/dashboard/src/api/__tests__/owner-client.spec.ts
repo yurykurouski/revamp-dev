@@ -145,16 +145,18 @@ describe('ownerCheckApi (REV-259)', () => {
   it('view GETs /public/checks/<token> and refuses a malformed token before any request', async () => {
     const fetchMock = stub({ status: 'AUDITING' });
     await ownerCheckApi.view(VIEW);
-    expect(callOf(fetchMock).url).toMatch(new RegExp(`/public/checks/${VIEW}$`));
+    expect(callOf(fetchMock).url).toMatch(new RegExp(`/public/checks/${VIEW}\\?lang=en$`));
+    await ownerCheckApi.view(VIEW, 'pl');
+    expect(callOf(fetchMock, 1).url).toMatch(new RegExp(`/public/checks/${VIEW}\\?lang=pl$`));
     await expect(ownerCheckApi.view('short')).rejects.toThrow(/Invalid/);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('requestConfirmation, retryPreview, consent and confirm use the right method, path and body', async () => {
     const fetchMock = stub({ status: 'CONFIRMATION_SENT' });
     await ownerCheckApi.requestConfirmation(VIEW, 'a@b.test');
     await ownerCheckApi.retryPreview(VIEW);
-    await ownerCheckApi.consent(VIEW, 'v2');
+    await ownerCheckApi.consent(VIEW, 'v3', 'lt');
     await ownerCheckApi.confirm(CONFIRM);
     const calls = [0, 1, 2, 3].map((i) => callOf(fetchMock, i));
     expect(calls.map((c) => [c.init.method, c.url.replace(/^.*\/public/, '')])).toEqual([
@@ -165,7 +167,11 @@ describe('ownerCheckApi (REV-259)', () => {
     ]);
     expect(JSON.parse(calls[0]!.init.body!)).toEqual({ email: 'a@b.test' });
     expect(calls[1]!.init.body).toBeUndefined();
-    expect(JSON.parse(calls[2]!.init.body!)).toEqual({ accepted: true, textVersion: 'v2' });
+    expect(JSON.parse(calls[2]!.init.body!)).toEqual({
+      accepted: true,
+      textVersion: 'v3',
+      language: 'lt',
+    });
     expect(JSON.parse(calls[3]!.init.body!)).toEqual({ token: CONFIRM });
   });
 
@@ -175,7 +181,7 @@ describe('ownerCheckApi (REV-259)', () => {
       /Invalid/,
     );
     await expect(ownerCheckApi.retryPreview('x')).rejects.toThrow(/Invalid/);
-    await expect(ownerCheckApi.consent('x', 'v2')).rejects.toThrow(/Invalid/);
+    await expect(ownerCheckApi.consent('x', 'v3', 'en')).rejects.toThrow(/Invalid/);
     await expect(ownerCheckApi.confirm('x')).rejects.toThrow(/Invalid/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -186,7 +192,7 @@ describe('ownerCheckApi (REV-259)', () => {
     await ownerCheckApi.view(VIEW);
     await ownerCheckApi.requestConfirmation(VIEW, 'a@b.test');
     await ownerCheckApi.retryPreview(VIEW);
-    await ownerCheckApi.consent(VIEW, 'v2');
+    await ownerCheckApi.consent(VIEW, 'v3', 'en');
     await ownerCheckApi.confirm(CONFIRM);
     await ownerCheckApi.create({
       url: 'https://example.com',

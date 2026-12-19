@@ -9,10 +9,12 @@ import {
   ConfirmOwnerAddressSchema,
   CreateOwnerCheckSchema,
   CreateOwnerConfirmationSchema,
+  OwnerCheckQuerySchema,
   OwnerConsentSchema,
   OwnerViewTokenParamsSchema,
   OwnerWithdrawalTokenSchema,
   type CreateOwnerCheck,
+  type OwnerCheckQuery,
   type OwnerConsent,
   type OwnerWithdrawalToken,
 } from '@revamp/validation';
@@ -24,7 +26,7 @@ import {
   redisRateLimitStore,
   type RateLimitStore,
 } from '../middlewares/rateLimit.js';
-import { validateBody, validateParams } from '../middlewares/validate.js';
+import { validateBody, validateParams, validateQuery } from '../middlewares/validate.js';
 import { redisConnection } from '../queues/connection.js';
 import { verifyTurnstile } from '../services/captcha.js';
 import { rateLimitIpKey } from '../services/ip-address.js';
@@ -179,9 +181,10 @@ export function createPublicRoutes(deps: PublicRoutesDeps = {}): Router {
   router.get(
     '/checks/:viewToken',
     validateParams(OwnerViewTokenParamsSchema),
+    validateQuery(OwnerCheckQuerySchema),
     viewLimiter,
     (req: Request, res: Response, next: NextFunction): void => {
-      getOwnerCheck(String(req.params['viewToken'])).then(
+      getOwnerCheck(String(req.params['viewToken']), (req.query as OwnerCheckQuery).lang).then(
         (data) => void res.status(200).json({ success: true, data }),
         next,
       );

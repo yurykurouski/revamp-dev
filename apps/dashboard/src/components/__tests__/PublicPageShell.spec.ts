@@ -5,7 +5,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { ThemeProvider } from '@mui/material';
+import { MemoryRouter } from 'react-router-dom';
 import '../../i18n/index.js';
+import { en } from '../../i18n/locales/en.js';
 import { getTheme } from '../../theme/theme.js';
 import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { PublicPageShell } from '../owner/PublicPageShell.js';
@@ -33,22 +35,33 @@ describe('PublicPageShell (REV-259)', () => {
     vi.unstubAllGlobals();
   });
 
-  const mount = (props: { title?: string; focusKey?: string; wide?: boolean } = {}) =>
+  const mount = (
+    props: { title?: string; focusKey?: string; wide?: boolean; hidePrivacyLink?: boolean } = {},
+  ) =>
     act(async () => {
       root.render(
         React.createElement(
           ThemeProvider,
           { theme: getTheme('light') },
           React.createElement(
-            PublicPageShell,
-            { title: props.title ?? 'A title', focusKey: props.focusKey, wide: props.wide },
-            React.createElement('p', null, 'body text'),
+            MemoryRouter,
+            null,
+            React.createElement(
+              PublicPageShell,
+              {
+                title: props.title ?? 'A title',
+                focusKey: props.focusKey,
+                wide: props.wide,
+                hidePrivacyLink: props.hidePrivacyLink,
+              },
+              React.createElement('p', null, 'body text'),
+            ),
           ),
         ),
       );
     });
 
-  it('renders a main landmark with one h1, the logo, the language select and the children, and no link at all', async () => {
+  it('renders a main landmark with one h1, the logo, the language select and the children, and no link but the privacy notice', async () => {
     await mount();
     expect(container.querySelectorAll('main')).toHaveLength(1);
     expect(container.querySelectorAll('h1')).toHaveLength(1);
@@ -56,8 +69,25 @@ describe('PublicPageShell (REV-259)', () => {
     expect(container.querySelector('[data-testid="revamp-logo"]')).toBeTruthy();
     expect(container.querySelector('select')).toBeTruthy();
     expect(container.textContent).toContain('body text');
-    expect(container.querySelectorAll('a[href]')).toHaveLength(0);
+    expect([...container.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))).toEqual([
+      '/privacy',
+    ]);
     expect(container.querySelector('nav')).toBeNull();
+  });
+
+  it('the footer link to the privacy notice has the right text and opens in a new tab (REV-176)', async () => {
+    await mount();
+    const link = container.querySelector('footer a')!;
+    expect(link.textContent).toBe(en.legal.privacyLink);
+    expect(link.getAttribute('href')).toBe('/privacy');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('hidePrivacyLink leaves the footer out, as on the privacy page itself (REV-176)', async () => {
+    await mount({ hidePrivacyLink: true });
+    expect(container.querySelectorAll('a[href]')).toHaveLength(0);
+    expect(container.querySelector('footer')).toBeNull();
   });
 
   it('changing the language calls setLanguage', async () => {

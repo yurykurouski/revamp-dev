@@ -80,11 +80,14 @@ export const OwnerCheckViewWireSchema = z
     ).optional(),
     consentOffer: z
       .object({
-        textVersion: z.enum(['v1', 'v2']),
+        textVersion: z.enum(['v1', 'v2', 'v3']),
+        language: z
+          .enum(['en', 'ru', 'be', 'pl', 'lt'])
+          .describe('The language `text` is in (REV-176)'),
         text: z.string(),
       })
       .describe(
-        'REV-257: only while `CONFIRMED`; the text is rendered with the confirmed address, exactly what is stored on consent',
+        'REV-257: only while `CONFIRMED`; the text is rendered with the confirmed address, exactly what is stored on consent. REV-176: in the language of the `lang` query (`en` by default)',
       )
       .optional(),
     canConsent: z.boolean().describe('REV-257: present with `consentOffer`').optional(),
@@ -92,6 +95,10 @@ export const OwnerCheckViewWireSchema = z
       .object({
         at: dateTime(),
         textVersion: z.string(),
+        language: z
+          .enum(['en', 'ru', 'be', 'pl', 'lt'])
+          .describe('REV-176: the language of the stored text; missing on `v1` and `v2` (English)')
+          .optional(),
         email: z.string(),
         text: z.string().describe('The exact stored text (REV-259)'),
         withdrawnAt: dateTime().optional(),
