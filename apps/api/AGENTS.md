@@ -133,6 +133,10 @@ Errors: throw `AppError` with a code from `API_ERROR_CODES`; only `errorHandler`
 * The service supplies the subject key (`privacySubjectKey()` in `services/ip-hash.ts`: HMAC of `JWT_SECRET` under the label `privacy-subject-hash`, never a setting of its own), the leads' status list (`leadStatusesInto('REJECTED')`, so a lead kept as a shell is closed through the state table) and the storage deleter (`createStorageDeleter`, `services/storage.service.ts`: the API's only S3 use, `@aws-sdk/client-s3`, deletes by key or by listing a prefix in `S3_BUCKET_ASSETS` / `S3_BUCKET_DEMOS`, runs after the database work, never throws and returns what it could not delete). A blocked erasure is `409 PRIVACY_ERASE_BLOCKED` with `details.blockers: [{ userId, reason }]` (`sole_owner_with_members`, `live_reservations`, `self`), nothing changed. `/export` answers the usual envelope with `Content-Disposition: attachment`.
 * The contract test mocks the storage deleter (no MinIO in the test) and erases a throw-away account; a new data-subject operation needs a call there like every operation.
 
+## Restore re-apply (REV-299)
+
+* `deploy/restore.sh` runs `node apps/api/dist/scripts/privacy-reapply.js` (`npm run privacy:reapply`) inside the API container: `--export --since <time>` before the database is replaced (JSON on stdout, logs on stderr) and `--apply [<file>]` after it, so an erasure or opt-out recorded after a backup is not undone by a restore. The logic is `privacy/reapply.ts` in `@revamp/db`; the script only connects, supplies the storage deleter and `leadStatusesInto('REJECTED')`, and exits 1 on a storage failure or an invalid file. It logs counts only.
+
 ## Logs (REV-297)
 
 * Log an email address only through `maskEmail` (`@revamp/db`: `j***@example.com`), with the lead or campaign id beside it; `scripts/__tests__/log-guard.spec.ts` scans `console` calls and lists any raw address by file:line. The studio's own `sender.address` is the one allow-listed name.

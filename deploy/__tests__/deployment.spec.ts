@@ -2351,6 +2351,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     it.each([
       'server-setup.sh',
       'backup.sh',
+      'restore.sh',
       'init-cert.sh',
       'ssh-gate.sh',
       'deploy.sh',
@@ -2368,6 +2369,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       const files = [
         'server-setup.sh',
         'backup.sh',
+        'restore.sh',
         'init-cert.sh',
         'ssh-gate.sh',
         'deploy.sh',
@@ -2548,6 +2550,205 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         const { dir, result } = run({ BACKUP_KEEP: '0' });
         try {
           expect(result.status).toBe(2);
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+    });
+
+    describe('restore.sh (REV-299)', () => {
+      const MONGO = 'mongo-20261210T031500Z.archive.gz';
+      const STORAGE = 'storage-20261210T031500Z.tar.gz';
+
+      // A fake docker that logs every call and the stdin of `exec -i`; the export prints a file, and an env flag fails a step
+      const setup = () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rev299-restore-'));
+        fs.mkdirSync(path.join(dir, 'bin'));
+        fs.mkdirSync(path.join(dir, 'backups'));
+        fs.writeFileSync(path.join(dir, 'backups', MONGO), 'MONGO-ARCHIVE-BYTES');
+        fs.writeFileSync(path.join(dir, 'backups', STORAGE), 'tar');
+        fs.writeFileSync(
+          path.join(dir, 'bin/docker'),
+          [
+            '#!/usr/bin/env bash',
+            'echo "$*" >> "$FAKE_LOG"',
+            'case "$*" in',
+            '  *privacy-reapply*--export*) [ -n "$FAIL_EXPORT" ] && exit 1; echo \'{"version":1,"export":"EXPORT-FILE"}\'; exit 0;;',
+            '  *privacy-reapply*--apply*) cat > "$FAKE_DIR/applied.json"; [ -n "$FAIL_APPLY" ] && exit 1; exit 0;;',
+            '  *mongorestore*) cat > "$FAKE_DIR/restore-stdin"; exit 0;;',
+            'esac',
+            'if [ "$1" = exec ] && [ "$2" = revamp-prod-mongo ]; then echo dump-bytes; fi',
+            'if [ "$1" = run ]; then for a in "$@"; do case "$a" in /backup/*) echo tar > "$BACKUP_DIR/${a#/backup/}";; esac; done; fi',
+            'exit 0',
+            '',
+          ].join('\n'),
+          { mode: 0o755 },
+        );
+        return dir;
+      };
+      const run = (
+        dir: string,
+        args: string[],
+        env: Record<string, string> = {},
+      ): { status: number | null; stdout: string; stderr: string; calls: string } => {
+        const log = path.join(dir, 'docker.log');
+        const result = spawnSync('bash', [path.join(rootDir, 'deploy/restore.sh'), ...args], {
+          encoding: 'utf-8',
+          env: {
+            PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`,
+            FAKE_LOG: log,
+            FAKE_DIR: dir,
+            BACKUP_DIR: path.join(dir, 'backups'),
+            TMPDIR: dir,
+            HEALTH_RETRY_DELAY: '0',
+            FAIL_EXPORT: '',
+            FAIL_APPLY: '',
+            ...env,
+          },
+        });
+        return {
+          status: result.status,
+          stdout: result.stdout,
+          stderr: result.stderr,
+          calls: fs.existsSync(log) ? fs.readFileSync(log, 'utf-8') : '',
+        };
+      };
+
+      it('refuses without --yes, without a file, with a missing file and with a file that is not a backup', () => {
+        const dir = setup();
+        try {
+          const archive = path.join(dir, 'backups', MONGO);
+          const noYes = run(dir, [archive]);
+          expect(noYes.status).toBe(2);
+          expect(noYes.stderr).toContain('--yes');
+          expect(noYes.stdout).toContain('Backup time (UTC): 2026-12-10T03:15:00Z');
+          expect(run(dir, ['--yes']).status).toBe(2);
+          expect(
+            run(dir, ['--yes', path.join(dir, 'backups', 'mongo-missing.archive.gz')]).status,
+          ).toBe(1);
+          fs.writeFileSync(path.join(dir, 'backups', 'other.gz'), 'x');
+          expect(run(dir, ['--yes', path.join(dir, 'backups', 'other.gz')]).stderr).toContain(
+            'Not a backup.sh file',
+          );
+          expect(
+            run(dir, ['--yes', archive, path.join(dir, 'backups', 'nope.tar.gz')]).status,
+          ).toBe(1);
+          expect(run(dir, ['--bogus', archive]).status).toBe(2);
+          // Every refusal came before any docker call
+          expect(run(dir, [archive]).calls).toBe('');
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('exports from the live API, backs up, stops the apps, restores as revamp_app, then re-applies and starts the workers', () => {
+        const dir = setup();
+        try {
+          const { status, stderr, calls } = run(dir, [
+            '--yes',
+            path.join(dir, 'backups', MONGO),
+            path.join(dir, 'backups', STORAGE),
+          ]);
+          expect(status, stderr).toBe(0);
+          const lines = calls.trim().split('\n');
+          const at = (needle: string): number => lines.findIndex((l) => l.includes(needle));
+          expect(lines[0]).toContain(
+            'exec revamp-prod-api node apps/api/dist/scripts/privacy-reapply.js --export --since 2026-12-10T03:15:00Z',
+          );
+          // order: export, safety backup, stop, restore, volume, start, apply, workers
+          const order = [
+            at('--export'),
+            at('exec revamp-prod-mongo sh -c mongodump') >= 0
+              ? at('exec revamp-prod-mongo sh -c mongodump')
+              : at('mongodump'),
+            at('stop revamp-prod-workers revamp-prod-api'),
+            at('mongorestore'),
+            at('-v revamp-prod-minio-data:/target'),
+            at('start revamp-prod-api'),
+            at('--apply'),
+            at('start revamp-prod-workers'),
+          ];
+          expect(
+            order.every((i) => i >= 0),
+            JSON.stringify(order),
+          ).toBe(true);
+          expect([...order].sort((a, b) => a - b)).toEqual(order);
+          expect(at('stop revamp-prod-minio')).toBeGreaterThan(-1);
+          expect(at('start revamp-prod-minio')).toBeGreaterThan(
+            at('-v revamp-prod-minio-data:/target'),
+          );
+          // The archive and the exported file travel on stdin
+          expect(fs.readFileSync(path.join(dir, 'restore-stdin'), 'utf-8')).toBe(
+            'MONGO-ARCHIVE-BYTES',
+          );
+          expect(fs.readFileSync(path.join(dir, 'applied.json'), 'utf-8')).toContain('EXPORT-FILE');
+          // The data services are never stopped; the volume is mounted away from /data and read-only for the archive
+          expect(calls).not.toMatch(/stop revamp-prod-(mongo|redis)\b/);
+          expect(calls).toContain('--network none');
+          expect(calls).toContain(`-v ${path.join(dir, 'backups')}:/backup:ro`);
+          expect(calls).not.toMatch(/:\/data(\/|:|\s|$)/);
+          // The exported file is removed with its directory
+          expect(fs.readdirSync(dir).filter((f) => f.startsWith('tmp.'))).toEqual([]);
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('reads the password from the secret file inside the container and never puts it in argv', () => {
+        const script = fs.readFileSync(path.join(rootDir, 'deploy/restore.sh'), 'utf-8');
+        const inner = script.slice(script.indexOf("<< 'INNER'"), script.indexOf('\nINNER\n'));
+        expect(inner).toContain('/run/secrets/mongo_app_password');
+        expect(inner).toContain('--config "${cfg}"');
+        expect(inner).toContain('umask 077');
+        expect(inner).toContain('trap \'rm -f "$cfg"\' EXIT');
+        expect(inner).toContain('--username revamp_app');
+        expect(inner).not.toMatch(/--password|--uri|mongodb:\/\//);
+        expect(script).not.toMatch(/\.env|MONGO_[A-Z_]*PASSWORD=|MONGODB_URI/);
+        const dir = setup();
+        try {
+          const { calls } = run(dir, ['--yes', path.join(dir, 'backups', MONGO)]);
+          expect(calls).toContain('exec -i revamp-prod-mongo sh -c');
+          // (the safety backup that runs first is backup.sh and keeps its own, older command)
+          expect(calls.slice(calls.indexOf('exec -i revamp-prod-mongo'))).not.toMatch(
+            /--password|--uri/,
+          );
+          expect(calls).not.toContain('mongo_root_password');
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('stops before changing anything when the export fails, unless --without-erasures', () => {
+        const dir = setup();
+        try {
+          const archive = path.join(dir, 'backups', MONGO);
+          const failed = run(dir, ['--yes', archive], { FAIL_EXPORT: '1' });
+          expect(failed.status).toBe(1);
+          expect(failed.stderr).toContain('nothing was changed');
+          expect(failed.calls).not.toMatch(/stop |mongorestore/);
+          fs.rmSync(path.join(dir, 'docker.log'), { force: true });
+          const skipped = run(dir, ['--yes', '--without-erasures', archive], { FAIL_EXPORT: '1' });
+          expect(skipped.status, skipped.stderr).toBe(0);
+          expect(skipped.calls).not.toContain('privacy-reapply');
+          expect(skipped.calls).toContain('start revamp-prod-workers');
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      });
+
+      it('leaves the workers stopped and keeps the file when the re-apply fails', () => {
+        const dir = setup();
+        try {
+          const { status, stderr, calls } = run(dir, ['--yes', path.join(dir, 'backups', MONGO)], {
+            FAIL_APPLY: '1',
+          });
+          expect(status).toBe(1);
+          expect(stderr).toContain('Workers stay stopped');
+          expect(stderr).toContain('--apply <');
+          expect(calls).not.toContain('start revamp-prod-workers');
+          const kept = stderr.match(/< (\S+reapply\.json)/)?.[1];
+          expect(kept && fs.existsSync(kept)).toBe(true);
+          expect(fs.statSync(kept as string).mode & 0o777).toBe(0o600);
         } finally {
           fs.rmSync(dir, { recursive: true, force: true });
         }

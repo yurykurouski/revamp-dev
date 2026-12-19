@@ -1,6 +1,6 @@
 # Revamp Privacy Notice
 
-**Version 1.1**. **Effective 2026-12-19**.
+**Version 1.2**. **Effective 2026-12-19**.
 
 **This is a draft written for a diploma project. It is not legal advice and has not been reviewed by a lawyer. A lawyer must review it before any real launch.**
 
@@ -67,7 +67,7 @@ We share data only as needed to run the service.
 | Payment and ledger records | 5 years from the end of the financial year |
 | Owner prototype page | Until the owner withdraws consent or the request expires without consent |
 | Server logs | 72 hours in the monitoring log store, and up to 5 rolling files of 20 MB per container on the server |
-| Backups | Daily, the newest 7 copies are kept |
+| Backups | Daily, the newest 7 copies are kept on the same server and then overwritten. Data erased or opted out after a backup is erased again when a backup is restored. No copy is kept elsewhere. |
 
 Some of these periods are applied by an operator's manual deletion until automatic deletion is in place.
 
@@ -100,3 +100,4 @@ We publish changes on this page and change the version and the effective date. E
 |---|---|---|
 | 1.0 | 2026-12-19 | First version |
 | 1.1 | 2026-12-19 | The hash of an email recipient's IP address is a keyed hash (HMAC-SHA-256) with a server secret instead of SHA-256 with a salt |
+| 1.2 | 2026-12-19 | Backups: kept 7 days on the same server and then overwritten, with no copy elsewhere; erasures and opt-outs are applied again after a restore |
