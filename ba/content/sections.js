@@ -947,7 +947,7 @@ module.exports = [
     level: 1,
     title: 'Appendix C. Legal documents',
     blocks: [
-      'The project publishes two legal documents (task REV-176). Both are drafts written for the diploma project, are not legal advice and must be reviewed by a lawyer before a real launch. {tab:legal} lists them.',
+      'The project publishes two legal documents (task REV-176). Both were reviewed by a lawyer on 19 December 2026, and the consent texts in five languages were reviewed by native speakers and the lawyer; the operator\u2019s name, address and contact stay placeholders until a real launch. {tab:legal} lists them.',
       {
         table: {
           label: 'legal',
