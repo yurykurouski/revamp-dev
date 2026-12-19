@@ -49,6 +49,73 @@ const overpassElements = {
 };
 
 describe('OsmDiscoveryProvider', () => {
+  describe('the country of the search area (REV-298)', () => {
+    const els = {
+      elements: [
+        { type: 'node', id: 1, tags: { name: 'A', website: 'https://a.com' } },
+        {
+          type: 'node',
+          id: 2,
+          tags: { name: 'B', website: 'https://b.com', 'addr:country': 'LT' },
+        },
+      ],
+    };
+    const run = async (place: unknown) => {
+      const fetchFn = vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse([place]))
+        .mockResolvedValueOnce(jsonResponse(els));
+      const provider = new OsmDiscoveryProvider({ ...config, fetchFn });
+      const { businesses } = await provider.search({
+        niche: 'dental',
+        location: 'X',
+        maxResults: 30,
+      });
+      return { fetchFn, countries: businesses.map((b) => b.countryCode) };
+    };
+
+    it('asks Nominatim for address details', async () => {
+      const { fetchFn } = await run({ osm_type: 'relation', osm_id: 1 });
+      expect(new URL(fetchFn.mock.calls[0][0]).searchParams.get('addressdetails')).toBe('1');
+    });
+
+    it('gives every listing of an area the area country, the listing own tag winning', async () => {
+      const { countries } = await run({
+        osm_type: 'relation',
+        osm_id: 1,
+        address: { country_code: 'pl' },
+      });
+      expect(countries).toEqual(['PL', 'LT']);
+    });
+
+    it('uses the area country for a way too', async () => {
+      const { countries } = await run({
+        osm_type: 'way',
+        osm_id: 1,
+        address: { country_code: 'pl' },
+      });
+      expect(countries[0]).toBe('PL');
+    });
+
+    it('gives no area country to an around-a-point search, which may cross a border', async () => {
+      const { countries } = await run({
+        osm_type: 'node',
+        lat: '54.6',
+        lon: '25.2',
+        address: { country_code: 'pl' },
+      });
+      expect(countries).toEqual([undefined, 'LT']);
+    });
+
+    it('gives none when Nominatim returns no address details or a bad code', async () => {
+      expect((await run({ osm_type: 'relation', osm_id: 1 })).countries).toEqual([undefined, 'LT']);
+      expect(
+        (await run({ osm_type: 'relation', osm_id: 1, address: { country_code: 'poland' } }))
+          .countries,
+      ).toEqual([undefined, 'LT']);
+    });
+  });
+
   it('reads the country from the addr:country tag and ignores a value that is not a code (REV-298)', async () => {
     const fetchFn = vi
       .fn()

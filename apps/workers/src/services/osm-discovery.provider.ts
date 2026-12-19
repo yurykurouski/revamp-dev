@@ -45,6 +45,11 @@ export interface OsmSearchScope {
   filter: string;
   /** Set for around-a-point searches, which a follow-up request can widen */
   radius?: number;
+  /**
+   * REV-298: the ISO country of the resolved place, set only for an area search: every listing inside the area is in that
+   * country. An around-a-point search may cross a border, so it has none
+   */
+  country?: string;
 }
 
 /** Follow-up request state: how many elements to ask for and, for point locations, the radius */
@@ -58,6 +63,7 @@ interface NominatimPlace {
   osm_id?: number;
   lat?: string;
   lon?: string;
+  address?: { country_code?: string };
 }
 
 interface OverpassElement {
@@ -154,7 +160,7 @@ export class OsmDiscoveryProvider implements DiscoveryProviderClient {
     }
     const elements = body.elements ?? [];
     const businesses = elements
-      .map((el) => this.toBusiness(el))
+      .map((el) => this.toBusiness(el, scope.country))
       .filter((b): b is IDiscoveredBusiness => b !== null);
     return { businesses, nextCursor: nextCursor(state, elements.length, scope) };
   }
@@ -167,7 +173,11 @@ export class OsmDiscoveryProvider implements DiscoveryProviderClient {
     const areaOffset =
       place.osm_type === 'relation' ? 3600000000 : place.osm_type === 'way' ? 2400000000 : null;
     if (areaOffset !== null && place.osm_id) {
-      return { setup: `area(id:${areaOffset + place.osm_id})->.a;\n`, filter: '(area.a)' };
+      return {
+        setup: `area(id:${areaOffset + place.osm_id})->.a;\n`,
+        filter: '(area.a)',
+        country: normalizeCountryCode(place.address?.country_code),
+      };
     }
     if (place.lat && place.lon) {
       return { setup: '', filter: `(around:${radius},${place.lat},${place.lon})`, radius };
@@ -192,6 +202,7 @@ export class OsmDiscoveryProvider implements DiscoveryProviderClient {
     url.searchParams.set('q', location);
     url.searchParams.set('format', 'jsonv2');
     url.searchParams.set('limit', '1');
+    url.searchParams.set('addressdetails', '1');
 
     const res = await this.fetchFn(url.toString(), {
       headers: { 'User-Agent': this.config.userAgent, Accept: 'application/json' },
@@ -221,7 +232,7 @@ export class OsmDiscoveryProvider implements DiscoveryProviderClient {
     );
   }
 
-  private toBusiness(el: OverpassElement): IDiscoveredBusiness | null {
+  private toBusiness(el: OverpassElement, areaCountry?: string): IDiscoveredBusiness | null {
     const tags = el.tags ?? {};
     const name = tags['name']?.trim();
     if (!name) return null;
@@ -239,8 +250,9 @@ export class OsmDiscoveryProvider implements DiscoveryProviderClient {
       email: firstValue(tags['email'] ?? tags['contact:email']),
       address: address || undefined,
       city,
-      // REV-298: OSM's own country tag (ISO 3166-1 alpha-2); absent on most listings, which fall back to the address and the domain
-      countryCode: normalizeCountryCode(tags['addr:country']),
+      // REV-298: the listing's own `addr:country` wins; most listings have none, so an area search gives the country of
+      // its area. Without either, the address and the domain decide later
+      countryCode: normalizeCountryCode(tags['addr:country']) ?? areaCountry,
       lat: el.lat ?? el.center?.lat,
       lng: el.lon ?? el.center?.lon,
     };
