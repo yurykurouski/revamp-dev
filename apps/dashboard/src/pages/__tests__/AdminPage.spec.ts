@@ -112,7 +112,7 @@ describe('AdminPage (REV-238)', () => {
   ];
   const alertText = () => app!.container.querySelector('[role="alert"]')?.textContent ?? '';
 
-  it('has the five tabs and opens on the demand', async () => {
+  it('has the six tabs and opens on the demand', async () => {
     const { container } = await mount();
     expect(container.querySelector('h1')!.textContent).toBe(en.admin.title);
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
@@ -122,11 +122,20 @@ describe('AdminPage (REV-238)', () => {
       en.admin.tabs.outbox,
       en.admin.tabs.lots,
       en.admin.tabs.simulation,
+      en.admin.tabs.privacy,
     ]);
     expect(rows('demand-row')).toHaveLength(2);
     expect(adminApi.scans).not.toHaveBeenCalled();
     expect(adminApi.lots).not.toHaveBeenCalled();
     expect(adminApi.platformEmails).not.toHaveBeenCalled();
+  });
+
+  it('opens the privacy tab without calling the API until a subject is looked up', async () => {
+    const lookup = vi.spyOn(adminApi, 'privacyLookup');
+    const { container } = await mount();
+    await tab(en.admin.tabs.privacy);
+    expect(container.textContent).toContain(en.admin.privacy.intro);
+    expect(lookup).not.toHaveBeenCalled();
   });
 
   describe('demand', () => {

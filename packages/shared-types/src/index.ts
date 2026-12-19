@@ -1480,6 +1480,8 @@ export const API_ERROR_CODES = [
   // Owner withdrawal (REV-258): an unknown or replaced link; a request that has not consented
   'OWNER_WITHDRAWAL_INVALID',
   'OWNER_WITHDRAWAL_NOT_ALLOWED',
+  // Data-subject requests (REV-295): an account cannot be erased while others depend on it (details.blockers)
+  'PRIVACY_ERASE_BLOCKED',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -2272,3 +2274,100 @@ export interface IReservationView {
   clientSecret?: string;
 }
 export * from './simulation.js';
+
+// 16. Data-subject requests (REV-295)
+
+/** What a data-subject request is about: one email address or one business domain */
+export const PRIVACY_SUBJECT_KINDS = ['email', 'domain'] as const;
+export type PrivacySubjectKind = (typeof PRIVACY_SUBJECT_KINDS)[number];
+
+/** The kinds of request the `privacyrequests` record keeps */
+export const PRIVACY_REQUEST_KINDS = ['lookup', 'export', 'erase'] as const;
+export type PrivacyRequestKind = (typeof PRIVACY_REQUEST_KINDS)[number];
+
+/** The collections a lookup lists and an erasure changes, in the order the admin page shows them */
+export const PRIVACY_COLLECTIONS = [
+  'users',
+  'memberships',
+  'invitations',
+  'organizations',
+  'businesses',
+  'leads',
+  'audits',
+  'mvpprojects',
+  'emailcampaigns',
+  'analyticsevents',
+  'ownerrequests',
+  'platformemails',
+  'suppressedaddresses',
+] as const;
+export type PrivacyCollection = (typeof PRIVACY_COLLECTIONS)[number];
+
+/** Records an erasure never deletes (accounting and proof of an active right); a lookup lists them, an export names them */
+export const PRIVACY_RETAINED_COLLECTIONS = [
+  'contactrights',
+  'lots',
+  'lotreservations',
+  'ledgerentries',
+  'rightrefunds',
+] as const;
+export type PrivacyRetainedCollection = (typeof PRIVACY_RETAINED_COLLECTIONS)[number];
+
+/** The one thing a request is about; `value` is normalised (an email in lower case, a domain without `www.`) */
+export interface IPrivacySubject {
+  kind: PrivacySubjectKind;
+  value: string;
+}
+
+/** The records of one collection that match the subject; `ids` holds at most 50 */
+export interface IPrivacyMatch {
+  collection: PrivacyCollection | PrivacyRetainedCollection;
+  count: number;
+  ids: string[];
+}
+
+/** `POST /admin/privacy/lookup` */
+export interface IPrivacyLookup {
+  requestId: string;
+  subject: IPrivacySubject;
+  /** Records an erasure would delete or anonymise, only the collections with a match */
+  matches: IPrivacyMatch[];
+  /** Records an erasure keeps (accounting and proof of an active right) */
+  retained: IPrivacyMatch[];
+}
+
+/** `POST /admin/privacy/export`: the personal fields of every match, without credentials or secrets */
+export interface IPrivacyExport {
+  requestId: string;
+  subject: IPrivacySubject;
+  generatedAt: string;
+  collections: Record<string, Record<string, unknown>[]>;
+  retained: Record<string, Record<string, unknown>[]>;
+  notes: string[];
+}
+
+/** What one collection lost in an erasure: deleted, anonymised in place, or kept on purpose */
+export interface IPrivacyEraseCount {
+  collection: PrivacyCollection | PrivacyRetainedCollection;
+  matched: number;
+  deleted: number;
+  anonymised: number;
+  retained: number;
+}
+
+/** A stored object, or a folder of objects, that an erasure removes; `assets` is `S3_BUCKET_ASSETS`, `demos` is `S3_BUCKET_DEMOS` */
+export interface IPrivacyStorageTarget {
+  bucket: 'assets' | 'demos';
+  key?: string;
+  prefix?: string;
+}
+
+/** `POST /admin/privacy/erase` */
+export interface IPrivacyEraseResult {
+  requestId: string;
+  subject: IPrivacySubject;
+  counts: IPrivacyEraseCount[];
+  /** Stored objects the answer could not delete; the next erase of the same subject tries them again */
+  storageFailed: IPrivacyStorageTarget[];
+  completedAt: string;
+}

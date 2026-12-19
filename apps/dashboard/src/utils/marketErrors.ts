@@ -22,6 +22,7 @@ export const MARKET_ERROR_CODES = [
   'LOT_NOT_PRICEABLE',
   'SCAN_TOO_RECENT',
   'AUDIT_QUEUE_UNAVAILABLE',
+  'PRIVACY_ERASE_BLOCKED',
 ] as const;
 
 type MarketErrorCode = (typeof MARKET_ERROR_CODES)[number];
