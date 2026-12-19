@@ -190,11 +190,8 @@ router.post(
   '/privacy/erase',
   validateBody(PrivacyEraseSchema),
   handler(async (req, res) => {
-    const { confirm: _confirm, ...subject } = req.body as {
-      confirm: string;
-      email?: string;
-      domain?: string;
-    };
+    const body = req.body as { confirm: string; email?: string; domain?: string };
+    const subject = body.email !== undefined ? { email: body.email } : { domain: body.domain };
     res
       .status(200)
       .json({ success: true, data: await erasePrivacySubject(subject, req.auth!.userId) });

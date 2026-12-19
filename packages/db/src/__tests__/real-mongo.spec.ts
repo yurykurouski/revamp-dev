@@ -9178,7 +9178,6 @@ describe('real MongoDB (mongodb-memory-server)', () => {
     const KEY = 'privacy-test-key';
     const admin = new Types.ObjectId();
     const ctx = { subjectKey: KEY, actorUserId: admin };
-    const objectIds = (docs: { _id: Types.ObjectId }[]) => docs.map((d) => String(d._id)).sort();
 
     // A storage deleter that records what it was asked to delete and fails the targets in `failing`
     const storage = (failing: Set<string> = new Set()) => {

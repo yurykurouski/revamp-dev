@@ -56,6 +56,7 @@ const FIELDS: Record<string, string> = {
     'tenantId rightId reservationId businessId amountCents currency cause status createdAt',
 };
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- one lookup over unrelated models
 const MODELS: Record<string, Model<any>> = {
   users: User,
   memberships: Membership,
@@ -90,8 +91,11 @@ async function rowsOf(
     .lean()
     .exec();
   return docs.map((doc) => {
-    const { _id, __v: _v, ...rest } = plain(doc) as Record<string, unknown>;
-    return { id: String(_id), ...rest };
+    const rest = plain(doc) as Record<string, unknown>;
+    const id = String(rest._id);
+    delete rest._id;
+    delete rest.__v;
+    return { id, ...rest };
   });
 }
 
