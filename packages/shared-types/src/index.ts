@@ -2013,8 +2013,10 @@ export const OWNER_CONSENT_TEXT_V2 =
   'The studio will give its name in its first email. ' +
   "I can withdraw this consent at any time with the withdrawal link in Revamp's confirmation email to that address; after that no studio will contact me through Revamp.";
 /**
- * REV-176: the final text, one per operator language. English is the master; pl, lt, be and ru are machine-assisted
- * translations that a native speaker and a lawyer must review before a real launch (docs/legal, Revamp-docs privacy.md).
+ * REV-176: the final text, one per operator language. English is the master; pl, lt, be and ru are translations.
+ * Native speakers and a lawyer reviewed all five on 2026-12-19 (REV-300) and approved them as they are. Stored consents
+ * quote this text exactly, so any later wording change is a new version (v4), never an edit of v3
+ * (`owner-consent.spec.ts` pins a hash of each language).
  */
 export const OWNER_CONSENT_TEXTS_V3: Readonly<Record<OperatorLocale, string>> = {
   en:

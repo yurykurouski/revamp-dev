@@ -2,7 +2,7 @@
 
 **Version 1.0**. **Effective 2026-12-19**.
 
-**This is a draft written for a diploma project. It is not legal advice and has not been reviewed by a lawyer. A lawyer must review it before any real use.**
+Reviewed by a lawyer on 2026-12-19.
 
 Between **[Operator legal name]**, **[Operator address]** (the "Platform", privacy contact **[privacy contact email]**) and the web design studio that accepts it when it registers or joins (the "Studio"). Governing law and courts: **[governing law and courts to be completed]**. Liability: **[liability clause to be completed]**.
 
@@ -66,8 +66,8 @@ The Platform may change this agreement by giving the Studio 30 days' notice; the
 | Sub-processor | Purpose | Location |
 |---|---|---|
 | Hetzner Online GmbH | Server hosting | Germany |
-| Anthropic, OpenAI, Google (Gemini) | Design critique and prototype page drafting; one of them per job | United States (safeguard to be confirmed: EU-US Data Privacy Framework or Standard Contractual Clauses) |
-| Stripe | Payments for lots (test mode today) | Safeguard to be confirmed |
-| Cloudflare (Turnstile) | Captcha of the public check | United States (safeguard to be confirmed) |
+| Anthropic, OpenAI, Google (Gemini) | Design critique and prototype page drafting; one of them per job | United States (EU-US Data Privacy Framework or Standard Contractual Clauses in the provider's data processing terms) |
+| Stripe | Payments for lots (test mode today) | United States (EU-US Data Privacy Framework or Standard Contractual Clauses in the provider's data processing terms) |
+| Cloudflare (Turnstile) | Captcha of the public check | United States (EU-US Data Privacy Framework or Standard Contractual Clauses in the provider's data processing terms) |
 
 OpenStreetMap Nominatim and Overpass and Google Places receive search areas and business types, not personal data, and are sources rather than sub-processors.

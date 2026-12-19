@@ -71,9 +71,10 @@ describe('PrivacyPage (REV-176)', () => {
     expect([...container.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(expected);
   });
 
-  it('shows the not-legal-advice notice and the placeholders, never a real name or address', async () => {
+  it('shows the lawyer review line, no draft banner, and the placeholders, never a real name or address', async () => {
     await mount();
-    expect(container.textContent).toMatch(/not legal advice/i);
+    expect(container.textContent).toContain('Reviewed by a lawyer on 2026-12-19.');
+    expect(container.textContent).not.toMatch(/not legal advice|is a draft/i);
     expect(container.textContent).toContain('[Operator legal name]');
     expect(container.textContent).toContain('[Operator address]');
     expect(container.textContent).toContain('[privacy contact email]');
