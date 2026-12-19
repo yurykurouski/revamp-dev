@@ -17,6 +17,7 @@ export { organizationApi } from './team.js';
 export { marketApi } from './market.js';
 export type { IMaskedLotPage, LotListQuery } from './market.js';
 export { adminApi } from './admin.js';
+export type { PrivacySubjectBody } from './admin.js';
 export { mapServerAudit } from './audit.js';
 export type { IAuditDetail, IServerAudit } from './audit.js';
 export type { IEmailDraft, ITestEmailResult } from './outreach.js';

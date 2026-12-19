@@ -8,7 +8,7 @@
  * An existing email is refused and nothing changes.
  */
 import mongoose from 'mongoose';
-import { redactMongoUri } from '@revamp/db';
+import { maskEmail, redactMongoUri } from '@revamp/db';
 import { env } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { createOwner, parseCreateOwnerArgs, passwordFromStdin } from '../services/create-owner.js';
@@ -30,7 +30,7 @@ async function main() {
   console.log(`[CreateOwner] ${redactMongoUri(env.MONGODB_URI)}`);
   const created = await createOwner(args, password);
   console.log(
-    `[CreateOwner] created ${created.email} as owner of "${created.organizationName}" (${created.organizationId})`,
+    `[CreateOwner] created ${maskEmail(created.email)} as owner of "${created.organizationName}" (${created.organizationId})`,
   );
 }
 

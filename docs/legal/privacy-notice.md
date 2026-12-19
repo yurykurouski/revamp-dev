@@ -1,6 +1,6 @@
 # Revamp Privacy Notice
 
-**Version 1.0**. **Effective 2026-12-19**.
+**Version 1.1**. **Effective 2026-12-19**.
 
 **This is a draft written for a diploma project. It is not legal advice and has not been reviewed by a lawyer. A lawyer must review it before any real launch.**
 
@@ -18,7 +18,7 @@ If you received an email from a studio, the studio named in that email is the co
 ## 2. Whose data we process and where it comes from
 
 * **Business contacts.** Small businesses whose websites we audit. We find them in public sources (OpenStreetMap through Nominatim and Overpass, and, when configured, Google Places) or because a studio or the business owner entered the website address. From the public website, using fixed software rules and never a language model, we read the business name, address, email address, phone number, the owner's or contact person's name when the site shows it, the site text, images, screenshots and technical measurements. When a business is run by a sole trader, this information identifies a natural person.
-* **People who open or click our outreach emails.** If a studio sends an email, the email contains a one-pixel image and tracked links. When they load we record the event type and time, a shortened hash of the IP address (SHA-256 with a secret salt, never the IP address itself) and the browser's user agent text.
+* **People who open or click our outreach emails.** If a studio sends an email, the email contains a one-pixel image and tracked links. When they load we record the event type and time, a shortened hash of the IP address (a keyed hash, HMAC-SHA-256 with a server secret, never the IP address itself) and the browser's user agent text.
 * **Business owners who use the public website check.** If you enter your website on the check page, we store the address, the audit result, a keyed hash of your IP address, the email address you confirm, the exact consent text you accept (its version, language and time), and the prototype page we prepare for you.
 * **Studio users.** Email address, name, a salted password hash, role, invitations, the studio's interests in markets, lot reservations and payment records (Stripe identifiers and amounts; we never see card numbers).
 * **Opt-out registry.** When a business opts out we keep the business marked as opted out and a one-way hash of the opted-out email address, so that the opt-out holds for every studio.
@@ -99,3 +99,4 @@ We publish changes on this page and change the version and the effective date. E
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-19 | First version |
+| 1.1 | 2026-12-19 | The hash of an email recipient's IP address is a keyed hash (HMAC-SHA-256) with a server secret instead of SHA-256 with a salt |

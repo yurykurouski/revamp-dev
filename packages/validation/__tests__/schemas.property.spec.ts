@@ -10,6 +10,8 @@ import {
   NicheEnumSchema,
   OwnerConsentSchema,
   OwnerWithdrawalTokenSchema,
+  PrivacyEraseSchema,
+  PrivacySubjectSchema,
   SaveOutreachDraftSchema,
   SIMULATION_LIMITS,
   SimulationRequestSchema,
@@ -425,6 +427,51 @@ describe('CreateLeadSchema (the add-lead body, which strips unknown keys)', () =
           expect(CreateLeadSchema.safeParse({ ...x, originalUrl }).success).toBe(false);
         },
       ),
+    );
+  });
+});
+
+describe('PrivacySubjectSchema and PrivacyEraseSchema (strict, REV-295)', () => {
+  const letters = fc
+    .array(fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz0123456789'.split('')), {
+      minLength: 1,
+      maxLength: 12,
+    })
+    .map((c) => c.join(''));
+  const email = fc.tuple(letters, letters).map(([a, b]) => `${a}@${b}.example`);
+  const domain = fc.tuple(letters, letters).map(([a, b]) => `${a}.${b}.example`);
+  const subject = fc.oneof(
+    email.map((e) => ({ email: e })),
+    domain.map((d) => ({ domain: d })),
+  );
+
+  strictSchemaProperties(PrivacySubjectSchema, subject, (x) => x);
+
+  it('erase: the subject typed again in any case parses, another value never does', () => {
+    fc.assert(
+      fc.property(subject, fc.boolean(), (x) => {
+        const typed = ('email' in x ? x.email : x.domain)!;
+        expect(PrivacyEraseSchema.safeParse({ ...x, confirm: typed.toUpperCase() }).success).toBe(
+          true,
+        );
+        expect(PrivacyEraseSchema.safeParse({ ...x, confirm: `x${typed}` }).success).toBe(false);
+      }),
+    );
+  });
+
+  it('erase: an extra key and a missing confirm are rejected', () => {
+    fc.assert(
+      fc.property(subject, extraKey(['email', 'domain', 'confirm']), (x, key) => {
+        const typed = ('email' in x ? x.email : x.domain)!;
+        const withExtra = Object.defineProperty({ ...x, confirm: typed }, key, {
+          value: 1,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+        expect(rejectsKey(PrivacyEraseSchema, withExtra, key)).toBe(true);
+        expect(PrivacyEraseSchema.safeParse(x).success).toBe(false);
+      }),
     );
   });
 });

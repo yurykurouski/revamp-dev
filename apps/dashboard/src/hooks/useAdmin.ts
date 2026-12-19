@@ -7,7 +7,7 @@ import type {
   ScanStatus,
   Serialized,
 } from '@revamp/shared-types';
-import { adminApi, type IPaged } from '../api/client.js';
+import { adminApi, type IPaged, type PrivacySubjectBody } from '../api/client.js';
 import { LOTS_QUERY_KEY } from './useMarket.js';
 
 export const ADMIN_DEMAND_QUERY_KEY = ['admin', 'demand'] as const;
@@ -70,3 +70,13 @@ export const useWithdrawLot = () => useLotMutation((id: string) => adminApi.with
 /** Nothing is stored: the report lives in the mutation result, so there is no cache to invalidate (REV-239) */
 export const useSimulate = () =>
   useMutation({ mutationFn: (body: ISimulationParams) => adminApi.simulate(body) });
+
+/** REV-295: data-subject requests. Nothing is cached: a lookup is a record of its own and an answer goes stale at once */
+export const usePrivacyLookup = () =>
+  useMutation({ mutationFn: (body: PrivacySubjectBody) => adminApi.privacyLookup(body) });
+export const usePrivacyExport = () =>
+  useMutation({ mutationFn: (body: PrivacySubjectBody) => adminApi.privacyExport(body) });
+export const usePrivacyErase = () =>
+  useMutation({
+    mutationFn: (body: PrivacySubjectBody & { confirm: string }) => adminApi.privacyErase(body),
+  });

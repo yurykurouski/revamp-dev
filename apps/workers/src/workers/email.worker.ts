@@ -1,5 +1,6 @@
 import { Worker, Job, UnrecoverableError } from 'bullmq';
 import type { Types } from 'mongoose';
+import { maskEmail } from '@revamp/db';
 import { IEmailDispatchJobData, type EmailCampaignStatus } from '@revamp/shared-types';
 import {
   LeadOutreachErrorSchema,
@@ -190,7 +191,7 @@ export const createEmailWorker = (): Worker => {
 
       // 4. Pre-flight DNS MX-Record Validation
       console.log(
-        `[EmailWorker] Running pre-flight MX validation for recipient: ${recipientEmail}...`,
+        `[EmailWorker] Running pre-flight MX validation for lead ${leadId}, recipient: ${maskEmail(recipientEmail)}...`,
       );
       const mxResult = await mxValidator.validateRecipientDomain(recipientEmail);
 
@@ -198,7 +199,7 @@ export const createEmailWorker = (): Worker => {
         const bounceReason =
           mxResult.reason || `No routable MX records found for domain ${mxResult.domain}`;
         console.warn(
-          `[EmailWorker] Pre-flight MX check failed for ${recipientEmail}: ${bounceReason}`,
+          `[EmailWorker] Pre-flight MX check failed for lead ${leadId}, ${maskEmail(recipientEmail)}: ${bounceReason}`,
         );
 
         await EmailCampaign.findByIdAndUpdate(campaign._id, {
@@ -257,7 +258,7 @@ export const createEmailWorker = (): Worker => {
 
       // 6. Render the message exactly as it would be sent. Nothing is delivered (REV-221): it is recorded in the outbox
       console.log(
-        `[EmailWorker] Simulating delivery to ${recipientEmail} from ${sender.address}...`,
+        `[EmailWorker] Simulating delivery for lead ${leadId} to ${maskEmail(recipientEmail)} from ${sender.address}...`,
       );
       const message = simulateDelivery({
         sender,
