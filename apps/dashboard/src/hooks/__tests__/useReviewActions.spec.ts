@@ -115,6 +115,84 @@ describe('useReviewActions (REV-247)', () => {
     expect(hook.result.current.successAlert).toBeNull();
   });
 
+  describe('the country rule for marketing email (REV-298)', () => {
+    const inCountry = (countryCode?: string, ownerConsentedAt?: string): ILeadItem => ({
+      ...lead,
+      countryCode,
+      ownerConsentedAt,
+    });
+
+    it('does not approve a Polish lead without the owner consent', async () => {
+      hook = mount({ lead: inCountry('PL') });
+      arm();
+      expect(hook.result.current.marketingBlocked).toBe(true);
+      await act(async () => hook!.result.current.approveSubmit());
+      expect(onApprove).not.toHaveBeenCalled();
+    });
+
+    it('approves a Polish lead whose owner consented, with no extra argument', async () => {
+      hook = mount({ lead: inCountry('PL', '2026-12-01T10:00:00.000Z') });
+      arm();
+      expect(hook.result.current.marketingBlocked).toBe(false);
+      await act(async () => hook!.result.current.approveSubmit());
+      expect(onApprove).toHaveBeenCalledWith(draft);
+    });
+
+    it('holds a Lithuanian lead until the company is confirmed, then sends the confirmation', async () => {
+      hook = mount({ lead: inCountry('LT') });
+      arm();
+      expect(hook.result.current.needsLegalPersonConfirmation).toBe(true);
+      await act(async () => hook!.result.current.approveSubmit());
+      expect(onApprove).not.toHaveBeenCalled();
+
+      act(() => hook!.result.current.setLegalPersonConfirmed(true));
+      expect(hook.result.current.marketingBlocked).toBe(false);
+      await act(async () => hook!.result.current.approveSubmit());
+      expect(onApprove).toHaveBeenCalledWith(draft, { recipientIsLegalPerson: true });
+    });
+
+    it('forgets the confirmation when another lead opens', () => {
+      hook = mount({ lead: inCountry('LT') });
+      act(() => hook!.result.current.setLegalPersonConfirmed(true));
+      expect(hook.result.current.legalPersonConfirmed).toBe(true);
+      hook.rerender(input({ lead: { ...inCountry('LT'), id: 'lead-2' } }));
+      expect(hook.result.current.legalPersonConfirmed).toBe(false);
+    });
+
+    it('asks for nothing in another country or an unknown one', async () => {
+      for (const countryCode of ['DE', undefined]) {
+        onApprove.mockClear();
+        hook = mount({ lead: inCountry(countryCode) });
+        arm();
+        expect(hook.result.current.marketingBlocked).toBe(false);
+        expect(hook.result.current.needsLegalPersonConfirmation).toBe(false);
+        await act(async () => hook!.result.current.approveSubmit());
+        expect(onApprove).toHaveBeenCalledWith(draft);
+        hook.unmount();
+      }
+      hook = undefined;
+    });
+
+    it('shows the API refusal and reads the lead again when consent is missing there', async () => {
+      onApprove.mockRejectedValue(new ApiError('no consent', 409, 'MARKETING_CONSENT_REQUIRED'));
+      hook = mount();
+      arm();
+      await act(async () => hook!.result.current.approveSubmit());
+      expect(hook.result.current.errorAlert).toBe(en.refusals.marketingConsentRequired);
+      expect(onRightRefused).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the API refusal for a missing company confirmation', async () => {
+      onApprove.mockRejectedValue(
+        new ApiError('confirm', 409, 'LEGAL_PERSON_CONFIRMATION_REQUIRED'),
+      );
+      hook = mount();
+      arm();
+      await act(async () => hook!.result.current.approveSubmit());
+      expect(hook.result.current.errorAlert).toBe(en.refusals.legalPersonConfirmationRequired);
+    });
+  });
+
   it('reads the lead again when the contact right is refused', async () => {
     onApprove.mockRejectedValue(new ApiError('no right', 409, 'CONTACT_RIGHT_REQUIRED'));
     hook = mount();

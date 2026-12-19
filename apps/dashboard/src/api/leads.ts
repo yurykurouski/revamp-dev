@@ -49,6 +49,8 @@ export interface ILeadItem {
   /** REV-257: the owner asked to be contacted; set only on the lead of the studio that holds the right */
   ownerConsentedAt?: string;
   ownerConsentEmail?: string;
+  /** REV-298: ISO 3166-1 alpha-2; decides the country's marketing-email rule at approval */
+  countryCode?: string;
   createdAt: string;
 }
 
@@ -85,6 +87,7 @@ export const mapServerLead = (l: IServerLead): ILeadItem => {
     outreachDraft: l.outreachDraft,
     ownerConsentedAt: l.ownerConsentedAt,
     ownerConsentEmail: l.ownerConsentEmail,
+    countryCode: l.countryCode,
     createdAt: l.createdAt,
   };
 };

@@ -616,6 +616,24 @@ export const en = {
     optedOut: 'This business or its contact address asked not to be contacted.',
     rightRequired: "Your studio's right to contact this business ended on {{date}}.",
     rightRequiredNoDate: 'Your studio has no active right to contact this business.',
+    marketingConsentRequired:
+      "Poland requires the owner's prior consent for a marketing email, and this lead has none. Nothing was approved.",
+    legalPersonConfirmationRequired:
+      'Lithuania allows a marketing email without consent only to a company. Confirm the business is a company, not a sole trader.',
+  },
+  // REV-298: the country rule for marketing email, shown next to Approve
+  marketing: {
+    consentRequired:
+      "This business is in Poland, where a marketing email needs the owner's prior consent. This lead has none, so outreach can't be approved.",
+    legalPersonLabel: 'This business is a company, not a sole trader',
+    legalPersonHelp:
+      "This business is in Lithuania. Without the owner's consent, a marketing email may go only to a company. Confirm it to approve.",
+    countryNote:
+      'Country {{country}}: no consent rule applies; marketing email is allowed on legitimate interest, with an opt-out link in every email.',
+    countryUnknown:
+      'Country not checked: none could be found for this lead. Marketing email is allowed on legitimate interest, with an opt-out link in every email.',
+    consentOnFile:
+      "Country {{country}}: the owner consented to be contacted, so the country's rule is met.",
   },
   outreachError: {
     CONTACT_RIGHT_EXPIRED:

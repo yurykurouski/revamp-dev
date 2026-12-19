@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import type { CompletenessField, ISenderView } from '@revamp/shared-types';
 import { canApproveOutreach, canRejectLead } from '@revamp/validation';
 import { useTranslation } from 'react-i18next';
-import { ApiError, type IEmailDraft, type ILeadItem } from '../api/client.js';
+import { ApiError, type IApproveOptions, type IEmailDraft, type ILeadItem } from '../api/client.js';
 import { usePermissions } from './usePermissions.js';
 import { useShortcuts } from './useShortcuts.js';
 import { useNow } from './useNow.js';
 import { useLanguageStore } from '../store/useLanguageStore.js';
 import { contactRightState, refusalMessage } from '../utils/contactRight.js';
+import { leadMarketingState } from '../utils/emailMarketing.js';
 import { REVIEW_STEPS, type ReviewStep } from '../components/leadReview/steps.js';
 
 /**
@@ -21,7 +22,8 @@ export interface ReviewActionsInput {
   step: ReviewStep;
   /** The draft as the inbox preview shows it, with its variables substituted (REV-72) */
   getDraft: () => IEmailDraft;
-  onApprove: (draft: IEmailDraft) => Promise<void>;
+  /** The second argument is passed only when the operator confirmed the business is a company (REV-298) */
+  onApprove: (draft: IEmailDraft, options?: IApproveOptions) => Promise<void>;
   /** Sends the draft to the operator's address (REV-60) */
   onSendTest: (testEmail: string, draft: IEmailDraft) => Promise<void>;
   onReject: (reason: string) => Promise<void>;
@@ -72,6 +74,8 @@ export function useReviewActions({
   const [errorAlert, setErrorAlert] = useState<string | null>(null);
   const [dataConfirmOpen, setDataConfirmOpen] = useState(false);
   const [approveArmed, setApproveArmed] = useState(false);
+  // REV-298: Lithuania without the owner's consent needs the operator to confirm the business is a company
+  const [legalPersonConfirmed, setLegalPersonConfirmed] = useState(false);
 
   const isEmailStep = step === 'email';
   const stepNumber = REVIEW_STEPS.indexOf(step) + 1;
@@ -86,6 +90,12 @@ export function useReviewActions({
     lead.contactRight !== undefined &&
     (rightState === 'ended' || rightState === 'none');
   const optedOut = lead.contactRight?.endReason === 'opted_out';
+  // The country's rule for marketing email (REV-298). Poland without consent blocks Approve; Lithuania without consent
+  // blocks it until the operator confirms a company. The API checks the same rule and stays the gate
+  const marketing = leadMarketingState(lead, legalPersonConfirmed);
+  const marketingBlocked = canApprove && marketing.outcome !== 'ALLOWED';
+  const needsLegalPersonConfirmation =
+    canApprove && marketing.rule === 'LEGAL_PERSON_ONLY' && !marketing.ownerConsent;
 
   /** Runs an action and shows its failure instead of reporting a success that did not happen (REV-45) */
   const runAction = async (action: () => Promise<void>): Promise<boolean> => {
@@ -106,7 +116,9 @@ export function useReviewActions({
         setErrorAlert(refusal);
         if (
           err instanceof ApiError &&
-          (err.code === 'CONTACT_RIGHT_REQUIRED' || err.code === 'BUSINESS_OPTED_OUT')
+          (err.code === 'CONTACT_RIGHT_REQUIRED' ||
+            err.code === 'BUSINESS_OPTED_OUT' ||
+            err.code === 'MARKETING_CONSENT_REQUIRED')
         )
           onRightRefused?.();
         return false;
@@ -118,6 +130,9 @@ export function useReviewActions({
     }
   };
 
+  // A confirmation belongs to one lead
+  useEffect(() => setLegalPersonConfirmed(false), [lead.id]);
+
   useEffect(() => {
     setApproveArmed(false);
     if (!isEmailStep) return;
@@ -126,7 +141,13 @@ export function useReviewActions({
   }, [isEmailStep]);
 
   const approve = async () => {
-    if (await runAction(() => onApprove(getDraft()))) setSuccessAlert(t('email.approvedSimulated'));
+    const draft = getDraft();
+    const approved = await runAction(() =>
+      needsLegalPersonConfirmation
+        ? onApprove(draft, { recipientIsLegalPerson: true })
+        : onApprove(draft),
+    );
+    if (approved) setSuccessAlert(t('email.approvedSimulated'));
   };
 
   // Missing or changed critical business data needs an explicit extra confirmation (REV-36)
@@ -138,6 +159,7 @@ export function useReviewActions({
       !canApprove ||
       senderMissing ||
       rightBlocked ||
+      marketingBlocked ||
       isActionLoading
     )
       return;
@@ -179,6 +201,11 @@ export function useReviewActions({
     rightState,
     rightBlocked,
     optedOut,
+    marketing,
+    marketingBlocked,
+    needsLegalPersonConfirmation,
+    legalPersonConfirmed,
+    setLegalPersonConfirmed,
     senderMissing,
     approveArmed,
     successAlert,

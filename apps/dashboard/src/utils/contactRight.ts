@@ -56,6 +56,10 @@ export function refusalMessage(
       const date = detailDate(error.details, 'expiredAt', language);
       return date ? t('refusals.rightRequired', { date }) : t('refusals.rightRequiredNoDate');
     }
+    case 'MARKETING_CONSENT_REQUIRED':
+      return t('refusals.marketingConsentRequired');
+    case 'LEGAL_PERSON_CONFIRMATION_REQUIRED':
+      return t('refusals.legalPersonConfirmationRequired');
     default:
       return undefined;
   }
