@@ -524,7 +524,10 @@ export async function completeLotPurchase(
       if (!lead) {
         const audit = await Audit.findById(found.auditId, null, { session });
         if (!audit) throw new Error(`Audit ${String(found.auditId)} not found`);
-        const { set, clearsEmailGuess } = input.deriveFromAudit(audit, { tags: ['purchased'] });
+        const { set, clearsEmailGuess } = input.deriveFromAudit(audit, {
+          tags: ['purchased'],
+          domain: business.domain,
+        });
         const tags = ['purchased'].filter(
           (tag) => !(clearsEmailGuess && tag === EMAIL_GUESSED_TAG),
         );

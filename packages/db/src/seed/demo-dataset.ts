@@ -241,6 +241,8 @@ interface LeadSpec {
   name: string;
   niche: NicheType;
   city: string;
+  /** REV-298: the country of the city (ISO 3166-1 alpha-2); decides the e-marketing rule at approval */
+  country: string;
   status: LeadStatus;
   email?: string;
   phone: string;
@@ -254,6 +256,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Dental Studio',
     niche: 'dental',
     city: 'Warsaw',
+    country: 'PL',
     status: 'QUEUED',
     email: 'hello@dental-studio.test',
     phone: '+48 22 000 0001',
@@ -264,6 +267,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Auto Repair',
     niche: 'auto',
     city: 'Vilnius',
+    country: 'LT',
     status: 'AUDIT_FAILED',
     email: 'service@auto-repair.test',
     phone: '+370 5 000 0002',
@@ -274,6 +278,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Law Office',
     niche: 'legal',
     city: 'Krakow',
+    country: 'PL',
     status: 'AUDITED',
     email: 'office@law-office.test',
     phone: '+48 12 000 0003',
@@ -284,6 +289,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Beauty Salon',
     niche: 'beauty',
     city: 'Gdansk',
+    country: 'PL',
     status: 'AUDITED',
     phone: '+48 58 000 0004',
     age: 3,
@@ -293,6 +299,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Fitness Club',
     niche: 'fitness',
     city: 'Wroclaw',
+    country: 'PL',
     status: 'NEEDS_APPROVAL',
     email: 'team@fitness-club.test',
     phone: '+48 71 000 0005',
@@ -303,6 +310,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Bistro',
     niche: 'restaurant',
     city: 'Poznan',
+    country: 'PL',
     status: 'SENT',
     email: 'chef@bistro.test',
     phone: '+48 61 000 0006',
@@ -313,6 +321,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Builders',
     niche: 'construction',
     city: 'Lodz',
+    country: 'PL',
     status: 'OPENED',
     email: 'info@builders.test',
     phone: '+48 42 000 0007',
@@ -323,6 +332,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Clinic',
     niche: 'medical',
     city: 'Kaunas',
+    country: 'LT',
     status: 'CLICKED',
     email: 'reception@clinic.test',
     phone: '+370 37 000 0008',
@@ -333,6 +343,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Realty',
     niche: 'real_estate',
     city: 'Riga',
+    country: 'LV',
     status: 'ENGAGED',
     email: 'agents@realty.test',
     phone: '+371 6 000 0009',
@@ -343,6 +354,7 @@ const LEADS: LeadSpec[] = [
     name: 'Demo Florist',
     niche: 'other',
     city: 'Minsk',
+    country: 'BY',
     status: 'UNSUBSCRIBED',
     email: 'flowers@florist.test',
     phone: '+375 17 000 0010',
@@ -633,6 +645,7 @@ export function buildDemoDataset(
       domain,
       niche: spec.niche,
       city: spec.city,
+      countryCode: spec.country,
       ...(spec.email ? { contactEmail: spec.email } : {}),
       contactPhone: spec.phone,
       source: 'manual',

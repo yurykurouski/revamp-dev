@@ -32,6 +32,12 @@ export const LeadWireSchema = z
     externalId: z.string().meta({ example: 'osm:node/2918273645' }).optional(),
     operatorLocale: z.enum(['en', 'ru', 'be', 'pl', 'lt']).optional(),
     ownerName: z.string().optional(),
+    countryCode: z
+      .string()
+      .describe(
+        'REV-298: ISO 3166-1 alpha-2 country, from the discovery result, the extracted address or the domain TLD; absent when none gave one',
+      )
+      .optional(),
     status: LeadStatusWireSchema,
     totalScore: z.number().min(0).max(100).optional(),
     tags: z.array(z.string()),

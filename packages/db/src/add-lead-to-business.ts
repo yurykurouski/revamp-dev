@@ -27,7 +27,13 @@ export class LeadAlreadyExistsError extends Error {
 /** The lead fields a finished audit decides (`leadFieldsFromAudit` in `@revamp/validation`, passed in by the API) */
 export type DeriveFromAudit = (
   audit: IAuditDocument,
-  lead: { contactPhone?: string; contactEmail?: string; tags?: string[] },
+  lead: {
+    contactPhone?: string;
+    contactEmail?: string;
+    tags?: string[];
+    domain?: string;
+    countryCode?: string;
+  },
 ) => { set: Record<string, unknown>; clearsEmailGuess: boolean };
 
 export interface AddLeadInput {
@@ -239,6 +245,8 @@ export async function addLeadToBusiness(input: AddLeadInput): Promise<AddLeadRes
           contactPhone: input.lead['contactPhone'] as string | undefined,
           contactEmail: input.lead['contactEmail'] as string | undefined,
           tags: input.lead['tags'] as string[] | undefined,
+          domain: input.lead['domain'] as string | undefined,
+          countryCode: input.lead['countryCode'] as string | undefined,
         });
         const tags = (input.lead['tags'] as string[] | undefined)?.filter(
           (tag) => !(clearsEmailGuess && tag === EMAIL_GUESSED_TAG),

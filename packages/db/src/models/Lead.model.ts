@@ -118,6 +118,9 @@ const LeadSchema = new Schema<ILeadDocument>(
       trim: true,
       maxlength: 100,
     },
+    // REV-298: ISO 3166-1 alpha-2, from the discovery result, the extracted address or the domain's TLD (never a model);
+    // absent when none gave one. Decides the country's e-marketing rule at approval
+    countryCode: { type: String, uppercase: true, trim: true, match: /^[A-Z]{2}$/ },
     status: {
       type: String,
       enum: [...LEAD_STATUSES],

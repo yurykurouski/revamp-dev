@@ -26,6 +26,20 @@ export async function activeContactRight(
     .exec();
 }
 
+/**
+ * REV-298: the owner's consent behind the studio's active right on the business, or null. A right carries `ownerRequestId`
+ * only when the owner of the business consented to be contacted (REV-257: the inbound sale's right, or the holder's right
+ * the consent was linked to), so a studio with an add-lead or purchased right alone has none. A withdrawal ends the right.
+ */
+export async function ownerConsentOf(
+  scope: TenantScope,
+  businessId: BusinessId,
+  now: Date = new Date(),
+): Promise<{ ownerRequestId: string } | null> {
+  const right = await activeContactRight(scope, businessId, now);
+  return right?.ownerRequestId ? { ownerRequestId: right.ownerRequestId.toString() } : null;
+}
+
 /** The studio's newest right for the business, active or not, for the date an error reports */
 export async function latestContactRight(
   scope: TenantScope,

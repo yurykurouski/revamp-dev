@@ -1,4 +1,5 @@
 import { IDiscoveredBusiness, NicheType } from '@revamp/shared-types';
+import { normalizeCountryCode } from '@revamp/validation';
 import type {
   DiscoveryPage,
   DiscoveryProviderClient,
@@ -238,6 +239,8 @@ export class OsmDiscoveryProvider implements DiscoveryProviderClient {
       email: firstValue(tags['email'] ?? tags['contact:email']),
       address: address || undefined,
       city,
+      // REV-298: OSM's own country tag (ISO 3166-1 alpha-2); absent on most listings, which fall back to the address and the domain
+      countryCode: normalizeCountryCode(tags['addr:country']),
       lat: el.lat ?? el.center?.lat,
       lng: el.lon ?? el.center?.lon,
     };

@@ -3,6 +3,7 @@ import {
   CreateLeadDto,
   LOT_CLAIMABLE_BY_STUDIO,
   MvpCompletenessReportDto,
+  deriveLeadCountry,
   leadFieldsFromAudit,
   normalizeDomain,
   normalizePhone,
@@ -96,7 +97,16 @@ export class LeadService {
    */
   static async createLead(
     dto: CreateLeadDto,
-    options: { tags?: string[]; source?: LeadSource; externalId?: string; tenantId: string },
+    options: {
+      tags?: string[];
+      source?: LeadSource;
+      externalId?: string;
+      tenantId: string;
+      /** REV-298: the address the discovery listing gave, read for a country when the provider gave none */
+      address?: string;
+      /** REV-298: the country the discovery provider gave (ISO alpha-2) */
+      countryCode?: string;
+    },
   ): Promise<{
     lead: ILeadDocument;
     auditId: string;
@@ -113,6 +123,11 @@ export class LeadService {
     if (!domain) {
       throw new AppError(400, 'INVALID_URL', 'Invalid original URL format');
     }
+
+    const country = deriveLeadCountry({
+      discoveryCountry: options.countryCode,
+      address: options.address,
+    });
 
     // 1. The business, the lead and its audit (or the shared audit), in one transaction: a failed insert leaves nothing
     let created;
@@ -142,6 +157,8 @@ export class LeadService {
           status: 'QUEUED',
           source: options.source ?? 'manual',
           ...(options.externalId ? { externalId: options.externalId } : {}),
+          // REV-298: the discovery result's country, else the address it listed; the audit and the TLD fill the rest later
+          ...(country ? { countryCode: country.countryCode } : {}),
           ...(options.tags ? { tags: options.tags } : {}),
           // REV-162: the first MVP's design changes are written in the dashboard language the lead was added in
           ...(dto.operatorLocale ? { operatorLocale: dto.operatorLocale } : {}),

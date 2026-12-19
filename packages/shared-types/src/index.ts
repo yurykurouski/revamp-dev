@@ -103,6 +103,33 @@ export type EmailCampaignStatus =
   | 'REJECTED'
   | 'UNSUBSCRIBED';
 
+// REV-298: country rules for marketing email. The rule table lives in `@revamp/validation` (email-marketing-rules.ts)
+/** `CONSENT_REQUIRED`: prior consent of the owner (Poland); `LEGAL_PERSON_ONLY`: a company may be emailed, a sole trader needs consent (Lithuania); `LEGITIMATE_INTEREST`: GDPR legitimate interest with an opt-out (every other or unknown country) */
+export const EMAIL_MARKETING_RULES = [
+  'CONSENT_REQUIRED',
+  'LEGAL_PERSON_ONLY',
+  'LEGITIMATE_INTEREST',
+] as const;
+export type EmailMarketingRule = (typeof EMAIL_MARKETING_RULES)[number];
+
+/** What a rule decides for one lead: approve, needs the owner's consent first, or needs the operator to confirm the business is a company */
+export const EMAIL_MARKETING_OUTCOMES = [
+  'ALLOWED',
+  'CONSENT_REQUIRED',
+  'LEGAL_PERSON_CONFIRMATION_REQUIRED',
+] as const;
+export type EmailMarketingOutcome = (typeof EMAIL_MARKETING_OUTCOMES)[number];
+
+/** REV-298: why an approved email was allowed, stored on its campaign */
+export interface IEmailLegalBasis {
+  rule: EmailMarketingRule;
+  country?: string;
+  /** Set when the operator confirmed it (Lithuania without consent) */
+  recipientIsLegalPerson?: boolean;
+  /** The consented owner request the studio's right was made under */
+  consentRequestId?: string;
+}
+
 // 2. Lead Domain Entity
 export interface ILeadContacts {
   phone?: string;
@@ -166,6 +193,8 @@ export interface ILead {
   /** The dashboard language of the operator who added the lead; the first MVP's design changes are written in it (REV-162) */
   operatorLocale?: OperatorLocale;
   ownerName?: string;
+  /** REV-298: the business's country, ISO 3166-1 alpha-2, from deterministic data only; absent when none was found */
+  countryCode?: string;
   status: LeadStatus;
   totalScore?: number;
   tags: string[];
@@ -752,6 +781,8 @@ export interface IEmailCampaign {
   requiresManualReview: boolean;
   approvedBy?: string;
   approvedAt?: string | Date;
+  /** REV-298: why the approval was allowed; set on approval */
+  legalBasis?: IEmailLegalBasis;
   scheduledAt?: string | Date;
   sentAt?: string | Date;
   unsubscribedAt?: string | Date;
@@ -968,6 +999,8 @@ export interface IDiscoveredBusiness {
   email?: string;
   address?: string;
   city?: string;
+  /** REV-298: ISO 3166-1 alpha-2 country the provider gave (OSM `addr:country`, Google's country component) */
+  countryCode?: string;
   lat?: number;
   lng?: number;
 }
@@ -1122,6 +1155,8 @@ export interface IDiscoveryCandidate {
   email?: string;
   address?: string;
   city?: string;
+  /** REV-298: the country the provider gave; the lead made from this candidate starts with it */
+  countryCode?: string;
   /** The lead that already covers this business (existing_lead only) */
   leadId?: string;
   /**
@@ -1433,6 +1468,10 @@ export const API_ERROR_CODES = [
   // Outreach (REV-226): the studio's right to contact the business is not active, so approval is refused
   // (`details.expiredAt` when the studio had one)
   'CONTACT_RIGHT_REQUIRED',
+  // Marketing email rules by country (REV-298): Poland needs the owner's consent (`details.country`); Lithuania needs
+  // the operator to confirm the recipient is a company when there is no consent
+  'MARKETING_CONSENT_REQUIRED',
+  'LEGAL_PERSON_CONFIRMATION_REQUIRED',
   // Lots and platform audits (REV-232): admin only. `LOT_NOT_ELIGIBLE`: the business is opted out, held or in
   // cooldown, or has no city; `LOT_NOT_PRICEABLE`: the audit measured no price signal
   'LOT_NOT_FOUND',

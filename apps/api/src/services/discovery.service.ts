@@ -256,6 +256,8 @@ export class DiscoveryService {
             source: candidate.provider,
             externalId: leadExternalId(candidate.provider, candidate.externalId),
             tenantId: tenantIdOf(scope),
+            ...(candidate.countryCode ? { countryCode: candidate.countryCode } : {}),
+            ...(candidate.address ? { address: candidate.address } : {}),
           },
         );
         results.push({ externalId, outcome: 'imported', leadId: lead._id.toString() });

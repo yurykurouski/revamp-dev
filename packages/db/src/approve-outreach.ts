@@ -66,7 +66,7 @@ export async function revertOutreachApproval(
       { leadId: lead._id, status: 'SCHEDULED' },
       {
         $set: { status: 'NEEDS_APPROVAL' },
-        $unset: { approvedAt: '', approvedBy: '', scheduledAt: '' },
+        $unset: { approvedAt: '', approvedBy: '', scheduledAt: '', legalBasis: '' },
       },
       { session },
     ).exec();

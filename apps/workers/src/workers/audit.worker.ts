@@ -130,6 +130,8 @@ export const createAuditWorker = (): Worker => {
             contactPhone: existingLead?.contactPhone,
             contactEmail: existingLead?.contactEmail,
             tags: existingLead?.tags,
+            domain: existingLead?.domain,
+            countryCode: existingLead?.countryCode,
           },
         );
         const leadUpdate: Record<string, unknown> = { status: 'AUDITED', ...auditedFields };

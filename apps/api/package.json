@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist",
     "backfill:lead-identity": "tsx src/scripts/backfill-lead-identity.ts",
+    "backfill:lead-countries": "tsx src/scripts/backfill-lead-countries.ts",
     "backfill:stuck-audits": "tsx src/scripts/backfill-stuck-audits.ts",
     "migrate": "tsx src/scripts/migrate.ts",
     "migrate:lead-statuses": "tsx src/scripts/migrate-lead-statuses.ts",

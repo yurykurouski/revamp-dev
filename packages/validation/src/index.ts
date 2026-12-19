@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LOT_PRICE_SIGNALS, LotBandSchema } from './lot-price.js';
 import { NicheEnumSchema } from './niche.js';
+import { deriveLeadCountry } from './lead-country.js';
 import { ScanStatusSchema } from './scans.js';
 import {
   LEAD_OUTREACH_ERROR_CODES,
@@ -43,6 +44,8 @@ export * from './lot-release.js';
 export * from './scans.js';
 export * from './simulation.js';
 export * from './net-address.js';
+export * from './lead-country.js';
+export * from './email-marketing-rules.js';
 export { NicheEnumSchema } from './niche.js';
 
 // ==============================================================================
@@ -586,6 +589,10 @@ export const DiscoveredBusinessSchema = z.object({
   email: z.string().email().optional(),
   address: z.string().max(200).optional(),
   city: z.string().max(100).optional(),
+  countryCode: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .optional(),
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
 });
@@ -828,6 +835,9 @@ export const ApproveOutreachSchema = z.object({
   subject: z.string().trim().min(1).max(300),
   preheader: z.string().max(300).optional(),
   body: z.string().trim().min(1).max(20000),
+  // REV-298: the operator's confirmation that the business is a company, not a sole trader. Lithuania asks for it when
+  // the owner has not consented; other countries ignore it
+  recipientIsLegalPerson: z.boolean().optional(),
 });
 
 export type ApproveOutreachDto = z.infer<typeof ApproveOutreachSchema>;
@@ -1364,7 +1374,7 @@ export const MvpPageVersionSchema = z
 export interface LeadAuditSource {
   scores?: { total?: number };
   siteComplexity?: { class?: SiteComplexityClass };
-  extractedContacts?: { phone?: string; email?: string };
+  extractedContacts?: { phone?: string; email?: string; address?: string };
 }
 
 /** The lead's own contact data and tags, which decide what the audit may fill in */
@@ -1372,6 +1382,9 @@ export interface LeadAuditTarget {
   contactPhone?: string;
   contactEmail?: string;
   tags?: string[];
+  /** REV-298: the lead's canonical domain and the country it already has; the audit fills a missing country */
+  domain?: string;
+  countryCode?: string;
 }
 
 /**
@@ -1396,6 +1409,11 @@ export function leadFieldsFromAudit(
   if ((emailGuessed || !lead.contactEmail) && contacts?.email) {
     set['contactEmail'] = contacts.email;
     clearsEmailGuess = emailGuessed;
+  }
+  // REV-298: a lead without a country (not from discovery) takes it from the address the audit extracted, then the domain's TLD
+  if (!lead.countryCode) {
+    const country = deriveLeadCountry({ address: contacts?.address, domain: lead.domain });
+    if (country) set['countryCode'] = country.countryCode;
   }
   return { set, clearsEmailGuess };
 }
