@@ -187,4 +187,21 @@ describe('MVP generation failure handling (REV-31)', () => {
     await handleGenerationFailure(bare(TENANT), new Error('boom'), 'deploy');
     expect(vi.mocked(Lead.findOneAndUpdate).mock.calls[0]![0]).toMatchObject({ tenantId: TENANT });
   });
+
+  it('forced redesign failure keeps the standards offer: the reset never touches offer (REV-124)', async () => {
+    await handleGenerationFailure(
+      job({ leadId: 'lead-1', previousStatus: 'NEEDS_APPROVAL' }, 3),
+      new MvpPageUnavailableError({
+        code: 'MVP_PAGE_UNAVAILABLE',
+        reason: 'not_configured',
+        message: 'no model',
+        at: new Date(),
+      }),
+      'content',
+    );
+    const [, update] = vi.mocked(Lead.findOneAndUpdate).mock.calls[0]! as [any, any];
+    expect(update.$set.status).toBe('NEEDS_APPROVAL');
+    expect(update.$set.generationError).toContain('no model');
+    expect(JSON.stringify(update)).not.toContain('offer');
+  });
 });
