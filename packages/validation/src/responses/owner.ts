@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { dateTime, uri, integer, lines } from './common.js';
 import { AuditScoresWireSchema, WebVitalsWireSchema, MeasurementErrorWireSchema } from './audit.js';
-import { NicheWireSchema } from './leads.js';
+import { NicheWireSchema, StandardsOfferWireSchema } from './leads.js';
 
 export const OwnerRequestStatusWireSchema = z
   .enum([
@@ -44,6 +44,15 @@ export const OwnerPreviewViewWireSchema = z
     attempts: integer().describe('Generations used so far (at most 3)'),
     canRetry: z.boolean(),
     message: z.string().optional(),
+    offer: z
+      .object({
+        reasons: z.array(z.string()),
+        standards: StandardsOfferWireSchema,
+      })
+      .describe(
+        'Only while `READY` on a complex site (REV-302): the SEO and web-standards offer instead of a prototype; `url` is then absent',
+      )
+      .optional(),
   })
   .describe(
     lines(

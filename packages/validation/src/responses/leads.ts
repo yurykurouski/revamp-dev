@@ -12,7 +12,7 @@ export const LeadStatusWireSchema = z
 
 export const NicheWireSchema = NicheEnumSchema;
 
-const StandardsOfferWireSchema = z.object({
+export const StandardsOfferWireSchema = z.object({
   checks: z
     .object({
       https: z.boolean().optional(),
