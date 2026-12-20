@@ -1967,6 +1967,8 @@ export interface IOwnerPreviewView {
   attempts: number;
   canRetry: boolean;
   message?: string;
+  /** Only while READY on a complex site (REV-302): the SEO and web-standards offer instead of a prototype */
+  offer?: { reasons: string[]; standards: IStandardsOffer };
 }
 
 export interface IOwnerCheckView {

@@ -64,7 +64,7 @@ export interface OfferDecisionInput {
   currentKind?: OfferKind;
 }
 
-/** The one place that decides redesign or standards offer; called only by the AI worker */
+/** The one place that decides redesign or standards offer; called by the AI worker and, for an owner request (REV-302), the owner-preview worker */
 export function decideOffer(input: OfferDecisionInput): { kind: OfferKind; reasons: string[] } {
   const cls = input.complexity?.class;
   if (input.forceRedesign) {

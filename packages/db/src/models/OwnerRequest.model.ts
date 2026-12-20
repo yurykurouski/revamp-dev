@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import {
   LOT_BANDS,
+  OFFER_KINDS,
   OPERATOR_LOCALES,
   OWNER_CONSENT_PLACEMENTS,
   OWNER_CONSENT_SOURCES,
@@ -8,8 +9,10 @@ import {
   OWNER_PREVIEW_FAILURE_CODES,
   OWNER_PREVIEW_STATUSES,
   OWNER_REQUEST_STATUSES,
+  type IStandardsOffer,
   type LotBandCode,
   type NicheType,
+  type OfferKind,
   type OperatorLocale,
   type OwnerConsentPlacement,
   type OwnerConsentTextVersion,
@@ -127,6 +130,15 @@ export interface IOwnerPreview {
   /** Kept for the operator; the owner's view shows a fixed message instead */
   error?: { code: OwnerPreviewFailureCode; message: string; at: Date };
   deletedAt?: Date;
+  /**
+   * REV-302: `standards` when the site is COMPLEX and the platform made the SEO and web-standards offer instead of a
+   * page (no `storagePath`, no `url`); absent = a prototype page
+   */
+  kind?: OfferKind;
+  /** REV-302: `complexity:<reason>` codes of the decision, with `kind` */
+  reasons?: string[];
+  /** REV-302: the offer, built by code from the audit and parsed with `StandardsOfferSchema` by the worker */
+  standards?: IStandardsOffer;
 }
 
 const PreviewSchema = new Schema<IOwnerPreview>(
@@ -155,6 +167,9 @@ const PreviewSchema = new Schema<IOwnerPreview>(
       ),
     },
     deletedAt: { type: Date },
+    kind: { type: String, enum: [...OFFER_KINDS] },
+    reasons: { type: [String], default: undefined },
+    standards: { type: Schema.Types.Mixed },
   },
   { _id: false },
 );
