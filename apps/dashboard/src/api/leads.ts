@@ -2,6 +2,7 @@ import { QuickAddLeadInput, QuickAddLeadSchema, TriggerAuditSchema } from '@reva
 import { EMAIL_GUESSED_TAG } from '@revamp/shared-types';
 import type {
   ILead,
+  ILeadOffer,
   ILeadOutreachError,
   ILeadStats,
   IOutreachDraft,
@@ -41,6 +42,8 @@ export interface ILeadItem {
   completeness?: IMvpCompletenessSummary;
   /** Complexity class from the latest audit (REV-38) */
   siteComplexity?: SiteComplexityClass;
+  /** What the lead is offered: a redesign MVP or, for a complex site, the SEO and web-standards offer (REV-124) */
+  offer?: Serialized<ILeadOffer>;
   /** The studio's newest right on the lead's business; null when it has none (REV-228) */
   contactRight?: IContactRightView | null;
   /** Why outreach was returned to review at send time (REV-226) */
@@ -88,6 +91,7 @@ export const mapServerLead = (l: IServerLead): ILeadItem => {
     auditError: l.auditError,
     completeness: l.completeness,
     siteComplexity: l.siteComplexity,
+    offer: l.offer,
     contactRight: l.contactRight,
     outreachError: l.outreachError,
     outreachDraft: l.outreachDraft,

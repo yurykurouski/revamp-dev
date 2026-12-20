@@ -7,6 +7,7 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import { isKnownLeadStatus, LEAD_STATUS_CHIP_COLOR } from '../utils/leadStages.js';
 import { ILeadItem } from '../api/client.js';
 import { SiteComplexityChip } from './SiteComplexityChip.js';
+import { OfferKindChip } from './OfferKindChip.js';
 import { ScoreChip } from './ScoreChip.js';
 import { ContactRightChip } from './ContactRightChip.js';
 import { AuditFailedActions } from './AuditFailedActions.js';
@@ -168,7 +169,14 @@ export const LeadsDataGrid: React.FC<LeadsDataGridProps> = ({ leads, isLoading }
       width: LEADS_GRID_WIDTHS.siteComplexity,
       renderCell: (params: GridRenderCellParams<ILeadItem>) =>
         params.row.siteComplexity && params.row.siteComplexity !== 'UNKNOWN' ? (
-          <SiteComplexityChip complexity={params.row.siteComplexity} short />
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+            <SiteComplexityChip complexity={params.row.siteComplexity} short />
+            <OfferKindChip
+              kind={params.row.offer?.kind}
+              reasons={params.row.offer?.reasons}
+              short
+            />
+          </Box>
         ) : (
           <Typography
             variant="caption"

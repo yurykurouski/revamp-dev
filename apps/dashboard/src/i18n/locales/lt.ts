@@ -966,6 +966,55 @@ export const lt: Translation = {
       UNKNOWN: 'Auditas negalėjo įvertinti šios svetainės sudėtingumo.',
     },
   },
+  offer: {
+    chip: 'SEO ir standartai',
+    chipShort: 'SEO',
+    chipHint:
+      'Svetainė per sudėtinga automatiniam dizaino atnaujinimui: siūlomi SEO ir žiniatinklio standartų pataisymai.',
+    why: 'Priežastis: {{reasons}}.',
+    stepLabel: 'SEO ir standartai',
+    reason: {
+      internal_pages: 'daug vidinių puslapių ({{count}})',
+      ecommerce: 'internetinė parduotuvė',
+      login: 'klientų paskyros',
+      app_shell: 'žiniatinklio programa',
+      forced: 'dizaino atnaujinimą užsakė operatorius',
+      other: 'sudėtinga svetainė',
+    },
+    view: {
+      title: 'SEO ir žiniatinklio standartų pasiūlymas',
+      intro:
+        'Ši svetainė per sudėtinga, kad ją būtų galima perkurti kaip vieno puslapio prototipą, todėl dizaino atnaujinimas nebuvo kuriamas. Pasiūlymas yra žemiau pateikti pataisymai, sudaryti pagal auditą.',
+      reasonLine: 'Kodėl be dizaino atnaujinimo: {{reasons}}.',
+      scoreLabel: 'Standartų įvertis',
+      scoreFlow: '{{before}}/100 → {{after}}/100',
+      scoreOnly: '{{before}}/100',
+      scoreNote: 'Antrasis įvertis skaičiuoja pataisymus, kuriems yra kodas.',
+      fixesTitle: 'Pataisymai',
+      none: 'Žiniatinklio standartų problemų nerasta. Svetainė išlaiko visus auditorių perskaitytus patikrinimus.',
+      snippetHint: 'Įdėkite tai į puslapio head dalį:',
+      adviceLabel: 'Patarimas',
+      copy: 'Kopijuoti',
+      copied: 'Nukopijuota',
+      copyLabel: 'Kopijuoti pataisymą: {{check}}',
+      redesign: 'Vis tiek sukurti dizaino atnaujinimą',
+      redesignHint:
+        'Paprašo modelio atnaujinti šios svetainės dizainą. Standartų pasiūlymas lieka, jei nepavyks.',
+    },
+    advice: {
+      https: 'Įjunkite HTTPS. Tai nustatoma talpinime, o ne puslapyje.',
+      viewport: 'Į puslapio head dalį įdėkite mobiliesiems skirtą viewport žymą.',
+      title: 'Suteikite puslapiui pavadinimą.',
+      metaDescription:
+        'Parašykite iki 160 simbolių meta description. Audito metu nerasta teksto, iš kurio ją būtų galima sudaryti.',
+      singleH1:
+        'Palikite puslapyje lygiai vieną h1 antraštę. Ji yra puslapio turinyje, o ne head dalyje.',
+      favicon:
+        'Pridėkite favicon. Audito metu nerasta logotipo adreso, iš kurio ją būtų galima sudaryti.',
+      structuredData: 'Pridėkite Schema.org žymėjimą su įmonės duomenimis.',
+      openGraph: 'Pridėkite OpenGraph žymas, kad bendrinamos nuorodos turėtų pavadinimą ir tekstą.',
+    },
+  },
   completeness: {
     title: '📋 MVP duomenų patikra',
     score: 'Įvertis {{score}}/100',
@@ -1277,6 +1326,8 @@ export const lt: Translation = {
       matchesInterest: 'Atitinka jūsų interesą',
       verifiedOwner: 'Patvirtinta savininko užklausa',
       verifiedOwnerHint: 'Savininkas patvirtino verslo adresą ir paprašė susisiekti.',
+      standardsOfferHint:
+        'Pirkėjas gauna šios svetainės SEO ir žiniatinklio standartų pataisymus, o ne dizaino atnaujinimo prototipą. Dizaino atnaujinimą galima sukurti ir po pirkimo.',
       buy: 'Pirkti',
       buyLabel: 'Pirkti lotą „{{niche}}“ mieste {{city}}',
       signal: '{{name}}: {{level}}',

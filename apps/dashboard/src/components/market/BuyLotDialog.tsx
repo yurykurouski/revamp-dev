@@ -27,6 +27,7 @@ import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { marketErrorMessage } from '../../utils/marketErrors.js';
 import { nicheLabel } from '../../utils/marketFormat.js';
 import { VerifiedOwnerChip } from './VerifiedOwnerChip.js';
+import { OfferKindChip } from '../OfferKindChip.js';
 import {
   CHECK_TIMEOUT_MS,
   canPay,
@@ -317,6 +318,11 @@ export const BuyLotDialog: React.FC<BuyLotDialogProps> = ({ lot, onClose }) => {
           {lot.verifiedOwnerRequest === true && (
             <Box sx={{ mt: 0.5 }}>
               <VerifiedOwnerChip />
+            </Box>
+          )}
+          {lot.offer === 'standards' && (
+            <Box sx={{ mt: 0.5 }}>
+              <OfferKindChip kind={lot.offer} hint={t('market.lot.standardsOfferHint')} />
             </Box>
           )}
           <Typography variant="h6" component="p">

@@ -239,3 +239,71 @@ describe('useEmailDraft saved draft (REV-196)', () => {
     view.unmount();
   });
 });
+
+describe('defaultEmailDraft for a standards offer (REV-124)', () => {
+  const offerLead = (
+    standards: Partial<NonNullable<ILeadItem['offer']>['standards']> = {},
+  ): ILeadItem => ({
+    ...lead,
+    previewUrl: undefined,
+    offer: {
+      kind: 'standards',
+      reasons: ['complexity:internal_pages:32'],
+      decidedAt: '2026-12-20T10:00:00.000Z',
+      standards: {
+        checks: {},
+        failed: ['viewport', 'metaDescription', 'openGraph'],
+        fixes: [{ check: 'viewport' }, { check: 'metaDescription' }, { check: 'openGraph' }],
+        scoreBefore: 40,
+        scoreAfter: 70,
+        ...standards,
+      },
+    },
+  });
+
+  it('lists the failed checks and the score before and after', () => {
+    const draft = defaultEmailDraft(offerLead(), audit);
+    const lines = draft.body.split('\n').filter((l) => l.startsWith('- '));
+    expect(lines).toEqual(['- Mobile viewport', '- Meta description', '- OpenGraph tags']);
+    expect(draft.body).toContain('40/100');
+    expect(draft.body).toContain('70/100');
+    expect(draft.body).toContain('barber.example.pl');
+  });
+
+  it('has no demo link and none of the redesign words', () => {
+    const draft = defaultEmailDraft(offerLead(), audit);
+    const text = [draft.subject, draft.preheader, draft.body].join('\n');
+    expect(text).not.toContain('{{demoUrl}}');
+    expect(text).not.toMatch(/redesign|new website|prototype|demo/i);
+  });
+
+  it('is signed like the redesign draft', () => {
+    expect(
+      defaultEmailDraft(offerLead(), audit, 'Anna Studio').body.endsWith(
+        'Best regards,\nAnna Studio',
+      ),
+    ).toBe(true);
+  });
+
+  it('leaves the scores out when the audit gave none, and says nothing failed for an empty offer', () => {
+    const unscored = defaultEmailDraft(
+      offerLead({ scoreBefore: undefined, scoreAfter: undefined }),
+      audit,
+    );
+    expect(unscored.body).not.toMatch(/\d+\/100/);
+    const empty = defaultEmailDraft(
+      offerLead({ failed: [], fixes: [], scoreBefore: 100, scoreAfter: 100 }),
+      audit,
+    );
+    expect(empty.body.split('\n').some((l) => l.startsWith('- '))).toBe(false);
+    expect(empty.body).toContain('passes');
+  });
+
+  it('leaves a redesign draft unchanged for a lead with a redesign offer', () => {
+    const redesign = {
+      ...lead,
+      offer: { kind: 'redesign' as const, reasons: [], decidedAt: '2026-12-20T10:00:00.000Z' },
+    };
+    expect(defaultEmailDraft(redesign, audit)).toEqual(defaultEmailDraft(lead, audit));
+  });
+});

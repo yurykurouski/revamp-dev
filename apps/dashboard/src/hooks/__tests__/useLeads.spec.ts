@@ -25,6 +25,27 @@ describe('MVP regeneration helpers (REV-31)', () => {
     expect(spy).toHaveBeenLastCalledWith('a2', { leadId: 'l2', forceRegenerate: false });
   });
 
+  it('generateMvpRequest sends forceRedesign only when set (REV-124)', async () => {
+    const spy = vi
+      .spyOn(apiClient, 'generateMvp')
+      .mockResolvedValue({ success: true, status: 'GENERATING' });
+
+    await generateMvpRequest({
+      auditId: 'a1',
+      leadId: 'l1',
+      forceRegenerate: true,
+      forceRedesign: true,
+    });
+    expect(spy).toHaveBeenLastCalledWith('a1', {
+      leadId: 'l1',
+      forceRegenerate: true,
+      forceRedesign: true,
+    });
+
+    await generateMvpRequest({ auditId: 'a1', leadId: 'l1', forceRegenerate: true });
+    expect(spy).toHaveBeenLastCalledWith('a1', { leadId: 'l1', forceRegenerate: true });
+  });
+
   it('generateMvpRequest forwards the provider and model, and never a model alone (REV-32)', async () => {
     const spy = vi
       .spyOn(apiClient, 'generateMvp')
