@@ -193,6 +193,8 @@ const LeadSchema = new Schema<ILeadDocument>(
     onePageBrochure: {
       type: Boolean,
     },
+    // REV-124: redesign MVP or the code-built standards offer; Mixed, parsed with `LeadOfferSchema` where it is built
+    offer: { type: Schema.Types.Mixed },
   },
   {
     timestamps: true,

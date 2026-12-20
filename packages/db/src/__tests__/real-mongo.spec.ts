@@ -11727,4 +11727,44 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect(NOT_QUERIED.every((entry) => entry.reason.length > 10)).toBe(true);
     });
   });
+
+  describe('Lead.offer (REV-124)', () => {
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-offer-test' });
+      await Lead.init();
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+    beforeEach(async () => {
+      await Lead.deleteMany({});
+    });
+
+    it('keeps the standards offer as written, and a lead without one has none', async () => {
+      const offer = {
+        kind: 'standards',
+        reasons: ['complexity:internal_pages:32'],
+        decidedAt: new Date('2026-12-20T10:00:00Z'),
+        standards: {
+          checks: { https: true, viewport: false },
+          failed: ['viewport'],
+          fixes: [
+            { check: 'viewport', snippet: '<meta name="viewport" content="width=device-width">' },
+          ],
+          scoreBefore: 80,
+          scoreAfter: 100,
+        },
+      };
+      const base = {
+        businessName: 'Clinic',
+        originalUrl: 'https://c.example',
+        domain: 'c.example',
+      };
+      const withOffer = await Lead.create({ ...base, offer });
+      const plain = await Lead.create({ ...base, domain: 'd.example' });
+      const read = await Lead.findById(withOffer._id).lean();
+      expect(read?.offer).toEqual(offer);
+      expect((await Lead.findById(plain._id).lean())?.offer).toBeUndefined();
+    });
+  });
 });

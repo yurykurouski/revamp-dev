@@ -163,6 +163,7 @@ describe('response (wire) schemas', () => {
         releaseAt: '2026-12-01T09:00:00.000Z',
         signals: [{ signal: 'siteEra', level: 'high' }],
         verifiedOwnerRequest: false,
+        offer: 'redesign',
       };
       expect(WIRE_SCHEMAS.MaskedLot.safeParse(masked).success).toBe(true);
       expect(WIRE_SCHEMAS.MaskedLot.safeParse({ ...masked, domain: 'smile.example' }).success).toBe(

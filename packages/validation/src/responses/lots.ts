@@ -103,6 +103,11 @@ export const MaskedLotWireSchema = z
       .describe(
         'REV-257: the owner asked to be contacted; says nothing that identifies the business',
       ),
+    offer: z
+      .enum(['redesign', 'standards'])
+      .describe(
+        'REV-124: what the buyer gets, `standards` (SEO and web-standards fixes, no prototype) for a lot whose audit classed the site `COMPLEX`, else `redesign`; the class and its reasons are never listed',
+      ),
   })
   .strict()
   .describe(

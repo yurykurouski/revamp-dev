@@ -222,6 +222,8 @@ export interface ILead {
   siteComplexity?: SiteComplexityClass;
   /** Set when the latest audit found a one-page brochure site; these leads sort first (REV-38) */
   onePageBrochure?: boolean;
+  /** What the lead is offered: a redesign MVP or, for a complex site, the SEO and web-standards offer (REV-124) */
+  offer?: ILeadOffer;
   createdAt: string | Date;
   updatedAt: string | Date;
 }
@@ -478,6 +480,38 @@ export interface ISiteComplexity {
   signals?: ISiteComplexitySignals;
   /** Why the class was chosen, as short machine-readable codes (e.g. `internal_pages:4`, `ecommerce`) */
   reasons: string[];
+}
+
+/** What a lead is offered (REV-124): a redesign MVP, or the code-built SEO and web-standards offer for a complex site */
+export const OFFER_KINDS = ['redesign', 'standards'] as const;
+export type OfferKind = (typeof OFFER_KINDS)[number];
+
+export interface IStandardsFix {
+  check: StandardsCheck;
+  /** `<head>` markup built by code from verified data; absent = advice only */
+  snippet?: string;
+}
+
+export interface IStandardsOffer {
+  /** The audit's checks, as read */
+  checks: Partial<IStandardsChecks>;
+  /** Checks the audit read as false, in `STANDARDS_CHECKS` order */
+  failed: StandardsCheck[];
+  /** One per failed check */
+  fixes: IStandardsFix[];
+  /** `comparableStandardsScore` of the checks; absent when the audit has none */
+  scoreBefore?: number;
+  /** `scoreBefore` plus the points of the fixes with a snippet; absent with `scoreBefore` */
+  scoreAfter?: number;
+}
+
+export interface ILeadOffer {
+  kind: OfferKind;
+  /** `complexity:<reason>` for standards; `forced` for an operator's redesign of a COMPLEX site; empty otherwise */
+  reasons: string[];
+  decidedAt: Date | string;
+  /** Present iff `kind` is `standards` */
+  standards?: IStandardsOffer;
 }
 
 export interface IScreenshotUrls {
@@ -1240,6 +1274,8 @@ export interface IAiGenerationJobData {
   leadId: string;
   auditId: string;
   forceRegenerate?: boolean;
+  /** The operator asked for a redesign of a complex site instead of the standards offer (REV-124) */
+  forceRedesign?: boolean;
   /** Lead status before the run started; restored if generation fails for good (REV-31) */
   previousStatus?: LeadStatus;
   /** Operator's provider/model for this run only; the worker's env default applies otherwise (REV-32) */
@@ -1268,6 +1304,8 @@ export interface IDeployJobData {
   generationSource?: IMvpGenerationSource;
   /** The model's page to publish (REV-138); the only kind of deploy since REV-141 */
   page: IMvpPageJob;
+  /** The decision the AI worker made; written with `NEEDS_APPROVAL` (REV-124) */
+  offer?: ILeadOffer;
 }
 
 /** What the operator does to a model-designed page (REV-139): a change in their words, palette and fonts, or a restore */
@@ -2217,6 +2255,8 @@ export interface IMaskedLot {
   signals: IMaskedLotSignal[];
   /** REV-257: the owner asked to be contacted; says nothing that identifies the business */
   verifiedOwnerRequest: boolean;
+  /** REV-124: what the buyer gets, from the lot's audit by the same rule as the lead; never the class or its reasons */
+  offer: OfferKind;
 }
 
 // 15. Buying a lot (REV-234)

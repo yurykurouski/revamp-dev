@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { z } from 'zod';
-import { LOT_BANDS, NEED_LEVELS, OWNER_CONSENT_TEXT_VERSIONS } from '@revamp/shared-types';
+import {
+  LOT_BANDS,
+  NEED_LEVELS,
+  OFFER_KINDS,
+  OWNER_CONSENT_TEXT_VERSIONS,
+  STANDARDS_CHECKS,
+} from '@revamp/shared-types';
 import {
   CreateLeadSchema,
+  LeadOfferSchema,
   LOT_PRICE_SIGNALS,
   LotPriceSettingsSchema,
   MaskedLotWireSchema,
@@ -268,6 +275,7 @@ describe('MaskedLotWireSchema (strict)', () => {
     releaseAt: fc.date({ noInvalidDate: true }).map((d) => d.toISOString()),
     signals: fc.array(signal, { maxLength: 4 }),
     verifiedOwnerRequest: fc.boolean(),
+    offer: fc.constantFrom(...OFFER_KINDS),
   });
   strictSchemaProperties(MaskedLotWireSchema, valid, (x) => x);
 
@@ -471,6 +479,47 @@ describe('PrivacySubjectSchema and PrivacyEraseSchema (strict, REV-295)', () => 
         });
         expect(rejectsKey(PrivacyEraseSchema, withExtra, key)).toBe(true);
         expect(PrivacyEraseSchema.safeParse(x).success).toBe(false);
+      }),
+    );
+  });
+});
+
+describe('LeadOfferSchema (strict, REV-124)', () => {
+  const check = fc.constantFrom(...STANDARDS_CHECKS);
+  const valid = fc.record({
+    kind: fc.constantFrom(...OFFER_KINDS),
+    reasons: fc.array(fc.string({ maxLength: 100 }), { maxLength: 20 }),
+    decidedAt: fc.date({ noInvalidDate: true }),
+  });
+  strictSchemaProperties(LeadOfferSchema, valid, (x) => x);
+
+  it('rejects an extra key inside the standards offer', () => {
+    fc.assert(
+      fc.property(
+        valid,
+        extraKey(['checks', 'failed', 'fixes', 'scoreBefore', 'scoreAfter']),
+        (x, key) => {
+          const standards = Object.defineProperty({ checks: {}, failed: [], fixes: [] }, key, {
+            value: 1,
+            enumerable: true,
+            configurable: true,
+            writable: true,
+          });
+          expect(LeadOfferSchema.safeParse({ ...x, standards }).success).toBe(false);
+        },
+      ),
+    );
+  });
+
+  it('rejects a snippet over 4000 characters and a check outside the list', () => {
+    fc.assert(
+      fc.property(valid, check, fc.integer({ min: 4001, max: 4200 }), (x, c, n) => {
+        const standards = {
+          checks: {},
+          failed: [c],
+          fixes: [{ check: c, snippet: 'x'.repeat(n) }],
+        };
+        expect(LeadOfferSchema.safeParse({ ...x, standards }).success).toBe(false);
       }),
     );
   });
