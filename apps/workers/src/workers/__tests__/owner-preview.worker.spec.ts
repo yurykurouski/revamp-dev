@@ -106,6 +106,7 @@ async function setup(
     businessId?: Types.ObjectId;
     auditStatus?: 'COMPLETED' | 'FAILED';
     withBusiness?: boolean;
+    audit?: Record<string, unknown>;
   } = {},
 ) {
   const business = await Business.create({
@@ -121,6 +122,7 @@ async function setup(
     status: opts.auditStatus ?? 'COMPLETED',
     extractedContacts: { phone: '+370 600 00000', socialLinks: [] },
     screenshotUrls: { desktopFull: 'http://files.test/shot.png' },
+    ...(opts.audit ?? {}),
   });
   return { business, audit };
 }
@@ -659,6 +661,122 @@ describe('processOwnerPreviewJob (REV-256)', () => {
     await handleOwnerPreviewJobFailed(jobOf(ready._id), new Error('stalled'));
     expect((await stored(ready._id)).preview.status).toBe('READY');
     await expect(handleOwnerPreviewJobFailed(undefined, new Error('x'))).resolves.toBeUndefined();
+  });
+});
+
+describe('processOwnerPreviewJob: complex sites get the standards offer (REV-302)', () => {
+  const FAILING = {
+    https: true,
+    viewport: true,
+    title: true,
+    metaDescription: false,
+    singleH1: false,
+    favicon: true,
+    structuredData: true,
+    openGraph: true,
+  };
+  const complex = (cls = 'COMPLEX') => ({
+    audit: {
+      standardsChecks: FAILING,
+      siteComplexity: { class: cls, reasons: ['internal_pages:32'] },
+    },
+  });
+  const zeroCalls = (d: ReturnType<typeof deps>) => {
+    expect(d.generator.generate).not.toHaveBeenCalled();
+    expect(d.capture).not.toHaveBeenCalled();
+    expect(d.storage.uploadOwnerPreview).not.toHaveBeenCalled();
+    expect(d.storage.copyObject).not.toHaveBeenCalled();
+    expect((d.redis as unknown as { counts: Map<string, number> }).counts.size).toBe(0);
+  };
+
+  it('gives a complex site the standards offer: no slot, no model call, no upload', async () => {
+    const { business, audit } = await setup(complex());
+    const request = await confirmedRequest({ business, audit });
+    const d = deps();
+    expect(await processOwnerPreviewJob(jobOf(request._id), 'tok', d.deps)).toEqual({
+      outcome: 'standards',
+    });
+    zeroCalls(d);
+    const doc = await stored(request._id);
+    expect(doc.preview.status).toBe('READY');
+    expect(doc.preview.kind).toBe('standards');
+    expect(doc.preview.reasons).toEqual(['complexity:internal_pages:32']);
+    expect(doc.preview.standards.failed).toEqual(['metaDescription', 'singleH1']);
+    expect(doc.preview.url).toBeUndefined();
+    expect(doc.preview.storagePath).toBeUndefined();
+    expect(doc.preview.attempts).toBe(0);
+  });
+
+  it('does not copy an earlier prototype of a complex business', async () => {
+    const { business, audit } = await setup(complex('ONE_PAGE_BROCHURE'));
+    const earlier = await confirmedRequest({ business, audit });
+    await processOwnerPreviewJob(jobOf(earlier._id), 'tok', deps().deps);
+    expect((await stored(earlier._id)).preview.storagePath).toBeDefined();
+    // the audit is classed COMPLEX later
+    await Audit.updateOne(
+      { _id: audit._id },
+      { $set: { siteComplexity: { class: 'COMPLEX', reasons: ['internal_pages:32'] } } },
+    );
+    const later = await confirmedRequest({ business, audit });
+    const d = deps();
+    expect(await processOwnerPreviewJob(jobOf(later._id), 'tok', d.deps)).toEqual({
+      outcome: 'standards',
+    });
+    zeroCalls(d);
+    expect((await stored(later._id)).preview.reusedFromRequestId).toBeUndefined();
+  });
+
+  it('a retried (QUEUED again) complex request gets the offer, not a prototype', async () => {
+    const { business, audit } = await setup(complex());
+    const request = await confirmedRequest({ business, audit });
+    await OwnerRequest.updateOne({ _id: request._id }, { $set: { 'preview.attempts': 1 } });
+    const d = deps();
+    expect(await processOwnerPreviewJob(jobOf(request._id), 'tok', d.deps)).toEqual({
+      outcome: 'standards',
+    });
+    zeroCalls(d);
+  });
+
+  it('keeps the prototype for other classes', async () => {
+    const { business, audit } = await setup(complex('ONE_PAGE_BROCHURE'));
+    const request = await confirmedRequest({ business, audit });
+    const d = deps();
+    expect(await processOwnerPreviewJob(jobOf(request._id), 'tok', d.deps)).toEqual({
+      outcome: 'ready',
+    });
+    expect(d.generator.generate).toHaveBeenCalledTimes(1);
+    expect((await stored(request._id)).preview.kind).toBeUndefined();
+  });
+
+  it('writes nothing when the request changed meanwhile', async () => {
+    const { business, audit } = await setup(complex());
+    const request = await confirmedRequest({ business, audit });
+    const original = Business.findById.bind(Business);
+    // the request is withdrawn after the job loaded it and before the offer is stored
+    vi.spyOn(Business, 'findById').mockImplementation(((id: unknown) => ({
+      exec: async () => {
+        await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'WITHDRAWN' } });
+        return original(id as never).exec();
+      },
+    })) as never);
+    const d = deps();
+    const result = await processOwnerPreviewJob(jobOf(request._id), 'tok', d.deps);
+    vi.restoreAllMocks();
+    expect(result).toEqual({ outcome: 'skipped', reason: 'request changed' });
+    expect((await stored(request._id)).preview.status).toBe('QUEUED');
+    zeroCalls(d);
+  });
+
+  it('a request without its audit fails before the decision and stores no offer', async () => {
+    const { business, audit } = await setup(complex());
+    const request = await confirmedRequest({ business, audit });
+    await Audit.deleteOne({ _id: audit._id });
+    const d = deps();
+    expect(await processOwnerPreviewJob(jobOf(request._id), 'tok', d.deps)).toEqual({
+      outcome: 'failed',
+      reason: 'audit_missing',
+    });
+    expect((await stored(request._id)).preview.standards).toBeUndefined();
   });
 });
 

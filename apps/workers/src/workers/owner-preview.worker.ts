@@ -5,6 +5,7 @@ import {
   expireOwnerRequests,
   failOwnerPreview,
   finishOwnerPreview,
+  finishOwnerStandardsOffer,
   findReusableOwnerPreview,
   markOwnerPreviewDeleted,
   markOwnerPreviewWaiting,
@@ -24,6 +25,8 @@ import {
   OWNER_PREVIEW_PENDING,
   OWNER_PREVIEW_REQUEST_STATUSES,
   OWNER_REQUEST_EXPIRABLE,
+  StandardsOfferSchema,
+  decideOffer,
   ownerPreviewStatusesInto,
 } from '@revamp/validation';
 import { env } from '../config/env.js';
@@ -35,7 +38,8 @@ import { redisConnection } from '../queues/connection.js';
 import { desktopCapture } from '../services/desktop-capture.js';
 import { finishMvpPage } from '../services/mvp-page-finish.js';
 import { MvpPageGenerator, defaultPageGenerator } from '../services/mvp-page-generator.js';
-import { pageContext } from '../services/mvp-page-publish.js';
+import { buildStandardsOffer } from '../services/standards-offer.js';
+import { pageContext, type PageLead } from '../services/mvp-page-publish.js';
 import {
   ownerPreviewDayKey,
   takeOwnerPreviewSlot,
@@ -43,7 +47,8 @@ import {
 } from '../services/owner-preview-cap.js';
 import { ownerPreviewKey, storageService } from '../services/storage.service.js';
 
-// REV-256: the platform's prototype for a confirmed owner. The job carries no `tenantId` (no studio owns the request) and
+// REV-256: the platform's prototype for a confirmed owner (REV-302: for a COMPLEX site, the standards offer instead, no
+// model call and no slot). The job carries no `tenantId` (no studio owns the request) and
 // writes only `OwnerRequest` and the request's own files. It never writes a lead, an MVP project or a campaign, and it
 // never shows a stand-in page: at the daily cap the request waits, a failure is stored and shown as a failure.
 
@@ -61,7 +66,7 @@ const IN = {
 } as const;
 
 export type OwnerPreviewOutcome = {
-  outcome: 'ready' | 'reused' | 'waiting' | 'failed' | 'skipped';
+  outcome: 'ready' | 'reused' | 'standards' | 'waiting' | 'failed' | 'skipped';
   reason?: string;
 };
 
@@ -116,7 +121,55 @@ export async function processOwnerPreviewJob(
   if (!status || !OWNER_PREVIEW_PENDING.includes(status))
     return { outcome: 'skipped', reason: 'not waiting' };
 
-  // 2. Reuse: a ready prototype of the same business made within the repeat window is copied (own files per request, so
+  // 2. The shared audit and the business, before the decision, a copy or a slot: a request without them never spends one
+  const [audit, business] = await Promise.all([
+    Audit.findById(request.auditId).exec(),
+    Business.findById(request.businessId).exec(),
+  ]);
+  if (!audit || audit.status !== 'COMPLETED' || !business)
+    return fail(
+      'audit_missing',
+      'The audit or the business of the request is missing',
+      OWNER_PREVIEW_PENDING,
+    );
+  const auditData = (audit.toObject ? audit.toObject() : audit) as unknown as IAudit;
+
+  // 3. REV-302: a COMPLEX site gets the code-built SEO and web-standards offer instead of a prototype (REV-124's one rule).
+  // It is decided before reuse, the cap and the claim: no copy of an earlier prototype, no slot, no model call
+  const decision = decideOffer({ complexity: auditData.siteComplexity });
+  if (decision.kind === 'standards') {
+    let standards;
+    try {
+      standards = StandardsOfferSchema.parse(
+        buildStandardsOffer(
+          {
+            businessName: business.businessName || request.domain,
+            niche: request.niche,
+            city: request.city,
+            originalUrl: business.originalUrl,
+          } as PageLead,
+          auditData,
+        ),
+      );
+    } catch (error) {
+      return fail('call_failed', messageOf(error), OWNER_PREVIEW_PENDING);
+    }
+    const done = await finishOwnerStandardsOffer(request._id, {
+      reasons: decision.reasons,
+      standards,
+      into: IN.ready,
+      requestStatuses: REQUEST_OK,
+      expirable: OWNER_REQUEST_EXPIRABLE,
+      now: now(),
+    });
+    if (!done) return { outcome: 'skipped', reason: 'request changed' };
+    console.log(
+      `[OwnerPreview] Request ${ownerRequestId}: standards offer, no prototype (${decision.reasons.join(', ')})`,
+    );
+    return { outcome: 'standards' };
+  }
+
+  // 4. Reuse: a ready prototype of the same business made within the repeat window is copied (own files per request, so
   // deleting an expired request's files never breaks another). A copy that fails (the source expired) falls through
   const source = await findReusableOwnerPreview({
     businessId: request.businessId,
@@ -161,20 +214,7 @@ export async function processOwnerPreviewJob(
     }
   }
 
-  // 3. The shared audit and the business, before a slot is taken: a request without them never spends one
-  const [audit, business] = await Promise.all([
-    Audit.findById(request.auditId).exec(),
-    Business.findById(request.businessId).exec(),
-  ]);
-  if (!audit || audit.status !== 'COMPLETED' || !business)
-    return fail(
-      'audit_missing',
-      'The audit or the business of the request is missing',
-      OWNER_PREVIEW_PENDING,
-    );
-  const auditData = (audit.toObject ? audit.toObject() : audit) as unknown as IAudit;
-
-  // 4. The daily cap: at the limit the request waits for the next UTC day, with no model call and no stand-in page
+  // 5. The daily cap: at the limit the request waits for the next UTC day, with no model call and no stand-in page
   const redis = deps.redis ?? redisConnection;
   const slotAt = now();
   const slot = await takeOwnerPreviewSlot(redis, env.OWNER_PREVIEW_DAILY_LIMIT, slotAt);
@@ -184,7 +224,7 @@ export async function processOwnerPreviewJob(
     throw new DelayedError();
   }
 
-  // 5. This run starts: GENERATING, one more attempt. A claim that finds the request changed gives the slot back
+  // 6. This run starts: GENERATING, one more attempt. A claim that finds the request changed gives the slot back
   const claimed = await claimOwnerPreview(request._id, {
     into: IN.generating,
     requestStatuses: REQUEST_OK,
@@ -200,7 +240,7 @@ export async function processOwnerPreviewJob(
     return { outcome: 'skipped', reason: 'request changed' };
   }
 
-  // 6. The brief and the finishing context from the audit alone (no lead): contacts are the audit's verified ones, no tracker
+  // 7. The brief and the finishing context from the audit alone (no lead): contacts are the audit's verified ones, no tracker
   const { brief, finish } = pageContext(
     {
       businessName: business.businessName || request.domain,
@@ -212,7 +252,7 @@ export async function processOwnerPreviewJob(
     { tracker: false },
   );
 
-  // 7. The model designs the page; `generate` already runs `checkMvpPage`. No self-review, no completeness judge (paid calls)
+  // 8. The model designs the page; `generate` already runs `checkMvpPage`. No self-review, no completeness judge (paid calls)
   let result;
   try {
     const screenshot = await (deps.capture ?? desktopCapture)(
@@ -227,7 +267,7 @@ export async function processOwnerPreviewJob(
   }
   if (!result.ok) return fail(result.reason, result.message);
 
-  // 8. Finish, publish, record. Nothing is published unless the checks accepted the page
+  // 9. Finish, publish, record. Nothing is published unless the checks accepted the page
   let uploaded: { key: string; url: string };
   try {
     const html = finishMvpPage(result.page, { ...finish, theme: result.theme });
