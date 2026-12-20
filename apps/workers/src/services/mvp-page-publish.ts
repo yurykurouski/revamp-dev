@@ -4,6 +4,7 @@ import {
   IMvpCompletenessReport,
   IMvpPageVersion,
   IMvpPerformance,
+  IMvpSeo,
   IMvpSourceBrief,
   IMvpStandards,
 } from '@revamp/shared-types';
@@ -106,15 +107,14 @@ export type PageLead = Pick<
   'businessName' | 'niche' | 'city' | 'originalUrl' | 'contactPhone' | 'contactEmail'
 >;
 
-/**
- * What the model may read and what finishing needs, from the lead and its audit: the brief, verified contacts, search tags.
- * `tracker: false` leaves the tracker out of the finished page (the owner's prototype has no lead to track).
- */
-export function pageContext(
+/** What the brief and the search tags read from an audit */
+export type SeoAudit = Parameters<typeof buildMvpSourceBrief>[0] & Pick<IAudit, 'standardsChecks'>;
+
+/** The brief, the verified contacts and the search tags of a lead's page; also what the standards offer (REV-124) is built from */
+export function seoContext(
   lead: PageLead,
-  audit: IAudit,
-  opts: { tracker?: boolean } = {},
-): { brief: IMvpSourceBrief; finish: Omit<MvpFinishContext, 'theme' | 'controls'> } {
+  audit: SeoAudit,
+): { brief: IMvpSourceBrief; contacts: ReturnType<typeof verifiedContacts>; seo: IMvpSeo } {
   const brief = buildMvpSourceBrief(audit, lead);
   const contacts = verifiedContacts(audit, lead);
   const { seo } = buildMvpSeo({
@@ -128,6 +128,19 @@ export function pageContext(
     ...(/^https?:\/\//i.test(lead.originalUrl ?? '') ? { originalUrl: lead.originalUrl } : {}),
     ...(audit.standardsChecks ? { original: audit.standardsChecks } : {}),
   });
+  return { brief, contacts, seo };
+}
+
+/**
+ * What the model may read and what finishing needs, from the lead and its audit: the brief, verified contacts, search tags.
+ * `tracker: false` leaves the tracker out of the finished page (the owner's prototype has no lead to track).
+ */
+export function pageContext(
+  lead: PageLead,
+  audit: IAudit,
+  opts: { tracker?: boolean } = {},
+): { brief: IMvpSourceBrief; finish: Omit<MvpFinishContext, 'theme' | 'controls'> } {
+  const { brief, contacts, seo } = seoContext(lead, audit);
   return {
     brief,
     finish: {
