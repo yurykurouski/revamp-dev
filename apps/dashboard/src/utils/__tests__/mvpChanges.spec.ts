@@ -71,6 +71,24 @@ describe('summarizeMvpChanges: measured facts only (REV-140)', () => {
       error: 'navigation timeout',
     });
 
+    const noVitals = (error?: string) =>
+      summarizeMvpChanges(
+        mvp({
+          performance: {
+            host: 'demo.example',
+            measuredAt: '2026-10-10T12:00:00.000Z',
+            ...(error ? { error } : {}),
+          },
+        }),
+        audit({ lcpSeconds: 3.2 }),
+      )!.performance;
+    expect(noVitals('BLOCKED_ADDRESS')).toEqual({
+      host: 'demo.example',
+      measuredAt: '2026-10-10T12:00:00.000Z',
+      error: 'BLOCKED_ADDRESS',
+    });
+    expect(noVitals()).toEqual({ host: 'demo.example', measuredAt: '2026-10-10T12:00:00.000Z' });
+
     expect(summarizeMvpChanges(mvp(), audit({ lcpSeconds: 3.2 }))!.performance).toBeUndefined();
   });
 

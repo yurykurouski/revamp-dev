@@ -82,6 +82,20 @@ describe('MvpChangeSummary: measured facts only (REV-140)', () => {
     expect(text).toContain('speed was not measured: navigation timeout');
   });
 
+  it('says why the speed was not measured when the answer has no webVitals', () => {
+    const text = textOf(
+      render({
+        ...fullMvp,
+        performance: {
+          host: 'demo.example',
+          measuredAt: '2026-10-10T12:00:00.000Z',
+          error: 'navigation timeout',
+        },
+      }),
+    );
+    expect(text).toContain('speed was not measured: navigation timeout');
+  });
+
   it("shows the original's accessibility violations and that the MVP's are not measured", () => {
     const text = textOf(render(fullMvp));
     expect(text).toContain('7 accessibility violations on the original');
