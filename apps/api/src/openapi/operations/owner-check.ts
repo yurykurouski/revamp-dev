@@ -405,7 +405,7 @@ export const ownerCheckOperations: OperationDef[] = [
     summary: 'Retry a failed prototype',
     description: lines(
       'Public (REV-256). The view token is the credential; there is no body. Uses the per-IP limit (`public-check-ip`,',
-      'shared with the other check calls). Only a `FAILED` preview is retried, never one that failed on `demo_data`,',
+      'shared with the other check calls). Only a `FAILED` preview is retried, never one that failed on `demo_data` or `offer_invalid`,',
       'and at most `OWNER_PREVIEW_MAX_ATTEMPTS` (3) generations are made for one request. A second call while the preview',
       'is `QUEUED` is also a `409`.',
     ),

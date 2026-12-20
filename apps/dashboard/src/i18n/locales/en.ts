@@ -176,6 +176,10 @@ export const en = {
       missing: 'The prototype is not available.',
       openNewTab: 'Open in a new tab',
       frameTitle: 'Prototype of a new website for {{domain}}',
+      standardsTitle: 'Fixes for your site',
+      standardsIntro:
+        'Your site is too large or complex for a one-page prototype, so we prepared fixes for the site you have, built from the check.',
+      standardsReason: 'Why no prototype: {{reasons}}.',
     },
     consent: {
       title: 'Want a studio to contact you?',

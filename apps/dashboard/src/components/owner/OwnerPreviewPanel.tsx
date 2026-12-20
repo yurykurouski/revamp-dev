@@ -3,7 +3,9 @@ import { Alert, Box, Button, CircularProgress, Link, Stack, Typography } from '@
 import { useTranslation } from 'react-i18next';
 import type { IOwnerPreviewView } from '@revamp/shared-types';
 import { formatDateTime, isAppLanguage } from '../../i18n/languages.js';
+import { offerReasonsText } from '../../utils/offer.js';
 import { ownerPreviewScreen, safePreviewUrl } from '../../utils/ownerCheck.js';
+import { StandardsOfferDetails } from '../standards/StandardsOfferDetails.js';
 import { OwnerPreviewFrame } from './OwnerPreviewFrame.js';
 
 interface OwnerPreviewPanelProps {
@@ -26,11 +28,13 @@ export const OwnerPreviewPanel: React.FC<OwnerPreviewPanelProps> = ({
   const language = isAppLanguage(i18n.language) ? i18n.language : 'en';
   const screen = ownerPreviewScreen(preview);
   const url = safePreviewUrl(preview?.url);
+  const heading =
+    screen === 'standards' ? t('ownerCheck.preview.standardsTitle') : t('ownerCheck.preview.title');
 
   return (
-    <Stack spacing={1.5} component="section" aria-label={t('ownerCheck.preview.title')}>
+    <Stack spacing={1.5} component="section" aria-label={heading}>
       <Typography variant="subtitle1" component="h2">
-        {t('ownerCheck.preview.title')}
+        {heading}
       </Typography>
       {error && <Alert severity="error">{error}</Alert>}
       {screen === 'making' && (
@@ -83,6 +87,19 @@ export const OwnerPreviewPanel: React.FC<OwnerPreviewPanelProps> = ({
           >
             {t('ownerCheck.preview.openNewTab')}
           </Link>
+        </>
+      )}
+      {screen === 'standards' && preview?.offer && (
+        <>
+          <Typography variant="body2">{t('ownerCheck.preview.standardsIntro')}</Typography>
+          {preview.offer.reasons.length > 0 && (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              {t('ownerCheck.preview.standardsReason', {
+                reasons: offerReasonsText(t, preview.offer.reasons),
+              })}
+            </Typography>
+          )}
+          <StandardsOfferDetails standards={preview.offer.standards} />
         </>
       )}
       {screen === 'missing' && (

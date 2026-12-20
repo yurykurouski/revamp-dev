@@ -177,6 +177,10 @@ export const lt: Translation = {
       missing: 'Prototipas nepasiekiamas.',
       openNewTab: 'Atidaryti naujame skirtuke',
       frameTitle: 'Naujos svetainės prototipas: {{domain}}',
+      standardsTitle: 'Jūsų svetainės pataisymai',
+      standardsIntro:
+        'Jūsų svetainė per didelė ar per sudėtinga vieno puslapio prototipui, todėl parengėme dabartinės svetainės pataisymus pagal patikrą.',
+      standardsReason: 'Kodėl be prototipo: {{reasons}}.',
     },
     consent: {
       title: 'Norite, kad studija su jumis susisiektų?',

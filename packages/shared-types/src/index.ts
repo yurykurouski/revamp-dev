@@ -1938,7 +1938,7 @@ export const OWNER_PREVIEW_STATUSES = [
 ] as const;
 export type OwnerPreviewStatus = (typeof OWNER_PREVIEW_STATUSES)[number];
 
-/** Why a prototype failed; the first three are `MVP_PAGE_FAILURES`. Stored for the operator, never shown to the owner */
+/** Why a prototype failed (`offer_invalid`, REV-302: the standards offer of a complex site could not be built or did not fit its schema; never retried); the first three are `MVP_PAGE_FAILURES`. Stored for the operator, never shown to the owner */
 export const OWNER_PREVIEW_FAILURE_CODES = [
   'not_configured',
   'call_failed',
@@ -1948,6 +1948,7 @@ export const OWNER_PREVIEW_FAILURE_CODES = [
   'queue_unavailable',
   'stalled',
   'demo_data',
+  'offer_invalid',
 ] as const;
 export type OwnerPreviewFailureCode = (typeof OWNER_PREVIEW_FAILURE_CODES)[number];
 
@@ -1968,6 +1969,8 @@ export interface IOwnerPreviewView {
   attempts: number;
   canRetry: boolean;
   message?: string;
+  /** Only while READY on a complex site (REV-302): the SEO and web-standards offer instead of a prototype */
+  offer?: { reasons: string[]; standards: IStandardsOffer };
 }
 
 export interface IOwnerCheckView {

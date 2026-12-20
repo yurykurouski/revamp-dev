@@ -136,6 +136,7 @@ import {
   expireOwnerRequests,
   failOwnerPreview,
   finishOwnerPreview,
+  finishOwnerStandardsOffer,
   findReusableOwnerPreview,
   markOwnerPreviewDeleted,
   markOwnerPreviewWaiting,
@@ -7246,6 +7247,102 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       ).toBeNull();
     });
 
+    describe('owner standards offer (REV-302)', () => {
+      const standards = {
+        checks: { metaDescription: false, title: true },
+        failed: ['metaDescription' as const],
+        fixes: [
+          { check: 'metaDescription' as const, snippet: '<meta name="description" content="x">' },
+        ],
+        scoreBefore: 70,
+        scoreAfter: 90,
+      };
+      const offerOpts = (over: Record<string, unknown> = {}) => ({
+        reasons: ['complexity:internal_pages:32'],
+        standards,
+        into: INTO_READY,
+        requestStatuses: REQUEST_OK,
+        expirable: EXPIRABLE,
+        ...over,
+      });
+      const queuedRequest = async (opts: Parameters<typeof confirmed>[0] = {}) => {
+        const request = await confirmed(opts);
+        await OwnerRequest.updateOne(
+          { _id: request._id },
+          { $set: { preview: { status: 'QUEUED', attempts: 0, queuedAt: new Date() } } },
+        );
+        return request;
+      };
+
+      it('stores the offer and moves a QUEUED preview to READY without a page', async () => {
+        const request = await queuedRequest();
+        const done = await finishOwnerStandardsOffer(request._id, offerOpts());
+        expect(done?.preview?.status).toBe('READY');
+        expect(done?.preview?.kind).toBe('standards');
+        expect(done?.preview?.reasons).toEqual(['complexity:internal_pages:32']);
+        const doc = await stored(request._id);
+        expect(doc.preview.standards.failed).toEqual(['metaDescription']);
+        expect(doc.preview.standards.scoreAfter).toBe(90);
+        expect(doc.preview.url).toBeUndefined();
+        expect(doc.preview.storagePath).toBeUndefined();
+        expect(doc.preview.readyAt).toBeInstanceOf(Date);
+      });
+
+      it('writes nothing on an expired or withdrawn request', async () => {
+        const late = await queuedRequest({ now: at('2026-01-01T00:00:00.000Z'), ttlDays: 1 });
+        expect(
+          await finishOwnerStandardsOffer(
+            late._id,
+            offerOpts({ now: at('2026-12-01T00:00:00.000Z') }),
+          ),
+        ).toBeNull();
+        expect((await stored(late._id)).preview.status).toBe('QUEUED');
+        const withdrawn = await queuedRequest();
+        await OwnerRequest.updateOne({ _id: withdrawn._id }, { $set: { status: 'WITHDRAWN' } });
+        expect(await finishOwnerStandardsOffer(withdrawn._id, offerOpts())).toBeNull();
+        expect((await stored(withdrawn._id)).preview.status).toBe('QUEUED');
+      });
+
+      it('is not reused and not swept', async () => {
+        const businessId = new Types.ObjectId();
+        const request = await queuedRequest({ businessId });
+        await finishOwnerStandardsOffer(request._id, offerOpts());
+        expect(
+          await findReusableOwnerPreview({
+            businessId,
+            excludeRequestId: new Types.ObjectId(),
+            since: new Date(Date.now() - 1000 * 60 * 60 * 24),
+          }),
+        ).toBeNull();
+        await OwnerRequest.updateOne({ _id: request._id }, { $set: { status: 'EXPIRED' } });
+        expect(
+          await ownerPreviewsToDelete(100, { requestStatuses: ['EXPIRED', 'WITHDRAWN'] }),
+        ).toHaveLength(0);
+      });
+
+      it('clears an earlier error and the waiting time', async () => {
+        const request = await confirmed();
+        await OwnerRequest.updateOne(
+          { _id: request._id },
+          {
+            $set: {
+              preview: {
+                status: 'WAITING',
+                attempts: 1,
+                queuedAt: new Date(),
+                waitingUntil: new Date(),
+                error: { code: 'call_failed', message: 'x', at: new Date() },
+              },
+            },
+          },
+        );
+        await finishOwnerStandardsOffer(request._id, offerOpts());
+        const doc = await stored(request._id);
+        expect(doc.preview.error).toBeUndefined();
+        expect(doc.preview.waitingUntil).toBeUndefined();
+      });
+    });
+
     it('expireOwnerRequests expires only expirable requests past expiresAt', async () => {
       const past = at('2026-01-01T00:00:00.000Z');
       const now = at('2026-12-01T00:00:00.000Z');
@@ -9714,7 +9811,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         });
         expect(kept['erasedAt']).toEqual(at('2026-12-19T00:00:00Z'));
         expect(kept['preview']).toMatchObject({
-          status: 'READY',
+          status: 'DELETED',
           deletedAt: at('2026-12-19T00:00:00Z'),
         });
         expect((kept['preview'] as Record<string, unknown>)['storagePath']).toBeUndefined();
@@ -9726,6 +9823,41 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           anonymised: {},
           storage: [],
         });
+      });
+
+      it('REV-302: an anonymised request loses its standards offer and the preview is DELETED', async () => {
+        const { request } = await makeOwnerRequest('o@shop.example', { consent: true });
+        await OwnerRequest.updateOne(
+          { _id: request._id },
+          {
+            $set: {
+              'preview.kind': 'standards',
+              'preview.reasons': ['complexity:ecommerce'],
+              'preview.standards': {
+                checks: { https: true },
+                failed: [],
+                fixes: [{ check: 'structuredData', snippet: '{"telephone":"+370 600 00000"}' }],
+              },
+            },
+          },
+        );
+        await ContactRight.create({
+          tenantId: new Types.ObjectId(),
+          businessId: request.businessId,
+          leadId: new Types.ObjectId(),
+          source: 'INBOUND',
+          ownerRequestId: request._id,
+          grantedAt: at('2026-12-02T00:00:00Z'),
+          expiresAt: at('2999-01-01T00:00:00Z'),
+          cooldownUntil: at('2999-01-01T00:00:00Z'),
+        });
+        await eraseOwnerRequest(request._id, at('2026-12-19T00:00:00Z'));
+        const kept = (await OwnerRequest.collection.findOne({ _id: request._id }))!;
+        const preview = kept['preview'] as Record<string, unknown>;
+        expect(preview['status']).toBe('DELETED');
+        expect(preview['standards']).toBeUndefined();
+        expect(preview['reasons']).toBeUndefined();
+        expect(preview['kind']).toBeUndefined();
       });
 
       it('an ended right does not keep the request', async () => {

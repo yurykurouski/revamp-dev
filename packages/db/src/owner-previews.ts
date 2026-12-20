@@ -1,5 +1,6 @@
 import type { QueryFilter, Types } from 'mongoose';
 import type {
+  IStandardsOffer,
   OwnerPreviewFailureCode,
   OwnerPreviewStatus,
   OwnerRequestStatus,
@@ -50,7 +51,7 @@ export async function queueOwnerPreview(
   ).exec();
 }
 
-/** The owner's retry: FAILED (a status of `into`) to QUEUED below `maxAttempts`; a `demo_data` failure never retries */
+/** The owner's retry: FAILED (a status of `into`) to QUEUED below `maxAttempts`; a `demo_data` or `offer_invalid` failure never retries */
 export async function retryOwnerPreview(
   requestId: RequestId,
   opts: {
@@ -67,7 +68,7 @@ export async function retryOwnerPreview(
       _id: requestId,
       'preview.status': { $in: [...opts.into] },
       'preview.attempts': { $lt: opts.maxAttempts },
-      'preview.error.code': { $ne: 'demo_data' },
+      'preview.error.code': { $nin: ['demo_data', 'offer_invalid'] },
       status: { $in: [...opts.requestStatuses] },
       ...liveRequest(now, opts.expirable),
     },
@@ -149,6 +150,45 @@ export async function finishOwnerPreview(
         ...(opts.reusedFromRequestId
           ? { 'preview.reusedFromRequestId': opts.reusedFromRequestId }
           : {}),
+      },
+      $unset: { 'preview.error': '', 'preview.waitingUntil': '' },
+    },
+    { new: true },
+  ).exec();
+}
+
+/**
+ * REV-302: a COMPLEX site gets the SEO and web-standards offer instead of a page: READY with `kind: 'standards'`, no
+ * `storagePath` or `url`. Same filter as `finishOwnerPreview`; null when the request expired or moved on meanwhile.
+ * `standards` is a Mixed value: the caller parses it with `StandardsOfferSchema` (`@revamp/db` does not depend on
+ * `@revamp/validation`).
+ */
+export async function finishOwnerStandardsOffer(
+  requestId: RequestId,
+  opts: {
+    reasons: string[];
+    standards: IStandardsOffer;
+    into: PreviewInto;
+    requestStatuses: readonly OwnerRequestStatus[];
+    expirable: readonly OwnerRequestStatus[];
+    now?: Date;
+  },
+): Promise<IOwnerRequestDocument | null> {
+  const now = opts.now ?? new Date();
+  return OwnerRequest.findOneAndUpdate(
+    {
+      _id: requestId,
+      'preview.status': { $in: [...opts.into] },
+      status: { $in: [...opts.requestStatuses] },
+      ...liveRequest(now, opts.expirable),
+    },
+    {
+      $set: {
+        'preview.status': 'READY',
+        'preview.readyAt': now,
+        'preview.kind': 'standards',
+        'preview.reasons': opts.reasons,
+        'preview.standards': opts.standards,
       },
       $unset: { 'preview.error': '', 'preview.waitingUntil': '' },
     },
