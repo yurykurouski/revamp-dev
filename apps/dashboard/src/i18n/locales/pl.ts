@@ -177,6 +177,10 @@ export const pl: Translation = {
       missing: 'Prototyp jest niedostępny.',
       openNewTab: 'Otwórz w nowej karcie',
       frameTitle: 'Prototyp nowej strony dla {{domain}}',
+      standardsTitle: 'Poprawki dla Twojej strony',
+      standardsIntro:
+        'Twoja strona ma wiele podstron, więc prototyp jednej strony pominąłby większość z nich. Oto poprawki dla istniejących podstron, przygotowane na podstawie sprawdzenia.',
+      standardsReason: 'Dlaczego bez prototypu: {{reasons}}.',
     },
     consent: {
       title: 'Chcesz, żeby studio się z Tobą skontaktowało?',

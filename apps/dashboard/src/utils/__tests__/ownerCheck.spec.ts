@@ -69,6 +69,20 @@ describe('ownerPreviewScreen (REV-259)', () => {
   ])('%j is %s', (value, screen) => {
     expect(ownerPreviewScreen(value)).toBe(screen);
   });
+
+  it('REV-302: a READY preview with an offer is the standards screen, with or without a url', () => {
+    const offer = {
+      reasons: ['complexity:internal_pages:32'],
+      standards: { checks: {}, failed: [], fixes: [] },
+    };
+    expect(ownerPreviewScreen(preview({ status: 'READY', offer }))).toBe('standards');
+    expect(
+      ownerPreviewScreen(preview({ status: 'READY', offer, url: 'https://files.test/p.html' })),
+    ).toBe('standards');
+    expect(ownerPreviewScreen(preview({ status: 'READY', url: 'https://files.test/p.html' }))).toBe(
+      'ready',
+    );
+  });
 });
 
 describe('ownerCheckPollMs (REV-259)', () => {

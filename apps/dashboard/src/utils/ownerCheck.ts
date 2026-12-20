@@ -49,7 +49,7 @@ export function safePreviewUrl(url: string | undefined): string | null {
   }
 }
 
-export type OwnerPreviewScreen = 'making' | 'capped' | 'failed' | 'ready' | 'missing';
+export type OwnerPreviewScreen = 'making' | 'capped' | 'failed' | 'ready' | 'standards' | 'missing';
 
 export function ownerPreviewScreen(preview: IOwnerPreviewView | undefined): OwnerPreviewScreen {
   if (!preview) return 'missing';
@@ -62,6 +62,8 @@ export function ownerPreviewScreen(preview: IOwnerPreviewView | undefined): Owne
     case 'FAILED':
       return 'failed';
     case 'READY':
+      // REV-302: a complex site gets the standards offer instead of a page, so the offer wins over any url
+      if (preview.offer) return 'standards';
       return safePreviewUrl(preview.url) ? 'ready' : 'missing';
     case 'DELETED':
       return 'missing';
