@@ -8,7 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions.js';
 import { generationFailureText } from '../../utils/mvpPage.js';
 
 interface MvpGenerationFailureProps {
-  lead: Pick<ILeadItem, 'id' | 'auditId' | 'status' | 'generationFailure'>;
+  lead: Pick<ILeadItem, 'id' | 'auditId' | 'status' | 'generationFailure' | 'offer'>;
 }
 
 /** Whether the lead's last generation failed, and none runs now (REV-132) */
@@ -65,6 +65,8 @@ export const MvpGenerationFailure: React.FC<MvpGenerationFailureProps> = ({ lead
                   leadId: lead.id,
                   // A lead with an MVP regenerates over it; a first generation does not
                   forceRegenerate: lead.status !== 'AUDITED',
+                  // A failure on a lead with a standards offer is a failed forced redesign (REV-124): try that again
+                  ...(lead.offer?.kind === 'standards' ? { forceRedesign: true } : {}),
                 })
               }
               sx={{ fontWeight: 600 }}

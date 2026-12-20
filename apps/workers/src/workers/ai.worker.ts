@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { UnrecoverableError, Worker, Job } from 'bullmq';
 import { IAiGenerationJobData, IAudit, ILead, IMvpRenderFailure } from '@revamp/shared-types';
-import { leadStatusesInto } from '@revamp/validation';
+import { LeadOfferSchema, decideOffer, leadStatusesInto } from '@revamp/validation';
 import { redisConnection } from '../queues/connection.js';
 import { QUEUE_NAMES } from '../queues/queue.constants.js';
 import { Lead } from '../models/Lead.model.js';
@@ -14,6 +14,7 @@ import { addDeployJob } from '../queues/deploy.queue.js';
 import { desktopCapture } from '../services/desktop-capture.js';
 import { handleGenerationFailure } from './generation-failure.js';
 import { assertJobTenant, withTenant } from '../tenant.js';
+import { buildStandardsOffer } from '../services/standards-offer.js';
 
 /** A page the model could not make (REV-138): final, so BullMQ does not retry; the code and reason go on the lead */
 export class MvpPageUnavailableError extends UnrecoverableError {
@@ -30,6 +31,7 @@ export const createAiWorker = (): Worker => {
         leadId,
         auditId,
         forceRegenerate = false,
+        forceRedesign = false,
         previousStatus,
         provider,
         model,
@@ -69,11 +71,44 @@ export const createAiWorker = (): Worker => {
         return { success: false, skipped: true, leadId, reason };
       }
 
+      // 2a. A complex site gets the code-built SEO and web-standards offer instead of a redesign (REV-124). The one
+      // place this is decided: every automatic trigger (audit chain, purchase, Add lead, recovery) reaches this worker.
+      // A lead that already has an offer keeps its kind, and a regenerate of an MVP made before REV-124 stays a redesign
+      const auditData = (audit.toObject ? audit.toObject() : audit) as unknown as IAudit;
+      const leadData = (lead.toObject ? lead.toObject() : lead) as unknown as ILead;
+      const decision = decideOffer({
+        complexity: auditData.siteComplexity,
+        forceRedesign,
+        currentKind: leadData.offer?.kind ?? (forceRegenerate ? 'redesign' : undefined),
+      });
+      if (decision.kind === 'standards') {
+        const offer = LeadOfferSchema.parse({
+          kind: decision.kind,
+          reasons: decision.reasons,
+          decidedAt: new Date(),
+          standards: buildStandardsOffer(leadData, auditData),
+        });
+        const reviewed = await Lead.findOneAndUpdate(
+          withTenant(tenant, { _id: leadId, status: 'GENERATING' as const }),
+          {
+            $set: { status: 'NEEDS_APPROVAL', offer },
+            $unset: { generationError: '', generationFailure: '' },
+          },
+        ).exec();
+        if (!reviewed) {
+          console.warn(
+            `[AiWorker] Lead ${leadId} left GENERATING while its standards offer was built; its status is unchanged.`,
+          );
+        }
+        console.log(
+          `[AiWorker] ${lead.businessName}: standards offer, no redesign (${decision.reasons.join(', ')}); ${offer.standards?.failed.length ?? 0} failed check(s).`,
+        );
+        return { success: true, leadId, auditId: String(audit._id), offer: 'standards' as const };
+      }
+
       // 2. The model designs the page from the brief code built (no contact values) and the current site's look.
       // The operator's provider/model applies to this job only (REV-32). With MVP_PAGE_SELF_REVIEW the accepted page is
       // rendered, finished, and the model may revise it once (REV-143)
-      const auditData = (audit.toObject ? audit.toObject() : audit) as unknown as IAudit;
-      const leadData = (lead.toObject ? lead.toObject() : lead) as unknown as ILead;
       const { brief, finish } = pageContext(leadData, auditData);
       const screenshot = await desktopCapture(auditData.screenshotUrls?.desktopFull);
       const generator = provider
@@ -108,6 +143,7 @@ export const createAiWorker = (): Worker => {
         auditId: String(audit._id),
         forceRegenerate,
         previousStatus,
+        offer: { kind: decision.kind, reasons: decision.reasons, decidedAt: new Date() },
         page: {
           id: randomUUID(),
           html: result.page,

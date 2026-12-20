@@ -33,7 +33,8 @@ export class MvpService {
     scope: TenantScope,
     input: GenerateMvpInput,
   ): Promise<{ leadId: string; auditId: string; jobId: string | undefined; status: 'GENERATING' }> {
-    const { auditId, leadId, forceRegenerate, provider, model, operatorLocale } = input;
+    const { auditId, leadId, forceRegenerate, forceRedesign, provider, model, operatorLocale } =
+      input;
 
     if (provider && findLlmProvider(provider)?.devOnly && env.NODE_ENV === 'production') {
       throw new AppError(
@@ -101,6 +102,7 @@ export class MvpService {
       auditId: audit._id.toString(),
       forceRegenerate: mode === 'regenerate',
       previousStatus,
+      ...(forceRedesign ? { forceRedesign: true } : {}),
       ...(provider ? { provider, ...(model ? { model } : {}) } : {}),
       ...(operatorLocale ? { operatorLocale } : {}),
     });

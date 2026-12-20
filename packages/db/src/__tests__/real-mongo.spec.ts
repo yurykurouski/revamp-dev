@@ -4252,6 +4252,22 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await Lot.deleteMany({});
     });
 
+    it("returns the audit's complexity class, and none for an audit without one (REV-124)", async () => {
+      const complex = new Types.ObjectId();
+      const plain = new Types.ObjectId();
+      await Audit.collection.insertMany([
+        { _id: complex, siteComplexity: { class: 'COMPLEX', reasons: ['internal_pages:32'] } },
+        { _id: plain },
+      ]);
+      await mk({ auditId: complex });
+      await mk({ auditId: plain });
+      await mk({ auditId: new Types.ObjectId() });
+      const { items } = await list({ minGroup: 1 });
+      expect(items.filter((i) => i.complexityClass === 'COMPLEX')).toHaveLength(1);
+      expect(items.filter((i) => i.complexityClass === undefined)).toHaveLength(2);
+      await Audit.collection.deleteMany({});
+    });
+
     it('lists a group of exactly k and withholds k-1', async () => {
       await many(3);
       await many(2, { niche: 'auto', city: 'Kaunas', band: 'A' });
@@ -11725,6 +11741,46 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       expect([...declared].filter((name) => !covered.has(name))).toEqual([]);
       expect([...covered].filter((name) => !declared.has(name))).toEqual([]);
       expect(NOT_QUERIED.every((entry) => entry.reason.length > 10)).toBe(true);
+    });
+  });
+
+  describe('Lead.offer (REV-124)', () => {
+    beforeAll(async () => {
+      await mongoose.connect(mongo.uri, { dbName: 'revamp-offer-test' });
+      await Lead.init();
+    });
+    afterAll(async () => {
+      await mongoose.disconnect();
+    });
+    beforeEach(async () => {
+      await Lead.deleteMany({});
+    });
+
+    it('keeps the standards offer as written, and a lead without one has none', async () => {
+      const offer = {
+        kind: 'standards',
+        reasons: ['complexity:internal_pages:32'],
+        decidedAt: new Date('2026-12-20T10:00:00Z'),
+        standards: {
+          checks: { https: true, viewport: false },
+          failed: ['viewport'],
+          fixes: [
+            { check: 'viewport', snippet: '<meta name="viewport" content="width=device-width">' },
+          ],
+          scoreBefore: 80,
+          scoreAfter: 100,
+        },
+      };
+      const base = {
+        businessName: 'Clinic',
+        originalUrl: 'https://c.example',
+        domain: 'c.example',
+      };
+      const withOffer = await Lead.create({ ...base, offer });
+      const plain = await Lead.create({ ...base, domain: 'd.example' });
+      const read = await Lead.findById(withOffer._id).lean();
+      expect(read?.offer).toEqual(offer);
+      expect((await Lead.findById(plain._id).lean())?.offer).toBeUndefined();
     });
   });
 });

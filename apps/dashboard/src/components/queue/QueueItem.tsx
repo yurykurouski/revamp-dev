@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { ILeadItem } from '../../api/client.js';
 import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { ScoreChip } from '../ScoreChip.js';
+import { OfferKindChip } from '../OfferKindChip.js';
 import { isAuditFailed } from '../../utils/auditFailure.js';
 import { isKnownLeadStatus, LEAD_STATUS_CHIP_COLOR } from '../../utils/leadStages.js';
 import { formatAge } from '../../utils/reviewQueue.js';
@@ -82,6 +83,7 @@ export const QueueItem: React.FC<QueueItemProps> = ({ lead, selected, now, onSel
         ) : (
           typeof lead.totalScore === 'number' && <ScoreChip score={lead.totalScore} />
         )}
+        <OfferKindChip kind={lead.offer?.kind} reasons={lead.offer?.reasons} />
       </Box>
     </ListItemButton>
   );

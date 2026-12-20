@@ -185,6 +185,8 @@ export interface GenerateMvpVariables {
   leadId?: string;
   /** Replace an existing MVP (REV-31) */
   forceRegenerate?: boolean;
+  /** Redesign a complex site instead of building its standards offer (REV-124) */
+  forceRedesign?: boolean;
   /** Provider/model for this run; the server default applies when absent (REV-32) */
   provider?: LlmProviderId;
   model?: string;
@@ -195,12 +197,14 @@ export const generateMvpRequest = ({
   auditId,
   leadId,
   forceRegenerate,
+  forceRedesign,
   provider,
   model,
 }: GenerateMvpVariables) =>
   apiClient.generateMvp(auditId, {
     ...(leadId ? { leadId } : {}),
     forceRegenerate: forceRegenerate ?? false,
+    ...(forceRedesign ? { forceRedesign: true } : {}),
     ...(provider ? { provider, ...(model ? { model } : {}) } : {}),
   });
 

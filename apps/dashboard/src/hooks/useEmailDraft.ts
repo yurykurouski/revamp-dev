@@ -7,6 +7,11 @@ import {
   renderEmailDraft,
   renderEmailTemplate,
 } from '../utils/emailTemplate.js';
+import {
+  STANDARDS_CHECK_EMAIL_LABEL,
+  hasStandardsOffer,
+  standardsNotMeasured,
+} from '../utils/offer.js';
 
 export interface EmailDraftFields {
   subject: string;
@@ -47,6 +52,51 @@ export function draftSignOff(signerName?: string): string {
 }
 
 /**
+ * The default draft for a lead whose offer is SEO and web-standards fixes (REV-124): the checks its site fails, from the
+ * audit, and the score with and without the fixes when both were read. No demo link, and no word about a redesign or a
+ * prototype, because there is none.
+ */
+export function standardsEmailDraft(lead: ILeadItem, signerName?: string): EmailDraftFields {
+  const standards = lead.offer?.standards;
+  // Nothing was measured: the draft claims nothing about the site's standards
+  if (standardsNotMeasured(standards)) {
+    return {
+      subject: `SEO and web standards for ${lead.businessName}`,
+      preheader: `About the SEO and web standards of ${lead.domain}`,
+      body: `Hello,
+
+We would be glad to help with the SEO and web standards of your website ${lead.domain}: HTTPS, mobile viewport, title and description, headings, favicon, structured data and sharing tags.
+
+We would love to hear from you.
+${draftSignOff(signerName)}`,
+    };
+  }
+  const failed = standards?.failed ?? [];
+  const { scoreBefore, scoreAfter } = standards ?? {};
+  const scores =
+    scoreBefore !== undefined && scoreAfter !== undefined && scoreAfter > scoreBefore
+      ? `Your site scores ${scoreBefore}/100 on these checks; with the fixes we prepared it would score ${scoreAfter}/100.`
+      : scoreBefore !== undefined
+        ? `Your site scores ${scoreBefore}/100 on these checks.`
+        : '';
+  const findings = failed.length
+    ? `The checks it does not pass:\n${failed.map((c) => `- ${STANDARDS_CHECK_EMAIL_LABEL[c]}`).join('\n')}\n\n${scores}`.trim()
+    : `It passes every one of the web-standards checks we ran. ${scores}`.trim();
+  return {
+    subject: `A few SEO and web-standards fixes for ${lead.businessName}`,
+    preheader: `The SEO and web-standards checks of ${lead.domain}`,
+    body: `Hello,
+
+We took a look at the SEO and web standards of your website ${lead.domain}, with an automated check of its basics: HTTPS, mobile viewport, title and description, headings, favicon, structured data and sharing tags.
+
+${findings}
+
+We would love to hear from you, and are glad to make these fixes for you.
+${draftSignOff(signerName)}`,
+  };
+}
+
+/**
  * The default outreach draft; it is copy for the business owner, so it is not tied to the operator's UI
  * language. It describes the prototype neutrally, so it fits a rebuild of the original page and an older
  * template MVP alike, and makes no claim the prototype or the audit does not back (REV-128): measured
@@ -58,6 +108,7 @@ export function defaultEmailDraft(
   audit?: IAuditDetail | null,
   signerName?: string,
 ): EmailDraftFields {
+  if (hasStandardsOffer(lead)) return standardsEmailDraft(lead, signerName);
   return {
     subject: `A prototype of an updated website for ${lead.businessName}`,
     preheader: `We built an interactive prototype of your updated website${lead.city ? ` for ${lead.city}` : ''}`,

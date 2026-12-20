@@ -23,6 +23,7 @@ import { useDraftAutosave } from '../../hooks/useDraftAutosave.js';
 import { EmailDraftEditor } from '../EmailDraftEditor.js';
 import { ContactRightChip } from '../ContactRightChip.js';
 import { OwnerConsentChip } from '../OwnerConsentChip.js';
+import { hasStandardsOffer } from '../../utils/offer.js';
 import { AuditStep, NOT_MEASURED } from './AuditStep.js';
 import { PrototypeStep } from './PrototypeStep.js';
 import { OutboxDialog } from './OutboxDialog.js';
@@ -123,6 +124,9 @@ export const LeadReview: React.FC<LeadReviewProps> = ({
   };
 
   const stepIndex = REVIEW_STEPS.indexOf(step);
+  // A complex site's second step holds the SEO and web-standards offer, not a prototype (REV-124)
+  const stepLabel = (s: ReviewStep) =>
+    s === 'prototype' && hasStandardsOffer(lead) ? t('offer.stepLabel') : t(`review.steps.${s}`);
   const flagCount = mvp?.grounding?.length ?? 0;
 
   return (
@@ -225,7 +229,7 @@ export const LeadReview: React.FC<LeadReviewProps> = ({
                   component="span"
                   sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}
                 >
-                  {t(`review.steps.${s}`)}
+                  {stepLabel(s)}
                   {/* Facts the operator should check before approving (REV-140) */}
                   <Chip
                     label={t('mvpPage.flags.chip', { count: flagCount })}
@@ -235,7 +239,7 @@ export const LeadReview: React.FC<LeadReviewProps> = ({
                   />
                 </Box>
               ) : (
-                t(`review.steps.${s}`)
+                stepLabel(s)
               )
             }
             sx={{

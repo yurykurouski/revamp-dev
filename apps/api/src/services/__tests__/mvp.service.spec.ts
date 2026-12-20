@@ -79,6 +79,27 @@ describe('MvpService.generate', () => {
     });
   });
 
+  it('forwards forceRedesign to the job, and omits it when false or absent (REV-124)', async () => {
+    vi.mocked(findGenerationAudit).mockResolvedValue(found('NEEDS_APPROVAL') as never);
+    await MvpService.generate(scope, {
+      auditId: AUDIT_ID,
+      forceRegenerate: true,
+      forceRedesign: true,
+    });
+    expect(vi.mocked(addAiGenerationJob).mock.calls[0]![0]).toMatchObject({ forceRedesign: true });
+
+    vi.mocked(findGenerationAudit).mockResolvedValue(found('NEEDS_APPROVAL') as never);
+    await MvpService.generate(scope, {
+      auditId: AUDIT_ID,
+      forceRegenerate: true,
+      forceRedesign: false,
+    });
+    expect(vi.mocked(addAiGenerationJob).mock.calls[1]![0]).not.toHaveProperty('forceRedesign');
+    vi.mocked(findGenerationAudit).mockResolvedValue(found('NEEDS_APPROVAL') as never);
+    await MvpService.generate(scope, { auditId: AUDIT_ID, forceRegenerate: true });
+    expect(vi.mocked(addAiGenerationJob).mock.calls[2]![0]).not.toHaveProperty('forceRedesign');
+  });
+
   it('refuses a regeneration of NEEDS_APPROVAL without forceRegenerate', async () => {
     vi.mocked(findGenerationAudit).mockResolvedValue(found('NEEDS_APPROVAL') as never);
 

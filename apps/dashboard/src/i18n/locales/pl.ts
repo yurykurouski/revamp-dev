@@ -966,6 +966,60 @@ export const pl: Translation = {
       UNKNOWN: 'Audyt nie zdołał ocenić złożoności tej strony.',
     },
   },
+  offer: {
+    chip: 'SEO i standardy',
+    chipShort: 'SEO',
+    chipHint:
+      'Zbyt złożona strona na automatyczny redesign: oferta to poprawki SEO i standardów webowych.',
+    nextFromAudit: 'Dalej: SEO i standardy',
+    hint: 'Sprawdź poprawki i powód, dla którego strony nie przebudowano, zanim napiszesz e-mail.',
+    why: 'Powód: {{reasons}}.',
+    stepLabel: 'SEO i standardy',
+    reason: {
+      internal_pages: 'wiele podstron ({{count}})',
+      ecommerce: 'sklep internetowy',
+      login: 'konta klientów',
+      app_shell: 'aplikacja webowa',
+      forced: 'redesign zlecił operator',
+      other: 'złożona strona',
+    },
+    view: {
+      title: 'Oferta SEO i standardów webowych',
+      intro:
+        'Ta strona jest zbyt złożona, by odbudować ją jako jednostronicowy prototyp, więc nie powstał redesign. Oferta to poprawki poniżej, zbudowane na podstawie audytu.',
+      reasonLine: 'Dlaczego bez redesignu: {{reasons}}.',
+      scoreLabel: 'Wynik standardów',
+      scoreFlow: '{{before}}/100 → {{after}}/100',
+      scoreOnly: '{{before}}/100',
+      scoreNote: 'Drugi wynik liczy poprawki, do których jest kod.',
+      notMeasured:
+        'Nie udało się zmierzyć kontroli standardów dla tej strony, więc nie ma z nich czego poprawiać.',
+      confirmTitle: 'Wygenerować redesign tej strony?',
+      confirmBody:
+        'Model zaprojektuje nową stronę dla {{name}}. Używa to modelu i niczego nie zastępuje: oferta standardów zostaje, jeśli się nie uda. E-mail nie jest wysyłany.',
+      confirm: 'Wygeneruj redesign',
+      none: 'Nie znaleziono problemów ze standardami webowymi. Strona przechodzi każdą kontrolę odczytaną przez audyt.',
+      snippetHint: 'Dodaj to do sekcji head strony:',
+      adviceLabel: 'Wskazówka',
+      copy: 'Kopiuj',
+      copied: 'Skopiowano',
+      copyLabel: 'Kopiuj poprawkę: {{check}}',
+      redesign: 'Mimo to wygeneruj redesign',
+      redesignHint:
+        'Prosi model o redesign tej strony. Oferta standardów zostaje, jeśli się nie uda.',
+    },
+    advice: {
+      https: 'Włącz HTTPS. Ustawia się to w hostingu, nie na stronie.',
+      viewport: 'Dodaj znacznik viewport dla urządzeń mobilnych do sekcji head strony.',
+      title: 'Nadaj stronie tytuł.',
+      metaDescription:
+        'Napisz meta description do 160 znaków. Audyt nie znalazł tekstu, z którego można ją zbudować.',
+      singleH1: 'Zostaw na stronie dokładnie jeden nagłówek h1. Jest w treści strony, nie w head.',
+      favicon: 'Dodaj favicon. Audyt nie znalazł adresu logo, z którego można go zbudować.',
+      structuredData: 'Dodaj znaczniki Schema.org z danymi firmy.',
+      openGraph: 'Dodaj znaczniki OpenGraph, by udostępniane linki miały tytuł i opis.',
+    },
+  },
   completeness: {
     title: '📋 Kontrola danych MVP',
     score: 'Wynik {{score}}/100',
@@ -1274,6 +1328,8 @@ export const pl: Translation = {
       matchesInterest: 'Pasuje do Twojego zainteresowania',
       verifiedOwner: 'Zweryfikowane zgłoszenie właściciela',
       verifiedOwnerHint: 'Właściciel potwierdził adres firmy i poprosił o kontakt.',
+      standardsOfferHint:
+        'Kupujący dostaje poprawki SEO i standardów webowych dla tej strony, a nie prototyp redesignu. Redesign można jeszcze wygenerować po zakupie.',
       buy: 'Kup',
       buyLabel: 'Kup lot „{{niche}}” w mieście {{city}}',
       signal: '{{name}}: {{level}}',

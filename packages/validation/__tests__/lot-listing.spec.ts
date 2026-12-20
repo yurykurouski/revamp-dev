@@ -11,6 +11,7 @@ const item = {
   releaseAt: '2026-11-28T10:00:00.000Z',
   signals: [{ signal: 'siteEra', level: 'high' }],
   verifiedOwnerRequest: false,
+  offer: 'redesign',
 };
 
 describe('needLevel', () => {

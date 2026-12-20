@@ -42,6 +42,9 @@ export const mvpOperations: OperationDef[] = [
       'Generates once from `AUDITED`; a lead that already has an MVP needs `forceRegenerate: true`. Generation is',
       'refused while one runs and once outreach is scheduled or sent. The lead moves to `GENERATING` only if it is still',
       'in the status that was checked, so two requests cannot both start.',
+      '',
+      'A lead whose audit classed the site `COMPLEX` gets the code-built SEO and web-standards offer instead of a page',
+      "(REV-124); `forceRedesign: true` (with `forceRegenerate`) asks for the model's redesign anyway.",
     ),
     body: {
       required: true,

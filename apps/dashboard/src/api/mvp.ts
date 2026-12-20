@@ -76,6 +76,8 @@ export const mvpApi = {
     auditId: string,
     options: {
       forceRegenerate?: boolean;
+      /** Redesign a complex site instead of building its standards offer (REV-124) */
+      forceRedesign?: boolean;
       provider?: LlmProviderId;
       model?: string;
       leadId?: string;
@@ -87,6 +89,7 @@ export const mvpApi = {
       // Names the lead, so an audit another studio's lead ran is built for this one (REV-208)
       leadId: options.leadId,
       forceRegenerate: options.forceRegenerate ?? false,
+      ...(options.forceRedesign ? { forceRedesign: true } : {}),
       provider: options.provider,
       model: options.model,
       operatorLocale: operatorLocale(),

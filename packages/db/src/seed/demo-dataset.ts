@@ -266,6 +266,8 @@ interface LeadSpec {
   phone: string;
   /** Days before `now` the lead was added */
   age: number;
+  /** REV-124: a complex site, which got the standards offer instead of an MVP and a campaign */
+  complex?: boolean;
 }
 
 const LEADS: LeadSpec[] = [
@@ -378,6 +380,18 @@ const LEADS: LeadSpec[] = [
     phone: '+375 17 000 0010',
     age: 14,
   },
+  {
+    key: 'multi',
+    name: 'Demo Multi-service Clinic',
+    niche: 'medical',
+    city: 'Gdynia',
+    country: 'PL',
+    status: 'NEEDS_APPROVAL',
+    email: 'info@multi-clinic.test',
+    phone: '+48 58 000 0011',
+    age: 5,
+    complex: true,
+  },
 ];
 
 /** Statuses whose lead has a generated MVP and an email campaign */
@@ -445,6 +459,44 @@ const MVP_CHECKS: Required<IStandardsChecks> = {
   singleH1: true,
   openGraph: true,
 };
+
+/**
+ * REV-124: the standards offer of the complex demo lead, written by hand to the shape `buildStandardsOffer` makes from
+ * `ORIGINAL_CHECKS` (the db package cannot import the worker): the failed checks, a snippet for each that has a source
+ */
+const COMPLEX_OFFER = (decidedAt: Date) => ({
+  kind: 'standards',
+  reasons: ['complexity:internal_pages:32'],
+  decidedAt,
+  standards: {
+    checks: ORIGINAL_CHECKS,
+    failed: ['viewport', 'metaDescription', 'singleH1', 'structuredData', 'openGraph'],
+    fixes: [
+      {
+        check: 'viewport',
+        snippet: '<meta name="viewport" content="width=device-width, initial-scale=1">',
+      },
+      {
+        check: 'metaDescription',
+        snippet:
+          '<meta name="description" content="Demo Multi-service Clinic serves customers in Gdynia. This text is demo seed data.">',
+      },
+      { check: 'singleH1' },
+      {
+        check: 'structuredData',
+        snippet:
+          '<script type="application/ld+json">{"@context":"https://schema.org","@type":"LocalBusiness","name":"Demo Multi-service Clinic","telephone":"+48 58 000 0011","email":"info@multi-clinic.test"}</script>',
+      },
+      {
+        check: 'openGraph',
+        snippet:
+          '<meta property="og:type" content="website">\n  <meta property="og:title" content="Demo Multi-service Clinic">',
+      },
+    ],
+    scoreBefore: 40,
+    scoreAfter: 90,
+  },
+});
 
 function critique(name: string) {
   return {
@@ -595,7 +647,7 @@ export function buildDemoDataset(
       .replace(/\s+/g, '-')}.test`;
     // REV-298: the lead awaiting approval is Polish; its owner consented through the public check, so the country rule
     // that needs consent is met and the showcase keeps one approvable lead
-    const consented = spec.status === 'NEEDS_APPROVAL';
+    const consented = spec.status === 'NEEDS_APPROVAL' && !spec.complex;
     const ownerRequestId = demoId('ownerRequest', 1);
     const consentAt = at(6 * HOUR);
     const added = at(spec.age * DAY + HOUR);
@@ -682,7 +734,14 @@ export function buildDemoDataset(
       status: spec.status,
       tags: [DEMO_SEED_TAG],
       ...(auditDone
-        ? { totalScore: scores.total, siteComplexity: 'ONE_PAGE_BROCHURE', onePageBrochure: true }
+        ? spec.complex
+          ? {
+              totalScore: scores.total,
+              siteComplexity: 'COMPLEX',
+              onePageBrochure: false,
+              offer: COMPLEX_OFFER(audited),
+            }
+          : { totalScore: scores.total, siteComplexity: 'ONE_PAGE_BROCHURE', onePageBrochure: true }
         : {}),
       ...(spec.status === 'AUDIT_FAILED'
         ? { auditError: 'The site did not load within 30 seconds (demo data).' }
@@ -751,6 +810,9 @@ export function buildDemoDataset(
         scores,
         ...(degraded ? {} : { webVitals: { lcp: 3200 + n * 100, cls: 0.18 } }),
         standardsChecks: ORIGINAL_CHECKS,
+        ...(spec.complex
+          ? { siteComplexity: { class: 'COMPLEX', reasons: ['internal_pages:32'] } }
+          : {}),
         a11ySummary: {
           violationsCount: 6,
           contrastIssuesCount: 3,
@@ -802,7 +864,8 @@ export function buildDemoDataset(
     }
     ds.leads.push(lead);
     ds.audits.push(audit);
-    if (!isOutreach) return;
+    // A complex site's lead waits for review with its standards offer, and has no MVP or campaign (REV-124)
+    if (!isOutreach || spec.complex) return;
 
     // Outreach leads: a model-designed MVP (REV-140) and a campaign
     const mvpId = demoId('mvp', n);

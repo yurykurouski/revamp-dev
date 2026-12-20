@@ -208,6 +208,24 @@ describe('DeployWorker publishes the model-designed page (REV-138)', () => {
     });
   });
 
+  describe('the offer of the job (REV-124)', () => {
+    const OFFER = { kind: 'redesign', reasons: ['forced'], decidedAt: '2026-12-20T10:00:00.000Z' };
+
+    it("writes the job's offer with NEEDS_APPROVAL", async () => {
+      await capturedProcessor!(job({ offer: OFFER }));
+      const update = vi.mocked(Lead.findOneAndUpdate).mock.calls.at(-1)![1] as Record<string, any>;
+      expect(update.$set.status).toBe('NEEDS_APPROVAL');
+      expect(update.$set.offer).toMatchObject({ kind: 'redesign', reasons: ['forced'] });
+      expect(update.$set.offer.decidedAt).toBeInstanceOf(Date);
+    });
+
+    it('writes no offer when the job has none', async () => {
+      await capturedProcessor!(job());
+      const update = vi.mocked(Lead.findOneAndUpdate).mock.calls.at(-1)![1] as Record<string, any>;
+      expect(update.$set).not.toHaveProperty('offer');
+    });
+  });
+
   it('moves only a GENERATING lead to review after publishing (REV-203)', async () => {
     await capturedProcessor!(job());
     const filter = vi.mocked(Lead.findOneAndUpdate).mock.calls.at(-1)![0] as Record<

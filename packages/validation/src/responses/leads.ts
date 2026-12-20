@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ObjectIdWireSchema, idAlias, dateTime, uri, email, integer } from './common.js';
 import { NicheEnumSchema } from '../niche.js';
-import { LEAD_STATUSES } from '@revamp/shared-types';
+import { LEAD_STATUSES, OFFER_KINDS, STANDARDS_CHECKS } from '@revamp/shared-types';
 import { MvpCompletenessSummaryWireSchema } from './mvp.js';
 
 export const LeadStatusWireSchema = z
@@ -11,6 +11,46 @@ export const LeadStatusWireSchema = z
   );
 
 export const NicheWireSchema = NicheEnumSchema;
+
+const StandardsOfferWireSchema = z.object({
+  checks: z
+    .object({
+      https: z.boolean().optional(),
+      viewport: z.boolean().optional(),
+      title: z.boolean().optional(),
+      metaDescription: z.boolean().optional(),
+      singleH1: z.boolean().optional(),
+      favicon: z.boolean().optional(),
+      structuredData: z.boolean().optional(),
+      openGraph: z.boolean().optional(),
+    })
+    .describe("The audit's standards checks, as read; a check an old audit lacks is absent"),
+  failed: z.array(z.enum(STANDARDS_CHECKS)),
+  fixes: z.array(
+    z.object({
+      check: z.enum(STANDARDS_CHECKS),
+      snippet: z
+        .string()
+        .describe('`<head>` markup built by code from verified data; absent means advice only')
+        .optional(),
+    }),
+  ),
+  scoreBefore: z.number().optional(),
+  scoreAfter: z.number().optional(),
+});
+
+export const LeadOfferWireSchema = z
+  .object({
+    kind: z.enum(OFFER_KINDS),
+    reasons: z
+      .array(z.string())
+      .describe('`complexity:<reason>` for the standards offer, `forced` for a forced redesign'),
+    decidedAt: dateTime(),
+    standards: StandardsOfferWireSchema.optional(),
+  })
+  .describe(
+    '`ILeadOffer` in `@revamp/shared-types` (REV-124): a complex site gets the code-built SEO and web-standards offer instead of an automatic redesign MVP',
+  );
 
 export const LeadWireSchema = z
   .object({
@@ -102,6 +142,7 @@ export const LeadWireSchema = z
       .enum(['ONE_PAGE_BROCHURE', 'SMALL_MULTI_PAGE', 'COMPLEX', 'UNKNOWN'])
       .optional(),
     onePageBrochure: z.boolean().optional(),
+    offer: LeadOfferWireSchema.optional(),
     createdAt: dateTime(),
     updatedAt: dateTime(),
   })

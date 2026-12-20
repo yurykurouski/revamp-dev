@@ -4,7 +4,7 @@ import mongoose, { Types } from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Business, Lot, Membership, createOrganizationWithOwner } from '@revamp/db';
+import { Audit, Business, Lot, Membership, createOrganizationWithOwner } from '@revamp/db';
 import { MaskedLotSchema, needLevel } from '@revamp/validation';
 import { errorHandler } from '../../middlewares/errorHandler.js';
 import { requireAuth, requireWriter } from '../../middlewares/requireAuth.js';
@@ -126,6 +126,7 @@ describe('GET /lots masking (REV-233)', () => {
         'currency',
         'id',
         'niche',
+        'offer',
         'priceCents',
         'releaseAt',
         'signals',
@@ -282,6 +283,7 @@ describe('GET /lots current price (REV-242)', () => {
         'currency',
         'id',
         'niche',
+        'offer',
         'priceCents',
         'releaseAt',
         'signals',
@@ -333,6 +335,7 @@ describe('inbound lots in the listing (REV-257)', () => {
       'currency',
       'id',
       'niche',
+      'offer',
       'priceCents',
       'releaseAt',
       'signals',
@@ -341,6 +344,27 @@ describe('inbound lots in the listing (REV-257)', () => {
     expect([item.verifiedOwnerRequest, item.priceCents]).toEqual([true, 14900]);
     expect(JSON.stringify(res.body)).not.toContain('origin');
     expect(JSON.stringify(res.body)).not.toContain('ownerRequestId');
+  });
+
+  it('maps a COMPLEX audit to offer standards, others to redesign, and never lists the class (REV-124)', async () => {
+    const complex = new Types.ObjectId();
+    const brochure = new Types.ObjectId();
+    await Audit.collection.insertMany([
+      { _id: complex, siteComplexity: { class: 'COMPLEX', reasons: ['internal_pages:32'] } },
+      { _id: brochure, siteComplexity: { class: 'ONE_PAGE_BROCHURE', reasons: [] } },
+    ]);
+    await lots(1, { auditId: complex });
+    await lots(1, { auditId: brochure });
+    await lots(1);
+    const res = await get(await serve(), studioA);
+    expect(res.status).toBe(200);
+    const items = res.body.data.items as Record<string, unknown>[];
+    expect(items.map((i) => i['offer']).sort()).toEqual(['redesign', 'redesign', 'standards']);
+    for (const item of items) expect(MaskedLotSchema.safeParse(item).success).toBe(true);
+    const body = JSON.stringify(res.body);
+    expect(body).not.toContain('complexityClass');
+    expect(body).not.toContain('COMPLEX');
+    expect(body).not.toContain('internal_pages');
   });
 
   it('platform items say verifiedOwnerRequest false', async () => {

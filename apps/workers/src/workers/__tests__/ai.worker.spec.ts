@@ -169,6 +169,7 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
       auditId: 'audit-456',
       forceRegenerate: true,
       previousStatus: 'NEEDS_APPROVAL',
+      offer: { kind: 'redesign', reasons: [], decidedAt: expect.any(Date) },
       page: {
         id: expect.stringMatching(/^[0-9a-f-]{36}$/),
         html: PAGE,
@@ -325,6 +326,119 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
       expect(vi.mocked(addDeployJob).mock.calls[0]![0].page.changes).toEqual(changes);
       await capturedProcessor!(job());
       expect(vi.mocked(addDeployJob).mock.calls[1]![0].page).not.toHaveProperty('changes');
+    });
+  });
+
+  describe('complex sites get the standards offer (REV-124)', () => {
+    const FAILING = {
+      https: true,
+      viewport: false,
+      title: true,
+      metaDescription: false,
+      singleH1: true,
+      favicon: true,
+      structuredData: false,
+      openGraph: false,
+    };
+    const complexAudit = {
+      ...audit,
+      standardsChecks: FAILING,
+      siteComplexity: { class: 'COMPLEX', reasons: ['internal_pages:32'] },
+    };
+    const withAudit = (over: Record<string, unknown>) =>
+      vi.mocked(findGenerationAudit).mockResolvedValue({ ...audit, ...over } as any);
+    const withLead = (extra: Record<string, unknown>) =>
+      vi
+        .mocked(Lead.findById)
+        .mockReturnValue({ exec: vi.fn().mockResolvedValue({ ...lead, ...extra }) } as any);
+
+    it('gives a COMPLEX lead a standards offer and no MVP', async () => {
+      withAudit(complexAudit);
+      const result = await capturedProcessor!(job());
+
+      expect(generate).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(addDeployJob).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ success: true, offer: 'standards' });
+      const [filter, update] = vi.mocked(Lead.findOneAndUpdate).mock.calls[1]! as [any, any];
+      expect(filter).toMatchObject({ _id: 'lead-123', status: 'GENERATING' });
+      expect(filter.tenantId).toBeDefined();
+      expect(update.$set.status).toBe('NEEDS_APPROVAL');
+      expect(update.$set.offer).toMatchObject({
+        kind: 'standards',
+        reasons: ['complexity:internal_pages:32'],
+        standards: {
+          failed: ['viewport', 'metaDescription', 'structuredData', 'openGraph'],
+          scoreBefore: 50,
+        },
+      });
+      expect(update.$unset).toEqual({ generationError: '', generationFailure: '' });
+    });
+
+    it.each(['ONE_PAGE_BROCHURE', 'UNKNOWN'] as const)(
+      'still sends %s to the generator, with a redesign offer on the deploy job',
+      async (cls) => {
+        withAudit({ siteComplexity: { class: cls, reasons: [] } });
+        await capturedProcessor!(job());
+        expect(generate).toHaveBeenCalled();
+        expect(vi.mocked(addDeployJob).mock.calls[0]![0].offer).toMatchObject({
+          kind: 'redesign',
+          reasons: [],
+        });
+      },
+    );
+
+    it('keeps the redesign for an audit with no complexity', async () => {
+      await capturedProcessor!(job());
+      expect(generate).toHaveBeenCalled();
+      expect(vi.mocked(addDeployJob).mock.calls[0]![0].offer).toMatchObject({ kind: 'redesign' });
+    });
+
+    it('generates a redesign of a COMPLEX site when forceRedesign is set', async () => {
+      withAudit(complexAudit);
+      await capturedProcessor!(job({ forceRegenerate: true, forceRedesign: true }));
+      expect(generate).toHaveBeenCalled();
+      expect(vi.mocked(addDeployJob).mock.calls[0]![0].offer).toMatchObject({
+        kind: 'redesign',
+        reasons: ['forced'],
+      });
+    });
+
+    it('keeps the redesign on a regenerate of a legacy MVP', async () => {
+      withAudit(complexAudit);
+      await capturedProcessor!(job({ forceRegenerate: true }));
+      expect(generate).toHaveBeenCalled();
+      expect(vi.mocked(addDeployJob).mock.calls[0]![0].offer).toMatchObject({
+        kind: 'redesign',
+        reasons: [],
+      });
+    });
+
+    it('decides a standards lead again from the audit: a plain regenerate stays standards', async () => {
+      withAudit(complexAudit);
+      withLead({ offer: { kind: 'standards', reasons: [], decidedAt: new Date() } });
+      const result = await capturedProcessor!(job({ forceRegenerate: true }));
+      expect(result).toMatchObject({ offer: 'standards' });
+      expect(generate).not.toHaveBeenCalled();
+      expect(addDeployJob).not.toHaveBeenCalled();
+    });
+
+    it('keeps the redesign of a lead whose offer is a redesign', async () => {
+      withAudit(complexAudit);
+      withLead({ offer: { kind: 'redesign', reasons: ['forced'], decidedAt: new Date() } });
+      await capturedProcessor!(job());
+      expect(generate).toHaveBeenCalled();
+    });
+
+    it('does not write a lead that left GENERATING', async () => {
+      withAudit(complexAudit);
+      vi.mocked(Lead.findOneAndUpdate)
+        .mockReturnValueOnce({ exec: vi.fn().mockResolvedValue(lead) } as any)
+        .mockReturnValueOnce({ exec: vi.fn().mockResolvedValue(null) } as any);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await expect(capturedProcessor!(job())).resolves.toMatchObject({ success: true });
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
     });
   });
 });

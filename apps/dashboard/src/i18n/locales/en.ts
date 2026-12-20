@@ -967,6 +967,59 @@ export const en = {
       UNKNOWN: 'The audit could not estimate how complex this site is.',
     },
   },
+  offer: {
+    chip: 'SEO & standards',
+    chipShort: 'SEO',
+    chipHint: 'Too complex for an automatic redesign: the offer is SEO and web-standards fixes.',
+    nextFromAudit: 'Next: SEO & standards',
+    hint: 'Check the fixes and why the site was not redesigned before you write the email.',
+    why: 'Reason: {{reasons}}.',
+    stepLabel: 'SEO & standards',
+    reason: {
+      internal_pages: 'many internal pages ({{count}})',
+      ecommerce: 'an online shop',
+      login: 'customer accounts',
+      app_shell: 'a web app',
+      forced: 'the operator asked for a redesign',
+      other: 'a complex site',
+    },
+    view: {
+      title: 'SEO & web-standards offer',
+      intro:
+        'This site is too complex to rebuild as a one-page prototype, so no redesign was made. The offer is the fixes below, built from the audit.',
+      reasonLine: 'Why no redesign: {{reasons}}.',
+      scoreLabel: 'Standards score',
+      scoreFlow: '{{before}}/100 → {{after}}/100',
+      scoreOnly: '{{before}}/100',
+      scoreNote: 'The second score counts the fixes that come with code.',
+      notMeasured:
+        'The standards checks could not be measured for this site, so there is nothing to fix from them.',
+      confirmTitle: 'Generate a redesign of this site?',
+      confirmBody:
+        'The model will design a new page for {{name}}. This uses the model and replaces nothing: the standards offer stays if it fails. No email is sent.',
+      confirm: 'Generate redesign',
+      none: 'No web-standards issues were found. The site passes every check the audit read.',
+      snippetHint: 'Add this to the head of the page:',
+      adviceLabel: 'Advice',
+      copy: 'Copy',
+      copied: 'Copied',
+      copyLabel: 'Copy the fix for: {{check}}',
+      redesign: 'Generate redesign anyway',
+      redesignHint:
+        'Asks the model for a redesign of this site. The standards offer stays if it fails.',
+    },
+    advice: {
+      https: 'Serve the site over HTTPS. This is set by the hosting, not by the page.',
+      viewport: 'Add a mobile viewport tag to the head of the page.',
+      title: 'Give the page a title.',
+      metaDescription:
+        'Write a meta description of up to 160 characters. The audit found no text to build one from.',
+      singleH1: 'Give the page exactly one h1 heading. It belongs in the page body, not the head.',
+      favicon: 'Add a favicon. The audit found no logo address to build one from.',
+      structuredData: 'Add Schema.org markup with the details of the business.',
+      openGraph: 'Add OpenGraph tags, so shared links show a title and text.',
+    },
+  },
   completeness: {
     title: '📋 MVP data check',
     score: 'Score {{score}}/100',
@@ -1274,6 +1327,8 @@ export const en = {
       verifiedOwner: 'Verified owner request',
       verifiedOwnerHint:
         'The owner confirmed an address of the business and asked to be contacted.',
+      standardsOfferHint:
+        'The buyer gets SEO and web-standards fixes for this site, not a redesign prototype. A redesign can still be generated after the purchase.',
       buy: 'Buy',
       buyLabel: 'Buy the {{niche}} lot in {{city}}',
       signal: '{{name}}: {{level}}',

@@ -6,6 +6,7 @@ import { ScanStatusSchema } from './scans.js';
 import {
   LEAD_OUTREACH_ERROR_CODES,
   NEED_LEVELS,
+  OFFER_KINDS,
   DISCOVERY_MAX_EXCLUDED_DOMAINS,
   DiscoveryCandidateStatus,
   LLM_PROVIDER_IDS,
@@ -34,6 +35,7 @@ import {
 } from '@revamp/shared-types';
 
 export * from './lead-status.js';
+export * from './offer.js';
 export * from './inbound-price.js';
 export * from './lot-price.js';
 export * from './lot-status.js';
@@ -483,6 +485,8 @@ export const MaskedLotSchema = z
       .array(z.object({ signal: z.enum(LOT_PRICE_SIGNALS), level: z.enum(NEED_LEVELS) }).strict())
       .max(LOT_PRICE_SIGNALS.length),
     verifiedOwnerRequest: z.boolean(),
+    // REV-124: what the buyer gets, derived from the lot's audit by `offerKindFor`
+    offer: z.enum(OFFER_KINDS),
   })
   .strict();
 
@@ -667,6 +671,13 @@ export const GenerateMvpSchema = z
     // say whose lead to generate; an older client without it only gets an audit one lead reads
     leadId: z.string().min(1).optional(),
     forceRegenerate: z.boolean().optional().default(false),
+    // REV-124: redesign a complex site instead of building its standards offer
+    forceRedesign: z
+      .boolean()
+      .describe(
+        'REV-124: build the redesign of a site the audit classed `COMPLEX`, which otherwise gets the SEO and web-standards offer',
+      )
+      .optional(),
     provider: LlmProviderSchema.optional(),
     model: z.string().trim().min(1).max(100).optional(),
     operatorLocale: OperatorLocaleSchema.optional(),
