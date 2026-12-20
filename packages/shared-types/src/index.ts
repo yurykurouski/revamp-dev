@@ -324,7 +324,8 @@ export interface IMvpStandards {
  * report is absent and `error` says why; no other timing stands in for it.
  */
 export interface IMvpPerformance {
-  webVitals: IWebVitals;
+  /** Absent when the page reported no value (see `error`) */
+  webVitals?: IWebVitals;
   /** The performance score from LCP and CLS, as the audit scores the original; absent without an LCP */
   score?: number;
   /** The host the page was loaded from */

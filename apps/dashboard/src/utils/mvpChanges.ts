@@ -66,7 +66,7 @@ export function summarizeMvpChanges(
 
   const measured = mvp.performance;
   if (measured) {
-    const { lcp, cls } = measured.webVitals;
+    const { lcp, cls } = measured.webVitals ?? {};
     summary.performance = {
       host: measured.host,
       measuredAt: String(measured.measuredAt),
