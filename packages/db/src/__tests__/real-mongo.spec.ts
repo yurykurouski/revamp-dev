@@ -4252,6 +4252,22 @@ describe('real MongoDB (mongodb-memory-server)', () => {
       await Lot.deleteMany({});
     });
 
+    it("returns the audit's complexity class, and none for an audit without one (REV-124)", async () => {
+      const complex = new Types.ObjectId();
+      const plain = new Types.ObjectId();
+      await Audit.collection.insertMany([
+        { _id: complex, siteComplexity: { class: 'COMPLEX', reasons: ['internal_pages:32'] } },
+        { _id: plain },
+      ]);
+      await mk({ auditId: complex });
+      await mk({ auditId: plain });
+      await mk({ auditId: new Types.ObjectId() });
+      const { items } = await list({ minGroup: 1 });
+      expect(items.filter((i) => i.complexityClass === 'COMPLEX')).toHaveLength(1);
+      expect(items.filter((i) => i.complexityClass === undefined)).toHaveLength(2);
+      await Audit.collection.deleteMany({});
+    });
+
     it('lists a group of exactly k and withholds k-1', async () => {
       await many(3);
       await many(2, { niche: 'auto', city: 'Kaunas', band: 'A' });

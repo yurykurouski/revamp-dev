@@ -6,6 +6,7 @@ import type {
   LotStatus,
   LotWithdrawReason,
   NicheType,
+  SiteComplexityClass,
 } from '@revamp/shared-types';
 import { Audit, type IAuditDocument } from './models/Audit.model.js';
 import { Business, type IBusinessDocument } from './models/Business.model.js';
@@ -323,6 +324,8 @@ export interface MaskedLotRow {
   origin: LotOrigin;
   /** REV-257: an inbound lot: the owner asked to be contacted. Identifies no business */
   verifiedOwnerRequest: boolean;
+  /** REV-124: the class of the lot's audit, for the API's offer kind only; the API drops it before the studio sees the item */
+  complexityClass?: SiteComplexityClass;
 }
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -363,9 +366,20 @@ export async function listMaskedLots(
         items: [
           { $skip: (input.page - 1) * input.limit },
           { $limit: input.limit },
+          // REV-124: only the class of the lot's audit, looked up for the page of items alone
+          {
+            $lookup: {
+              from: Audit.collection.name,
+              localField: 'auditId',
+              foreignField: '_id',
+              pipeline: [{ $project: { _id: 0, 'siteComplexity.class': 1 } }],
+              as: 'audit',
+            },
+          },
           {
             $project: {
               _id: 0,
+              complexityClass: { $arrayElemAt: ['$audit.siteComplexity.class', 0] },
               id: { $toString: '$_id' },
               niche: 1,
               city: 1,

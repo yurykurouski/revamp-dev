@@ -672,7 +672,12 @@ export const GenerateMvpSchema = z
     leadId: z.string().min(1).optional(),
     forceRegenerate: z.boolean().optional().default(false),
     // REV-124: redesign a complex site instead of building its standards offer
-    forceRedesign: z.boolean().optional(),
+    forceRedesign: z
+      .boolean()
+      .describe(
+        'REV-124: build the redesign of a site the audit classed `COMPLEX`, which otherwise gets the SEO and web-standards offer',
+      )
+      .optional(),
     provider: LlmProviderSchema.optional(),
     model: z.string().trim().min(1).max(100).optional(),
     operatorLocale: OperatorLocaleSchema.optional(),

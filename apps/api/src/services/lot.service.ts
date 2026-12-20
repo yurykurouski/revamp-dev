@@ -8,6 +8,7 @@ import {
   nextReleaseTimes,
   lotStatusesInto,
   MaskedLotSchema,
+  offerKindFor,
   needLevel,
   type LotListingQuery,
   normalizeDomain,
@@ -328,9 +329,13 @@ export function currentPriceOfLot(
   });
 }
 
-/** Spreads the row so that any field the projection adds reaches the strict schema, which refuses it; `origin` is the one field dropped (it only decides the price) */
-const toMaskedCandidate = ({ origin, ...row }: MaskedLotRow, now: Date) => ({
+/**
+ * Spreads the row so that any field the projection adds reaches the strict schema, which refuses it; `origin` (it only
+ * decides the price) and `complexityClass` (it only decides the offer kind, REV-124) are the fields dropped
+ */
+const toMaskedCandidate = ({ origin, complexityClass, ...row }: MaskedLotRow, now: Date) => ({
   ...row,
+  offer: offerKindFor(complexityClass),
   priceCents: currentPriceOfLot({ ...row, origin }, now),
   releaseAt: truncateToMinute(row.releaseAt),
   signals: row.signals.map((s) => ({ signal: s.signal, level: needLevel(s.need) })),

@@ -3,6 +3,7 @@ import { formatFromHeader, renderOwnerConsentText } from '@revamp/shared-types';
 import {
   DesignCritiqueOutputSchema,
   evaluateEmailMarketing,
+  LeadOfferSchema,
   MvpPageVersionSchema,
   MvpStandardsSchema,
   MvpThemeSchema,
@@ -299,6 +300,7 @@ describe('buildDemoDataset (REV-199)', () => {
       Kaunas: 'LT',
       Riga: 'LV',
       Minsk: 'BY',
+      Gdynia: 'PL',
     });
   });
 
@@ -367,5 +369,25 @@ describe('demo studio sender and simulated outbox (REV-221)', () => {
 
   it('mentions no revampdemo.com address anywhere', () => {
     expect(JSON.stringify(ds)).not.toContain('revampdemo.com');
+  });
+
+  it('has one complex site with a standards offer and no MVP or campaign (REV-124)', () => {
+    const complex = ds.leads.filter((l) => l.siteComplexity === 'COMPLEX');
+    expect(complex).toHaveLength(1);
+    const lead = complex[0]!;
+    expect(lead.status).toBe('NEEDS_APPROVAL');
+    expect(lead.onePageBrochure).toBe(false);
+    const offer = LeadOfferSchema.parse(lead.offer);
+    expect(offer.kind).toBe('standards');
+    expect(offer.reasons.every((r) => r.startsWith('complexity:'))).toBe(true);
+    expect(offer.standards?.failed.length).toBeGreaterThan(0);
+    expect(offer.standards?.fixes.length).toBe(offer.standards?.failed.length);
+    const audit = ds.audits.find((a) => String(a.leadId) === String(lead._id))!;
+    expect(audit.siteComplexity).toMatchObject({ class: 'COMPLEX' });
+    expect(ds.mvpProjects.some((m) => String(m.leadId) === String(lead._id))).toBe(false);
+    expect(ds.emailCampaigns.some((c) => String(c.leadId) === String(lead._id))).toBe(false);
+    // Only this lead carries an offer
+    expect(ds.leads.filter((l) => l.offer)).toHaveLength(1);
+    expect(lead.tags).toContain('demo-seed');
   });
 });
