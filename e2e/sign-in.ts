@@ -11,6 +11,9 @@ export const DEMO_VIEWER = 'demo-viewer@revamp-demo.test';
 /** The seeded lead of status NEEDS_APPROVAL */
 export const NEEDS_APPROVAL_LEAD = 'Demo Fitness Club';
 
+/** The seeded complex site: it waits for review with the SEO and web-standards offer, not a prototype (REV-124) */
+export const COMPLEX_LEAD = 'Demo Multi-service Clinic';
+
 /** Collects uncaught exceptions of the page; a spec asserts that the list is empty at its end */
 export function trackPageErrors(page: Page): string[] {
   const errors: string[] = [];

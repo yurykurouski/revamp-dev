@@ -25,6 +25,7 @@ import { ShortcutTitle } from '../KeyCaps.js';
 import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { formatDate } from '../../i18n/languages.js';
 import { DATE_FORMAT } from '../../utils/contactRight.js';
+import { hasStandardsOffer } from '../../utils/offer.js';
 import { REVIEW_STEPS } from './steps.js';
 import { ReviewActionDialogs } from './ReviewActionDialogs.js';
 
@@ -223,7 +224,11 @@ export const ReviewActionBar: React.FC<ReviewActionBarProps> = ({
               color: 'text.secondary',
             }}
           >
-            {step === 'email' ? t('inspector.hitlNotice') : t(`review.hints.${step}`)}
+            {step === 'email'
+              ? t('inspector.hitlNotice')
+              : step === 'prototype' && hasStandardsOffer(lead)
+                ? t('offer.hint')
+                : t(`review.hints.${step}`)}
           </Typography>
           {isEmailStep && canApprove && (
             <Chip
@@ -312,7 +317,9 @@ export const ReviewActionBar: React.FC<ReviewActionBarProps> = ({
               onClick={onNext}
               sx={{ px: 2 }}
             >
-              {t(`review.next.${step}`)}
+              {step === 'audit' && hasStandardsOffer(lead)
+                ? t('offer.nextFromAudit')
+                : t(`review.next.${step}`)}
             </Button>
           )}
         </Box>

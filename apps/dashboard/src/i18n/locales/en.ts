@@ -971,6 +971,8 @@ export const en = {
     chip: 'SEO & standards',
     chipShort: 'SEO',
     chipHint: 'Too complex for an automatic redesign: the offer is SEO and web-standards fixes.',
+    nextFromAudit: 'Next: SEO & standards',
+    hint: 'Check the fixes and why the site was not redesigned before you write the email.',
     why: 'Reason: {{reasons}}.',
     stepLabel: 'SEO & standards',
     reason: {

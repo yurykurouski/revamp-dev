@@ -146,7 +146,9 @@ describe('buildStandardsOffer (REV-124)', () => {
   });
 
   it('old audit: a check the audit lacks is neither failed nor fixed, and no score is given', () => {
-    const { metaDescription: _m, singleH1: _s, ...old } = ALL_FAIL;
+    const old: Partial<IStandardsChecks> = { ...ALL_FAIL };
+    delete old.metaDescription;
+    delete old.singleH1;
     const offer = buildStandardsOffer(lead(), audit({ standardsChecks: old }));
     expect(offer.failed).not.toContain('metaDescription');
     expect(offer.failed).not.toContain('singleH1');

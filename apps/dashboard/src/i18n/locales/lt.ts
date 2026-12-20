@@ -971,6 +971,8 @@ export const lt: Translation = {
     chipShort: 'SEO',
     chipHint:
       'Svetainė per sudėtinga automatiniam dizaino atnaujinimui: siūlomi SEO ir žiniatinklio standartų pataisymai.',
+    nextFromAudit: 'Toliau: SEO ir standartai',
+    hint: 'Patikrinkite pataisymus ir kodėl svetainės dizainas nebuvo atnaujintas, prieš rašydami laišką.',
     why: 'Priežastis: {{reasons}}.',
     stepLabel: 'SEO ir standartai',
     reason: {

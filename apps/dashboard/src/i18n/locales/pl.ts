@@ -971,6 +971,8 @@ export const pl: Translation = {
     chipShort: 'SEO',
     chipHint:
       'Zbyt złożona strona na automatyczny redesign: oferta to poprawki SEO i standardów webowych.',
+    nextFromAudit: 'Dalej: SEO i standardy',
+    hint: 'Sprawdź poprawki i powód, dla którego strony nie przebudowano, zanim napiszesz e-mail.',
     why: 'Powód: {{reasons}}.',
     stepLabel: 'SEO i standardy',
     reason: {

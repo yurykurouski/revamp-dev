@@ -32,6 +32,8 @@ import { showFactInPreview } from '../../utils/previewFrame.js';
 import { MvpGroundingFlags } from './MvpGroundingFlags.js';
 import { MvpDesignTools, useMvpDesignTools } from './MvpDesignTools.js';
 import { leadPreviewPath } from '../../routes/paths.js';
+import { hasStandardsOffer } from '../../utils/offer.js';
+import { StandardsOfferView } from './StandardsOfferView.js';
 
 type PreviewBreakpoint = 'mobile' | 'tablet' | 'desktop';
 
@@ -77,7 +79,16 @@ interface PrototypeStepProps {
  * The toolbar and preview fill the card's height and the summary is scrolled into view below them (REV-96),
  * so a long summary never shrinks the preview.
  */
-export const PrototypeStep: React.FC<PrototypeStepProps> = ({
+export const PrototypeStep: React.FC<PrototypeStepProps> = (props) =>
+  // A complex site is offered SEO and web-standards fixes, not a page (REV-124). A separate component, so the preview's
+  // hooks run only for a redesign
+  hasStandardsOffer(props.lead) ? (
+    <StandardsOfferView lead={props.lead} />
+  ) : (
+    <RedesignPrototypeStep {...props} />
+  );
+
+const RedesignPrototypeStep: React.FC<PrototypeStepProps> = ({
   lead,
   audit,
   mvp,
