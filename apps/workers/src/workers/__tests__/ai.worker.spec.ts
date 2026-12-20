@@ -414,6 +414,15 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
       });
     });
 
+    it('decides a standards lead again from the audit: a plain regenerate stays standards', async () => {
+      withAudit(complexAudit);
+      withLead({ offer: { kind: 'standards', reasons: [], decidedAt: new Date() } });
+      const result = await capturedProcessor!(job({ forceRegenerate: true }));
+      expect(result).toMatchObject({ offer: 'standards' });
+      expect(generate).not.toHaveBeenCalled();
+      expect(addDeployJob).not.toHaveBeenCalled();
+    });
+
     it('keeps the redesign of a lead whose offer is a redesign', async () => {
       withAudit(complexAudit);
       withLead({ offer: { kind: 'redesign', reasons: ['forced'], decidedAt: new Date() } });

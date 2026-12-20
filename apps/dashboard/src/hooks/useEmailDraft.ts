@@ -7,7 +7,11 @@ import {
   renderEmailDraft,
   renderEmailTemplate,
 } from '../utils/emailTemplate.js';
-import { STANDARDS_CHECK_EMAIL_LABEL, hasStandardsOffer } from '../utils/offer.js';
+import {
+  STANDARDS_CHECK_EMAIL_LABEL,
+  hasStandardsOffer,
+  standardsNotMeasured,
+} from '../utils/offer.js';
 
 export interface EmailDraftFields {
   subject: string;
@@ -54,6 +58,19 @@ export function draftSignOff(signerName?: string): string {
  */
 export function standardsEmailDraft(lead: ILeadItem, signerName?: string): EmailDraftFields {
   const standards = lead.offer?.standards;
+  // Nothing was measured: the draft claims nothing about the site's standards
+  if (standardsNotMeasured(standards)) {
+    return {
+      subject: `SEO and web standards for ${lead.businessName}`,
+      preheader: `About the SEO and web standards of ${lead.domain}`,
+      body: `Hello,
+
+We would be glad to help with the SEO and web standards of your website ${lead.domain}: HTTPS, mobile viewport, title and description, headings, favicon, structured data and sharing tags.
+
+We would love to hear from you.
+${draftSignOff(signerName)}`,
+    };
+  }
   const failed = standards?.failed ?? [];
   const { scoreBefore, scoreAfter } = standards ?? {};
   const scores =

@@ -992,7 +992,12 @@ export const pl: Translation = {
       scoreFlow: '{{before}}/100 → {{after}}/100',
       scoreOnly: '{{before}}/100',
       scoreNote: 'Drugi wynik liczy poprawki, do których jest kod.',
-      fixesTitle: 'Poprawki',
+      notMeasured:
+        'Nie udało się zmierzyć kontroli standardów dla tej strony, więc nie ma z nich czego poprawiać.',
+      confirmTitle: 'Wygenerować redesign tej strony?',
+      confirmBody:
+        'Model zaprojektuje nową stronę dla {{name}}. Używa to modelu i niczego nie zastępuje: oferta standardów zostaje, jeśli się nie uda. E-mail nie jest wysyłany.',
+      confirm: 'Wygeneruj redesign',
       none: 'Nie znaleziono problemów ze standardami webowymi. Strona przechodzi każdą kontrolę odczytaną przez audyt.',
       snippetHint: 'Dodaj to do sekcji head strony:',
       adviceLabel: 'Wskazówka',

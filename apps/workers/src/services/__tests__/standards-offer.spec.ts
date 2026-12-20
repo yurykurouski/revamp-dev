@@ -200,4 +200,35 @@ describe('buildStandardsOffer (REV-124)', () => {
     expect(read(fixOf(offer, 'structuredData')!.snippet!).structuredData).toBe(true);
     expect(read(fixOf(offer, 'openGraph')!.snippet!).openGraph).toBe(true);
   });
+
+  it("never uses the lead's own (possibly guessed) email or phone in the JSON-LD", () => {
+    const offer = buildStandardsOffer(
+      lead({ contactEmail: 'info@falcodent.pl', contactPhone: '+48 111 111 111' }),
+      audit({ extractedContacts: { socialLinks: [] } }),
+    );
+    const snippet = fixOf(offer, 'structuredData')!.snippet!;
+    expect(snippet).not.toContain('info@falcodent.pl');
+    expect(snippet).not.toContain('111 111 111');
+    const json = JSON.parse(/<script[^>]*>(.*)<\/script>/s.exec(snippet)![1]!) as Record<
+      string,
+      unknown
+    >;
+    expect(json).not.toHaveProperty('email');
+    expect(json).not.toHaveProperty('telephone');
+  });
+
+  it('drops a snippet over the schema limit to advice instead of failing', () => {
+    const long = (n: number) => `https://facebook.com/${'a'.repeat(1900)}${n}`;
+    const offer = buildStandardsOffer(
+      lead(),
+      audit({
+        extractedContacts: {
+          socialLinks: [1, 2, 3].map((n) => ({ platform: 'facebook', url: long(n) })),
+        },
+      }),
+    );
+    expect(fixOf(offer, 'structuredData')).toBeDefined();
+    expect(fixOf(offer, 'structuredData')?.snippet).toBeUndefined();
+    expect(() => StandardsOfferSchema.parse(offer)).not.toThrow();
+  });
 });

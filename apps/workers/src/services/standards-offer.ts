@@ -22,6 +22,9 @@ import { readStandardsInDocument } from './standards.page.js';
 // data or the lead's own name and address, and a fix with no source is advice, never invented. Each snippet is read
 // back with the audit's own reader before it is offered.
 
+/** The longest snippet `StandardsOfferSchema` accepts; a longer one is advice only */
+const SNIPPET_MAX = 4000;
+
 const VIEWPORT_TAG = '<meta name="viewport" content="width=device-width, initial-scale=1">';
 
 /** The snippet for one failed check, or undefined when the data to build it is missing (advice only) */
@@ -81,10 +84,16 @@ function verifies(check: StandardsCheck, snippet: string): boolean {
 export function buildStandardsOffer(lead: PageLead, audit: SeoAudit): IStandardsOffer {
   const checks: Partial<IStandardsChecks> = audit.standardsChecks ?? {};
   const failed = STANDARDS_CHECKS.filter((check) => checks[check] === false);
-  const ctx = seoContext(lead, audit);
+  // Contacts come from the audit only: the lead's own email or phone may be a discovery guess (REV-124)
+  const auditedLead: PageLead = { ...lead };
+  delete auditedLead.contactEmail;
+  delete auditedLead.contactPhone;
+  const ctx = seoContext(auditedLead, audit);
   const fixes: IStandardsFix[] = failed.map((check) => {
     const snippet = snippetFor(check, lead, ctx);
-    return snippet && verifies(check, snippet) ? { check, snippet } : { check };
+    return snippet && snippet.length <= SNIPPET_MAX && verifies(check, snippet)
+      ? { check, snippet }
+      : { check };
   });
   const scoreBefore = comparableStandardsScore(audit.standardsChecks);
   const scoreAfter =

@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { StandardsCheck } from '@revamp/shared-types';
+import { STANDARDS_CHECKS, type StandardsCheck } from '@revamp/shared-types';
 
 // REV-124: the SEO and web-standards offer a complex site gets instead of a redesign MVP
 
@@ -48,3 +48,12 @@ export function offerReasonLabel(t: TFunction, reason: string): string {
 export function offerReasonsText(t: TFunction, reasons: readonly string[]): string {
   return [...new Set(reasons.map((r) => offerReasonLabel(t, r)))].join(', ');
 }
+
+/**
+ * True when the audit read none of the standards checks (the measurement failed, REV-100), so "no failed check" says
+ * nothing about the site. An audit from before REV-118 that read some checks is measured.
+ */
+export const standardsNotMeasured = (
+  standards: { checks?: Partial<Record<StandardsCheck, boolean>> } | undefined,
+): boolean =>
+  !standards || STANDARDS_CHECKS.every((c) => typeof standards.checks?.[c] !== 'boolean');

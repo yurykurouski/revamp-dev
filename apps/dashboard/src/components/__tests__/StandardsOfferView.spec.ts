@@ -26,7 +26,7 @@ const offerLead = (
       reasons: ['complexity:internal_pages:32'],
       decidedAt: '2026-12-20T10:00:00.000Z',
       standards: {
-        checks: {},
+        checks: { https: true, viewport: false, singleH1: false },
         failed: ['viewport', 'singleH1'],
         fixes: [{ check: 'viewport', snippet: SNIPPET }, { check: 'singleH1' }],
         scoreBefore: 40,
@@ -65,7 +65,16 @@ describe('StandardsOfferView (REV-124)', () => {
   it('shows the empty state for an offer with no failed check, and still offers the redesign', async () => {
     await h.mount(
       React.createElement(StandardsOfferView, {
-        lead: offerLead({}, { failed: [], fixes: [], scoreBefore: 100, scoreAfter: 100 }),
+        lead: offerLead(
+          {},
+          {
+            checks: { https: true, viewport: true },
+            failed: [],
+            fixes: [],
+            scoreBefore: 100,
+            scoreAfter: 100,
+          },
+        ),
       }),
     );
     expect(text()).toContain(en.offer.view.none);
@@ -81,12 +90,26 @@ describe('StandardsOfferView (REV-124)', () => {
     expect(text()).not.toMatch(/\d+\/100/);
   });
 
-  it('Generate redesign anyway sends forceRedesign and forceRegenerate', async () => {
+  it('hides the button while the lead is GENERATING and once outreach is scheduled or sent', async () => {
+    for (const status of ['GENERATING', 'SCHEDULED', 'SENT'] as const) {
+      await h.mount(React.createElement(StandardsOfferView, { lead: offerLead({ status }) }));
+      expect(generateButton(), status).toBeUndefined();
+    }
+  });
+
+  it('asks before the paid model call and sends nothing until the operator confirms', async () => {
     const spy = vi
       .spyOn(apiClient, 'generateMvp')
       .mockResolvedValue({ success: true, status: 'GENERATING' });
+    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({
+      workersOnline: true,
+      providers: [],
+    } as never);
     await h.mount(React.createElement(StandardsOfferView, { lead: offerLead() }));
     await h.click(generateButton());
+    expect(spy).not.toHaveBeenCalled();
+    expect(h.dialog()).toBeTruthy();
+    await h.click(h.buttonByText(en.offer.view.confirm));
     expect(spy).toHaveBeenCalledWith('audit-1', {
       leadId: 'c1',
       forceRegenerate: true,
@@ -94,11 +117,46 @@ describe('StandardsOfferView (REV-124)', () => {
     });
   });
 
-  it('disables the button while the lead is GENERATING', async () => {
+  it('shows why a generation could not start', async () => {
+    vi.spyOn(apiClient, 'generateMvp').mockRejectedValue(new Error('Model unavailable'));
+    vi.spyOn(apiClient, 'getLlmProviders').mockResolvedValue({
+      workersOnline: true,
+      providers: [],
+    } as never);
+    await h.mount(React.createElement(StandardsOfferView, { lead: offerLead() }));
+    await h.click(generateButton());
+    await h.click(h.buttonByText(en.offer.view.confirm));
+    expect(document.body.textContent).toContain('Model unavailable');
+  });
+
+  it('says the checks could not be measured instead of claiming the site passes', async () => {
     await h.mount(
-      React.createElement(StandardsOfferView, { lead: offerLead({ status: 'GENERATING' }) }),
+      React.createElement(StandardsOfferView, {
+        lead: offerLead(
+          {},
+          { checks: {}, failed: [], fixes: [], scoreBefore: undefined, scoreAfter: undefined },
+        ),
+      }),
     );
-    expect(generateButton()?.hasAttribute('disabled')).toBe(true);
+    expect(h.container.textContent).toContain(en.offer.view.notMeasured);
+    expect(h.container.textContent).not.toContain(en.offer.view.none);
+  });
+
+  it('survives a rejected clipboard write', async () => {
+    const rejections: unknown[] = [];
+    const onRejection = (e: unknown) => rejections.push(e);
+    process.on('unhandledRejection', onRejection);
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+    await h.mount(React.createElement(StandardsOfferView, { lead: offerLead() }));
+    await h.click(
+      h.buttonByName(en.offer.view.copyLabel.replace('{{check}}', en.seo.checks.viewport)),
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    process.off('unhandledRejection', onRejection);
+    expect(rejections).toEqual([]);
+    expect(h.container.textContent).not.toContain(en.offer.view.copied);
   });
 
   it('shows the generation failure above the offer', async () => {

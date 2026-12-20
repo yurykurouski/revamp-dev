@@ -992,7 +992,12 @@ export const en = {
       scoreFlow: '{{before}}/100 → {{after}}/100',
       scoreOnly: '{{before}}/100',
       scoreNote: 'The second score counts the fixes that come with code.',
-      fixesTitle: 'Fixes',
+      notMeasured:
+        'The standards checks could not be measured for this site, so there is nothing to fix from them.',
+      confirmTitle: 'Generate a redesign of this site?',
+      confirmBody:
+        'The model will design a new page for {{name}}. This uses the model and replaces nothing: the standards offer stays if it fails. No email is sent.',
+      confirm: 'Generate redesign',
       none: 'No web-standards issues were found. The site passes every check the audit read.',
       snippetHint: 'Add this to the head of the page:',
       adviceLabel: 'Advice',

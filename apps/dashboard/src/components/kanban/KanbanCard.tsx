@@ -22,6 +22,7 @@ import { useLanguageStore } from '../../store/useLanguageStore.js';
 import { formatDate } from '../../i18n/languages.js';
 import { isDashboardNiche } from '../../i18n/niches.js';
 import { criticalIssueFields } from '../../utils/completeness.js';
+import { hasStandardsOffer } from '../../utils/offer.js';
 
 interface KanbanCardProps {
   lead: ILeadItem;
@@ -222,7 +223,8 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({ lead, stage }) => {
           </Button>
         )}
 
-        <RegenerateMvpButton lead={lead} />
+        {/* A standards offer has no MVP to regenerate (REV-124) */}
+        {!hasStandardsOffer(lead) && <RegenerateMvpButton lead={lead} />}
       </Box>
     </Card>
   );

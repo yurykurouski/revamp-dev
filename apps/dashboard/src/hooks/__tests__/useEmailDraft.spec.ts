@@ -251,7 +251,7 @@ describe('defaultEmailDraft for a standards offer (REV-124)', () => {
       reasons: ['complexity:internal_pages:32'],
       decidedAt: '2026-12-20T10:00:00.000Z',
       standards: {
-        checks: {},
+        checks: { https: true, viewport: false },
         failed: ['viewport', 'metaDescription', 'openGraph'],
         fixes: [{ check: 'viewport' }, { check: 'metaDescription' }, { check: 'openGraph' }],
         scoreBefore: 40,
@@ -305,5 +305,22 @@ describe('defaultEmailDraft for a standards offer (REV-124)', () => {
       offer: { kind: 'redesign' as const, reasons: [], decidedAt: '2026-12-20T10:00:00.000Z' },
     };
     expect(defaultEmailDraft(redesign, audit)).toEqual(defaultEmailDraft(lead, audit));
+  });
+
+  it('makes no standards claim when the checks were not measured', () => {
+    const unmeasured = defaultEmailDraft(
+      offerLead({
+        checks: {},
+        failed: [],
+        fixes: [],
+        scoreBefore: undefined,
+        scoreAfter: undefined,
+      }),
+      audit,
+    );
+    const text = [unmeasured.subject, unmeasured.preheader, unmeasured.body].join('\n');
+    expect(text).not.toMatch(/passes|\d+\/100|checks it does not pass/i);
+    expect(text).not.toMatch(/redesign|new website|prototype|demo/i);
+    expect(unmeasured.body.endsWith('Best regards')).toBe(true);
   });
 });

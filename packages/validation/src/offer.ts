@@ -45,7 +45,8 @@ export const LeadOfferSchema = z
   .object({
     kind: OfferKindSchema,
     reasons: z.array(z.string().max(100)).max(20),
-    decidedAt: z.coerce.date(),
+    // A Date, or the ISO string it becomes in a queue job; never null, a number or a boolean
+    decidedAt: z.union([z.date(), z.string().datetime()]).pipe(z.coerce.date()),
     standards: StandardsOfferSchema.optional(),
   })
   .strict();

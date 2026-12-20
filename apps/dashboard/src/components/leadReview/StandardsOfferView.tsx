@@ -1,13 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Button, Card, Chip, CircularProgress, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Chip,
+  CircularProgress,
+  Snackbar,
+  Typography,
+} from '@mui/material';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
 import CheckOutlined from '@mui/icons-material/CheckOutlined';
 import { useTranslation } from 'react-i18next';
 import type { StandardsCheck } from '@revamp/shared-types';
 import type { ILeadItem } from '../../api/client.js';
-import { useGenerateMvpMutation, useIsMvpGenerationPending } from '../../hooks/useLeads.js';
+import {
+  canRegenerateMvp,
+  useGenerateMvpMutation,
+  useIsMvpGenerationPending,
+} from '../../hooks/useLeads.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
-import { offerReasonsText } from '../../utils/offer.js';
+import { offerReasonsText, standardsNotMeasured } from '../../utils/offer.js';
+import { MvpGenerationDialog, type MvpGenerationChoice } from '../MvpGenerationDialog.js';
 import { scoreColor } from '../ScoreChip.js';
 import { MvpGenerationFailure, hasGenerationFailure } from './MvpGenerationFailure.js';
 
@@ -24,6 +39,8 @@ export const StandardsOfferView: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
   const { canWrite } = usePermissions();
   const generate = useGenerateMvpMutation();
   const isPending = useIsMvpGenerationPending(lead.id);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<StandardsCheck | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -34,10 +51,32 @@ export const StandardsOfferView: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
   const snippetOf = (check: StandardsCheck) =>
     standards?.fixes.find((fix) => fix.check === check)?.snippet;
   const busy = lead.status === 'GENERATING' || isPending;
+  const notMeasured = standardsNotMeasured(standards);
+  // Generation is possible only in the statuses the API allows (REV-31); a running one shows the chip instead
+  const canGenerate = canWrite && canRegenerateMvp(lead.status);
+
+  const confirmRedesign = (choice: MvpGenerationChoice) => {
+    setConfirmOpen(false);
+    generate.mutate(
+      {
+        auditId: lead.auditId || lead.id,
+        leadId: lead.id,
+        forceRegenerate: true,
+        forceRedesign: true,
+        ...choice,
+      },
+      { onError: (err) => setError(err instanceof Error ? err.message : String(err)) },
+    );
+  };
   const { scoreBefore, scoreAfter } = standards ?? {};
 
   const copy = async (check: StandardsCheck, snippet: string) => {
-    await navigator.clipboard.writeText(snippet);
+    try {
+      await navigator.clipboard.writeText(snippet);
+    } catch {
+      // Clipboard access refused: the snippet stays on screen to select by hand
+      return;
+    }
     setCopied(check);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(null), COPIED_MS);
@@ -102,7 +141,11 @@ export const StandardsOfferView: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
         </Box>
       )}
 
-      {failed.length === 0 ? (
+      {notMeasured ? (
+        <Typography variant="body2" data-testid="standards-offer-not-measured">
+          {t('offer.view.notMeasured')}
+        </Typography>
+      ) : failed.length === 0 ? (
         <Typography variant="body2" data-testid="standards-offer-empty">
           {t('offer.view.none')}
         </Typography>
@@ -193,20 +236,13 @@ export const StandardsOfferView: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
       )}
 
       {/* A viewer reads the offer but cannot start a generation (REV-207) */}
-      {canWrite && (
+      {canGenerate && (
         <Box sx={{ mt: 'auto', display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           <Button
             variant="outlined"
             sx={{ alignSelf: 'flex-start', fontWeight: 600 }}
             disabled={busy}
-            onClick={() =>
-              generate.mutate({
-                auditId: lead.auditId || lead.id,
-                leadId: lead.id,
-                forceRegenerate: true,
-                forceRedesign: true,
-              })
-            }
+            onClick={() => setConfirmOpen(true)}
           >
             {t('offer.view.redesign')}
           </Button>
@@ -215,6 +251,26 @@ export const StandardsOfferView: React.FC<{ lead: ILeadItem }> = ({ lead }) => {
           </Typography>
         </Box>
       )}
+
+      <MvpGenerationDialog
+        open={confirmOpen}
+        title={t('offer.view.confirmTitle')}
+        body={t('offer.view.confirmBody', { name: lead.businessName })}
+        confirmLabel={t('offer.view.confirm')}
+        confirmIcon={<RefreshIcon />}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={confirmRedesign}
+      />
+      <Snackbar
+        open={Boolean(error)}
+        autoHideDuration={6000}
+        onClose={() => setError(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert severity="error" onClose={() => setError(null)}>
+          {t('regenerate.failed', { message: error ?? '' })}
+        </Alert>
+      </Snackbar>
     </Card>
   );
 };

@@ -147,4 +147,14 @@ describe('request and listing schemas', () => {
     expect(MaskedLotSchema.safeParse({ ...lot, offer: 'standards' }).success).toBe(true);
     expect(MaskedLotSchema.safeParse({ ...lot, offer: 'x' }).success).toBe(false);
   });
+
+  it('decidedAt takes a Date or an ISO string and rejects null, numbers and booleans', () => {
+    const parse = (decidedAt: unknown) => LeadOfferSchema.safeParse({ ...fullOffer, decidedAt });
+    expect(parse(new Date()).success).toBe(true);
+    const fromString = parse('2026-12-20T10:00:00.000Z');
+    expect(fromString.success && fromString.data.decidedAt).toBeInstanceOf(Date);
+    for (const bad of [null, 0, 1766224800000, true, false, 'yesterday']) {
+      expect(parse(bad).success, String(bad)).toBe(false);
+    }
+  });
 });

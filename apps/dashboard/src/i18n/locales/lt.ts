@@ -992,7 +992,12 @@ export const lt: Translation = {
       scoreFlow: '{{before}}/100 → {{after}}/100',
       scoreOnly: '{{before}}/100',
       scoreNote: 'Antrasis įvertis skaičiuoja pataisymus, kuriems yra kodas.',
-      fixesTitle: 'Pataisymai',
+      notMeasured:
+        'Šios svetainės standartų patikrinimų išmatuoti nepavyko, todėl pagal juos taisyti nėra ko.',
+      confirmTitle: 'Sukurti šios svetainės dizaino atnaujinimą?',
+      confirmBody:
+        'Modelis sukurs naują puslapį „{{name}}“. Tai naudoja modelį ir nieko nepakeičia: standartų pasiūlymas lieka, jei nepavyks. Laiškas nesiunčiamas.',
+      confirm: 'Sukurti dizaino atnaujinimą',
       none: 'Žiniatinklio standartų problemų nerasta. Svetainė išlaiko visus auditorių perskaitytus patikrinimus.',
       snippetHint: 'Įdėkite tai į puslapio head dalį:',
       adviceLabel: 'Patarimas',
