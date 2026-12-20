@@ -178,7 +178,7 @@ export const en = {
       frameTitle: 'Prototype of a new website for {{domain}}',
       standardsTitle: 'Fixes for your site',
       standardsIntro:
-        'Your site has many pages, so a one-page prototype would leave most of it out. These are fixes for the pages you have, built from the check.',
+        'Your site is too large or complex for a one-page prototype, so we prepared fixes for the site you have, built from the check.',
       standardsReason: 'Why no prototype: {{reasons}}.',
     },
     consent: {

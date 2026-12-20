@@ -41,10 +41,13 @@ export const StandardsOfferSchema = z
   })
   .strict();
 
+/** The `complexity:<reason>` codes of an offer decision (REV-124); also the stored reasons of an owner's request (REV-302) */
+export const OfferReasonsSchema = z.array(z.string().max(100)).max(20);
+
 export const LeadOfferSchema = z
   .object({
     kind: OfferKindSchema,
-    reasons: z.array(z.string().max(100)).max(20),
+    reasons: OfferReasonsSchema,
     // A Date, or the ISO string it becomes in a queue job; never null, a number or a boolean
     decidedAt: z.union([z.date(), z.string().datetime()]).pipe(z.coerce.date()),
     standards: StandardsOfferSchema.optional(),

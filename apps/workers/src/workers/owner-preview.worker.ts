@@ -25,6 +25,7 @@ import {
   OWNER_PREVIEW_PENDING,
   OWNER_PREVIEW_REQUEST_STATUSES,
   OWNER_REQUEST_EXPIRABLE,
+  OfferReasonsSchema,
   StandardsOfferSchema,
   decideOffer,
   ownerPreviewStatusesInto,
@@ -139,7 +140,9 @@ export async function processOwnerPreviewJob(
   const decision = decideOffer({ complexity: auditData.siteComplexity });
   if (decision.kind === 'standards') {
     let standards;
+    let reasons;
     try {
+      reasons = OfferReasonsSchema.parse(decision.reasons);
       standards = StandardsOfferSchema.parse(
         buildStandardsOffer(
           {
@@ -152,10 +155,11 @@ export async function processOwnerPreviewJob(
         ),
       );
     } catch (error) {
-      return fail('call_failed', messageOf(error), OWNER_PREVIEW_PENDING);
+      // Not retryable (`offer_invalid`): the same audit builds the same offer again
+      return fail('offer_invalid', messageOf(error), OWNER_PREVIEW_PENDING);
     }
     const done = await finishOwnerStandardsOffer(request._id, {
-      reasons: decision.reasons,
+      reasons,
       standards,
       into: IN.ready,
       requestStatuses: REQUEST_OK,

@@ -767,6 +767,37 @@ describe('processOwnerPreviewJob: complex sites get the standards offer (REV-302
     zeroCalls(d);
   });
 
+  it('a build that throws is stored as offer_invalid and is not retryable', async () => {
+    const { business, audit } = await setup(complex());
+    const request = await confirmedRequest({ business, audit });
+    const standardsModule = await import('../../services/standards-offer.js');
+    vi.spyOn(standardsModule, 'buildStandardsOffer').mockImplementation(() => {
+      throw new Error('boom');
+    });
+    expect(await processOwnerPreviewJob(jobOf(request._id), 'tok', deps().deps)).toEqual({
+      outcome: 'failed',
+      reason: 'offer_invalid',
+    });
+    const doc = await stored(request._id);
+    expect(doc.preview.status).toBe('FAILED');
+    expect(doc.preview.error.code).toBe('offer_invalid');
+    expect(doc.preview.standards).toBeUndefined();
+  });
+
+  it('refuses reasons that do not fit (more than 20, or longer than 100 characters)', async () => {
+    const { business, audit } = await setup(complex());
+    const request = await confirmedRequest({ business, audit });
+    await Audit.updateOne(
+      { _id: audit._id },
+      { $set: { 'siteComplexity.reasons': ['x'.repeat(101)] } },
+    );
+    expect(await processOwnerPreviewJob(jobOf(request._id), 'tok', deps().deps)).toEqual({
+      outcome: 'failed',
+      reason: 'offer_invalid',
+    });
+    expect((await stored(request._id)).preview.reasons).toBeUndefined();
+  });
+
   it('a request without its audit fails before the decision and stores no offer', async () => {
     const { business, audit } = await setup(complex());
     const request = await confirmedRequest({ business, audit });

@@ -46,4 +46,13 @@ describe('ownerPreviewView (REV-302)', () => {
   it('a READY preview of kind standards without a stored offer shows none', () => {
     expect(ownerPreviewView(preview({ kind: 'standards' })).offer).toBeUndefined();
   });
+
+  it('an offer_invalid failure is not retryable, like demo_data', () => {
+    const error = { code: 'offer_invalid' as const, message: 'x', at: new Date() };
+    expect(ownerPreviewView(preview({ status: 'FAILED', error })).canRetry).toBe(false);
+    expect(
+      ownerPreviewView(preview({ status: 'FAILED', error: { ...error, code: 'call_failed' } }))
+        .canRetry,
+    ).toBe(true);
+  });
 });

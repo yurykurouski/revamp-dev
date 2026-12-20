@@ -51,7 +51,7 @@ export async function queueOwnerPreview(
   ).exec();
 }
 
-/** The owner's retry: FAILED (a status of `into`) to QUEUED below `maxAttempts`; a `demo_data` failure never retries */
+/** The owner's retry: FAILED (a status of `into`) to QUEUED below `maxAttempts`; a `demo_data` or `offer_invalid` failure never retries */
 export async function retryOwnerPreview(
   requestId: RequestId,
   opts: {
@@ -68,7 +68,7 @@ export async function retryOwnerPreview(
       _id: requestId,
       'preview.status': { $in: [...opts.into] },
       'preview.attempts': { $lt: opts.maxAttempts },
-      'preview.error.code': { $ne: 'demo_data' },
+      'preview.error.code': { $nin: ['demo_data', 'offer_invalid'] },
       status: { $in: [...opts.requestStatuses] },
       ...liveRequest(now, opts.expirable),
     },

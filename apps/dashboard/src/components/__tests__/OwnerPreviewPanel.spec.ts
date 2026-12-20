@@ -81,6 +81,16 @@ describe('OwnerPreviewPanel with a standards offer (REV-302)', () => {
     expect(text()).not.toContain(en.ownerCheck.preview.missing);
   });
 
+  it('uses the standards title as its heading, not "Your prototype"', () => {
+    mount(standardsPreview());
+    expect(container.querySelector('h2')?.textContent).toBe(en.ownerCheck.preview.standardsTitle);
+    expect(container.querySelector('section')?.getAttribute('aria-label')).toBe(
+      en.ownerCheck.preview.standardsTitle,
+    );
+    expect(container.querySelectorAll('h3')).toHaveLength(0);
+    expect(text()).not.toContain(en.ownerCheck.preview.title);
+  });
+
   it('copies a snippet', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });

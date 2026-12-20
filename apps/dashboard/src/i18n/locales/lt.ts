@@ -179,7 +179,7 @@ export const lt: Translation = {
       frameTitle: 'Naujos svetainės prototipas: {{domain}}',
       standardsTitle: 'Jūsų svetainės pataisymai',
       standardsIntro:
-        'Jūsų svetainėje daug puslapių, todėl vieno puslapio prototipas daugumą jų praleistų. Čia pateikiami esamų puslapių pataisymai, parengti pagal patikrą.',
+        'Jūsų svetainė per didelė ar per sudėtinga vieno puslapio prototipui, todėl parengėme dabartinės svetainės pataisymus pagal patikrą.',
       standardsReason: 'Kodėl be prototipo: {{reasons}}.',
     },
     consent: {

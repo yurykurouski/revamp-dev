@@ -9811,7 +9811,7 @@ describe('real MongoDB (mongodb-memory-server)', () => {
         });
         expect(kept['erasedAt']).toEqual(at('2026-12-19T00:00:00Z'));
         expect(kept['preview']).toMatchObject({
-          status: 'READY',
+          status: 'DELETED',
           deletedAt: at('2026-12-19T00:00:00Z'),
         });
         expect((kept['preview'] as Record<string, unknown>)['storagePath']).toBeUndefined();
@@ -9823,6 +9823,41 @@ describe('real MongoDB (mongodb-memory-server)', () => {
           anonymised: {},
           storage: [],
         });
+      });
+
+      it('REV-302: an anonymised request loses its standards offer and the preview is DELETED', async () => {
+        const { request } = await makeOwnerRequest('o@shop.example', { consent: true });
+        await OwnerRequest.updateOne(
+          { _id: request._id },
+          {
+            $set: {
+              'preview.kind': 'standards',
+              'preview.reasons': ['complexity:ecommerce'],
+              'preview.standards': {
+                checks: { https: true },
+                failed: [],
+                fixes: [{ check: 'structuredData', snippet: '{"telephone":"+370 600 00000"}' }],
+              },
+            },
+          },
+        );
+        await ContactRight.create({
+          tenantId: new Types.ObjectId(),
+          businessId: request.businessId,
+          leadId: new Types.ObjectId(),
+          source: 'INBOUND',
+          ownerRequestId: request._id,
+          grantedAt: at('2026-12-02T00:00:00Z'),
+          expiresAt: at('2999-01-01T00:00:00Z'),
+          cooldownUntil: at('2999-01-01T00:00:00Z'),
+        });
+        await eraseOwnerRequest(request._id, at('2026-12-19T00:00:00Z'));
+        const kept = (await OwnerRequest.collection.findOne({ _id: request._id }))!;
+        const preview = kept['preview'] as Record<string, unknown>;
+        expect(preview['status']).toBe('DELETED');
+        expect(preview['standards']).toBeUndefined();
+        expect(preview['reasons']).toBeUndefined();
+        expect(preview['kind']).toBeUndefined();
       });
 
       it('an ended right does not keep the request', async () => {

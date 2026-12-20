@@ -179,7 +179,7 @@ export const pl: Translation = {
       frameTitle: 'Prototyp nowej strony dla {{domain}}',
       standardsTitle: 'Poprawki dla Twojej strony',
       standardsIntro:
-        'Twoja strona ma wiele podstron, więc prototyp jednej strony pominąłby większość z nich. Oto poprawki dla istniejących podstron, przygotowane na podstawie sprawdzenia.',
+        'Twoja strona jest zbyt duża lub złożona na prototyp jednej strony, więc przygotowaliśmy poprawki dla obecnej strony na podstawie sprawdzenia.',
       standardsReason: 'Dlaczego bez prototypu: {{reasons}}.',
     },
     consent: {

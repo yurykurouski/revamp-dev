@@ -313,9 +313,22 @@ export async function eraseOwnerRequest(
     const update: Record<string, unknown> = { $set: set };
     if (request.preview) {
       set['preview.deletedAt'] = now;
-      update['$unset'] = { 'preview.storagePath': '', 'preview.url': '' };
+      // REV-302: a standards offer carries the audit's phone, email and address in its snippets
+      update['$unset'] = {
+        'preview.storagePath': '',
+        'preview.url': '',
+        'preview.kind': '',
+        'preview.reasons': '',
+        'preview.standards': '',
+      };
     }
     await OwnerRequest.updateOne({ _id: id }, update, { session, timestamps: false });
+    // READY to DELETED (in the table); atomic on the one status it moves from
+    await OwnerRequest.updateOne(
+      { _id: id, 'preview.status': 'READY' },
+      { $set: { 'preview.status': 'DELETED' } },
+      { session, timestamps: false },
+    );
     if (address)
       await SuppressedAddress.updateOne(
         { hash: hashAddress(address) },

@@ -15,7 +15,8 @@ export function ownerPreviewView(preview: IOwnerPreview): IOwnerPreviewView {
   const canRetry =
     preview.status === 'FAILED' &&
     attempts < OWNER_PREVIEW_MAX_ATTEMPTS &&
-    preview.error?.code !== 'demo_data';
+    preview.error?.code !== 'demo_data' &&
+    preview.error?.code !== 'offer_invalid';
   return {
     status: preview.status,
     ...(preview.status === 'READY' && preview.url ? { url: preview.url } : {}),
