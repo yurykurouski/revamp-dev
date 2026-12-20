@@ -55,7 +55,7 @@ describe('measureMvpPerformance (REV-119)', () => {
       },
       now,
     );
-    expect(result.webVitals).toEqual({});
+    expect(result).not.toHaveProperty('webVitals');
     expect(result.score).toBeUndefined();
     expect(result.error).toContain('ERR_CONNECTION_REFUSED');
     expect(result.error).not.toContain('at stack');

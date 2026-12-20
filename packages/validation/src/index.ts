@@ -1151,17 +1151,19 @@ export const MvpStandardsSchema = z
 /** The published MVP's web vitals (REV-119); LCP in ms, CLS unitless, the score only with an LCP */
 export const MvpPerformanceSchema = z
   .object({
-    webVitals: z.object({
-      lcp: z.number().int().min(0).optional(),
-      cls: z.number().min(0).optional(),
-    }),
+    webVitals: z
+      .object({
+        lcp: z.number().int().min(0).optional(),
+        cls: z.number().min(0).optional(),
+      })
+      .optional(),
     score: z.number().int().min(0).max(100).optional(),
     host: z.string().min(1).max(253),
     measuredAt: z.coerce.date(),
     error: z.string().min(1).max(300).optional(),
   })
   .refine(
-    ({ webVitals, score }) => score === undefined || webVitals.lcp !== undefined,
+    ({ webVitals, score }) => score === undefined || webVitals?.lcp !== undefined,
     'A score needs an LCP',
   );
 

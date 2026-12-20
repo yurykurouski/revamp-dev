@@ -48,7 +48,6 @@ export async function measureMvpPerformance(
     console.warn(`[MvpPerformance] The published MVP at ${url} was not measured:`, error);
     return {
       ...base,
-      webVitals: {},
       error: sanitizeAuditError(error).slice(0, 300) || 'not measured',
     };
   }
