@@ -43,38 +43,44 @@ describe('LeadsDataGrid contact right column (REV-228)', () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.useRealTimers();
   });
 
-  it('shows the right of each lead, and nothing for a lead without one', async () => {
-    const soon = new Date(Date.now() + 10 * 86_400_000).toISOString();
-    const past = new Date(Date.now() - 86_400_000).toISOString();
-    await act(async () => {
-      root.render(
-        React.createElement(
-          MemoryRouter,
-          null,
+  it.each(['2026-06-15T12:00:00Z', '2026-12-28T12:00:00Z'])(
+    'shows the right of each lead, and nothing for a lead without one (now = %s)',
+    async (now) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(now));
+      const soon = new Date(Date.now() + 10 * 86_400_000).toISOString();
+      const past = new Date(Date.now() - 86_400_000).toISOString();
+      await act(async () => {
+        root.render(
           React.createElement(
-            ThemeProvider,
-            { theme: getTheme('dark', 'en') },
-            React.createElement(LeadsDataGrid, {
-              leads: [
-                lead('a', { contactRight: { expiresAt: soon, active: true } }),
-                lead('b', { contactRight: { expiresAt: past, active: false } }),
-                lead('c', { contactRight: null }),
-              ],
-            }),
+            MemoryRouter,
+            null,
+            React.createElement(
+              ThemeProvider,
+              { theme: getTheme('dark', 'en') },
+              React.createElement(LeadsDataGrid, {
+                leads: [
+                  lead('a', { contactRight: { expiresAt: soon, active: true } }),
+                  lead('b', { contactRight: { expiresAt: past, active: false } }),
+                  lead('c', { contactRight: null }),
+                ],
+              }),
+            ),
           ),
-        ),
-      );
-    });
-    expect(container.textContent).toContain(en.contactRight.column);
-    const chips = [...container.querySelectorAll('[data-testid="contact-right-chip"]')];
-    expect(chips.map((c) => c.textContent)).toEqual([
-      expect.stringMatching(/^Until .*2026$/),
-      en.contactRight.expired,
-    ]);
-    expect(chips[0]!.className).toContain('MuiChip-colorSuccess');
-  });
+        );
+      });
+      expect(container.textContent).toContain(en.contactRight.column);
+      const chips = [...container.querySelectorAll('[data-testid="contact-right-chip"]')];
+      expect(chips.map((c) => c.textContent)).toEqual([
+        expect.stringMatching(new RegExp(`^Until .*${new Date(soon).getUTCFullYear()}$`)),
+        en.contactRight.expired,
+      ]);
+      expect(chips[0]!.className).toContain('MuiChip-colorSuccess');
+    },
+  );
 });
 
 // Layout.tsx: <main> has px: 3.5 (2 x 28 px); the grid has a 1 px border on each side
