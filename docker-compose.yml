@@ -1,95 +1,606 @@
+# REV-218: the whole system in containers. One command, with only Docker installed (REV-304):
+#
+#   docker compose up -d --build --wait
+#
+# No .env and no Node are needed: the one-shot `secrets-init` service generates every secret into the `stack_secrets`
+# volume on the first start, and .env is read only if it exists (LLM keys and other settings). `npm run stack:up` is the
+# helper for a machine with Node: it also seeds the secrets from .env and waits until every service is healthy.
+#
+#   dashboard  http://localhost:8080        (STACK_DASHBOARD_PORT)
+#   api        http://localhost:4000/api/v1 (STACK_API_PORT)
+#
+# It is a separate project (`revamp-stack`) with its own containers and volumes, so it never touches the
+# dev infrastructure in docker-compose.dev.yml (`npm run dev`) or the shared revamp-mongo container.
+# MongoDB, Redis and MinIO publish no host ports; only the dashboard and the API do, on 127.0.0.1.
+name: revamp-stack
+
+# REV-270: every container runs with no-new-privileges and without any Linux capability. The data services get the
+# same from docker/compose/data-services.yml; an exception (`cap_add`, a missing `read_only`, root) is commented where
+# it is made and listed in the README container table.
+x-hardening: &hardening
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '20m'
+    max-file: '5'
+
+# Settings the apps need inside this stack. They override the localhost values the root .env holds for
+# `npm run dev`; every other setting (LLM keys, email provider, discovery) still comes from .env, if there is one.
+x-app-environment: &app-environment
+  NODE_ENV: production
+  LOG_FORMAT: json
+  # REV-220, REV-304: the JWT secret, the MongoDB URI (it holds the password) and the S3 credentials reach the apps as
+  # files of the `stack_secrets` volume that `secrets-init` wrote. The empty values hide whatever the root .env holds (it
+  # has the dev values); `*_FILE` fills them from the files.
+  JWT_SECRET: ''
+  JWT_SECRET_FILE: /run/stack-secrets/app/jwt_secret
+  MONGODB_URI: ''
+  MONGODB_URI_FILE: /run/stack-secrets/app/mongodb_uri
+  S3_ACCESS_KEY: ''
+  S3_ACCESS_KEY_FILE: /run/stack-secrets/app/s3_access_key
+  S3_SECRET_KEY: ''
+  S3_SECRET_KEY_FILE: /run/stack-secrets/app/s3_secret_key
+  # The root .env also holds the passwords of the data services; the apps never need them, so they are blanked
+  MONGO_ROOT_PASSWORD: ''
+  MONGO_APP_PASSWORD: ''
+  MONGO_READ_PASSWORD: ''
+  MONGO_ADMIN_PASSWORD: ''
+  STACK_S3_ACCESS_KEY: ''
+  STACK_S3_SECRET_KEY: ''
+  STACK_GRAFANA_ADMIN_PASSWORD: ''
+  REDIS_HOST: redis
+  REDIS_PORT: '6379'
+  REDIS_URL: ''
+  S3_ENDPOINT: http://minio:9000
+  CORS_ORIGIN: http://localhost:${STACK_DASHBOARD_PORT:-8080}
+  PUBLIC_API_URL: http://localhost:${STACK_API_PORT:-4000}/api/v1
+  # REV-176: the dashboard's origin: the confirmation email (API) and the outreach footer (workers) link its /privacy page
+  PUBLIC_APP_URL: http://localhost:${STACK_DASHBOARD_PORT:-8080}
+
 services:
+  # REV-304: one-shot. Writes every secret of the stack into the `stack_secrets` volume, one directory per reader that only
+  # that reader's user can open: a value comes from the seed directory when it holds one (.stack-secrets/, written by
+  # `npm run stack:up` and `npm run stack:test`, which point STACK_SECRETS_SEED at it), else it is generated. A complete
+  # volume is never rewritten. It runs on the API image, which the stack builds anyway, and logs file names only.
+  secrets-init:
+    image: revamp-api:${IMAGE_TAG:-local}
+    <<: *hardening
+    user: '0:0'
+    # Root on purpose. Needs CHOWN (to hand each directory to its reader), DAC_OVERRIDE (to read the host seed directory,
+    # which is mode 700 and owned by the host user, and to clear an incomplete volume whose directories other users own)
+    # and FOWNER (to clear an incomplete volume: it gives the mode 0500 directories that other users own their write bit
+    # back; a fresh fill sets every mode before it hands the file over).
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    read_only: true
+    network_mode: none
+    restart: 'no'
+    entrypoint: ['node', '/revamp-scripts/stack-secrets-init.mjs']
+    # The API image's HEALTHCHECK does not apply to a one-shot: it has no network and no server, and each probe is another
+    # Node process in this 64 MB cgroup that starves the script on a slow machine
+    healthcheck:
+      disable: true
+    volumes:
+      - ./scripts:/revamp-scripts:ro
+      - stack_secrets:/secrets
+      # The default is a tracked, empty directory: Docker would create a missing source as root on Linux, and a
+      # root-owned .stack-secrets/ would then break `npm run stack:up`
+      - ${STACK_SECRETS_SEED:-./docker/compose/no-seed}:/seed:ro
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 64m }
+    logging: *logging
+
   mongo:
+    # REV-268: the image, the start-up (REV-198: access control, single-node replica set rs0, keyFile in a named
+    # volume) and the data volumes are shared with dev and prod: docker/compose/data-services.yml. mongo-init creates
+    # the users and initiates the replica set.
     extends: { file: docker/compose/data-services.yml, service: mongo }
-    container_name: revamp-mongo
     restart: unless-stopped
-    ports:
-      - '27017:27017'
-    # REV-198: access control plus a single-node replica set (rs0), so the app logs in as a
-    # least-privilege user and can use transactions. The keyFile is generated once inside the
-    # mongo_config volume and never leaves it. Users and rs.initiate come from
-    # scripts/mongo/ensure-ready.js, which `npm run setup` / `npm run dev` / `npm run docker:up` run.
-    # The start-up command and the two data volumes come from docker/compose/data-services.yml (REV-268)
+    networks: [backend]
+    healthcheck:
+      # mongosh needs a few seconds to start; on a busy machine 5 s is not enough, so the timeout is generous
+      test: ['CMD', 'mongosh', '--quiet', '--norc', '--eval', "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 20s
+      retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: '1.0', memory: 1g }
+    logging: *logging
+
+  # One-shot: runs scripts/mongo/ensure-ready.js in the network namespace of `mongo`, so the "localhost
+  # exception" of a fresh MongoDB applies. Idempotent; exits 0 when the users and rs0 are ready.
+  mongo-init:
+    extends: { file: docker/compose/data-services.yml, service: mongo-init }
+    network_mode: 'service:mongo'
+    depends_on:
+      mongo:
+        condition: service_healthy
+      secrets-init:
+        condition: service_completed_successfully
     volumes:
       - ./scripts/mongo:/revamp-scripts:ro
-    healthcheck:
-      test: ['CMD', 'mongosh', '--eval', "db.adminCommand('ping')"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 5s
+      - stack_secrets:/run/stack-secrets:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        export MONGO_ROOT_PASSWORD="$$(cat /run/stack-secrets/mongo/root_password)"
+        export MONGO_APP_PASSWORD="$$(cat /run/stack-secrets/mongo/app_password)"
+        export MONGO_READ_PASSWORD="$$(cat /run/stack-secrets/mongo/read_password)"
+        export MONGO_ADMIN_PASSWORD="$$(cat /run/stack-secrets/mongo/admin_password)"
+        exec mongosh --quiet --norc /revamp-scripts/ensure-ready.js
 
   redis:
     extends: { file: docker/compose/data-services.yml, service: redis }
-    container_name: revamp-redis
     restart: unless-stopped
     # Root at start (the entrypoint hands /data to redis, then su-exec drops to it). Needs CHOWN (a volume whose mount
     # point is root-owned, such as the tmpfs volumes of `npm run stack:test`: "chown: .: Operation not permitted" and a
     # crash loop without it), SETUID and SETGID (su-exec: "failed switching to redis") and DAC_READ_SEARCH (its `find`
     # cannot read the appendonlydir directory, a redis-owned 700 directory, on the second start).
     cap_add: [CHOWN, SETUID, SETGID, DAC_READ_SEARCH]
-    ports:
-      - '6379:6379'
+    networks: [backend]
     healthcheck:
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 2s
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 256m }
+    logging: *logging
 
   minio-volume:
-    # REV-244: the image (the Chainguard MinIO, pinned by digest) and the one-shot root chown of the minio_data
-    # volume are defined in docker/compose/data-services.yml (REV-268)
+    # REV-244: one-shot root service that hands the minio_data volume to uid 65532, the user of the Chainguard image
+    # (MinIO's own images can no longer be pulled); an old volume was written by root. Image, entrypoint and volume
+    # come from docker/compose/data-services.yml (REV-268), like dev and prod.
     extends: { file: docker/compose/data-services.yml, service: minio-volume }
-    container_name: revamp-minio-volume
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 64m }
+    logging: *logging
 
   minio:
+    # REV-244: pinned by digest in docker/compose/data-services.yml (REV-268), like dev and prod
     extends: { file: docker/compose/data-services.yml, service: minio }
-    container_name: revamp-minio
     restart: unless-stopped
     depends_on:
       minio-volume:
         condition: service_completed_successfully
-    ports:
-      - '9000:9000'
-      - '9001:9001'
-    environment:
-      # REV-218: the root credentials are the S3_ACCESS_KEY / S3_SECRET_KEY the apps use (.env); the fallback
-      # is for local development only. docker-compose.full.yml has no fallback.
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin}
-    command: server /data --console-address ":9001"
+      secrets-init:
+        condition: service_completed_successfully
+    volumes:
+      - stack_secrets:/run/stack-secrets:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        export MINIO_ROOT_USER="$$(cat /run/stack-secrets/minio/root_user)"
+        export MINIO_ROOT_PASSWORD="$$(cat /run/stack-secrets/minio/root_password)"
+        exec minio server /data --console-address ":9001"
+    networks: [backend]
     healthcheck:
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 5s
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 512m }
+    logging: *logging
 
   minio-init:
-    # REV-244: the mc of the server image
     extends: { file: docker/compose/data-services.yml, service: minio-init }
-    container_name: revamp-minio-init
+    restart: 'no'
     depends_on:
       minio:
         condition: service_healthy
+      secrets-init:
+        condition: service_completed_successfully
+    volumes:
+      - stack_secrets:/run/stack-secrets:ro
+    networks: [backend]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mc alias set myminio http://minio:9000 "$$(cat /run/stack-secrets/minio/root_user)" "$$(cat /run/stack-secrets/minio/root_password)"
+        mc mb --ignore-existing myminio/revamp-assets
+        mc mb --ignore-existing myminio/revamp-demos
+        mc anonymous set download myminio/revamp-assets
+        mc anonymous set download myminio/revamp-demos
+
+  # REV-266: the shared base images (docker/base/Dockerfile): the installed workspace and the compiled shared
+  # packages, one flavor per C library (alpine for the API and dashboard, bookworm for the workers). They are
+  # built here and never started: `scale: 0` (not a profile, which would make the `service:` build context
+  # unknown) keeps `up` from creating a container, `network_mode: none` is for anything that tries anyway.
+  # The tag carries the content hash that `npm run stack:up` and `npm run docker:build` pass as REVAMP_BASE_HASH;
+  # a plain `docker compose up --build` from a fresh clone builds them as `-local`.
+  base-alpine:
+    build:
+      context: .
+      dockerfile: docker/base/Dockerfile
+      args:
+        NODE_IMAGE: node:22.24.0-alpine
+    image: revamp-node-base:alpine-${REVAMP_BASE_HASH:-local}
+    scale: 0
+    network_mode: none
+
+  base-bookworm:
+    build:
+      context: .
+      dockerfile: docker/base/Dockerfile
+      args:
+        NODE_IMAGE: node:22.24.0-bookworm-slim
+    image: revamp-node-base:bookworm-${REVAMP_BASE_HASH:-local}
+    scale: 0
+    network_mode: none
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      additional_contexts:
+        base: service:base-alpine
+    image: revamp-api:${IMAGE_TAG:-local}
+    <<: *hardening
+    # REV-270: Node's own shutdown gives up after 8 s (apps/api/src/shutdown.ts); the rest is margin
+    stop_grace_period: 15s
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    env_file: [{ path: .env, required: false }]
+    volumes:
+      - stack_secrets:/run/stack-secrets:ro
     environment:
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set myminio http://minio:9000 $$S3_ACCESS_KEY $$S3_SECRET_KEY;
-      mc mb --ignore-existing myminio/revamp-assets;
-      mc mb --ignore-existing myminio/revamp-demos;
-      mc anonymous set download myminio/revamp-assets;
-      mc anonymous set download myminio/revamp-demos;
-      exit 0;
-      "
+      <<: *app-environment
+      PORT: '4000'
+    ports:
+      - '127.0.0.1:${STACK_API_PORT:-4000}:4000'
+    networks: [frontend, backend]
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      secrets-init:
+        condition: service_completed_successfully
+    # The HEALTHCHECK comes from apps/api/Dockerfile (GET /api/v1/health, 503 while MongoDB or Redis is down)
+    healthcheck:
+      timeout: 10s
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: '1.0', memory: 512m }
+    logging: *logging
+
+  workers:
+    build:
+      context: .
+      dockerfile: apps/workers/Dockerfile
+      additional_contexts:
+        base: service:base-bookworm
+    image: revamp-workers:${IMAGE_TAG:-local}
+    <<: *hardening
+    # REV-270: WORKERS_SHUTDOWN_TIMEOUT_MS (default 50 s) is how long a stop waits for the active jobs; the other 10 s
+    # close Chromium, Redis and MongoDB. Chromium writes only to /tmp and the home directory, and runs with
+    # --disable-dev-shm-usage (browser.service.ts), so /dev/shm needs no size.
+    stop_grace_period: 60s
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/node:uid=1000,gid=1000
+    restart: unless-stopped
+    env_file: [{ path: .env, required: false }]
+    volumes:
+      - stack_secrets:/run/stack-secrets:ro
+    environment:
+      <<: *app-environment
+      METRICS_PORT: '9101'
+    networks: [backend]
+    depends_on:
+      api:
+        condition: service_healthy
+      secrets-init:
+        condition: service_completed_successfully
+    # The HEALTHCHECK comes from apps/workers/Dockerfile (heartbeat file)
+    deploy:
+      resources:
+        limits: { cpus: '2.0', memory: 2g }
+    logging: *logging
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: apps/dashboard/Dockerfile
+      additional_contexts:
+        base: service:base-alpine
+      args:
+        # The browser calls the API on its published host port
+        VITE_API_URL: http://localhost:${STACK_API_PORT:-4000}/api/v1
+    image: revamp-dashboard:${IMAGE_TAG:-local}
+    <<: *hardening
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${STACK_DASHBOARD_PORT:-8080}:8080'
+    networks: [frontend]
+    depends_on:
+      api:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 128m }
+    logging: *logging
+
+  # REV-220: optional metrics server, `docker compose -f docker-compose.yml --profile monitoring up -d`
+  # (or `npm run stack:up -- --monitoring`). It scrapes GET /metrics of the API and the workers every 15 s.
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.17.0
+    <<: *hardening
+    # Writes only to its data volume (prometheus_data)
+    read_only: true
+    restart: unless-stopped
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    # REV-269: Prometheus does not read environment variables, so the shell renders the cAdvisor job's project filter
+    # (__COMPOSE_PROJECT_NAME__ in deploy/prometheus/prometheus.yml) into /tmp before it starts Prometheus. cAdvisor sees every
+    # container of the host (other stacks, revamp-mongo, other applications); Prometheus keeps the series of this
+    # project's containers only. Compose project names hold letters, digits, `-` and `_`, so sed needs no escaping.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - sed "s/__COMPOSE_PROJECT_NAME__/$$COMPOSE_PROJECT_NAME/" /etc/prometheus/prometheus.yml > /tmp/prometheus.yml && exec /bin/prometheus "$$@"
+      - prometheus
+    command:
+      - --config.file=/tmp/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    environment:
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+    tmpfs: [/tmp]
+    ports:
+      - '127.0.0.1:${STACK_PROMETHEUS_PORT:-9090}:9090'
+    networks: [backend]
+    depends_on:
+      api:
+        condition: service_healthy
+      cadvisor:
+        condition: service_healthy
+    # REV-270
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9090/-/healthy']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 256m }
+    logging: *logging
+
+  # REV-269: logs (Loki, Alloy), per-container metrics (cAdvisor) and dashboards (Grafana) join Prometheus in the
+  # `monitoring` profile. Production (docker-compose.prod.yml) does not run them: its 4 GB server has no room (README).
+  #
+  # The one place that touches the Docker API. Alloy and cAdvisor read container names, labels and logs through it, on
+  # the `monitoring-docker` network that has no way out (`internal`). It allows read-only GET on containers, info and
+  # version; every POST (create, exec, start, delete) is refused. No other service mounts docker.sock.
+  docker-socket-proxy:
+    profiles: [monitoring]
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    <<: *hardening
+    # haproxy writes its generated configuration to /tmp and its pid file to /run
+    read_only: true
+    tmpfs: [/tmp, /run]
+    restart: unless-stopped
+    # Root, because the socket belongs to root: the image has no user to switch to, and the socket is the one thing it is
+    # for. cap_drop ALL still holds: root owns the socket, so opening it needs no capability.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      CONTAINERS: '1'
+      INFO: '1'
+      VERSION: '1'
+      EVENTS: '1'
+      # Alloy's discovery reads the networks of a container to label its address (GET /networks)
+      NETWORKS: '1'
+      POST: '0'
+    networks: [monitoring-docker]
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:2375/version']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits: { cpus: '0.1', memory: 64m }
+    logging: *logging
+
+  # Per-container CPU, memory against the limit, network and start time. It reads the cgroup files of the host (mounted
+  # read-only) and asks the Docker API, through the proxy, which container each cgroup is.
+  cadvisor:
+    profiles: [monitoring]
+    image: ghcr.io/google/cadvisor:v0.61.1
+    <<: *hardening
+    read_only: true
+    restart: unless-stopped
+    command:
+      - --docker=tcp://docker-socket-proxy:2375
+      - --docker_only=true
+      - --housekeeping_interval=15s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service
+      - --disable_metrics=disk,diskIO,tcp,udp,percpu,sched,process,hugetlb,referenced_memory,resctrl,advtcp,memory_numa,cpuset
+    volumes:
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    networks: [monitoring-docker, backend]
+    depends_on:
+      docker-socket-proxy:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8080/healthz']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 192m }
+    logging: *logging
+
+  # One process, filesystem storage in loki_data, 72 hours of retention (deploy/loki/loki.yml). It is the same image as
+  # grafana/loki plus the one static tool its healthcheck needs (docker/loki/Dockerfile).
+  loki:
+    profiles: [monitoring]
+    build:
+      context: .
+      dockerfile: docker/loki/Dockerfile
+    image: revamp-loki:${IMAGE_TAG:-local}
+    <<: *hardening
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    command: ['-config.file=/etc/loki/loki.yml']
+    volumes:
+      - ./deploy/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki_data:/loki
+    networks: [backend]
+    healthcheck:
+      test: ['CMD', '/busybox', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3100/ready']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 256m }
+    logging: *logging
+
+  # The log shipper (Promtail reached end of life; Alloy is its successor): reads the logs of this project's containers
+  # through the proxy (deploy/alloy/config.alloy) and pushes them to Loki.
+  alloy:
+    profiles: [monitoring]
+    image: grafana/alloy:v1.23.0
+    <<: *hardening
+    # The image's own user (alloy, 473): /var/lib/alloy is alloy-only (770), so root without DAC_OVERRIDE could not even
+    # open it. Its storage path is a tmpfs: the read positions are lost on a restart, and Loki drops the lines it already has
+    user: '473:473'
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/lib/alloy/data:uid=473,gid=473
+    restart: unless-stopped
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+    environment:
+      # The project this stack runs under: Alloy collects only the containers that carry this compose project label
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - ./deploy/alloy/config.alloy:/etc/alloy/config.alloy:ro
+    networks: [backend, monitoring-docker]
+    depends_on:
+      docker-socket-proxy:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+    healthcheck:
+      # The image has bash but no curl or wget; /-/ready answers 200 once the components have started
+      test:
+        [
+          'CMD',
+          'bash',
+          '-c',
+          "exec 3<>/dev/tcp/127.0.0.1/12345 && printf 'GET /-/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 192m }
+    logging: *logging
+
+  # Both data sources and the two dashboards are provisioned from files (deploy/grafana); the admin password is a file of
+  # the `stack_secrets` volume. No anonymous access, no sign-up.
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:13.3.3
+    <<: *hardening
+    # Writes only to its data volume and /tmp
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/stack-secrets/grafana/admin_password
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+      # Grafana 12 and later download "preinstalled" plugins at start; the two data sources here are built in
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+      GF_LOG_MODE: console
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+      - stack_secrets:/run/stack-secrets:ro
+    ports:
+      - '127.0.0.1:${STACK_GRAFANA_PORT:-3000}:3000'
+    networks: [backend]
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+      secrets-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3000/api/health']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 512m }
+    logging: *logging
+
+# `frontend` joins the dashboard and the API; `backend` joins the API, workers and the data services.
+# Neither publishes anything: only the ports above reach the host.
+#
+# REV-269: `monitoring-docker` (monitoring profile) joins the Docker API proxy with Alloy and cAdvisor, the only two
+# clients. It is `internal`: nothing on it can reach the internet or the host's ports.
+networks:
+  frontend:
+  backend:
+  monitoring-docker:
+    internal: true
 
 volumes:
   mongo_data:
-    driver: local
   mongo_config:
-    driver: local
   redis_data:
-    driver: local
   minio_data:
-    driver: local
+  prometheus_data:
+  loki_data:
+  grafana_data:
+  # REV-304: every secret of the stack, written once by secrets-init. `down -v` deletes it with the data.
+  stack_secrets:

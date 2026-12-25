@@ -294,10 +294,12 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
   });
 
-  describe('Local MongoDB service (docker-compose.yml, REV-198)', () => {
-    const compose = parseYaml(fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8'));
+  describe('Local MongoDB service (docker-compose.dev.yml, REV-198)', () => {
+    const compose = parseYaml(
+      fs.readFileSync(path.join(rootDir, 'docker-compose.dev.yml'), 'utf-8'),
+    );
     // REV-268: the start-up command and the data volumes come from the shared file through `extends`
-    const mongo = resolvedService('docker-compose.yml', 'mongo');
+    const mongo = resolvedService('docker-compose.dev.yml', 'mongo');
     const command = [].concat(mongo.command ?? []).join(' ');
 
     it('runs mongod as the rs0 replica set with a keyFile, reachable from the host', () => {
@@ -354,9 +356,9 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
   describe('Image versions (REV-217)', () => {
     it.each([
-      'docker-compose.yml',
+      'docker-compose.dev.yml',
       'docker-compose.prod.yml',
-      'docker-compose.full.yml',
+      'docker-compose.yml',
       SHARED_FILE,
     ])('%s uses no `latest` image tag', (file) => {
       const content = fs.readFileSync(path.join(rootDir, file), 'utf-8');
@@ -392,9 +394,9 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       ref === 'base';
 
     const composeImages = [
-      'docker-compose.yml',
+      'docker-compose.dev.yml',
       'docker-compose.prod.yml',
-      'docker-compose.full.yml',
+      'docker-compose.yml',
       'docker-compose.test.yml',
       SHARED_FILE,
     ].flatMap((file) => {
@@ -441,7 +443,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     it('pins the NODE_IMAGE default, the full stack base args and BASE_VARIANTS', () => {
       const base = fs.readFileSync(path.join(rootDir, 'docker/base/Dockerfile'), 'utf-8');
       expect(base.match(/^ARG NODE_IMAGE=(\S+)/m)?.[1]).toSatisfy((ref: string) => isPinned(ref));
-      const full = fs.readFileSync(path.join(rootDir, 'docker-compose.full.yml'), 'utf-8');
+      const full = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
       const args = [...full.matchAll(/NODE_IMAGE:\s*(\S+)/g)].map((match) => match[1] ?? '');
       expect(args).toHaveLength(2);
       for (const ref of [...args, ...(Object.values(BASE_VARIANTS) as string[])])
@@ -481,7 +483,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       dashboard: 'apps/dashboard/Dockerfile',
     };
 
-    it.each(['docker-compose.full.yml', 'docker-compose.prod.yml'])(
+    it.each(['docker-compose.yml', 'docker-compose.prod.yml'])(
       '%s: every long-running service has a healthcheck, or a Dockerfile HEALTHCHECK',
       (file) => {
         const names = longRunning(file);
@@ -517,8 +519,8 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
     it('no compose file publishes port 8081', () => {
       for (const file of [
+        'docker-compose.dev.yml',
         'docker-compose.yml',
-        'docker-compose.full.yml',
         'docker-compose.prod.yml',
         'docker-compose.test.yml',
         SHARED_FILE,
@@ -537,7 +539,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
 
     it('prometheus asks its own /-/healthy endpoint', () => {
-      const check = resolvedService('docker-compose.full.yml', 'prometheus').healthcheck as {
+      const check = resolvedService('docker-compose.yml', 'prometheus').healthcheck as {
         test: string[];
       };
       expect(check.test.join(' ')).toContain('http://127.0.0.1:9090/-/healthy');
@@ -547,7 +549,9 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
   describe('Runtime restrictions and stop grace periods (REV-270)', () => {
     /** Every capability a service keeps, and why: see the comment next to its `cap_add` and the README container table */
     const CAP_ADD: Record<string, Record<string, string[]>> = {
-      'docker-compose.full.yml': {
+      'docker-compose.yml': {
+        // REV-304: hands the secrets volume to its readers and reads the host seed directory
+        'secrets-init': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER'],
         mongo: ['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE'],
         redis: ['CHOWN', 'SETUID', 'SETGID', 'DAC_READ_SEARCH'],
         'minio-volume': ['CHOWN', 'DAC_READ_SEARCH'],
@@ -582,11 +586,12 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       'loki',
       'alloy',
       'grafana',
+      'secrets-init',
     ];
     const servicesOf = (file: string): string[] =>
       Object.keys(loadCompose(file).services).filter((name) => !name.startsWith('base-'));
 
-    describe.each(['docker-compose.full.yml', 'docker-compose.prod.yml'])('%s', (file) => {
+    describe.each(['docker-compose.yml', 'docker-compose.prod.yml'])('%s', (file) => {
       it('every service has no-new-privileges and drops every capability', () => {
         for (const name of servicesOf(file)) {
           const service = resolvedService(file, name);
@@ -625,14 +630,11 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
     it('gives the dev redis the same capabilities as the container stack, and the shared file none (Compose would add them up)', () => {
       expect(loadCompose(SHARED_FILE).services.redis?.cap_add).toBeUndefined();
-      expect([...(resolvedService('docker-compose.yml', 'redis').cap_add ?? [])].sort()).toEqual([
-        'CHOWN',
-        'DAC_READ_SEARCH',
-        'SETGID',
-        'SETUID',
-      ]);
+      expect(
+        [...(resolvedService('docker-compose.dev.yml', 'redis').cap_add ?? [])].sort(),
+      ).toEqual(['CHOWN', 'DAC_READ_SEARCH', 'SETGID', 'SETUID']);
       for (const name of ['mongo', 'redis', 'minio', 'minio-volume', 'minio-init']) {
-        const service = resolvedService('docker-compose.yml', name);
+        const service = resolvedService('docker-compose.dev.yml', name);
         expect(service.security_opt, `${name} security_opt`).toContain('no-new-privileges:true');
         expect(service.cap_drop, `${name} cap_drop`).toContain('ALL');
       }
@@ -647,7 +649,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
 
     it('gives every cap_add a comment that names what needs it', () => {
-      for (const file of ['docker-compose.full.yml', 'docker-compose.prod.yml', SHARED_FILE]) {
+      for (const file of ['docker-compose.yml', 'docker-compose.prod.yml', SHARED_FILE]) {
         const lines = fs.readFileSync(path.join(rootDir, file), 'utf-8').split('\n');
         lines.forEach((line, index) => {
           if (!/^\s+cap_add:/.test(line)) return;
@@ -680,7 +682,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(text).not.toContain('minio/mc');
     });
 
-    describe.each(['docker-compose.yml', 'docker-compose.full.yml'])('%s', (file) => {
+    describe.each(['docker-compose.dev.yml', 'docker-compose.yml'])('%s', (file) => {
       const content = fs.readFileSync(path.join(rootDir, file), 'utf-8');
 
       it('runs the server, the volume fix and the bucket init from the shared digest-pinned image', () => {
@@ -701,7 +703,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         expect(serviceOf(content, 'minio')).toMatch(
           /minio-volume:\n\s+condition: service_completed_successfully/,
         );
-        if (file === 'docker-compose.full.yml') {
+        if (file === 'docker-compose.yml') {
           const text = serviceOf(content, 'minio-volume');
           expect(text).toContain('logging: *logging');
           expect(text).toMatch(/limits: \{ cpus: ['"][\d.]+['"], memory: \w+ \}/);
@@ -710,7 +712,10 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
 
       it('creates both buckets and makes them anonymously downloadable with the mc of the same image', () => {
         const init = serviceOf(content, 'minio-init');
-        expect(init).toMatch(/entrypoint:[^\n]*\n?\s*\/bin\/sh|entrypoint: \["\/bin\/sh"/);
+        // REV-304: the container stack's init reads the keys from files, so its entrypoint is a `- /bin/sh` list
+        expect(init).toMatch(
+          /entrypoint:[^\n]*\n(?:\s*-\s)?\s*\/bin\/sh|entrypoint: \["\/bin\/sh"/,
+        );
         for (const bucket of ['revamp-assets', 'revamp-demos']) {
           expect(init).toContain(`mc mb --ignore-existing myminio/${bucket}`);
           expect(init).toContain(`mc anonymous set download myminio/${bucket}`);
@@ -737,7 +742,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       compose.services[name]?.build?.additional_contexts?.base;
 
     it('the full stack builds both base flavors, never starts them, and gives the apps the matching one', () => {
-      const compose = load('docker-compose.full.yml');
+      const compose = load('docker-compose.yml');
       for (const [variant, nodeImage] of Object.entries(BASE_VARIANTS)) {
         const base = compose.services[`base-${variant}`];
         expect(base, `base-${variant}`).toBeDefined();
@@ -771,8 +776,8 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
   describe('Shared data services (REV-268)', () => {
     const SERVICES = ['mongo', 'mongo-init', 'redis', 'minio-volume', 'minio', 'minio-init'];
     const ENVIRONMENTS = [
+      'docker-compose.dev.yml',
       'docker-compose.yml',
-      'docker-compose.full.yml',
       'docker-compose.prod.yml',
     ];
     const shared = loadCompose(SHARED_FILE);
@@ -827,9 +832,9 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
   });
 
-  describe('Container stack (docker-compose.full.yml, REV-218)', () => {
-    const content = fs.readFileSync(path.join(rootDir, 'docker-compose.full.yml'), 'utf-8');
-    const dev = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
+  describe('Container stack (docker-compose.yml, REV-218)', () => {
+    const content = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
+    const dev = fs.readFileSync(path.join(rootDir, 'docker-compose.dev.yml'), 'utf-8');
     /** The text of one top-level service: from its `  name:` line to the next service */
     const service = (name: string): string => {
       const start = content.indexOf(`\n  ${name}:\n`);
@@ -897,15 +902,16 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       }
     });
 
-    it('takes every secret from .env and writes no credential or default password in the file', () => {
+    // REV-304: secrets come from the volume secrets-init writes, no longer from `${...:?}` values of .env
+    it('takes every secret from the secrets volume and writes no credential or default password in the file', () => {
       expect(content).not.toContain('minioadmin');
-      expect(content).toContain('${STACK_S3_SECRET_KEY:?');
-      expect(content).toContain('${MONGO_ROOT_PASSWORD:?');
-      // The JWT secret, the MongoDB URI and the S3 secret are Docker secret files, not environment values (REV-220)
+      expect(content).not.toContain('${MONGO_ROOT_PASSWORD');
+      expect(content).not.toContain('${STACK_S3_SECRET_KEY');
+      // The JWT secret, the MongoDB URI and the S3 secret are files, not environment values (REV-220)
       expect(content).not.toContain('${JWT_SECRET');
-      expect(content).toContain('JWT_SECRET_FILE: /run/secrets/jwt_secret');
-      // (`..._PASSWORD__FILE: /run/secrets/...` is a path to a secret file, REV-269)
-      expect(content.replace(/PASSWORD__FILE: \/run\/secrets\/\w+/g, '')).not.toMatch(
+      expect(content).toContain('JWT_SECRET_FILE: /run/stack-secrets/app/jwt_secret');
+      // (`..._PASSWORD__FILE: /run/stack-secrets/...` is a path to a secret file, REV-269)
+      expect(content.replace(/PASSWORD__FILE: \/run\/stack-secrets\/[\w/]+/g, '')).not.toMatch(
         /password:?\s*["']?[^$\s"'][\w-]{5,}/i,
       );
     });
@@ -921,7 +927,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         scripts: Record<string, string>;
       };
       expect(pkg.scripts['stack:up']).toBe('node scripts/stack-up.mjs');
-      expect(pkg.scripts['stack:down']).toContain('docker-compose.full.yml');
+      expect(pkg.scripts['stack:down']).toContain('docker-compose.yml');
       const env = fs.readFileSync(path.join(rootDir, '.env.example'), 'utf-8');
       for (const name of [
         'STACK_S3_ACCESS_KEY=',
@@ -934,13 +940,136 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
   });
 
+  describe('Compose file names (REV-304)', () => {
+    it('the root default file is the whole system', () => {
+      const compose = loadCompose('docker-compose.yml');
+      expect(compose.name).toBe('revamp-stack');
+      for (const name of ['api', 'workers', 'dashboard']) {
+        expect(compose.services[name], name).toBeDefined();
+      }
+    });
+
+    it('the dev infrastructure lives in docker-compose.dev.yml', () => {
+      const compose = loadCompose('docker-compose.dev.yml');
+      for (const name of ['mongo', 'redis', 'minio']) {
+        expect(compose.services[name], name).toBeDefined();
+      }
+      expect(compose.services.api).toBeUndefined();
+      // No top-level name: the project stays the checkout folder, so the existing dev volumes are kept
+      expect(compose).not.toHaveProperty('name');
+    });
+
+    it('no script runs the dev infrastructure through the default file', () => {
+      const scripts = (dir: string): string[] =>
+        fs.readdirSync(path.join(rootDir, dir), { withFileTypes: true }).flatMap((entry) => {
+          const relative = `${dir}/${entry.name}`;
+          if (entry.isDirectory()) return entry.name === '__tests__' ? [] : scripts(relative);
+          return /\.(mjs|js|ts|sh)$/.test(entry.name) ? [relative] : [];
+        });
+      const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as {
+        scripts: Record<string, string>;
+      };
+      const sources: [string, string][] = [
+        ...[...scripts('scripts'), ...scripts('deploy')].map((file): [string, string] => [
+          file,
+          fs.readFileSync(path.join(rootDir, file), 'utf-8'),
+        ]),
+        ...Object.entries(pkg.scripts).map(([name, value]): [string, string] => [
+          `package.json ${name}`,
+          value,
+        ]),
+      ];
+      const offenders: string[] = [];
+      for (const [name, text] of sources) {
+        // In a string or a comment: `docker compose <verb>` with no -f between the two
+        for (const match of text.matchAll(/docker compose (?:up|down|logs|run|exec|ps)\b/g))
+          offenders.push(`${name}: ${match[0]}`);
+        // As an argument array: 'compose', '<verb>'
+        for (const match of text.matchAll(
+          /['"]compose['"],\s*['"](?:up|down|logs|run|exec|ps)['"]/g,
+        ))
+          offenders.push(`${name}: ${match[0].replace(/\s+/g, ' ')}`);
+      }
+      expect(offenders).toEqual([]);
+    });
+  });
+
+  describe('Docker-only start (REV-304)', () => {
+    const raw = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
+    const compose = loadCompose('docker-compose.yml');
+    const READERS = ['mongo-init', 'minio', 'minio-init', 'api', 'workers', 'grafana'];
+
+    it('has no required interpolation', () => {
+      expect(raw).not.toMatch(/\$\{[^}]*:\?/);
+    });
+
+    it('reads .env only if present', () => {
+      for (const name of ['api', 'workers']) {
+        expect(compose.services[name]?.env_file, name).toEqual([{ path: '.env', required: false }]);
+      }
+    });
+
+    it('blanks every *_FILE variable', () => {
+      for (const name of ['api', 'workers']) {
+        const environment = resolvedService('docker-compose.yml', name).environment as Record<
+          string,
+          string
+        >;
+        const files = Object.keys(environment).filter((key) => key.endsWith('_FILE'));
+        expect(files.sort(), name).toEqual([
+          'JWT_SECRET_FILE',
+          'MONGODB_URI_FILE',
+          'S3_ACCESS_KEY_FILE',
+          'S3_SECRET_KEY_FILE',
+        ]);
+        for (const key of files) {
+          expect(environment[key.slice(0, -'_FILE'.length)], `${name} ${key}`).toBe('');
+          expect(environment[key], `${name} ${key}`).toMatch(/^\/run\/stack-secrets\/app\//);
+        }
+      }
+    });
+
+    it('secrets-init is hardened and runs first', () => {
+      const init = compose.services['secrets-init'] as ComposeService;
+      expect([...(init.cap_add as string[])].sort()).toEqual(['CHOWN', 'DAC_OVERRIDE', 'FOWNER']);
+      expect(init.cap_drop).toEqual(['ALL']);
+      expect(init.security_opt).toEqual(['no-new-privileges:true']);
+      expect(init.read_only).toBe(true);
+      expect(init.network_mode).toBe('none');
+      expect(init.user).toBe('0:0');
+      expect(init.restart).toBe('no');
+      // The API image brings a HEALTHCHECK; on a one-shot without network it can only fail, and its probes run in the
+      // same 64 MB cgroup as the script and starve it
+      expect(init.healthcheck).toEqual({ disable: true });
+      expect(init.volumes).toEqual([
+        './scripts:/revamp-scripts:ro',
+        'stack_secrets:/secrets',
+        '${STACK_SECRETS_SEED:-./docker/compose/no-seed}:/seed:ro',
+      ]);
+      expect(fs.existsSync(path.join(rootDir, 'docker/compose/no-seed/.gitkeep'))).toBe(true);
+      for (const name of READERS) {
+        const service = resolvedService('docker-compose.yml', name);
+        expect(service.depends_on?.['secrets-init'], name).toEqual({
+          condition: 'service_completed_successfully',
+        });
+        expect(service.volumes, name).toContain('stack_secrets:/run/stack-secrets:ro');
+      }
+    });
+
+    it('has no host secret files', () => {
+      expect(compose).not.toHaveProperty('secrets');
+      for (const [name, service] of Object.entries(compose.services))
+        expect(service, name).not.toHaveProperty('secrets');
+    });
+  });
+
   describe('Test stack (docker-compose.test.yml, REV-268)', () => {
     const FILE = 'docker-compose.test.yml';
     const compose = loadCompose(FILE);
     const raw = fs.readFileSync(path.join(rootDir, FILE), 'utf-8');
     /** The file without its comments: the header names what it avoids */
     const text = raw.replace(/^\s*#.*$/gm, '');
-    const full = loadCompose('docker-compose.full.yml');
+    const full = loadCompose('docker-compose.yml');
 
     it('is an override of the container stack with its own project name', () => {
       expect(compose.name).toBe('revamp-test');
@@ -976,13 +1105,16 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       }
     });
 
-    it('reads the three secrets from the per-run directory, never from .stack-secrets', () => {
-      for (const name of ['jwt_secret', 'mongodb_uri', 's3_secret_key']) {
-        expect(compose.secrets[name]?.file, name).toMatch(
-          /^\$\{REVAMP_TEST_SECRETS_DIR:\?[^}]+\}\/.+$/,
-        );
-      }
+    // A tmpfs volume is emptied when no container mounts it, and secrets-init has exited before the first reader starts
+    it('keeps the secrets volume on disk until `down -v`, so it outlives secrets-init', () => {
+      expect(compose.volumes.stack_secrets?.driver_opts).toBeUndefined();
+    });
+
+    // REV-304: secrets-init takes the per-run values from STACK_SECRETS_SEED; the override declares no host secret files
+    it('declares no host secret files and never reads .stack-secrets', () => {
+      expect(compose).not.toHaveProperty('secrets');
       expect(text).not.toContain('.stack-secrets');
+      expect(text).not.toContain('REVAMP_TEST_SECRETS_DIR');
     });
 
     it('adds a one-shot smoke service on the workers image that mounts its script read-only', () => {
@@ -990,10 +1122,32 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(smoke.profiles).toEqual(['smoke']);
       expect(smoke.image).toBe('revamp-workers:${IMAGE_TAG:-test}');
       expect(smoke.restart).toBe('no');
-      expect(smoke.volumes).toEqual(['./scripts/stack-smoke.mjs:/app/scripts/stack-smoke.mjs:ro']);
+      // REV-304: the secrets reach smoke as files of the secrets volume, not as Docker secrets
+      expect(smoke.volumes).toEqual([
+        './scripts/stack-smoke.mjs:/app/scripts/stack-smoke.mjs:ro',
+        'stack_secrets:/run/stack-secrets:ro',
+      ]);
       expect(smoke.entrypoint).toEqual(['node', 'scripts/stack-smoke.mjs']);
-      expect(smoke.secrets).toEqual(['mongodb_uri', 's3_secret_key']);
-      expect(Object.keys(smoke.depends_on)).toEqual(['api', 'workers', 'dashboard']);
+      expect(smoke).not.toHaveProperty('secrets');
+      const files = Object.keys(smoke.environment as Record<string, string>).filter((key) =>
+        key.endsWith('_FILE'),
+      );
+      expect(files.sort()).toEqual([
+        'JWT_SECRET_FILE',
+        'MONGODB_URI_FILE',
+        'S3_ACCESS_KEY_FILE',
+        'S3_SECRET_KEY_FILE',
+      ]);
+      for (const key of files) {
+        expect(smoke.environment[key.slice(0, -'_FILE'.length)], key).toBe('');
+        expect(smoke.environment[key], key).toMatch(/^\/run\/stack-secrets\/app\//);
+      }
+      expect(Object.keys(smoke.depends_on)).toEqual([
+        'api',
+        'workers',
+        'dashboard',
+        'secrets-init',
+      ]);
       expect(smoke.environment.NODE_ENV).toBe('test');
       expect(fs.existsSync(path.join(rootDir, 'scripts/stack-smoke.mjs'))).toBe(true);
     });
@@ -1005,7 +1159,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
   });
 
   describe('Monitoring profile: Loki, Alloy, cAdvisor, Grafana (REV-269)', () => {
-    const FILE = 'docker-compose.full.yml';
+    const FILE = 'docker-compose.yml';
     const compose = loadCompose(FILE);
     const SERVICES = ['docker-socket-proxy', 'cadvisor', 'loki', 'alloy', 'grafana'];
     const read = (file: string): string => fs.readFileSync(path.join(rootDir, file), 'utf-8');
@@ -1110,19 +1264,12 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(environment.GF_AUTH_ANONYMOUS_ENABLED).toBe('false');
       expect(environment.GF_USERS_ALLOW_SIGN_UP).toBe('false');
       expect(environment.GF_SECURITY_ADMIN_PASSWORD__FILE).toBe(
-        '/run/secrets/grafana_admin_password',
+        '/run/stack-secrets/grafana/admin_password',
       );
       expect(environment).not.toHaveProperty('GF_SECURITY_ADMIN_PASSWORD');
-      expect(compose.services.grafana?.secrets).toEqual(['grafana_admin_password']);
-      expect(compose.secrets?.grafana_admin_password).toEqual({
-        file: './.stack-secrets/grafana_admin_password',
-      });
-      // No other service gets the password
-      for (const name of Object.keys(compose.services))
-        if (name !== 'grafana')
-          expect(JSON.stringify(compose.services[name]?.secrets ?? []), name).not.toContain(
-            'grafana',
-          );
+      // REV-304: the password is a file of the secrets volume, read-only, not a host secret file
+      expect(compose.services.grafana?.volumes).toContain('stack_secrets:/run/stack-secrets:ro');
+      expect(compose).not.toHaveProperty('secrets');
     });
 
     it('keeps a password or key out of every provisioning and dashboard file', () => {
@@ -1294,18 +1441,17 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       );
     });
 
-    it('mounts the JWT secret, the MongoDB URI and the S3 secret into the API and the workers of the full stack as files', () => {
-      const compose = read('docker-compose.full.yml');
-      expect(compose).toMatch(
-        /secrets:\n {2}jwt_secret:\n {4}file: \.\/\.stack-secrets\/jwt_secret/,
-      );
-      for (const name of ['jwt_secret', 'mongodb_uri', 's3_secret_key'])
-        expect(compose).toContain(`file: ./.stack-secrets/${name}`);
-      expect(compose.match(/secrets: \[jwt_secret, mongodb_uri, s3_secret_key\]/g)).toHaveLength(2);
-      for (const name of ['JWT_SECRET', 'MONGODB_URI', 'S3_SECRET_KEY']) {
+    // REV-304: the files are in the volume secrets-init writes, not host files listed under `secrets:`
+    it('gives the API and the workers of the full stack the JWT secret, the MongoDB URI and the S3 keys as files', () => {
+      const compose = read('docker-compose.yml');
+      expect(compose).not.toMatch(/^secrets:/m);
+      expect(
+        compose.match(/^ {6}- stack_secrets:\/run\/stack-secrets:ro$/gm)?.length,
+      ).toBeGreaterThanOrEqual(2);
+      for (const name of ['JWT_SECRET', 'MONGODB_URI', 'S3_ACCESS_KEY', 'S3_SECRET_KEY']) {
         // The root .env value is hidden by an empty one, and the file fills it
         expect(compose).toMatch(new RegExp(`${name}: (""|'')`));
-        expect(compose).toContain(`${name}_FILE: /run/secrets/`);
+        expect(compose).toContain(`${name}_FILE: /run/stack-secrets/app/`);
       }
       // The passwords of the data services sit in the same .env: the apps get them blanked
       for (const name of [
@@ -1313,7 +1459,9 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         'MONGO_APP_PASSWORD',
         'MONGO_READ_PASSWORD',
         'MONGO_ADMIN_PASSWORD',
+        'STACK_S3_ACCESS_KEY',
         'STACK_S3_SECRET_KEY',
+        'STACK_GRAFANA_ADMIN_PASSWORD',
       ]) {
         expect(compose).toMatch(new RegExp(`^  ${name}: (""|'')$`, 'm'));
       }
@@ -1321,7 +1469,7 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
 
     it('offers Prometheus as an optional profile that scrapes the API and the workers', () => {
-      const compose = read('docker-compose.full.yml');
+      const compose = read('docker-compose.yml');
       expect(compose).toMatch(
         /prometheus:\n\s+profiles: \[monitoring\]\n\s+image: prom\/prometheus:v\d+\.\d+\.\d+/,
       );
@@ -1559,8 +1707,8 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
 
     it('starts mongo-init in the network of mongo and the apps with directConnection, as the full stack does', () => {
-      // The full stack's URI (scripts/lib/dev-stack.mjs) and the production template connect the same way
-      expect(read('scripts/lib/dev-stack.mjs')).toContain(
+      // The full stack's URI (scripts/lib/stack-secrets.mjs, REV-304) and the production template connect the same way
+      expect(read('scripts/lib/stack-secrets.mjs')).toContain(
         '@mongo:27017/revamp?authSource=admin&replicaSet=rs0&directConnection=true',
       );
       expect(read('.env.production.example')).toMatch(

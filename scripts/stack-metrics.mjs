@@ -32,7 +32,7 @@ import {
   renderReport,
   summarizeSamples,
 } from './lib/stack-metrics.mjs';
-import { buildTestEnv, composeArgs, freePorts } from './lib/stack-test.mjs';
+import { buildTestEnv, buildTestSecrets, composeArgs, freePorts } from './lib/stack-test.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const started = Date.now();
@@ -173,7 +173,7 @@ try {
       .join('\n')}\n`,
     { mode: 0o600 },
   );
-  writeStackSecretFiles(afterDir, env, dir);
+  writeStackSecretFiles(afterDir, buildTestSecrets(), dir);
   imagesToRemove.push(...APP_IMAGES.map(({ image }) => `${image}:metrics`));
   if (!noBefore)
     imagesToRemove.push(

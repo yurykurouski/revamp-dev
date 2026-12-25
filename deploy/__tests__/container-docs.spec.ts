@@ -71,16 +71,17 @@ describe('README › Containers', () => {
     },
   );
 
-  it('documents every variable the full stack requires from .env', () => {
-    const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.full.yml'), 'utf-8');
+  // REV-304: the stack requires nothing any more; every variable it reads is optional, with a default
+  it('documents every variable the full stack reads from .env', () => {
+    const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
     const required = [...compose.matchAll(/\$\{([A-Z0-9_]+)(?::\?|:-)/g)].map((m) => m[1] ?? '');
-    expect(required).toContain('STACK_S3_SECRET_KEY');
+    expect(required).toContain('STACK_API_PORT');
     const missing = [...new Set(required)].filter((key) => !section.includes(`\`${key}\``));
     expect(missing).toEqual([]);
   });
 
   it('describes every service of the full stack with its published ports', () => {
-    const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.full.yml'), 'utf-8');
+    const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
     for (const service of ['api', 'workers', 'dashboard', 'mongo', 'redis', 'minio']) {
       expect(compose).toContain(`\n  ${service}:\n`);
       expect(section, `${service} row`).toContain(`| \`${service}\` |`);
@@ -221,7 +222,7 @@ describe('README › Hardening, shutdown and image versions (REV-270)', () => {
 
   it('names every third-party image of the compose files and Dockerfiles with its pinned tag and a digest', () => {
     const files = [
-      'docker-compose.full.yml',
+      'docker-compose.yml',
       'docker-compose.prod.yml',
       'docker/compose/data-services.yml',
       'apps/dashboard/Dockerfile',
@@ -378,11 +379,11 @@ describe('README › Container details and metrics (REV-265)', () => {
   });
 
   it('keeps the two build-only base services build-only, so the exception stays true', () => {
-    const full = blocks('docker-compose.full.yml');
+    const full = blocks('docker-compose.yml');
     for (const name of BUILD_ONLY) expect(full[name], name).toMatch(/^\s+scale:\s*0\s*$/m);
   });
 
-  for (const file of ['docker-compose.full.yml', 'docker-compose.prod.yml']) {
+  for (const file of ['docker-compose.yml', 'docker-compose.prod.yml']) {
     describe(file, () => {
       const services = Object.entries(blocks(file)).filter(([name]) => !BUILD_ONLY.includes(name));
 
@@ -600,5 +601,91 @@ describe('README › Criterion traceability (REV-264)', () => {
     expect(fs.readFileSync(path.join(rootDir, 'apps/workers/Dockerfile'), 'utf-8')).toContain(
       'EXPOSE 9101',
     );
+  });
+});
+
+/** REV-304: the README starts with the Docker-only command and describes the secrets volume */
+describe('README › Docker-only start (REV-304)', () => {
+  const rootDir = path.resolve(__dirname, '../..');
+  const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf-8');
+  const quickStart = readme.slice(
+    readme.indexOf('\n## Quick start\n'),
+    readme.indexOf('\n## Repository layout\n'),
+  );
+  const section = readme.slice(readme.indexOf('\n## Containers\n'), readme.indexOf('\n## CI/CD\n'));
+
+  it('opens Quick start with the Docker-only command', () => {
+    const run = quickStart.indexOf('docker compose up -d --build --wait');
+    expect(run).toBeGreaterThan(-1);
+    expect(run).toBeLessThan(quickStart.indexOf('npm run setup'));
+  });
+
+  it('no longer says the stack needs a Node helper', () => {
+    expect(readme).not.toContain('no Node toolchain on the host beyond the script itself');
+  });
+
+  it('names the default compose file and command in the two criteria rows', () => {
+    for (const item of [
+      'docker-compose.yml for local deployment',
+      'All services start with one command',
+    ]) {
+      const row = parseTraceabilityTable(section).find((r) => r.criterion === item);
+      expect(`${row?.where} ${row?.verify}`, item).toContain('docker-compose.yml');
+      expect(row?.verify, item).toContain('docker compose up');
+    }
+  });
+
+  const read = (file: string) => fs.readFileSync(path.join(rootDir, file), 'utf-8');
+  /** One line of text, without the comment markers, so a fact can wrap anywhere */
+  const flat = (text: string) => text.replace(/\n\s*#?\s*/g, ' ');
+  const lineWith = (text: string, start: string) =>
+    text.split('\n').find((line) => line.startsWith(start)) ?? '';
+
+  it('says the test stack keeps the secrets volume on disk, not in tmpfs', () => {
+    expect(flat(read('docker-compose.test.yml'))).toContain(
+      'the data volumes are tmpfs; the secrets volume is an ordinary volume',
+    );
+    for (const start of ['| Volumes |', '| test |']) {
+      expect(lineWith(readme, start), start).toContain('`stack_secrets`');
+    }
+  });
+
+  it('gives the real reason for FOWNER', () => {
+    const why = 'clear an incomplete volume';
+    expect(flat(read('docker-compose.yml'))).toMatch(new RegExp(`FOWNER \\(to ${why}`));
+    expect(lineWith(readme, '| `secrets-init` (one-shot) |')).toMatch(
+      /`FOWNER` \([^)]*incomplete volume/,
+    );
+    expect(readme).not.toContain('set the mode of files already handed over');
+  });
+
+  it('says how to read the credentials for a GUI client', () => {
+    const debug = lineWith(readme, '* **Debug mode.**');
+    for (const command of [
+      'docker compose exec api cat /run/stack-secrets/app/mongodb_uri',
+      'docker compose exec minio cat /run/stack-secrets/minio/root_user',
+      'docker compose exec minio cat /run/stack-secrets/minio/root_password',
+    ]) {
+      expect(debug).toContain(command);
+    }
+  });
+
+  it('says the Grafana password file is that of a fresh grafana_data only', () => {
+    expect(lineWith(readme, '* **Open Grafana:**')).toContain('fresh `grafana_data`');
+  });
+
+  it('says a complete secrets volume is never extended', () => {
+    expect(read('AGENTS.md')).toContain('a complete volume is never extended');
+  });
+
+  it('says when the seed of stack:up is used', () => {
+    expect(read('scripts/stack-up.mjs')).toContain("(used only on a stack's first start)");
+  });
+
+  it('describes secrets-init, the secrets volume and an older stack', () => {
+    expect(section).toContain('| `secrets-init` |');
+    for (const text of ['stack_secrets', 'run `npm run stack:up` once', 'down -v']) {
+      expect(section, text).toContain(text);
+    }
   });
 });

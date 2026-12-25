@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// `npm run stack:up`: starts the whole system in containers (REV-218, docker-compose.full.yml): MongoDB,
+// `npm run stack:up`: starts the whole system in containers (REV-218, docker-compose.yml): MongoDB,
 // Redis, MinIO, the API, the workers and the dashboard. It first makes sure .env has the generated secrets
-// the stack needs, then builds the images and waits until every service is healthy.
+// the stack needs and seeds secrets-init with them (REV-304), then builds the images and waits until every service is healthy.
+// The stack also starts without it: `docker compose -f docker-compose.yml up -d --build --wait` needs only Docker.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,22 +34,21 @@ try {
   const stack = ensureStackSecrets(root);
   if (stack.length) log.ok(`Generated ${stack.join(', ')} in .env`);
 
-  // REV-220: the API and the workers read their secrets from files, not from the environment
+  // REV-304: the seed of secrets-init. A stack whose secrets volume is already complete keeps its own values.
   const secretFiles = writeStackSecretFiles(
     root,
     parseEnv(fs.readFileSync(path.join(root, '.env'), 'utf8')),
   );
-  log.ok(`Wrote the Docker secret files ${secretFiles.join(', ')} to .stack-secrets/`);
+  log.ok(
+    `Wrote the seed files ${secretFiles.join(', ')} to .stack-secrets/ (used only on a stack's first start)`,
+  );
+  process.env.STACK_SECRETS_SEED = './.stack-secrets';
 
   // `npm run stack:up -- --monitoring` also starts Prometheus, Loki, Alloy, cAdvisor and Grafana (REV-269); `-- --debug` adds docker-compose.debug.yml
   const flags = process.argv.slice(2);
   const monitoring = flags.includes('--monitoring');
   const debug = flags.includes('--debug');
-  const files = [
-    '-f',
-    'docker-compose.full.yml',
-    ...(debug ? ['-f', 'docker-compose.debug.yml'] : []),
-  ];
+  const files = ['-f', 'docker-compose.yml', ...(debug ? ['-f', 'docker-compose.debug.yml'] : [])];
   // REV-266: the base images are tagged with their content hash, so a changed lockfile or package builds a new one
   const hash = baseHash(root, resolveImageIds());
   process.env.REVAMP_BASE_HASH = hash;
@@ -67,7 +67,7 @@ try {
     ],
     {
       cwd: root,
-      hint: 'See `docker compose -f docker-compose.full.yml logs`.',
+      hint: 'See `docker compose -f docker-compose.yml logs`.',
     },
   );
 
@@ -77,7 +77,7 @@ try {
   if (monitoring) {
     log.ok(`Prometheus: http://localhost:${env.STACK_PROMETHEUS_PORT || 9090}`);
     log.ok(
-      `Grafana:    http://localhost:${env.STACK_GRAFANA_PORT || 3000} (user admin, password: STACK_GRAFANA_ADMIN_PASSWORD in .env)`,
+      `Grafana:    http://localhost:${env.STACK_GRAFANA_PORT || 3000} (user admin, password: docker compose -f docker-compose.yml exec grafana cat /run/stack-secrets/grafana/admin_password; it applies to a fresh grafana_data only)`,
     );
   }
   if (debug)

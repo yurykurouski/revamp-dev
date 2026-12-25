@@ -15,6 +15,7 @@ import { checkDocker, fail, log, writeStackSecretFiles } from './lib/dev-stack.m
 import { baseHash, resolveImageIds } from './lib/docker-images.mjs';
 import {
   buildTestEnv,
+  buildTestSecrets,
   composeArgs,
   freePorts,
   runStackTest,
@@ -72,7 +73,7 @@ try {
       .join('\n')}\n`,
     { mode: 0o600 },
   );
-  writeStackSecretFiles(root, env, dir);
+  writeStackSecretFiles(root, buildTestSecrets(), dir);
   log.ok(
     `Project ${project}: API on 127.0.0.1:${apiPort}, dashboard on 127.0.0.1:${dashboardPort}, images revamp-*:test`,
   );

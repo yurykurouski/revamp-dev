@@ -219,7 +219,7 @@ describe('measureBuilds (REV-265)', () => {
         '--env-file',
         base.envFile,
         '-f',
-        'docker-compose.full.yml',
+        'docker-compose.yml',
         '-f',
         'docker-compose.test.yml',
         'build',

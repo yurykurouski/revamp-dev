@@ -37,7 +37,7 @@ services:
     extends: { file: docker/compose/data-services.yml, service: mongo }
     container_name: revamp-prod-mongo
     restart: always
-    # Same start-up as docker-compose.full.yml: access control, single-node replica set rs0, keyFile in a named volume.
+    # Same start-up as docker-compose.yml: access control, single-node replica set rs0, keyFile in a named volume.
     # mongo-init creates the users and initiates rs0. The cache is capped so the server's memory is not taken by it.
     command:
       - bash

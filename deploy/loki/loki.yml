@@ -1,4 +1,4 @@
-# REV-269: Loki of the optional `monitoring` profile (docker-compose.full.yml): one process, chunks and index on the
+# REV-269: Loki of the optional `monitoring` profile (docker-compose.yml): one process, chunks and index on the
 # loki_data volume, nothing published. Only Alloy writes to it and only Grafana reads it, both on the `backend` network,
 # so there is no authentication (`auth_enabled: false`); never publish port 3100.
 auth_enabled: false

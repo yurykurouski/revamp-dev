@@ -1,6 +1,6 @@
-# REV-220: debug override for the container stack. Use it on top of docker-compose.full.yml:
+# REV-220: debug override for the container stack. Use it on top of docker-compose.yml:
 #
-#   docker compose -f docker-compose.full.yml -f docker-compose.debug.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d
 #
 # - the API and the workers start with the Node inspector (attach from VS Code, Chrome DevTools or `node inspect`):
 #     api      127.0.0.1:9229

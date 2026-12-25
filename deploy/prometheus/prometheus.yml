@@ -1,4 +1,4 @@
-# REV-220: scrape configuration of the optional `monitoring` profile in docker-compose.full.yml
+# REV-220: scrape configuration of the optional `monitoring` profile in docker-compose.yml
 global:
   scrape_interval: 15s
 

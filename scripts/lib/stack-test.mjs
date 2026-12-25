@@ -3,11 +3,10 @@
 // real docker and the real file system, scripts/__tests__/stack-test.spec.ts tests it with a fake runner.
 import crypto from 'node:crypto';
 import net from 'node:net';
-import { stackMongoUri } from './dev-stack.mjs';
 import { randomToken } from './random-token.mjs';
 
 /** The container stack and its test override, in the order compose merges them */
-export const TEST_COMPOSE_FILES = ['docker-compose.full.yml', 'docker-compose.test.yml'];
+export const TEST_COMPOSE_FILES = ['docker-compose.yml', 'docker-compose.test.yml'];
 
 /** `revamp-test-<6 hex>`: a project of its own, so the run never meets `revamp-stack`, `revamp-mongo` or another run */
 export function testProjectName(random = () => crypto.randomBytes(3).toString('hex')) {
@@ -40,25 +39,29 @@ export async function freePorts(count) {
 const randomValue = (bytes = 18) => randomToken(bytes);
 
 /**
- * The interpolation environment of one run: every `${...:?}` of docker-compose.full.yml, filled with fresh random values.
- * There is never a model or email-provider key in it: the test stack does not read the root .env either (`env_file` is
- * reset in docker-compose.test.yml), so nothing real can reach it.
+ * The secrets of one run, fresh random values, as `writeStackSecretFiles` reads them. They go into seed files, never into
+ * the env file or a container's environment. There is never a model or email-provider key among them: the test stack does
+ * not read the root .env either (`env_file` is reset in docker-compose.test.yml), so nothing real can reach it.
  */
-export function buildTestEnv({ dir, apiPort, dashboardPort, baseHash }, random = randomValue) {
-  const appPassword = random();
+export function buildTestSecrets(random = randomValue) {
   return {
+    JWT_SECRET: random(48),
     MONGO_ROOT_PASSWORD: random(),
-    MONGO_APP_PASSWORD: appPassword,
+    MONGO_APP_PASSWORD: random(),
     MONGO_READ_PASSWORD: random(),
     MONGO_ADMIN_PASSWORD: random(),
     STACK_S3_ACCESS_KEY: random(9),
     STACK_S3_SECRET_KEY: random(),
-    JWT_SECRET: random(48),
-    MONGODB_URI: stackMongoUri(appPassword),
+  };
+}
+
+/** The interpolation environment of one run: ports, image tag and where the seed files are. No secret in it. */
+export function buildTestEnv({ dir, apiPort, dashboardPort, baseHash }) {
+  return {
     STACK_API_PORT: String(apiPort),
     STACK_DASHBOARD_PORT: String(dashboardPort),
     IMAGE_TAG: 'test',
-    REVAMP_TEST_SECRETS_DIR: dir,
+    STACK_SECRETS_SEED: dir,
     ...(baseHash ? { REVAMP_BASE_HASH: baseHash } : {}),
   };
 }

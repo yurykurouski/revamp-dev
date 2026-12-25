@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { randomToken } from './random-token.mjs';
+import { SEED_NAMES, stackMongoUri } from './stack-secrets.mjs';
 
 export const MIN_NODE_MAJOR = 20;
 
@@ -19,6 +20,14 @@ export const APPS = [
   { name: 'workers', workspace: '@revamp/workers', color: 35 },
   { name: 'dashboard', workspace: '@revamp/dashboard', color: 32, port: 5173 },
 ];
+
+/** The dev infrastructure file (REV-304): the default docker-compose.yml is the whole system */
+export const DEV_COMPOSE_FILE = 'docker-compose.dev.yml';
+
+/** The arguments of a `docker` call that runs `compose` against the dev infrastructure */
+export function devCompose(...args) {
+  return ['compose', '-f', DEV_COMPOSE_FILE, ...args];
+}
 
 export const LLM_KEY_VARS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY'];
 
@@ -207,7 +216,7 @@ export function ensureJwtSecret(root, randomSecret = () => randomToken(48)) {
   return true;
 }
 
-/** MinIO root credentials of the container stack (docker-compose.full.yml, REV-218); separate from S3_* so the dev MinIO is untouched. */
+/** MinIO root credentials of the container stack (docker-compose.yml, REV-218); separate from S3_* so the dev MinIO is untouched. */
 export const STACK_S3_VARS = ['STACK_S3_ACCESS_KEY', 'STACK_S3_SECRET_KEY'];
 
 /** REV-269: the admin password of Grafana (the `monitoring` profile); handed to the container as a Docker secret file */
@@ -251,30 +260,36 @@ export function ensureStackSecrets(
   return added;
 }
 
+export { stackMongoUri };
+
 /** Where `npm run stack:up` writes the Docker secret files of the container stack (REV-220); git-ignored */
 export const STACK_SECRETS_DIR = '.stack-secrets';
 
-/** URI of the `revamp_app` user for the apps inside the container stack: the `mongo` container, replica set rs0 */
-export function stackMongoUri(appPassword) {
-  return `mongodb://revamp_app:${encodeURIComponent(appPassword)}@mongo:27017/revamp?authSource=admin&replicaSet=rs0&directConnection=true`;
-}
+/** The .env variable each seed file of `secrets-init` comes from (the names are SEED_NAMES of stack-secrets.mjs) */
+const SEED_VARS = {
+  jwt_secret: 'JWT_SECRET',
+  mongo_root_password: 'MONGO_ROOT_PASSWORD',
+  mongo_app_password: 'MONGO_APP_PASSWORD',
+  mongo_read_password: 'MONGO_READ_PASSWORD',
+  mongo_admin_password: 'MONGO_ADMIN_PASSWORD',
+  s3_access_key: 'STACK_S3_ACCESS_KEY',
+  s3_secret_key: 'STACK_S3_SECRET_KEY',
+  grafana_admin_password: STACK_GRAFANA_VAR,
+};
 
 /**
- * Writes the three Docker secret files docker-compose.full.yml mounts into the API and the workers: the JWT secret, the
- * MongoDB URI of the `revamp_app` user (it holds the password) and the stack's S3 secret key. The directory is private
- * to the owner; the files are world-readable because the containers run as another user and Docker bind-mounts them
- * as they are. A fourth file, `grafana_admin_password` (REV-269, the `monitoring` profile), is written when `env` holds the
- * password; `npm run stack:up` always has it, `npm run stack:test` never starts that profile and has none. Returns the file names it wrote. `dir` defaults to .stack-secrets/ in `root`; `npm run stack:test`
- * (REV-268) passes a per-run temp directory.
+ * Writes the seed files of the `secrets-init` service (REV-304), which copies them into the stack's secrets volume on its
+ * first start. The directory is private to the owner; the files are world-readable because a container reads them as they
+ * are. Every value is required but the Grafana password (REV-269, the `monitoring` profile): `npm run stack:up` always has
+ * it, `npm run stack:test` never starts that profile. Returns the file names it wrote. `dir` defaults to .stack-secrets/
+ * in `root`; `npm run stack:test` (REV-268) passes a per-run temp directory.
  */
 export function writeStackSecretFiles(root, env, dir = path.join(root, STACK_SECRETS_DIR)) {
-  const needed = {
-    jwt_secret: env.JWT_SECRET,
-    mongodb_uri: env.MONGO_APP_PASSWORD,
-    s3_secret_key: env.STACK_S3_SECRET_KEY,
-  };
-  for (const [name, value] of Object.entries(needed)) {
-    if (!value)
+  const contents = {};
+  for (const name of SEED_NAMES) {
+    const value = env[SEED_VARS[name]];
+    if (value) contents[name] = value;
+    else if (name !== 'grafana_admin_password')
       throw new SetupError(
         `Cannot write the ${name} secret.`,
         'A value is missing in .env; run `npm run stack:up` again after `npm run setup`.',
@@ -282,12 +297,8 @@ export function writeStackSecretFiles(root, env, dir = path.join(root, STACK_SEC
   }
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.chmodSync(dir, 0o700);
-  const contents = {
-    jwt_secret: env.JWT_SECRET,
-    mongodb_uri: stackMongoUri(env.MONGO_APP_PASSWORD),
-    s3_secret_key: env.STACK_S3_SECRET_KEY,
-    ...(env[STACK_GRAFANA_VAR] ? { grafana_admin_password: env[STACK_GRAFANA_VAR] } : {}),
-  };
+  // Left by a checkout older than REV-304: the URI is now built inside the volume
+  fs.rmSync(path.join(dir, 'mongodb_uri'), { force: true });
   for (const [name, value] of Object.entries(contents)) {
     const file = path.join(dir, name);
     fs.rmSync(file, { force: true });
@@ -450,8 +461,7 @@ export function ensureMongoReady(root, env, run = runQuiet) {
   const passEnv = MONGO_PASSWORD_VARS.flatMap((name) => ['-e', name]);
   const result = run(
     'docker',
-    [
-      'compose',
+    devCompose(
       'exec',
       '-T',
       ...passEnv,
@@ -460,7 +470,7 @@ export function ensureMongoReady(root, env, run = runQuiet) {
       '--quiet',
       '--norc',
       '/revamp-scripts/ensure-ready.js',
-    ],
+    ),
     {
       cwd: root,
       env: {
@@ -473,13 +483,13 @@ export function ensureMongoReady(root, env, run = runQuiet) {
     throw new SetupError(
       'MongoDB already has users, and MONGO_ROOT_PASSWORD in .env does not log in as revamp_root.',
       'The data volume was set up with another .env. Either put the old MONGO_ROOT_PASSWORD back into .env,\n' +
-        'or start over with `docker compose down -v` (this deletes all local MongoDB, Redis and MinIO data).',
+        'or start over with `docker compose -f docker-compose.dev.yml down -v` (this deletes all local MongoDB, Redis and MinIO data).',
     );
   }
   if (result.error || result.status !== 0) {
     throw new SetupError(
       'Could not set up the MongoDB users and replica set.',
-      `${(result.stderr || result.error?.message || '').trim()}\nRun \`docker compose logs mongo\` for the server side.`,
+      `${(result.stderr || result.error?.message || '').trim()}\nRun \`docker compose -f docker-compose.dev.yml logs mongo\` for the server side.`,
     );
   }
   return (result.stdout || '').split('\n').filter(Boolean);
@@ -498,18 +508,18 @@ export function startInfrastructure(root) {
 
   const portsHint =
     'Check that Docker is running and that ports 27017, 6379, 9000 and 9001 are free\n' +
-    '(another MongoDB/Redis on this machine will clash). See `docker compose logs`.';
-  runOrFail('docker', ['compose', 'up', '-d', '--wait', ...INFRA_SERVICES], {
+    '(another MongoDB/Redis on this machine will clash). See `docker compose -f docker-compose.dev.yml logs`.';
+  runOrFail('docker', devCompose('up', '-d', '--wait', ...INFRA_SERVICES), {
     cwd: root,
     hint: portsHint,
   });
   const env = parseEnv(fs.readFileSync(path.join(root, '.env'), 'utf8'));
   for (const line of ensureMongoReady(root, env)) log.ok(line);
-  const init = runQuiet('docker', ['compose', 'run', '--rm', 'minio-init'], { cwd: root });
+  const init = runQuiet('docker', devCompose('run', '--rm', 'minio-init'), { cwd: root });
   if (init.status !== 0) {
     throw new SetupError(
       'Could not create the MinIO buckets.',
-      `${(init.stderr || '').trim()}\nRun \`docker compose run --rm minio-init\` to see the full output.`,
+      `${(init.stderr || '').trim()}\nRun \`docker compose -f docker-compose.dev.yml run --rm minio-init\` to see the full output.`,
     );
   }
 }
