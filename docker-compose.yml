@@ -327,6 +327,8 @@ services:
         VITE_API_URL: http://localhost:${STACK_API_PORT:-4000}/api/v1
     image: revamp-dashboard:${IMAGE_TAG:-local}
     <<: *hardening
+    # REV-306: the image's stop signal (SIGQUIT) lets nginx finish the open requests; it serves static files only
+    stop_grace_period: 10s
     read_only: true
     tmpfs: [/tmp]
     restart: unless-stopped
@@ -347,6 +349,8 @@ services:
     profiles: [monitoring]
     image: prom/prometheus:v3.17.0
     <<: *hardening
+    # REV-306: closes the TSDB head block and the write-ahead log
+    stop_grace_period: 30s
     # Writes only to its data volume (prometheus_data)
     read_only: true
     restart: unless-stopped
@@ -398,6 +402,8 @@ services:
     profiles: [monitoring]
     image: tecnativa/docker-socket-proxy:v0.5.0
     <<: *hardening
+    # REV-306: keeps no state
+    stop_grace_period: 10s
     # haproxy writes its generated configuration to /tmp and its pid file to /run
     read_only: true
     tmpfs: [/tmp, /run]
@@ -432,6 +438,8 @@ services:
     profiles: [monitoring]
     image: ghcr.io/google/cadvisor:v0.61.1
     <<: *hardening
+    # REV-306: keeps no state
+    stop_grace_period: 10s
     read_only: true
     restart: unless-stopped
     command:
@@ -469,6 +477,8 @@ services:
       dockerfile: docker/loki/Dockerfile
     image: revamp-loki:${IMAGE_TAG:-local}
     <<: *hardening
+    # REV-306: flushes the chunks it holds in memory
+    stop_grace_period: 30s
     read_only: true
     tmpfs: [/tmp]
     restart: unless-stopped
@@ -494,6 +504,8 @@ services:
     profiles: [monitoring]
     image: grafana/alloy:v1.23.0
     <<: *hardening
+    # REV-306: writes the log read positions
+    stop_grace_period: 15s
     # The image's own user (alloy, 473): /var/lib/alloy is alloy-only (770), so root without DAC_OVERRIDE could not even
     # open it. Its storage path is a tmpfs: the read positions are lost on a restart, and Loki drops the lines it already has
     user: '473:473'
@@ -542,6 +554,8 @@ services:
     profiles: [monitoring]
     image: grafana/grafana:13.3.3
     <<: *hardening
+    # REV-306: closes its SQLite database
+    stop_grace_period: 15s
     # Writes only to its data volume and /tmp
     read_only: true
     tmpfs: [/tmp]

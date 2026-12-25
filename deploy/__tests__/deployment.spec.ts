@@ -3105,3 +3105,45 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
   });
 });
+
+describe('Stop grace periods (REV-306)', () => {
+  /** The services Docker restarts: the one-shots (`restart: 'no'`) and the `scale: 0` base images are exempt */
+  const longRunning = (file: string): string[] =>
+    Object.keys(loadCompose(file).services).filter((name) =>
+      ['unless-stopped', 'always'].includes(resolvedService(file, name).restart),
+    );
+
+  it.each(['docker-compose.yml', 'docker-compose.dev.yml', 'docker-compose.prod.yml'])(
+    '%s: every long-running service sets stop_grace_period',
+    (file) => {
+      const services = longRunning(file);
+      expect(services.length).toBeGreaterThanOrEqual(3);
+      for (const name of services) {
+        expect(resolvedService(file, name).stop_grace_period, `${file} ${name}`).toMatch(/^\d+s$/);
+      }
+    },
+  );
+
+  it.each([
+    ['docker-compose.yml', 'dashboard', '10s'],
+    ['docker-compose.prod.yml', 'dashboard', '10s'],
+    ['docker-compose.prod.yml', 'certbot', '10s'],
+    ['docker-compose.yml', 'prometheus', '30s'],
+    ['docker-compose.yml', 'loki', '30s'],
+    ['docker-compose.yml', 'grafana', '15s'],
+    ['docker-compose.yml', 'alloy', '15s'],
+    ['docker-compose.yml', 'cadvisor', '10s'],
+    ['docker-compose.yml', 'docker-socket-proxy', '10s'],
+  ])('%s: %s waits the documented %s', (file, name, grace) => {
+    expect(resolvedService(file, name).stop_grace_period).toBe(grace);
+  });
+
+  it.each(['docker-compose.test.yml', 'docker-compose.debug.yml'])(
+    '%s changes no grace period',
+    (file) => {
+      expect(fs.readFileSync(path.join(ROOT_DIR, file), 'utf-8')).not.toContain(
+        'stop_grace_period',
+      );
+    },
+  );
+});
