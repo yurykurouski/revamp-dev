@@ -348,6 +348,8 @@ describe('ensureMongoReady (REV-198)', () => {
     expect(calls[0].cmd).toBe('docker');
     expect(calls[0].args).toEqual([
       'compose',
+      '-f',
+      'docker-compose.dev.yml',
       'exec',
       '-T',
       '-e',
@@ -380,7 +382,7 @@ describe('ensureMongoReady (REV-198)', () => {
     } catch (error: any) {
       expect(error).toBeInstanceOf(SetupError);
       expect(error.message).toContain('MONGO_ROOT_PASSWORD');
-      expect(error.hint).toContain('docker compose down -v');
+      expect(error.hint).toContain('docker compose -f docker-compose.dev.yml down -v');
       expect(error.hint).toContain('deletes');
     }
   });

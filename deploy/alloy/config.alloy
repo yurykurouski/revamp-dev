@@ -1,4 +1,4 @@
-// REV-269: Grafana Alloy of the optional `monitoring` profile (docker-compose.full.yml): reads the logs of this compose
+// REV-269: Grafana Alloy of the optional `monitoring` profile (docker-compose.yml): reads the logs of this compose
 // project's containers through the read-only Docker API proxy and pushes them to Loki.
 //
 // COMPOSE_PROJECT_NAME comes from the service's environment (the project name Compose runs under: `revamp-stack`, a

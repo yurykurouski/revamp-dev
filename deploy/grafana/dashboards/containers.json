@@ -72,7 +72,7 @@
         },
         "overrides": []
       },
-      "description": "Rate of container_cpu_usage_seconds_total: 1 is one full core; compare with the cpus limit in docker-compose.full.yml"
+      "description": "Rate of container_cpu_usage_seconds_total: 1 is one full core; compare with the cpus limit in docker-compose.yml"
     },
     {
       "id": 2,

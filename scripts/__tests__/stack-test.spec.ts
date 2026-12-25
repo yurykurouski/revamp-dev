@@ -129,7 +129,7 @@ describe('the test stack and the monitoring secret (REV-269)', () => {
 
 describe('composeArgs (REV-268)', () => {
   it('names the project, the env file and both compose files, in that order', () => {
-    expect(TEST_COMPOSE_FILES).toEqual(['docker-compose.full.yml', 'docker-compose.test.yml']);
+    expect(TEST_COMPOSE_FILES).toEqual(['docker-compose.yml', 'docker-compose.test.yml']);
     expect(composeArgs('revamp-test-abc123', '/tmp/x/test.env')).toEqual([
       'compose',
       '-p',
@@ -137,7 +137,7 @@ describe('composeArgs (REV-268)', () => {
       '--env-file',
       '/tmp/x/test.env',
       '-f',
-      'docker-compose.full.yml',
+      'docker-compose.yml',
       '-f',
       'docker-compose.test.yml',
     ]);

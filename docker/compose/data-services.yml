@@ -1,5 +1,5 @@
 # REV-268: what the data services (MongoDB, Redis, MinIO) have in common in every environment. It is not a compose
-# file you run: docker-compose.yml (dev), docker-compose.full.yml (the container stack) and docker-compose.prod.yml
+# file you run: docker-compose.dev.yml (dev), docker-compose.yml (the container stack) and docker-compose.prod.yml
 # (production) each pull a service in with
 #
 #   extends: { file: docker/compose/data-services.yml, service: <name> }
@@ -61,7 +61,7 @@ services:
     stop_grace_period: 15s
     # No `cap_add` here, on purpose: Compose adds the lists of an extended service together, and production runs its own
     # wrapper as root with a different set. Dev and the container stack add [CHOWN, SETUID, SETGID, DAC_READ_SEARCH] themselves
-    # (docker-compose.yml, docker-compose.full.yml); production adds [DAC_OVERRIDE] (docker-compose.prod.yml).
+    # (docker-compose.dev.yml, docker-compose.yml); production adds [DAC_OVERRIDE] (docker-compose.prod.yml).
     # Writes only to /data (the volume) and /tmp
     read_only: true
     tmpfs: [/tmp]

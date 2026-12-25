@@ -38,12 +38,12 @@ try {
   } else if (command === 'build') {
     const hash = baseHash(root, resolveImageIds());
     console.error(`Building the full stack images from base ${hash}`);
-    const result = runStreamed('docker', ['compose', '-f', 'docker-compose.full.yml', 'build'], {
+    const result = runStreamed('docker', ['compose', '-f', 'docker-compose.yml', 'build'], {
       cwd: root,
       env: { ...process.env, REVAMP_BASE_HASH: hash },
     });
     if (result.status !== 0)
-      throw new Error('`docker compose -f docker-compose.full.yml build` failed.');
+      throw new Error('`docker compose -f docker-compose.yml build` failed.');
     pruneImages();
   } else if (command === 'prune') {
     const custom = flagValue('--repositories')?.split(',').filter(Boolean);

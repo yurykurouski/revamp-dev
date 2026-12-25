@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `npm run stack:up`: starts the whole system in containers (REV-218, docker-compose.full.yml): MongoDB,
+// `npm run stack:up`: starts the whole system in containers (REV-218, docker-compose.yml): MongoDB,
 // Redis, MinIO, the API, the workers and the dashboard. It first makes sure .env has the generated secrets
 // the stack needs, then builds the images and waits until every service is healthy.
 import fs from 'node:fs';
@@ -44,11 +44,7 @@ try {
   const flags = process.argv.slice(2);
   const monitoring = flags.includes('--monitoring');
   const debug = flags.includes('--debug');
-  const files = [
-    '-f',
-    'docker-compose.full.yml',
-    ...(debug ? ['-f', 'docker-compose.debug.yml'] : []),
-  ];
+  const files = ['-f', 'docker-compose.yml', ...(debug ? ['-f', 'docker-compose.debug.yml'] : [])];
   // REV-266: the base images are tagged with their content hash, so a changed lockfile or package builds a new one
   const hash = baseHash(root, resolveImageIds());
   process.env.REVAMP_BASE_HASH = hash;
@@ -67,7 +63,7 @@ try {
     ],
     {
       cwd: root,
-      hint: 'See `docker compose -f docker-compose.full.yml logs`.',
+      hint: 'See `docker compose -f docker-compose.yml logs`.',
     },
   );
 

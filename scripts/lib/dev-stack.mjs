@@ -20,6 +20,14 @@ export const APPS = [
   { name: 'dashboard', workspace: '@revamp/dashboard', color: 32, port: 5173 },
 ];
 
+/** The dev infrastructure file (REV-304): the default docker-compose.yml is the whole system */
+export const DEV_COMPOSE_FILE = 'docker-compose.dev.yml';
+
+/** The arguments of a `docker` call that runs `compose` against the dev infrastructure */
+export function devCompose(...args) {
+  return ['compose', '-f', DEV_COMPOSE_FILE, ...args];
+}
+
 export const LLM_KEY_VARS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY'];
 
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -207,7 +215,7 @@ export function ensureJwtSecret(root, randomSecret = () => randomToken(48)) {
   return true;
 }
 
-/** MinIO root credentials of the container stack (docker-compose.full.yml, REV-218); separate from S3_* so the dev MinIO is untouched. */
+/** MinIO root credentials of the container stack (docker-compose.yml, REV-218); separate from S3_* so the dev MinIO is untouched. */
 export const STACK_S3_VARS = ['STACK_S3_ACCESS_KEY', 'STACK_S3_SECRET_KEY'];
 
 /** REV-269: the admin password of Grafana (the `monitoring` profile); handed to the container as a Docker secret file */
@@ -260,7 +268,7 @@ export function stackMongoUri(appPassword) {
 }
 
 /**
- * Writes the three Docker secret files docker-compose.full.yml mounts into the API and the workers: the JWT secret, the
+ * Writes the three Docker secret files docker-compose.yml mounts into the API and the workers: the JWT secret, the
  * MongoDB URI of the `revamp_app` user (it holds the password) and the stack's S3 secret key. The directory is private
  * to the owner; the files are world-readable because the containers run as another user and Docker bind-mounts them
  * as they are. A fourth file, `grafana_admin_password` (REV-269, the `monitoring` profile), is written when `env` holds the
@@ -450,8 +458,7 @@ export function ensureMongoReady(root, env, run = runQuiet) {
   const passEnv = MONGO_PASSWORD_VARS.flatMap((name) => ['-e', name]);
   const result = run(
     'docker',
-    [
-      'compose',
+    devCompose(
       'exec',
       '-T',
       ...passEnv,
@@ -460,7 +467,7 @@ export function ensureMongoReady(root, env, run = runQuiet) {
       '--quiet',
       '--norc',
       '/revamp-scripts/ensure-ready.js',
-    ],
+    ),
     {
       cwd: root,
       env: {
@@ -473,13 +480,13 @@ export function ensureMongoReady(root, env, run = runQuiet) {
     throw new SetupError(
       'MongoDB already has users, and MONGO_ROOT_PASSWORD in .env does not log in as revamp_root.',
       'The data volume was set up with another .env. Either put the old MONGO_ROOT_PASSWORD back into .env,\n' +
-        'or start over with `docker compose down -v` (this deletes all local MongoDB, Redis and MinIO data).',
+        'or start over with `docker compose -f docker-compose.dev.yml down -v` (this deletes all local MongoDB, Redis and MinIO data).',
     );
   }
   if (result.error || result.status !== 0) {
     throw new SetupError(
       'Could not set up the MongoDB users and replica set.',
-      `${(result.stderr || result.error?.message || '').trim()}\nRun \`docker compose logs mongo\` for the server side.`,
+      `${(result.stderr || result.error?.message || '').trim()}\nRun \`docker compose -f docker-compose.dev.yml logs mongo\` for the server side.`,
     );
   }
   return (result.stdout || '').split('\n').filter(Boolean);
@@ -498,18 +505,18 @@ export function startInfrastructure(root) {
 
   const portsHint =
     'Check that Docker is running and that ports 27017, 6379, 9000 and 9001 are free\n' +
-    '(another MongoDB/Redis on this machine will clash). See `docker compose logs`.';
-  runOrFail('docker', ['compose', 'up', '-d', '--wait', ...INFRA_SERVICES], {
+    '(another MongoDB/Redis on this machine will clash). See `docker compose -f docker-compose.dev.yml logs`.';
+  runOrFail('docker', devCompose('up', '-d', '--wait', ...INFRA_SERVICES), {
     cwd: root,
     hint: portsHint,
   });
   const env = parseEnv(fs.readFileSync(path.join(root, '.env'), 'utf8'));
   for (const line of ensureMongoReady(root, env)) log.ok(line);
-  const init = runQuiet('docker', ['compose', 'run', '--rm', 'minio-init'], { cwd: root });
+  const init = runQuiet('docker', devCompose('run', '--rm', 'minio-init'), { cwd: root });
   if (init.status !== 0) {
     throw new SetupError(
       'Could not create the MinIO buckets.',
-      `${(init.stderr || '').trim()}\nRun \`docker compose run --rm minio-init\` to see the full output.`,
+      `${(init.stderr || '').trim()}\nRun \`docker compose -f docker-compose.dev.yml run --rm minio-init\` to see the full output.`,
     );
   }
 }

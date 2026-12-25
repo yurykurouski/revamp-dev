@@ -7,7 +7,7 @@ import { stackMongoUri } from './dev-stack.mjs';
 import { randomToken } from './random-token.mjs';
 
 /** The container stack and its test override, in the order compose merges them */
-export const TEST_COMPOSE_FILES = ['docker-compose.full.yml', 'docker-compose.test.yml'];
+export const TEST_COMPOSE_FILES = ['docker-compose.yml', 'docker-compose.test.yml'];
 
 /** `revamp-test-<6 hex>`: a project of its own, so the run never meets `revamp-stack`, `revamp-mongo` or another run */
 export function testProjectName(random = () => crypto.randomBytes(3).toString('hex')) {
@@ -40,7 +40,7 @@ export async function freePorts(count) {
 const randomValue = (bytes = 18) => randomToken(bytes);
 
 /**
- * The interpolation environment of one run: every `${...:?}` of docker-compose.full.yml, filled with fresh random values.
+ * The interpolation environment of one run: every `${...:?}` of docker-compose.yml, filled with fresh random values.
  * There is never a model or email-provider key in it: the test stack does not read the root .env either (`env_file` is
  * reset in docker-compose.test.yml), so nothing real can reach it.
  */

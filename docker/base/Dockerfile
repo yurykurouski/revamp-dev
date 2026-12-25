@@ -15,7 +15,7 @@
 # It is a build stage only: it is never run and never ships. The tag is `<variant>-<hash12>`, a hash of the
 # lockfile, the manifests, the packages and this file (scripts/lib/docker-images.mjs), so it is rebuilt exactly
 # when one of those changes. How it reaches an app build:
-#   * docker-compose.full.yml: `additional_contexts: base: service:base-<variant>` (built first by compose)
+#   * docker-compose.yml: `additional_contexts: base: service:base-<variant>` (built first by compose)
 #   * docker-compose.prod.yml and CI: `additional_contexts: base: docker-image://${REVAMP_BASE_<VARIANT>}`
 #     (set by `node scripts/docker-images.mjs base`, pulled from GHCR when already pushed)
 #   * a manual build: `npm run docker:base`, then `--build-context base=docker-image://revamp-node-base:<variant>-local`

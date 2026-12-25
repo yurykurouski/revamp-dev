@@ -72,7 +72,7 @@ describe('README › Containers', () => {
   );
 
   it('documents every variable the full stack requires from .env', () => {
-    const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.full.yml'), 'utf-8');
+    const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
     const required = [...compose.matchAll(/\$\{([A-Z0-9_]+)(?::\?|:-)/g)].map((m) => m[1] ?? '');
     expect(required).toContain('STACK_S3_SECRET_KEY');
     const missing = [...new Set(required)].filter((key) => !section.includes(`\`${key}\``));
@@ -80,7 +80,7 @@ describe('README › Containers', () => {
   });
 
   it('describes every service of the full stack with its published ports', () => {
-    const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.full.yml'), 'utf-8');
+    const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
     for (const service of ['api', 'workers', 'dashboard', 'mongo', 'redis', 'minio']) {
       expect(compose).toContain(`\n  ${service}:\n`);
       expect(section, `${service} row`).toContain(`| \`${service}\` |`);
@@ -221,7 +221,7 @@ describe('README › Hardening, shutdown and image versions (REV-270)', () => {
 
   it('names every third-party image of the compose files and Dockerfiles with its pinned tag and a digest', () => {
     const files = [
-      'docker-compose.full.yml',
+      'docker-compose.yml',
       'docker-compose.prod.yml',
       'docker/compose/data-services.yml',
       'apps/dashboard/Dockerfile',
@@ -378,11 +378,11 @@ describe('README › Container details and metrics (REV-265)', () => {
   });
 
   it('keeps the two build-only base services build-only, so the exception stays true', () => {
-    const full = blocks('docker-compose.full.yml');
+    const full = blocks('docker-compose.yml');
     for (const name of BUILD_ONLY) expect(full[name], name).toMatch(/^\s+scale:\s*0\s*$/m);
   });
 
-  for (const file of ['docker-compose.full.yml', 'docker-compose.prod.yml']) {
+  for (const file of ['docker-compose.yml', 'docker-compose.prod.yml']) {
     describe(file, () => {
       const services = Object.entries(blocks(file)).filter(([name]) => !BUILD_ONLY.includes(name));
 
