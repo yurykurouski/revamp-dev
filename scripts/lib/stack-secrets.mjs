@@ -86,6 +86,7 @@ export function readSeed(dir) {
 }
 
 /** Removes a tree whose directories are `0500`: the owner needs the write bit back to delete their entries */
+// The chmod of a directory another uid owns is what CAP_FOWNER is for (docker-compose.yml, secrets-init)
 function removeTree(target) {
   const stat = fs.lstatSync(target);
   if (stat.isDirectory()) {
@@ -102,6 +103,8 @@ function removeTree(target) {
  * were set up with its values. Returns `{ status: 'kept' | 'written', generated }`.
  */
 export function fillStackSecrets({ volume, seedDir, random = randomToken, chown = fs.chownSync }) {
+  // A complete volume is never extended: a new secret name would be missing from it, so adding one needs a
+  // fill-missing step here or a documented `docker volume rm revamp-stack_stack_secrets`
   if (fs.existsSync(path.join(volume, COMPLETE_MARKER))) return { status: 'kept', generated: [] };
   for (const entry of fs.readdirSync(volume)) removeTree(path.join(volume, entry));
 

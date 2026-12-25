@@ -1,5 +1,5 @@
 // REV-198: makes the local MongoDB ready for the app. Runs in mongosh inside the `mongo` container:
-//   docker compose exec -T -e MONGO_ROOT_PASSWORD … mongo mongosh --quiet --norc /revamp-scripts/ensure-ready.js
+//   docker compose -f docker-compose.dev.yml exec -T -e MONGO_ROOT_PASSWORD … mongo mongosh --quiet --norc /revamp-scripts/ensure-ready.js
 // (scripts/lib/dev-stack.mjs ensureMongoReady). Idempotent, safe on fresh and existing volumes:
 //   1. log in as revamp_root, or, on a volume with no users yet, use the localhost exception to
 //      initiate the rs0 replica set and create revamp_root;

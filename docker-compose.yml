@@ -71,7 +71,8 @@ services:
     user: '0:0'
     # Root on purpose. Needs CHOWN (to hand each directory to its reader), DAC_OVERRIDE (to read the host seed directory,
     # which is mode 700 and owned by the host user, and to clear an incomplete volume whose directories other users own)
-    # and FOWNER (to set the mode of files it has already handed over).
+    # and FOWNER (to clear an incomplete volume: it gives the mode 0500 directories that other users own their write bit
+    # back; a fresh fill sets every mode before it hands the file over).
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
     read_only: true
     network_mode: none

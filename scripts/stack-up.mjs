@@ -39,7 +39,9 @@ try {
     root,
     parseEnv(fs.readFileSync(path.join(root, '.env'), 'utf8')),
   );
-  log.ok(`Wrote the seed files ${secretFiles.join(', ')} to .stack-secrets/`);
+  log.ok(
+    `Wrote the seed files ${secretFiles.join(', ')} to .stack-secrets/ (used only on a stack's first start)`,
+  );
   process.env.STACK_SECRETS_SEED = './.stack-secrets';
 
   // `npm run stack:up -- --monitoring` also starts Prometheus, Loki, Alloy, cAdvisor and Grafana (REV-269); `-- --debug` adds docker-compose.debug.yml
@@ -75,7 +77,7 @@ try {
   if (monitoring) {
     log.ok(`Prometheus: http://localhost:${env.STACK_PROMETHEUS_PORT || 9090}`);
     log.ok(
-      `Grafana:    http://localhost:${env.STACK_GRAFANA_PORT || 3000} (user admin, password: docker compose -f docker-compose.yml exec grafana cat /run/stack-secrets/grafana/admin_password)`,
+      `Grafana:    http://localhost:${env.STACK_GRAFANA_PORT || 3000} (user admin, password: docker compose -f docker-compose.yml exec grafana cat /run/stack-secrets/grafana/admin_password; it applies to a fresh grafana_data only)`,
     );
   }
   if (debug)

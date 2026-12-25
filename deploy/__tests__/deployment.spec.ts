@@ -964,13 +964,13 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         fs.readdirSync(path.join(rootDir, dir), { withFileTypes: true }).flatMap((entry) => {
           const relative = `${dir}/${entry.name}`;
           if (entry.isDirectory()) return entry.name === '__tests__' ? [] : scripts(relative);
-          return entry.name.endsWith('.mjs') ? [relative] : [];
+          return /\.(mjs|js|ts|sh)$/.test(entry.name) ? [relative] : [];
         });
       const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8')) as {
         scripts: Record<string, string>;
       };
       const sources: [string, string][] = [
-        ...scripts('scripts').map((file): [string, string] => [
+        ...[...scripts('scripts'), ...scripts('deploy')].map((file): [string, string] => [
           file,
           fs.readFileSync(path.join(rootDir, file), 'utf-8'),
         ]),
@@ -1129,9 +1129,19 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       ]);
       expect(smoke.entrypoint).toEqual(['node', 'scripts/stack-smoke.mjs']);
       expect(smoke).not.toHaveProperty('secrets');
-      expect(smoke.environment.S3_ACCESS_KEY).toBe('');
-      for (const name of ['JWT_SECRET', 'MONGODB_URI', 'S3_ACCESS_KEY', 'S3_SECRET_KEY'])
-        expect(smoke.environment[`${name}_FILE`], name).toMatch(/^\/run\/stack-secrets\/app\//);
+      const files = Object.keys(smoke.environment as Record<string, string>).filter((key) =>
+        key.endsWith('_FILE'),
+      );
+      expect(files.sort()).toEqual([
+        'JWT_SECRET_FILE',
+        'MONGODB_URI_FILE',
+        'S3_ACCESS_KEY_FILE',
+        'S3_SECRET_KEY_FILE',
+      ]);
+      for (const key of files) {
+        expect(smoke.environment[key.slice(0, -'_FILE'.length)], key).toBe('');
+        expect(smoke.environment[key], key).toMatch(/^\/run\/stack-secrets\/app\//);
+      }
       expect(Object.keys(smoke.depends_on)).toEqual([
         'api',
         'workers',

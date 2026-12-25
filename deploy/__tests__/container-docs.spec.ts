@@ -635,6 +635,53 @@ describe('README › Docker-only start (REV-304)', () => {
     }
   });
 
+  const read = (file: string) => fs.readFileSync(path.join(rootDir, file), 'utf-8');
+  /** One line of text, without the comment markers, so a fact can wrap anywhere */
+  const flat = (text: string) => text.replace(/\n\s*#?\s*/g, ' ');
+  const lineWith = (text: string, start: string) =>
+    text.split('\n').find((line) => line.startsWith(start)) ?? '';
+
+  it('says the test stack keeps the secrets volume on disk, not in tmpfs', () => {
+    expect(flat(read('docker-compose.test.yml'))).toContain(
+      'the data volumes are tmpfs; the secrets volume is an ordinary volume',
+    );
+    for (const start of ['| Volumes |', '| test |']) {
+      expect(lineWith(readme, start), start).toContain('`stack_secrets`');
+    }
+  });
+
+  it('gives the real reason for FOWNER', () => {
+    const why = 'clear an incomplete volume';
+    expect(flat(read('docker-compose.yml'))).toMatch(new RegExp(`FOWNER \\(to ${why}`));
+    expect(lineWith(readme, '| `secrets-init` (one-shot) |')).toMatch(
+      /`FOWNER` \([^)]*incomplete volume/,
+    );
+    expect(readme).not.toContain('set the mode of files already handed over');
+  });
+
+  it('says how to read the credentials for a GUI client', () => {
+    const debug = lineWith(readme, '* **Debug mode.**');
+    for (const command of [
+      'docker compose exec api cat /run/stack-secrets/app/mongodb_uri',
+      'docker compose exec minio cat /run/stack-secrets/minio/root_user',
+      'docker compose exec minio cat /run/stack-secrets/minio/root_password',
+    ]) {
+      expect(debug).toContain(command);
+    }
+  });
+
+  it('says the Grafana password file is that of a fresh grafana_data only', () => {
+    expect(lineWith(readme, '* **Open Grafana:**')).toContain('fresh `grafana_data`');
+  });
+
+  it('says a complete secrets volume is never extended', () => {
+    expect(read('AGENTS.md')).toContain('a complete volume is never extended');
+  });
+
+  it('says when the seed of stack:up is used', () => {
+    expect(read('scripts/stack-up.mjs')).toContain("(used only on a stack's first start)");
+  });
+
   it('describes secrets-init, the secrets volume and an older stack', () => {
     expect(section).toContain('| `secrets-init` |');
     for (const text of ['stack_secrets', 'run `npm run stack:up` once', 'down -v']) {

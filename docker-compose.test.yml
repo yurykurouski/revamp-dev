@@ -11,7 +11,8 @@
 #   - no .env: `env_file` is reset, so no LLM key, email provider setting or real secret can reach the apps; the smoke run
 #     adds no lead, so nothing is audited or generated either
 #   - the seed files of secrets-init live in a per-run temp directory (STACK_SECRETS_SEED), not in .stack-secrets/
-#   - the data volumes, and the secrets volume, are tmpfs: every run starts empty and leaves nothing on disk
+#   - the data volumes are tmpfs; the secrets volume is an ordinary volume (a tmpfs one is emptied when secrets-init
+#     exits), removed by `down -v` with the rest: every run starts empty
 #   - the images are tagged `:test` (IMAGE_TAG), so a run never replaces the `:local` ones of `npm run stack:up`
 #   - the API and the dashboard publish on free ports of 127.0.0.1 that the script picks (STACK_API_PORT, STACK_DASHBOARD_PORT)
 # MongoDB, Redis and MinIO still publish nothing, as in the full stack. This file publishes no port itself.
@@ -37,11 +38,14 @@ services:
     networks: [frontend, backend]
     environment:
       NODE_ENV: test
+      JWT_SECRET: ''
       JWT_SECRET_FILE: /run/stack-secrets/app/jwt_secret
+      MONGODB_URI: ''
       MONGODB_URI_FILE: /run/stack-secrets/app/mongodb_uri
       S3_ENDPOINT: http://minio:9000
       S3_ACCESS_KEY: ''
       S3_ACCESS_KEY_FILE: /run/stack-secrets/app/s3_access_key
+      S3_SECRET_KEY: ''
       S3_SECRET_KEY_FILE: /run/stack-secrets/app/s3_secret_key
       SMOKE_API_URL: http://api:4000/api/v1
       SMOKE_DASHBOARD_URL: http://dashboard:8080/
