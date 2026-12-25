@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { randomToken } from './random-token.mjs';
+import { stackMongoUri } from './stack-secrets.mjs';
 
 export const MIN_NODE_MAJOR = 20;
 
@@ -259,13 +260,10 @@ export function ensureStackSecrets(
   return added;
 }
 
+export { stackMongoUri };
+
 /** Where `npm run stack:up` writes the Docker secret files of the container stack (REV-220); git-ignored */
 export const STACK_SECRETS_DIR = '.stack-secrets';
-
-/** URI of the `revamp_app` user for the apps inside the container stack: the `mongo` container, replica set rs0 */
-export function stackMongoUri(appPassword) {
-  return `mongodb://revamp_app:${encodeURIComponent(appPassword)}@mongo:27017/revamp?authSource=admin&replicaSet=rs0&directConnection=true`;
-}
 
 /**
  * Writes the three Docker secret files docker-compose.yml mounts into the API and the workers: the JWT secret, the
