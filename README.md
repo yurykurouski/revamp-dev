@@ -485,27 +485,48 @@ Cold means an empty builder cache (a fresh buildx builder per image) and include
 
 Every container, one-shots included, runs with `security_opt: no-new-privileges:true` and `cap_drop: [ALL]`; none is `privileged`. The data services get this from `docker/compose/data-services.yml`, the others from an `x-hardening` anchor in their compose file. A capability is added back only where removing it broke a start (found by taking each one away on a fresh volume and on a volume an older start had written); the reason sits next to the `cap_add` in the compose file.
 
-| Container | Runs as / why | Added capabilities (what breaks without them) | File system | Stop grace period |
-| --- | --- | --- | --- | --- |
-| `api` | `node` | none | read-only, `/tmp` tmpfs | 15 s (Node's own shutdown gives up after 8 s) |
-| `workers` | `node` | none | read-only, `/tmp` and `/home/node` tmpfs | 60 s: `WORKERS_SHUTDOWN_TIMEOUT_MS` (50 s) plus 10 s to close Chromium, Redis and MongoDB |
-| `dashboard` | `nginx` (101) | none | read-only, `/tmp` tmpfs | default (10 s) |
-| `mongo` | root at start, then `mongodb` (the entrypoint hands the volumes over and `gosu` drops) | `CHOWN` (a root-owned file in the volume crash-loops the entrypoint), `SETUID` and `SETGID` (`gosu`), `DAC_OVERRIDE` (writes the keyFile into the `mongodb`-owned `/data/configdb` on a fresh volume) | read-only, `/tmp` tmpfs | 30 s |
-| `redis` | root at start, then `redis` (`su-exec`); production runs its wrapper as root | dev and full: `CHOWN` (a volume whose mount point is root-owned, as in the tmpfs volumes of `npm run stack:test`: "chown: .: Operation not permitted"), `SETUID`, `SETGID` (`su-exec`), `DAC_READ_SEARCH` (the entrypoint's `find` cannot read `appendonlydir` otherwise); production: `DAC_OVERRIDE` (root creates `appendonlydir` in the `redis`-owned `/data`) | read-only, `/tmp` tmpfs | 15 s |
-| `minio` | `65532` | none | read-only, `/tmp` and `/home/nonroot` tmpfs | 15 s |
-| `minio-volume` (one-shot) | root: hands the volume to `65532` and exits | `CHOWN` (the chown), `DAC_READ_SEARCH` (walk directories another user owns) | writable | n/a |
-| `secrets-init` (one-shot) | root: hands each directory of the secrets volume to its reader and exits; no network | `CHOWN` (hand the directories over), `DAC_OVERRIDE` (read the host seed directory, mode 700 and owned by the host user, and clear an incomplete volume whose directories other users own), `FOWNER` (to clear an incomplete volume: give the mode `0500` directories that other users own their write bit back) | read-only, writes only to `stack_secrets` | n/a |
-| `mongo-init`, `minio-init` (one-shots) | root, `mc` as `65532` | none | writable | n/a |
-| `prometheus` | image user (`nobody`) | none | read-only (data in `prometheus_data`, the rendered config in a `/tmp` tmpfs) | default |
-| `docker-socket-proxy` | root: the image has no other user and the socket belongs to root; root owns it, so `cap_drop: ALL` still works | none (it starts without any) | read-only, `/tmp` and `/run` tmpfs (HAProxy's config and pid file) | default |
-| `cadvisor` | root: it reads `/var/lib/docker`, which only root may open; as `65534` it answers "failed to identify the read-write layer" for every container and reports none of them | none; not `privileged` | read-only | default |
-| `loki` | `10001` | none | read-only, `/tmp` tmpfs, data in `loki_data` | default |
-| `alloy` | `alloy` (473): `/var/lib/alloy` is `alloy`-only (770), so root without `DAC_OVERRIDE` cannot open it | none | read-only, `/tmp` and `/var/lib/alloy/data` tmpfs | default |
-| `grafana` | `grafana` (472) | none | read-only, `/tmp` tmpfs, data in `grafana_data` | default |
-| `nginx` (production) | root master (binds 80 and 443, reads the certificates), workers as `nginx` | `CHOWN` (cache directories), `SETUID` and `SETGID` (workers), `NET_BIND_SERVICE` (kept for engines older than Docker 20.10; newer ones let a container bind ports below 1024, and it was not needed in the check) | read-only, `/var/cache/nginx`, `/var/run`, `/etc/nginx/conf.d` tmpfs | 15 s |
-| `certbot` (production) | root: owns the certificate volume | `DAC_OVERRIDE`, `FOWNER` (kept for rewriting the certificate files in place; a renewal needs a real CA, so it cannot be run in a check) | writable (`/var/log/letsencrypt`) | default |
+| Container | Runs as / why | Added capabilities (what breaks without them) | File system |
+| --- | --- | --- | --- |
+| `api` | `node` | none | read-only, `/tmp` tmpfs |
+| `workers` | `node` | none | read-only, `/tmp` and `/home/node` tmpfs |
+| `dashboard` | `nginx` (101) | none | read-only, `/tmp` tmpfs |
+| `mongo` | root at start, then `mongodb` (the entrypoint hands the volumes over and `gosu` drops) | `CHOWN` (a root-owned file in the volume crash-loops the entrypoint), `SETUID` and `SETGID` (`gosu`), `DAC_OVERRIDE` (writes the keyFile into the `mongodb`-owned `/data/configdb` on a fresh volume) | read-only, `/tmp` tmpfs |
+| `redis` | root at start, then `redis` (`su-exec`); production runs its wrapper as root | dev and full: `CHOWN` (a volume whose mount point is root-owned, as in the tmpfs volumes of `npm run stack:test`: "chown: .: Operation not permitted"), `SETUID`, `SETGID` (`su-exec`), `DAC_READ_SEARCH` (the entrypoint's `find` cannot read `appendonlydir` otherwise); production: `DAC_OVERRIDE` (root creates `appendonlydir` in the `redis`-owned `/data`) | read-only, `/tmp` tmpfs |
+| `minio` | `65532` | none | read-only, `/tmp` and `/home/nonroot` tmpfs |
+| `minio-volume` (one-shot) | root: hands the volume to `65532` and exits | `CHOWN` (the chown), `DAC_READ_SEARCH` (walk directories another user owns) | writable |
+| `secrets-init` (one-shot) | root: hands each directory of the secrets volume to its reader and exits; no network | `CHOWN` (hand the directories over), `DAC_OVERRIDE` (read the host seed directory, mode 700 and owned by the host user, and clear an incomplete volume whose directories other users own), `FOWNER` (to clear an incomplete volume: give the mode `0500` directories that other users own their write bit back) | read-only, writes only to `stack_secrets` |
+| `mongo-init`, `minio-init` (one-shots) | root, `mc` as `65532` | none | writable |
+| `prometheus` | image user (`nobody`) | none | read-only (data in `prometheus_data`, the rendered config in a `/tmp` tmpfs) |
+| `docker-socket-proxy` | root: the image has no other user and the socket belongs to root; root owns it, so `cap_drop: ALL` still works | none (it starts without any) | read-only, `/tmp` and `/run` tmpfs (HAProxy's config and pid file) |
+| `cadvisor` | root: it reads `/var/lib/docker`, which only root may open; as `65534` it answers "failed to identify the read-write layer" for every container and reports none of them | none; not `privileged` | read-only |
+| `loki` | `10001` | none | read-only, `/tmp` tmpfs, data in `loki_data` |
+| `alloy` | `alloy` (473): `/var/lib/alloy` is `alloy`-only (770), so root without `DAC_OVERRIDE` cannot open it | none | read-only, `/tmp` and `/var/lib/alloy/data` tmpfs |
+| `grafana` | `grafana` (472) | none | read-only, `/tmp` tmpfs, data in `grafana_data` |
+| `nginx` (production) | root master (binds 80 and 443, reads the certificates), workers as `nginx` | `CHOWN` (cache directories), `SETUID` and `SETGID` (workers), `NET_BIND_SERVICE` (kept for engines older than Docker 20.10; newer ones let a container bind ports below 1024, and it was not needed in the check) | read-only, `/var/cache/nginx`, `/var/run`, `/etc/nginx/conf.d` tmpfs |
+| `certbot` (production) | root: owns the certificate volume | `DAC_OVERRIDE`, `FOWNER` (kept for rewriting the certificate files in place; a renewal needs a real CA, so it cannot be run in a check) | writable (`/var/log/letsencrypt`) |
 
 Healthchecks: every command, interval and start period is in the table above; `nginx` asks a health server that listens only on `127.0.0.1:8081` (no compose file publishes it), and `certbot`'s heartbeat file is touched after every renewal attempt, successful or not (a failed renewal shows in the logs).
+
+**Stop grace periods (REV-306).** On a stop Docker sends the container its stop signal (SIGTERM, unless the image names another), waits `stop_grace_period` and then sends SIGKILL. The default is 10 s, and no long-running service relies on it: each one sets its own value, in its compose file or, for MongoDB, Redis and MinIO, in `docker/compose/data-services.yml`. One-shots and the build-only base images have none. `deploy/__tests__/deployment.spec.ts` fails on a long-running service without a value, and `deploy/__tests__/container-docs.spec.ts` on a row of this table that differs from the compose files.
+
+| Service | Stop grace period (`stop_grace_period`) | What it does on the stop signal | Measured stop, exit code |
+| --- | --- | --- | --- |
+| `api` | `15s` | SIGTERM: closes the server, the queues, Redis and MongoDB; its own shutdown gives up after 8 s | 0.3 s, exit 0 |
+| `workers` | `60s` | SIGTERM: waits for the active jobs for `WORKERS_SHUTDOWN_TIMEOUT_MS` (50 s); the other 10 s close Chromium, Redis and MongoDB | 0.3 s, exit 0 (idle; a running job is measured below) |
+| `dashboard` | `10s` | SIGQUIT (set by the image): nginx finishes the open requests; static files only | 0.3 s, exit 0 |
+| `mongo` | `30s` | SIGTERM: `mongod` flushes its journal and shuts down (`mongod shutdown complete` in the log) | 1.2 s, exit 0 |
+| `redis` | `15s` | SIGTERM: saves the final snapshot and closes the append-only file | 0.3 s, exit 0 |
+| `minio` | `15s` | SIGTERM: stops the server (`Exiting on signal: TERMINATED`) | 0.3 s, exit 0 |
+| `prometheus` | `30s` | SIGTERM: closes the TSDB head block and the write-ahead log (`TSDB stopped`) | 0.2 s, exit 0 |
+| `loki` | `30s` | SIGTERM: stops the ingester; chunks not yet written stay in the write-ahead log and are replayed at the next start | 0.8 s, exit 0 |
+| `alloy` | `15s` | SIGTERM: stops the log tailers and its HTTP server; the read positions are on a tmpfs | 0.2 s, exit 0 |
+| `grafana` | `15s` | SIGTERM: stops its modules and closes its SQLite database | 0.6 s, exit 0 |
+| `cadvisor` | `10s` | SIGTERM: exits; keeps no state | 0.2 s, exit 0 |
+| `docker-socket-proxy` | `10s` | SIGUSR1 (set by the image): HAProxy's soft stop; keeps no state | 0.2 s, exit 0 |
+| `nginx` | `15s` | Production only. SIGQUIT (set by the image): finishes the open requests | 0.3 s, exit 0 |
+| `certbot` | `10s` | Production only. SIGTERM: `trap exit TERM` ends the 12 h sleep at once; a renewal cut off is retried by the next loop | 0.2 s, exit 143 (128 + SIGTERM, what the trap's `exit` returns) |
+
+The measured stop is the slowest of three runs of `docker compose stop <service>` on an idle stack, one service at a time (it includes the Compose client's own time), on 2026-12-26 with Docker Desktop on a busy machine (load average 12 to 17). Production's `nginx` and `certbot` ran from their production definitions with a self-signed certificate, no published ports and no certificate to renew; production's `dashboard` was not run separately (same image and value as the full stack's).
 
 **Graceful shutdown.** On SIGTERM the workers stop taking jobs and wait for the active ones for at most `WORKERS_SHUTDOWN_TIMEOUT_MS` (default 50000). A job still running then is force-closed and the process exits 0 at once, without closing Chromium or the connections under it: BullMQ's stalled check returns the job to the queue after its lock expires (about a minute, `owner-preview` fails it as `stalled` by design). A deploy therefore never kills a job half-way unless it runs longer than the deadline. Playwright's own SIGTERM handler is switched off (`handleSIGTERM: false`), because it closed the browser under a running job and failed it. Measured on a check project: an audit with a 20 s page load, `docker stop` 5 s in, stopped after 22.4 s with exit code 0 and the job finished by its normal path; with `WORKERS_SHUTDOWN_TIMEOUT_MS=5000` it stopped after 5.2 s, logged the forced queue, exited 0, and after `docker start` the job ran again about 75 s later and ended by its normal path.
 
@@ -775,7 +796,7 @@ Directions claimed: all four of the maximum level (advanced optimization, produc
 | Layer caching strategy documented | Done | `README.md`; [Layer caching and clean-up](#layer-caching-and-clean-up) | Read [Layer caching and clean-up](#layer-caching-and-clean-up); the measured warm build is in its last table |
 | Healthcheck for each container | Done | `apps/api/Dockerfile`, `apps/workers/Dockerfile`, `apps/dashboard/Dockerfile`, `docker-compose.yml`; [Containers (full stack and production)](#containers-full-stack-and-production) | `docker image inspect -f '{{.Config.Healthcheck.Test}}' revamp-workers:local` (the apps' checks live in their Dockerfiles), `grep -c 'healthcheck:' docker-compose.yml` (the rest); one-shots have none and are waited for until exit 0 |
 | Resource limits | Done | `docker-compose.yml`, `docker-compose.prod.yml` | `docker compose -f docker-compose.yml config \| grep -E 'memory:\|cpus:'` |
-| Graceful shutdown | Done | `apps/workers/src/shutdown.ts`, `apps/api/src/index.ts`; [Runtime restrictions and shutdown (REV-270)](#runtime-restrictions-and-shutdown-rev-270) | `grep -n 'stop_grace_period' docker-compose.yml`; the measured stop is in the section |
+| Graceful shutdown | Done | `apps/workers/src/shutdown.ts`, `apps/api/src/index.ts`; [Runtime restrictions and shutdown (REV-270)](#runtime-restrictions-and-shutdown-rev-270) | `grep -n 'stop_grace_period' docker-compose.yml docker-compose.prod.yml docker/compose/data-services.yml`; the measured stops are in the section |
 | Restart policies | Done | `docker-compose.yml`, `docker-compose.prod.yml` | `grep -n 'restart:' docker-compose.yml docker-compose.prod.yml` |
 | JSON logging | Done | `packages/db/src/observability/logging.ts`, `docker-compose.prod.yml`; [Logs, metrics, secrets and debugging (REV-220)](#logs-metrics-secrets-and-debugging-rev-220) | `grep -n 'LOG_FORMAT' docker-compose.yml`; production logs JSON because the images set `NODE_ENV=production` (`docker image inspect -f '{{.Config.Env}}' revamp-api:local`) |
 | Compose files per environment | Done | `docker-compose.dev.yml`, `docker-compose.yml`, `docker-compose.test.yml`, `docker-compose.prod.yml`; [Environments: dev, test, prod](#environments-dev-test-prod) | `ls docker-compose*.yml` |

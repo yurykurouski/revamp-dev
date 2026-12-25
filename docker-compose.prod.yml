@@ -291,6 +291,8 @@ services:
     image: ${IMAGE_REGISTRY:-ghcr.io/yurykurouski}/revamp-dashboard:${IMAGE_TAG:-local}
     container_name: revamp-prod-dashboard
     <<: *hardening
+    # REV-306: the image's stop signal (SIGQUIT) lets nginx finish the open requests; it serves static files only
+    stop_grace_period: 10s
     read_only: true
     tmpfs: [/tmp]
     restart: always
@@ -366,6 +368,8 @@ services:
     image: certbot/certbot:v5.11.0
     container_name: revamp-prod-certbot
     <<: *hardening
+    # REV-306: `trap exit TERM` ends the sleep at once; a renewal cut off is retried by the next loop
+    stop_grace_period: 10s
     # Root on purpose: it owns the certificate volume (the certificates and keys it writes). It starts, renews nothing and
     # stays healthy with no capability; a real renewal writes the root-owned certificate files and needs a real CA, which
     # cannot be run in a check. DAC_OVERRIDE and FOWNER are kept for it (rewriting and chmod of files in place): a missing
