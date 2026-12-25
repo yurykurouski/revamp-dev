@@ -1038,6 +1038,9 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(init.network_mode).toBe('none');
       expect(init.user).toBe('0:0');
       expect(init.restart).toBe('no');
+      // The API image brings a HEALTHCHECK; on a one-shot without network it can only fail, and its probes run in the
+      // same 64 MB cgroup as the script and starve it
+      expect(init.healthcheck).toEqual({ disable: true });
       expect(init.volumes).toEqual([
         './scripts:/revamp-scripts:ro',
         'stack_secrets:/secrets',

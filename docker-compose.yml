@@ -77,6 +77,10 @@ services:
     network_mode: none
     restart: 'no'
     entrypoint: ['node', '/revamp-scripts/stack-secrets-init.mjs']
+    # The API image's HEALTHCHECK does not apply to a one-shot: it has no network and no server, and each probe is another
+    # Node process in this 64 MB cgroup that starves the script on a slow machine
+    healthcheck:
+      disable: true
     volumes:
       - ./scripts:/revamp-scripts:ro
       - stack_secrets:/secrets
