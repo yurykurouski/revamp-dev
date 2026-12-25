@@ -477,7 +477,7 @@ services:
       dockerfile: docker/loki/Dockerfile
     image: revamp-loki:${IMAGE_TAG:-local}
     <<: *hardening
-    # REV-306: flushes the chunks it holds in memory
+    # REV-306: stops its ingester and closes the write-ahead log, which keeps the chunks not yet written
     stop_grace_period: 30s
     read_only: true
     tmpfs: [/tmp]
@@ -504,7 +504,7 @@ services:
     profiles: [monitoring]
     image: grafana/alloy:v1.23.0
     <<: *hardening
-    # REV-306: writes the log read positions
+    # REV-306: stops the log tailers and its HTTP server
     stop_grace_period: 15s
     # The image's own user (alloy, 473): /var/lib/alloy is alloy-only (770), so root without DAC_OVERRIDE could not even
     # open it. Its storage path is a tmpfs: the read positions are lost on a restart, and Loki drops the lines it already has

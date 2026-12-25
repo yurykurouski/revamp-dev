@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import { missingPaths, parseTraceabilityTable, pathsIn } from './traceability';
 
 /** REV-219: the Containers section of the README stays in step with the environment templates and the compose files */
@@ -686,6 +687,75 @@ describe('README › Docker-only start (REV-304)', () => {
     expect(section).toContain('| `secrets-init` |');
     for (const text of ['stack_secrets', 'run `npm run stack:up` once', 'down -v']) {
       expect(section, text).toContain(text);
+    }
+  });
+});
+
+/** REV-306: the README table of stop grace periods is checked against the compose files, so the two cannot drift */
+describe('README › Stop grace periods (REV-306)', () => {
+  const rootDir = path.resolve(__dirname, '../..');
+  const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf-8');
+  const section = readme.slice(
+    readme.indexOf('\n#### Runtime restrictions and shutdown (REV-270)\n'),
+    readme.indexOf('\n#### Image versions and bumping (REV-270)\n'),
+  );
+  type Service = {
+    restart?: string;
+    stop_grace_period?: string;
+    extends?: { service: string };
+  };
+  const servicesOf = (file: string): Record<string, Service> =>
+    (
+      parseYaml(fs.readFileSync(path.join(rootDir, file), 'utf-8'), { merge: true }) as {
+        services: Record<string, Service>;
+      }
+    ).services;
+
+  /** `<service> <grace period>` of every service Docker restarts; a data service takes its value from the shared file */
+  const inCompose = (): string[] => {
+    const shared = servicesOf('docker/compose/data-services.yml');
+    const rows = ['docker-compose.yml', 'docker-compose.prod.yml'].flatMap((file) =>
+      Object.entries(servicesOf(file))
+        .filter(([, service]) => ['unless-stopped', 'always'].includes(service.restart ?? ''))
+        .map(([name, service]) => {
+          const base = service.extends ? shared[service.extends.service] : undefined;
+          return `${name} ${service.stop_grace_period ?? base?.stop_grace_period}`;
+        }),
+    );
+    return [...new Set(rows)].sort();
+  };
+
+  const table = (): string[][] => {
+    const lines = section.split('\n');
+    const header = lines.findIndex(
+      (line) => line.startsWith('| Service |') && line.includes('`stop_grace_period`'),
+    );
+    if (header < 0) return [];
+    const rows: string[][] = [];
+    for (const line of lines.slice(header + 2)) {
+      if (!line.startsWith('|')) break;
+      rows.push(
+        line
+          .split('|')
+          .slice(1, -1)
+          .map((cell) => cell.trim()),
+      );
+    }
+    return rows;
+  };
+
+  it('has one row per long-running service, each with the value of the compose files', () => {
+    const rows = table().map(
+      (cells) => `${cells[0]?.replaceAll('`', '')} ${cells[1]?.replaceAll('`', '')}`,
+    );
+    expect(rows.sort()).toEqual(inCompose());
+  });
+
+  it('says what each service does on its stop signal and how long the stop took', () => {
+    expect(table().length).toBeGreaterThan(10);
+    for (const [name, , onStop, measured] of table()) {
+      expect(onStop, `${name}: on stop`).toBeTruthy();
+      expect(measured, `${name}: measured stop`).toMatch(/\d s, exit \d+/);
     }
   });
 });
