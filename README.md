@@ -19,6 +19,20 @@ Manual URL ──┘
 
 ## Quick start
 
+### Run it (only Docker needed)
+
+With [Docker Desktop](https://www.docker.com/products/docker-desktop) (or Docker Engine with Compose 2.24 or newer) and Git, nothing else:
+
+```bash
+git clone https://github.com/yurykurouski/Revamp-dev.git
+cd Revamp-dev
+docker compose up -d --build --wait   # the first build takes a few minutes
+```
+
+Then open the dashboard at http://localhost:8080 (the API health check is at http://localhost:4000/api/v1/health) and register a studio. No `.env` is needed: the secrets are generated on the first start (see [Containers](#containers)). Without LLM keys in `.env` the audit and generation steps show their errors, and nothing is mocked. `docker compose down` stops the stack and keeps the data; `docker compose down -v` deletes the data and the secrets. The ports are `STACK_DASHBOARD_PORT` and `STACK_API_PORT`.
+
+### Develop (Node 20+ and Docker)
+
 You need three things installed:
 
 - [Node.js](https://nodejs.org) 20 or newer (`node -v` to check)
@@ -69,10 +83,12 @@ The app starts without one, but audits and MVP generation need an LLM, and nothi
 |---|---|
 | `Docker is installed but not running.` | Start Docker Desktop and wait until it reports it is running. |
 | `Port 5173 (dashboard) is already in use.` (or 4000) | Another copy of the app is running, maybe in another terminal. Stop it, or find it with `lsof -i :5173`. |
-| `docker compose up` fails with a port error | Another MongoDB (27017), Redis (6379) or MinIO (9000/9001) is running on your machine. Stop it, then run `npm run dev` again. |
+| `npm run dev` or `npm run docker:up` fails with a port error | Another MongoDB (27017), Redis (6379) or MinIO (9000/9001) is running on your machine. Stop it, then run `npm run dev` again. |
+| `docker compose up` fails with a port error | Ports 4000 or 8080 are taken: set `STACK_API_PORT` / `STACK_DASHBOARD_PORT`. |
+| `mongo-init` exits 2 ("MongoDB already has users ...") after a plain `docker compose up` | This stack's MongoDB volume was set up by `npm run stack:up` with the passwords of `.env`: run `docker compose down`, `docker volume rm revamp-stack_stack_secrets` (only the secrets; the data stays), then `npm run stack:up`, which seeds the secrets from `.env` (see [Containers](#containers)). |
 | `unauthorized` or `no such manifest` when pulling the MinIO image (REV-244) | The MinIO image is `cgr.dev/chainguard/minio`, pinned by digest, and needs no login. If the digest is no longer served, refresh the pin as described under "S3 image" in Containers, or report it. `docker logout cgr.dev` rules out a stale login. |
 | `The project is not set up yet.` | Run `npm run setup` first. |
-| `MongoDB already has users, and MONGO_ROOT_PASSWORD in .env does not log in as revamp_root.` | Your MongoDB volume was set up with another `.env` (for example, `.env` was deleted). Put the old `MONGO_ROOT_PASSWORD` back, or start over with `docker compose down -v`, which deletes all local data. |
+| `MongoDB already has users, and MONGO_ROOT_PASSWORD in .env does not log in as revamp_root.` | Your MongoDB volume was set up with another `.env` (for example, `.env` was deleted). Put the old `MONGO_ROOT_PASSWORD` back, or start over with `docker compose -f docker-compose.dev.yml down -v`, which deletes all local data. |
 | `N lead(s) belong to no studio yet (REV-209)` at API or worker startup | Records predate the studios; no studio sees them until the migration ran. Run `npm run migrate:tenants --workspace=@revamp/api`, read the dry run (it names the organization that takes the leads: the oldest, or `-- --organization <id>`), then add `-- --apply`. |
 | `N lead(s) have no shared business yet (REV-208)` at API or worker startup | Leads predate the shared business. Run `npm run migrate:businesses --workspace=@revamp/api`, read the dry run, then add `-- --apply`. |
 | `N business(es) with a studio lead have no contact right yet (REV-224)` at API or worker startup | Leads predate the contact registry; nothing stops two studios from pitching one business until the migration ran. Run `npm run migrate:contact-rights --workspace=@revamp/api`, read the dry run, then add `-- --apply`. |
@@ -112,7 +128,7 @@ npm run dev:workers
 npm run dev:dashboard    # http://localhost:5173
 ```
 
-The `minio-init` container creates the `revamp-assets` and `revamp-demos` buckets. The API and workers read the root `.env`. Use `npm run docker:up` rather than plain `docker compose up`: only the former creates the MongoDB users and the replica set.
+The `minio-init` container creates the `revamp-assets` and `revamp-demos` buckets. The API and workers read the root `.env`. Use `npm run docker:up` rather than `docker compose -f docker-compose.dev.yml up`: only the former creates the MongoDB users and the replica set. A plain `docker compose up` starts the whole system instead ([Containers](#containers)).
 
 ### MongoDB users
 
@@ -284,7 +300,7 @@ Production deployment uses `.env.production.example`, `docker-compose.prod.yml` 
 
 **S3 image (REV-244).** MinIO stopped publishing its free images (the pinned `quay.io/minio` digests answer `no such manifest`, Docker Hub `unauthorized`), so a clean machine could not run `npm run setup`. `minio`, `minio-volume` and `minio-init` now use one image anyone can pull without a registry login, `cgr.dev/chainguard/minio` pinned by digest (the same MinIO server and S3 API; it ships `mc`, so the bucket init uses the client of the same build). It runs as uid 65532, while the old image ran as root, so the one-shot `minio-volume` service (root, no network) runs `chown -R 65532:65532 /data` on the `minio_data` volume before the server starts; existing volumes keep their objects. Risk: Chainguard's free tier publishes only the `latest` tag, so an old digest may stop being served one day. Refresh the pin in both compose files with `docker pull cgr.dev/chainguard/minio:latest && docker image inspect --format '{{index .RepoDigests 0}}' cgr.dev/chainguard/minio:latest`, run `npm run docker:up` and `npm test`, then commit. If that registry is gone too, the fallback is building MinIO from its AGPL source at a release tag (`docker build`) and pointing the three services at that image, or another S3-compatible server.
 
-**The whole system in containers (REV-218).** `npm run stack:up` starts MongoDB, Redis, MinIO, the API, the workers and the dashboard from `docker-compose.yml`, with no Node toolchain on the host beyond the script itself. It makes sure `.env` exists and holds the generated MongoDB passwords, `JWT_SECRET` and the MinIO credentials of the stack (`STACK_S3_ACCESS_KEY` / `STACK_S3_SECRET_KEY`, separate from the `S3_*` values `npm run dev` uses), builds the three images, and waits until every service is healthy. Without the helper: `docker compose -f docker-compose.yml up -d --build` once those values are in `.env` (compose stops with a message naming any that is missing; none has a default). Then open the dashboard at `http://localhost:8080` (API: `http://localhost:4000/api/v1`; change the ports with `STACK_DASHBOARD_PORT` / `STACK_API_PORT`). `npm run stack:down` stops it and keeps the data in Docker volumes; `npm run stack:logs` follows the logs.
+**The whole system in containers (REV-218, REV-304).** `docker compose up -d --build --wait` in the repository root starts MongoDB, Redis, MinIO, the API, the workers and the dashboard from `docker-compose.yml`, with only Docker on the host. No `.env` and no Node are needed: the one-shot `secrets-init` service generates every secret on the first start, and `.env` is read only if it exists (LLM keys and other settings). `npm run stack:up` is the helper for a machine with Node: it makes sure `.env` holds the MongoDB passwords, `JWT_SECRET` and the MinIO credentials of the stack (`STACK_S3_ACCESS_KEY` / `STACK_S3_SECRET_KEY`, separate from the `S3_*` values `npm run dev` uses), writes them to `.stack-secrets/` as the seed of `secrets-init`, builds and waits until every service is healthy. Then open the dashboard at `http://localhost:8080` (API: `http://localhost:4000/api/v1`; change the ports with `STACK_DASHBOARD_PORT` / `STACK_API_PORT`). `docker compose down` (or `npm run stack:down`) stops it and keeps the data in Docker volumes; `docker compose logs -f` follows the logs.
 
 * It is its own compose project, `revamp-stack`, with its own containers and volumes: it never touches the `npm run dev` infrastructure or the shared `revamp-mongo`, so both can run side by side (use other host ports if 4000 or 8080 are taken).
 * Two networks: `frontend` (dashboard, API) and `backend` (API, workers, MongoDB, Redis, MinIO). MongoDB, Redis and MinIO publish no host port; the API and dashboard publish theirs on `127.0.0.1` only.
@@ -341,7 +357,7 @@ Flags: `--quick` (3 s per scenario, 50 sign-ins, 6 leads: a smoke run), `--durat
 
 ## Containers
 
-How the system is packaged (REV-217, REV-218, REV-219). Start it with `npm run stack:up` (see [Local development](#local-development)); production uses `docker-compose.prod.yml` and `deploy/deploy.sh` (see [CI/CD](#cicd)).
+How the system is packaged (REV-217, REV-218, REV-219, REV-304). Start it with `docker compose up -d --build --wait`, or `npm run stack:up` (see [Local development](#local-development)); production uses `docker-compose.prod.yml` and `deploy/deploy.sh` (see [CI/CD](#cicd)).
 
 ### Architecture
 
@@ -354,6 +370,7 @@ flowchart LR
     api["api<br/>Express, :4000"]
   end
   subgraph backend [network: backend]
+    secrets_init["secrets-init (one-shot, no network)"] -.->|secrets volume| api
     workers["workers<br/>BullMQ + Chromium"]
     mongo[("mongo<br/>rs0")]
     redis[("redis")]
@@ -388,7 +405,9 @@ flowchart LR
   proxy -.->|"/var/run/docker.sock (read-only API)"| docker[(Docker)]
 ```
 
-Volumes: `mongo_data`, `mongo_config` (the replica set keyFile), `redis_data`, `minio_data`, and in the `monitoring` profile `prometheus_data`, `loki_data`, `grafana_data`. Production (REV-211, [Production stack](#production-stack-rev-211)) runs the same data services on one server, on an internal network, with nginx and certbot in front of the apps.
+Volumes: `mongo_data`, `mongo_config` (the replica set keyFile), `redis_data`, `minio_data`, `stack_secrets` (every secret of the stack), and in the `monitoring` profile `prometheus_data`, `loki_data`, `grafana_data`. Production (REV-211, [Production stack](#production-stack-rev-211)) runs the same data services on one server, on an internal network, with nginx and certbot in front of the apps.
+
+**The secrets volume.** `secrets-init` writes `stack_secrets` once: `app/` (JWT secret, MongoDB URI, S3 keys; uid 1000), `mongo/` (the four user passwords; root), `minio/` (the S3 root keys; 65532) and `grafana/` (the admin password; 472), files mode 0400 in directories mode 0500, so each service reads only its own directory. A value comes from the seed directory when it holds one, otherwise it is generated. A complete volume is never rewritten (the log says `kept`): a later change of `.env` or of the seed is ignored, because MongoDB and MinIO already use the old values. `docker compose down -v` deletes the secrets with the data. A stack whose MongoDB volume was set up with the `.env` passwords (before REV-304) and is started with a plain `docker compose up` ends in the exit-2 message of `mongo-init`, because new passwords were generated. Remove that secrets volume (`docker compose down`, then `docker volume rm revamp-stack_stack_secrets`; the data volumes stay) and run `npm run stack:up` once, which seeds the new one from `.env`. Running `npm run stack:up` before the first plain start avoids this. Read the Grafana password with `docker compose exec grafana cat /run/stack-secrets/grafana/admin_password`.
 
 ### Images
 
@@ -413,16 +432,16 @@ Sizes are the bytes `docker image inspect` reports (the figure `docker images` s
 
 | Container | Role | Published | Volumes | Limits (memory / CPU) | Restart | Key environment | Healthcheck (command; interval / start period) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `api` | REST API | 127.0.0.1:4000 | none | 512 MB / 1 | unless-stopped | `NODE_ENV`, `LOG_FORMAT`, `PORT`, `REDIS_HOST`, `S3_ENDPOINT`, `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_SECRET_KEY_FILE`; the rest from `.env` / `.env.production`, see [Environment variables](#environment-variables) | `GET /api/v1/health` through Node; full 15s / 20s, prod 15s / 40s |
-| `workers` | Background jobs, Chromium audits | none | none | 2 GB / 2 | unless-stopped | `NODE_ENV`, `LOG_FORMAT`, `METRICS_PORT`, `REDIS_HOST`, `S3_ENDPOINT`, `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_SECRET_KEY_FILE`, `WORKERS_SHUTDOWN_TIMEOUT_MS` (default 50 s); the rest from `.env` / `.env.production`, see [Environment variables](#environment-variables) | heartbeat file refreshed while MongoDB and Redis are connected (Dockerfile); 30s / 90s |
+| `api` | REST API | 127.0.0.1:4000 | none | 512 MB / 1 | unless-stopped | `NODE_ENV`, `LOG_FORMAT`, `PORT`, `REDIS_HOST`, `S3_ENDPOINT`, `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_SECRET_KEY_FILE`, `S3_ACCESS_KEY_FILE` (full stack); the rest from `.env` / `.env.production`, see [Environment variables](#environment-variables) | `GET /api/v1/health` through Node; full 15s / 20s, prod 15s / 40s |
+| `workers` | Background jobs, Chromium audits | none | none | 2 GB / 2 | unless-stopped | `NODE_ENV`, `LOG_FORMAT`, `METRICS_PORT`, `REDIS_HOST`, `S3_ENDPOINT`, `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_SECRET_KEY_FILE`, `S3_ACCESS_KEY_FILE` (full stack), `WORKERS_SHUTDOWN_TIMEOUT_MS` (default 50 s); the rest from `.env` / `.env.production`, see [Environment variables](#environment-variables) | heartbeat file refreshed while MongoDB and Redis are connected (Dockerfile); 30s / 90s |
 | `dashboard` | Operator UI | 127.0.0.1:8080 | none | 128 MB / 0.5 | unless-stopped | none at run time (`VITE_API_URL` is a build argument) | `wget` on `/` (Dockerfile); 15s, no start period |
 | `secrets-init` | Writes every secret of the stack into `stack_secrets`, from the seed directory or generated (REV-304) | none | `stack_secrets`; `./scripts` and the seed directory, read-only | 64 MB / 0.25 | no | `STACK_SECRETS_SEED` (the seed directory; default `docker/compose/no-seed`, empty) | none, one-shot: dependants wait for exit 0 (`service_completed_successfully`) |
 | `mongo` | Database | none | `mongo_data`, `mongo_config` | 1 GB / 1 | unless-stopped | none (access control and replica set `rs0` come from the command line, the keyFile lives in `mongo_config`; the users are created by `mongo-init`) | `mongosh` ping; full 10s / 20s, prod 10s / 30s |
-| `mongo-init` | Creates the users, initiates replica set `rs0` | none | none | none | no | `MONGO_ROOT_PASSWORD`, `MONGO_APP_PASSWORD`, `MONGO_READ_PASSWORD`, `MONGO_ADMIN_PASSWORD` (prod: read from secret files) | none, one-shot: dependants wait for exit 0 (`service_completed_successfully`) |
+| `mongo-init` | Creates the users, initiates replica set `rs0` | none | none | none | no | `MONGO_ROOT_PASSWORD`, `MONGO_APP_PASSWORD`, `MONGO_READ_PASSWORD`, `MONGO_ADMIN_PASSWORD` (exported from secret files) | none, one-shot: dependants wait for exit 0 (`service_completed_successfully`) |
 | `redis` | Queues | none | `redis_data` | 256 MB / 0.5 | unless-stopped | none (prod: `requirepass` from `redis_password`, `REDISCLI_AUTH` in the healthcheck) | `redis-cli ping`; full 5s / 2s, prod 10s / 5s |
 | `minio-volume` | Hands the data volume to the MinIO user | none | `minio_data` | 64 MB / 0.25 | no | none | none, one-shot: dependants wait for exit 0 (`service_completed_successfully`) |
-| `minio` | Object storage | none | `minio_data` | 512 MB / 0.5 | unless-stopped | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` (prod also `MINIO_BROWSER=off`) | `mc ready local`; full 5s / 5s, prod 10s / 10s |
-| `minio-init` | Creates the buckets and their read policy | none | none | none | no | `S3_ACCESS_KEY`, `S3_SECRET_KEY` (prod: secret files) | none, one-shot: dependants wait for exit 0 (`service_completed_successfully`) |
+| `minio` | Object storage | none | `minio_data` | 512 MB / 0.5 | unless-stopped | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` (exported from secret files; prod also `MINIO_BROWSER=off`) | `mc ready local`; full 5s / 5s, prod 10s / 10s |
+| `minio-init` | Creates the buckets and their read policy | none | none | none | no | none in the environment (the keys are read from secret files) | none, one-shot: dependants wait for exit 0 (`service_completed_successfully`) |
 | `prometheus` (profile `monitoring`) | Scrapes `/metrics` of the API, the workers and cAdvisor | 127.0.0.1:9090 | `prometheus_data` | 256 MB / 0.5 | unless-stopped | `COMPOSE_PROJECT_NAME` (substituted into the scrape config) | `wget` on `/-/healthy`; 15s / 15s |
 | `docker-socket-proxy` (`monitoring`, REV-269) | Read-only Docker API (`GET` containers, info, version, events, networks; `POST=0`); the only container that mounts `docker.sock` | none | the socket, read-only | 64 MB / 0.1 | unless-stopped | `CONTAINERS`, `INFO`, `VERSION`, `EVENTS`, `NETWORKS` = 1, `POST` = 0 | `wget` on `/version`; 15s / 5s |
 | `cadvisor` (`monitoring`) | CPU, memory against the limit, network and start time per container | none | `/`, `/sys`, `/var/lib/docker`, all read-only | 192 MiB / 0.25 | unless-stopped | none (flags on the command line) | `wget` on `/healthz`; 15s / 15s |
@@ -553,15 +572,15 @@ To bump one: look up the new patch tag, compare `docker buildx imagetools inspec
 
 * **Structured logs.** In production (and with `LOG_FORMAT=json`) the API and the workers write one JSON object per line: `time`, `level`, `service`, `msg`, plus `component` for the `[Tag]` prefix of the existing log calls. `warn` and `error` go to stderr, the rest to stdout, so `docker logs` output feeds any log collector (the containers use the `json-file` driver with rotation). Every API request gets an id (a safe incoming `X-Request-Id` is kept, otherwise a UUID; it is echoed in the response header) and writes one `request` line with `requestId`, `method`, `path` (without the query string, which can hold tokens), the matched `route`, `status` and `durationMs`; the Docker health probe and the metrics scrape are not logged. `LOG_FORMAT=text` gives readable lines for a terminal (the default outside production).
 * **Metrics.** `GET /metrics` on the API (port 4000, outside the `/api/v1` prefix, so the production nginx never forwards it) and on the workers (`METRICS_PORT`, default 9101, no host port) serves the Prometheus text format: `revamp_http_requests_total{method,route,status}`, `revamp_http_request_duration_seconds` (histogram), `revamp_queue_jobs{queue,state}` (BullMQ queue depth, read at scrape time), `revamp_jobs_total{queue,status}` and `revamp_job_duration_seconds` (workers), and per service `revamp_process_*` (uptime, resident and heap memory, CPU seconds) and `revamp_eventloop_delay_p99_seconds`. The registry is a small module in `@revamp/db` (`packages/db/src/observability`, shared by the API and the workers; the dashboard never imports it), not `prom-client`, so no image grows. `npm run stack:up -- --monitoring` also starts Prometheus (`deploy/prometheus/prometheus.yml`, `http://localhost:9090`, `STACK_PROMETHEUS_PORT`). There is no Grafana and no central log store in the repository.
-* **Docker secrets.** Any variable `NAME_FILE=/run/secrets/x` fills `NAME` from that file when `NAME` is empty (`loadFileSecrets`, used by the API and the workers). The full stack mounts `jwt_secret`, `mongodb_uri` (it holds the password) and `s3_secret_key` from `.stack-secrets/`, which `stack:up` writes from `.env` (git-ignored; directory mode 700). Production does the same for `JWT_SECRET`, `MONGODB_URI`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `REDIS_URL`, `REDIS_PASSWORD` and, since REV-211, the four `MONGO_*_PASSWORD` values: `deploy/deploy.sh` runs `deploy/prepare-secrets.sh`, which writes them to `.secrets/` and hands compose an env file (`.env.production.runtime`) without those lines, so `docker inspect` shows no value. Run production through `deploy.sh`, not a bare `docker compose up`. The data services of the full stack (MongoDB, MinIO) still read their passwords from the environment.
-* **Compose files.** `docker-compose.dev.yml` (development infrastructure for `npm run dev`), `docker-compose.yml` (the whole system, `npm run stack:up`), `docker-compose.debug.yml` (override for the full stack), `docker-compose.test.yml` (REV-268: override for the full stack that makes it the throw-away test environment, `npm run stack:test`) and `docker-compose.prod.yml` (production). `docker/compose/data-services.yml` is not run by itself: dev, full and prod each `extend` it for MongoDB, Redis and MinIO. See [Environments: dev, test, prod](#environments-dev-test-prod). The unit tests (`npm test`) need no containers.
+* **Docker secrets.** Any variable `NAME_FILE=/run/secrets/x` fills `NAME` from that file when `NAME` is empty (`loadFileSecrets`, used by the API and the workers). The full stack reads them from the `stack_secrets` volume that `secrets-init` writes (see [Architecture](#architecture)): the apps get the JWT secret, the MongoDB URI (it holds the password) and the S3 keys, and MongoDB, MinIO and Grafana read their passwords the same way. `stack:up` writes `.stack-secrets/` from `.env` (git-ignored; directory mode 700) only as the seed of that volume. Production does the same for `JWT_SECRET`, `MONGODB_URI`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `REDIS_URL`, `REDIS_PASSWORD` and, since REV-211, the four `MONGO_*_PASSWORD` values: `deploy/deploy.sh` runs `deploy/prepare-secrets.sh`, which writes them to `.secrets/` and hands compose an env file (`.env.production.runtime`) without those lines, so `docker inspect` shows no value. Run production through `deploy.sh`, not a bare `docker compose up`.
+* **Compose files.** `docker-compose.dev.yml` (development infrastructure for `npm run dev`), `docker-compose.yml` (the default file: the whole system, `docker compose up` or `npm run stack:up`), `docker-compose.debug.yml` (override for the full stack), `docker-compose.test.yml` (REV-268: override for the full stack that makes it the throw-away test environment, `npm run stack:test`) and `docker-compose.prod.yml` (production). `docker/compose/data-services.yml` is not run by itself: dev, full and prod each `extend` it for MongoDB, Redis and MinIO. See [Environments: dev, test, prod](#environments-dev-test-prod). The unit tests (`npm test`) need no containers.
 * **Debug mode.** `npm run stack:up -- --debug`, or `docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d`, starts the API and the workers with the Node inspector (`127.0.0.1:9229` and `127.0.0.1:9230`, attach from VS Code or `chrome://inspect`), switches logs to text and publishes MongoDB, Redis and MinIO on 127.0.0.1 (ports 27018, 6380, 9100) for a GUI client. Everything binds to the loopback interface.
 
 ### Logs and metrics in Grafana (REV-269)
 
 `npm run stack:up -- --monitoring` starts Prometheus, Loki, Alloy, cAdvisor, Grafana and the Docker API proxy (profile `monitoring`; `stack:down` stops them too).
 
-* **Open Grafana:** `http://localhost:3000` (`STACK_GRAFANA_PORT`), user `admin`, password `STACK_GRAFANA_ADMIN_PASSWORD` from `.env` (generated by `stack:up`, written to `.stack-secrets/grafana_admin_password` and read by Grafana as a Docker secret; no password is in the repo or in a provisioning file). Anonymous access and sign-up are off. Both data sources (Prometheus, Loki) and both dashboards are provisioned from `deploy/grafana`.
+* **Open Grafana:** `http://localhost:3000` (`STACK_GRAFANA_PORT`), user `admin`, password from `docker compose exec grafana cat /run/stack-secrets/grafana/admin_password` (generated on the first start, or `STACK_GRAFANA_ADMIN_PASSWORD` of `.env` through `stack:up`; Grafana reads it as a file of the secrets volume; no password is in the repo or in a provisioning file). Anonymous access and sign-up are off. Both data sources (Prometheus, Loki) and both dashboards are provisioned from `deploy/grafana`.
 * **Dashboard `Containers`:** per service CPU (cores), memory working set with the limit as a dashed line, memory used of the limit, network rx/tx, and restarts in the last hour (`changes(container_start_time_seconds[1h])`: cAdvisor has no restart counter, a new start time is a restart).
 * **Dashboard `Logs`:** errors by service over 5 minutes, API requests by status, and the log lines filtered by `service` and `level`.
 * **Only this project's containers.** The machine may also run `revamp-mongo`, other stacks and other applications. Alloy collects only containers that carry this compose project's label (`COMPOSE_PROJECT_NAME`, passed from Compose, so `stack:test` and check projects use their own name), and Prometheus keeps only cAdvisor series with that project label (`metric_relabel_configs`, the project name is substituted into the config before Prometheus starts). Through the proxy Alloy and cAdvisor can still list every container of the host; they only read.
@@ -582,7 +601,7 @@ On Docker Desktop (macOS, Windows) cAdvisor sees the cgroups of the Linux VM; th
 
 ### Environments: dev, test, prod
 
-REV-268. Three environments, each with its own compose file or files, project and start command. The container stack (`docker-compose.yml`, `npm run stack:up`) is what a developer runs to try the whole system; the **test** environment is that file plus an override, never a copy.
+REV-268. Three environments, each with its own compose file or files, project and start command. The container stack (`docker-compose.yml`, `docker compose up` or `npm run stack:up`) is what a developer runs to try the whole system; the **test** environment is that file plus an override, never a copy.
 
 | | dev | test | prod |
 | --- | --- | --- | --- |
@@ -592,7 +611,7 @@ REV-268. Three environments, each with its own compose file or files, project an
 | What runs | MongoDB, Redis, MinIO; the apps run from source on the host | the whole system plus the one-shot `smoke` container | the whole system, nginx and certbot |
 | Published ports | MongoDB 27017, Redis 6379, MinIO 9000 and 9001, on all interfaces | the API and the dashboard, on free ports of 127.0.0.1 the script picks | nginx 80 and 443 only |
 | Volumes | named, kept | tmpfs: every run starts empty, `down -v` frees it | named with fixed names (`revamp-prod-*`), kept and backed up by `deploy/backup.sh` |
-| Secrets | `.env` (MinIO keeps its `minioadmin` fallbacks for development) | generated per run into a temp directory that is deleted at the end; the root `.env` and `.stack-secrets/` are never read | Docker secret files written from `.env.production` by `deploy/prepare-secrets.sh` |
+| Secrets | `.env` (MinIO keeps its `minioadmin` fallbacks for development) | generated per run into a seed temp directory that is deleted at the end; the root `.env` and `.stack-secrets/` are never read | Docker secret files written from `.env.production` by `deploy/prepare-secrets.sh` |
 | LLM keys | from `.env` | none: `env_file` is reset and the smoke run adds no lead, so no model is called | from `.env.production` |
 | Images | none built; the data services are pulled | built here as `revamp-*:test` (never replaces the `:local` images of `stack:up`) | pulled from GHCR as `<commit>` tags, never built on the server |
 | Limits | none | CPU and memory, as in the full stack | memory, sized for a 4 GB server |
@@ -689,7 +708,7 @@ Settings reach every container as environment variables: `npm run dev` reads the
 | `WORKERS_SHUTDOWN_TIMEOUT_MS` | workers | How long a stop (SIGTERM) waits for active jobs before force-closing the workers (50000, range 5000-600000); the unfinished jobs go back to the queue (REV-270). Keep it 10 s below the container's `stop_grace_period` (60s) |
 | `STACK_PROMETHEUS_PORT` | stack | Host port of Prometheus in the `monitoring` profile (9090) |
 | `STACK_GRAFANA_PORT` | stack | Host port of Grafana in the `monitoring` profile (3000) |
-| `STACK_GRAFANA_ADMIN_PASSWORD` | stack | Grafana admin password; generated by `stack:up`, handed to Grafana as the Docker secret `grafana_admin_password` |
+| `STACK_GRAFANA_ADMIN_PASSWORD` | stack | Grafana admin password; optional, generated by `stack:up` or `secrets-init`, read by Grafana from the secrets volume |
 | `JWT_SECRET_FILE`, `MONGODB_URI_FILE`, `S3_ACCESS_KEY_FILE`, `S3_SECRET_KEY_FILE`, `REDIS_URL_FILE`, `REDIS_PASSWORD_FILE` | api, workers | Path of a Docker secret file that fills the variable without the `_FILE` suffix when that is empty (set by the compose files) |
 | `SECRETS_DIR` | prod | Directory of the Docker secret files that `deploy.sh` writes (`./.secrets`) |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE` | api, workers | S3 or MinIO endpoint, region, path-style addressing |
@@ -704,7 +723,7 @@ Settings reach every container as environment variables: `npm run dev` reads the
 | `PREVIEW_DOMAIN` | api | Domain that serves generated MVPs (CORS) |
 | `PUBLIC_API_URL` | api, workers | Public API address used by MVP telemetry and email links |
 | `STACK_SECRETS_SEED` | stack | REV-304: the directory `secrets-init` takes secret values from; `npm run stack:up` sets `./.stack-secrets` and `npm run stack:test` a temp directory, default `docker/compose/no-seed` (empty: every secret is generated). Not a `.env` setting |
-| `STACK_S3_ACCESS_KEY`, `STACK_S3_SECRET_KEY` | stack | MinIO root credentials of the stack; generated by `stack:up` |
+| `STACK_S3_ACCESS_KEY`, `STACK_S3_SECRET_KEY` | stack | MinIO root credentials of the stack; optional, generated by `stack:up` or `secrets-init` |
 | `STACK_API_PORT`, `STACK_DASHBOARD_PORT` | stack | Host ports of the API (4000) and the dashboard (8080) |
 | `IMAGE_TAG` | stack, prod | Version tag of the images (`revamp-<app>:<tag>`); in production the first 12 characters of the commit CI pushed (`deploy.sh` reads it from `git`, or the environment), default `local` |
 | `REVAMP_BASE_HASH` | stack | REV-266: content hash in the tag of the full stack's base images (`revamp-node-base:<flavor>-<hash>`); set by `npm run stack:up` and `npm run docker:build`, default `local`. Not a `.env` setting |
@@ -737,14 +756,14 @@ Directions claimed: all four of the maximum level (advanced optimization, produc
 | No sensitive data in images | Done | `.dockerignore`, `deploy/__tests__/deployment.spec.ts`; [Images](#images) | `docker image inspect -f '{{.Config.Env}}' revamp-api:local` shows no password or key; `npx vitest run deploy/__tests__/deployment.spec.ts` |
 | Non-root USER | Done | `apps/api/Dockerfile`, `apps/workers/Dockerfile`, `apps/dashboard/Dockerfile`; [Runtime restrictions and shutdown (REV-270)](#runtime-restrictions-and-shutdown-rev-270) | `docker image inspect -f '{{.Config.User}}' revamp-api:local` prints `node` |
 | Versioned images | Done | `docker-compose.prod.yml`, `scripts/lib/docker-images.mjs`; [Image versions and bumping (REV-270)](#image-versions-and-bumping-rev-270) | `npx vitest run deploy/__tests__/deployment.spec.ts` fails on a third-party image without a patch tag or a digest |
-| docker-compose.yml for local deployment | Done | `docker-compose.dev.yml`, `docker-compose.yml`; [Environments: dev, test, prod](#environments-dev-test-prod) | `docker compose -f docker-compose.yml config --services` |
-| All services start with one command | Done | `scripts/stack-up.mjs`, `docker-compose.yml` | `npm run stack:up`, then `docker compose -f docker-compose.yml ps` |
+| docker-compose.yml for local deployment | Done | `docker-compose.yml`, `docker-compose.dev.yml`; [Environments: dev, test, prod](#environments-dev-test-prod) | `docker compose up -d --build --wait` in the root; `docker compose config --services` |
+| All services start with one command | Done | `docker-compose.yml`, `scripts/stack-secrets-init.mjs`, `scripts/stack-up.mjs` | `docker compose up -d --build --wait` on a clean clone, then `docker compose ps` |
 | depends_on | Done | `docker-compose.yml`, `docker-compose.prod.yml` | `grep -n 'service_healthy\|service_completed_successfully' docker-compose.yml` |
 | Isolated networks | Done | `docker-compose.yml`, `docker-compose.prod.yml`; [Architecture](#architecture) | `docker compose -f docker-compose.yml --profile monitoring config \| grep -B2 'internal: true'` |
 | Volumes for the database and uploads | Done | `docker-compose.yml`, `docker/compose/data-services.yml` | `docker compose -f docker-compose.yml config --volumes` lists `mongo_data` and `minio_data` (uploads live in MinIO) |
 | Environment through .env | Done | `docker-compose.yml`, `scripts/stack-up.mjs` | `grep -n 'env_file' docker-compose.yml` |
 | .env.example | Done | `.env.example`, `.env.production.example` | `git ls-files '.env*'` lists exactly the two example files |
-| README with launch instructions | Done | `README.md`; [Containers](#containers), [Quick start](#quick-start) | Open [Containers](#containers); `npm run stack:up` is the first command |
+| README with launch instructions | Done | `README.md`; [Containers](#containers), [Quick start](#quick-start) | Open [Quick start](#quick-start); `docker compose up -d --build --wait` is the first command |
 | Description of each image | Done | `README.md`; [Images](#images) | Read the [Images](#images) table (one row per image) |
 | List of ENV variables | Done | `README.md`, `.env.example`; [Environment variables](#environment-variables) | `npx vitest run deploy/__tests__/container-docs.spec.ts` fails when a key of the examples is absent from the section |
 | Container architecture diagram | Done | `README.md`; [Architecture](#architecture) | Open [Architecture](#architecture) on GitHub: the Mermaid diagram renders |
@@ -761,7 +780,7 @@ Directions claimed: all four of the maximum level (advanced optimization, produc
 | JSON logging | Done | `packages/db/src/observability/logging.ts`, `docker-compose.prod.yml`; [Logs, metrics, secrets and debugging (REV-220)](#logs-metrics-secrets-and-debugging-rev-220) | `grep -n 'LOG_FORMAT' docker-compose.yml`; production logs JSON because the images set `NODE_ENV=production` (`docker image inspect -f '{{.Config.Env}}' revamp-api:local`) |
 | Compose files per environment | Done | `docker-compose.dev.yml`, `docker-compose.yml`, `docker-compose.test.yml`, `docker-compose.prod.yml`; [Environments: dev, test, prod](#environments-dev-test-prod) | `ls docker-compose*.yml` |
 | Override files | Done | `docker-compose.debug.yml`, `docker-compose.test.yml` | `docker compose -f docker-compose.yml -f docker-compose.debug.yml config \| grep 9229` |
-| Secrets management | Partly: production and the apps of the full stack read secret files (`*_FILE`); the full stack's MongoDB and MinIO still take their passwords from environment variables | `deploy/prepare-secrets.sh`, `docker-compose.prod.yml`, `docker-compose.yml`, `packages/db/src/observability/secrets.ts`; [Logs, metrics, secrets and debugging (REV-220)](#logs-metrics-secrets-and-debugging-rev-220) | `docker compose -f docker-compose.yml config \| grep -A4 '^secrets'`; `docker inspect -f '{{.Config.Env}}' <api container>` shows no value of a secret |
+| Secrets management | Done | `deploy/prepare-secrets.sh`, `docker-compose.prod.yml`, `docker-compose.yml`, `scripts/stack-secrets-init.mjs`, `packages/db/src/observability/secrets.ts`; [Logs, metrics, secrets and debugging (REV-220)](#logs-metrics-secrets-and-debugging-rev-220) | `docker compose config \| grep -c 'run/stack-secrets'`; `docker inspect -f '{{.Config.Env}}' <api container>` shows no value of a secret |
 | Network policies | Partly: internal networks (`data` in production, `monitoring-docker`) have no route out, but Docker has no per-port rule and the full stack's `backend` network lets its members reach every port of each other | `docker-compose.prod.yml`, `docker-compose.yml`; [Production stack (REV-211)](#production-stack-rev-211) | `docker compose -f docker-compose.yml --profile monitoring config \| grep -B2 'internal: true'` |
 | Prometheus metrics | Done | `packages/db/src/observability/metrics.ts`, `deploy/prometheus/prometheus.yml`; [Logs, metrics, secrets and debugging (REV-220)](#logs-metrics-secrets-and-debugging-rev-220) | `curl -s localhost:4000/metrics \| head` on a running stack; `npx vitest run packages/db/__tests__/metrics.spec.ts` |
 | Centralized logging | Done | `deploy/loki/loki.yml`, `deploy/alloy/config.alloy`, `docker/loki/Dockerfile`; [Logs and metrics in Grafana (REV-269)](#logs-and-metrics-in-grafana-rev-269) | `npm run stack:up -- --monitoring`, then open `http://localhost:3000` and the `Logs` dashboard |
@@ -795,7 +814,7 @@ Directions claimed: all four of the maximum level (advanced optimization, produc
 | Metrics: cold start | Done | `scripts/stack-metrics.mjs`; [Metrics (REV-265)](#metrics-rev-265) | `npm run stack:metrics` prints the cold start time |
 | Metrics: runtime usage | Done | `scripts/stack-metrics.mjs`, `deploy/grafana`; [Metrics (REV-265)](#metrics-rev-265) | `docker stats --no-stream` on a running stack; `npm run stack:metrics` |
 
-Commands that use `docker-compose.yml` need the `STACK_S3_*` and `MONGO_*_PASSWORD` values that `npm run stack:up` writes to `.env`; commands that name `revamp-*:local` use the images `stack:up` builds (`npm run stack:test` builds `revamp-*:test` instead).
+Commands that use `docker-compose.yml` need no `.env`; commands that name `revamp-*:local` use the images `stack:up` builds (`npm run stack:test` builds `revamp-*:test` instead).
 
 ## CI/CD
 

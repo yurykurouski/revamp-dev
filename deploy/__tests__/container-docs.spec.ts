@@ -603,3 +603,42 @@ describe('README › Criterion traceability (REV-264)', () => {
     );
   });
 });
+
+/** REV-304: the README starts with the Docker-only command and describes the secrets volume */
+describe('README › Docker-only start (REV-304)', () => {
+  const rootDir = path.resolve(__dirname, '../..');
+  const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf-8');
+  const quickStart = readme.slice(
+    readme.indexOf('\n## Quick start\n'),
+    readme.indexOf('\n## Repository layout\n'),
+  );
+  const section = readme.slice(readme.indexOf('\n## Containers\n'), readme.indexOf('\n## CI/CD\n'));
+
+  it('opens Quick start with the Docker-only command', () => {
+    const run = quickStart.indexOf('docker compose up -d --build --wait');
+    expect(run).toBeGreaterThan(-1);
+    expect(run).toBeLessThan(quickStart.indexOf('npm run setup'));
+  });
+
+  it('no longer says the stack needs a Node helper', () => {
+    expect(readme).not.toContain('no Node toolchain on the host beyond the script itself');
+  });
+
+  it('names the default compose file and command in the two criteria rows', () => {
+    for (const item of [
+      'docker-compose.yml for local deployment',
+      'All services start with one command',
+    ]) {
+      const row = parseTraceabilityTable(section).find((r) => r.criterion === item);
+      expect(`${row?.where} ${row?.verify}`, item).toContain('docker-compose.yml');
+      expect(row?.verify, item).toContain('docker compose up');
+    }
+  });
+
+  it('describes secrets-init, the secrets volume and an older stack', () => {
+    expect(section).toContain('| `secrets-init` |');
+    for (const text of ['stack_secrets', 'run `npm run stack:up` once', 'down -v']) {
+      expect(section, text).toContain(text);
+    }
+  });
+});
