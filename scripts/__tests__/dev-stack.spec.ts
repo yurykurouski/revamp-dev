@@ -560,37 +560,57 @@ describe('writeStackSecretFiles (REV-220)', () => {
   });
   const env = {
     JWT_SECRET: 'j'.repeat(40),
+    MONGO_ROOT_PASSWORD: 'root-pw',
     MONGO_APP_PASSWORD: 'p@ss/word+1',
+    MONGO_READ_PASSWORD: 'read-pw',
+    MONGO_ADMIN_PASSWORD: 'admin-pw',
+    STACK_S3_ACCESS_KEY: 's3-access',
     STACK_S3_SECRET_KEY: 's3-secret',
   };
+  const SEVEN = [
+    'jwt_secret',
+    'mongo_root_password',
+    'mongo_app_password',
+    'mongo_read_password',
+    'mongo_admin_password',
+    's3_access_key',
+    's3_secret_key',
+  ];
 
-  it('writes the three secret files with the values the containers expect', () => {
-    expect(stack.writeStackSecretFiles(root, env)).toEqual([
-      'jwt_secret',
-      'mongodb_uri',
-      's3_secret_key',
-    ]);
+  // REV-304: the files are the seed of secrets-init; the MongoDB URI is built inside the volume
+  it('writes the seed files with the .env values', () => {
+    expect(stack.writeStackSecretFiles(root, env)).toEqual(SEVEN);
     const read = (name: string) => fs.readFileSync(path.join(root, '.stack-secrets', name), 'utf8');
     expect(read('jwt_secret')).toBe(`${'j'.repeat(40)}\n`);
+    expect(read('mongo_app_password')).toBe('p@ss/word+1\n');
+    expect(read('s3_access_key')).toBe('s3-access\n');
     expect(read('s3_secret_key')).toBe('s3-secret\n');
-    // The password is URL-encoded and the URI points at the mongo container with the replica set options
-    expect(read('mongodb_uri')).toBe(
-      'mongodb://revamp_app:p%40ss%2Fword%2B1@mongo:27017/revamp?authSource=admin&replicaSet=rs0&directConnection=true\n',
-    );
   });
 
   it('writes grafana_admin_password (REV-269) when .env has the password, with the same content', () => {
     const withGrafana = { ...env, STACK_GRAFANA_ADMIN_PASSWORD: 'graf-pass' };
     expect(stack.writeStackSecretFiles(root, withGrafana)).toEqual([
-      'jwt_secret',
-      'mongodb_uri',
-      's3_secret_key',
+      ...SEVEN,
       'grafana_admin_password',
     ]);
     const file = path.join(root, '.stack-secrets', 'grafana_admin_password');
     expect(fs.readFileSync(file, 'utf8')).toBe('graf-pass\n');
-    // Same mode as the other secret files: the Grafana user (472) reads the bind mount as it is
+    // Same mode as the other seed files
     expect(fs.statSync(file).mode & 0o777).toBe(0o444);
+  });
+
+  it('removes the mongodb_uri file an older checkout left', () => {
+    const dir = path.join(root, '.stack-secrets');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'mongodb_uri'), 'old\n');
+    stack.writeStackSecretFiles(root, env);
+    expect(fs.existsSync(path.join(dir, 'mongodb_uri'))).toBe(false);
+  });
+
+  it('refuses to write without the MongoDB root password', () => {
+    expect(() => stack.writeStackSecretFiles(root, { ...env, MONGO_ROOT_PASSWORD: '' })).toThrow(
+      'Cannot write the mongo_root_password secret.',
+    );
   });
 
   it('keeps the directory private to the owner and rewrites the files on every run', () => {

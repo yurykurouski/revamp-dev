@@ -157,7 +157,7 @@ async function realSeed() {
     region: 'us-east-1',
     forcePathStyle: true,
     credentials: {
-      accessKeyId: process.env.S3_ACCESS_KEY ?? '',
+      accessKeyId: fromEnv('S3_ACCESS_KEY'),
       secretAccessKey: fromEnv('S3_SECRET_KEY'),
     },
   });

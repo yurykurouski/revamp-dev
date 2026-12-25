@@ -1,5 +1,10 @@
-# REV-218: the whole system in containers, started with one command (`npm run stack:up`, which
-# prepares .env first, or `docker compose -f docker-compose.yml up -d --build` once .env is ready).
+# REV-218: the whole system in containers. One command, with only Docker installed (REV-304):
+#
+#   docker compose up -d --build --wait
+#
+# No .env and no Node are needed: the one-shot `secrets-init` service generates every secret into the `stack_secrets`
+# volume on the first start, and .env is read only if it exists (LLM keys and other settings). `npm run stack:up` is the
+# helper for a machine with Node: it also seeds the secrets from .env and waits until every service is healthy.
 #
 #   dashboard  http://localhost:8080        (STACK_DASHBOARD_PORT)
 #   api        http://localhost:4000/api/v1 (STACK_API_PORT)
@@ -23,36 +28,66 @@ x-logging: &logging
     max-file: '5'
 
 # Settings the apps need inside this stack. They override the localhost values the root .env holds for
-# `npm run dev`; every other setting (LLM keys, email provider, discovery) still comes from .env.
+# `npm run dev`; every other setting (LLM keys, email provider, discovery) still comes from .env, if there is one.
 x-app-environment: &app-environment
   NODE_ENV: production
   LOG_FORMAT: json
-  # REV-220: the JWT secret, the MongoDB URI (it holds the password) and the S3 secret reach the apps as Docker
-  # secret files. The empty values hide whatever the root .env holds; `*_FILE` fills them from /run/secrets.
-  # `npm run stack:up` writes the files to .stack-secrets/ from .env.
+  # REV-220, REV-304: the JWT secret, the MongoDB URI (it holds the password) and the S3 credentials reach the apps as
+  # files of the `stack_secrets` volume that `secrets-init` wrote. The empty values hide whatever the root .env holds (it
+  # has the dev values); `*_FILE` fills them from the files.
   JWT_SECRET: ''
-  JWT_SECRET_FILE: /run/secrets/jwt_secret
+  JWT_SECRET_FILE: /run/stack-secrets/app/jwt_secret
   MONGODB_URI: ''
-  MONGODB_URI_FILE: /run/secrets/mongodb_uri
+  MONGODB_URI_FILE: /run/stack-secrets/app/mongodb_uri
+  S3_ACCESS_KEY: ''
+  S3_ACCESS_KEY_FILE: /run/stack-secrets/app/s3_access_key
   S3_SECRET_KEY: ''
-  S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
+  S3_SECRET_KEY_FILE: /run/stack-secrets/app/s3_secret_key
   # The root .env also holds the passwords of the data services; the apps never need them, so they are blanked
   MONGO_ROOT_PASSWORD: ''
   MONGO_APP_PASSWORD: ''
   MONGO_READ_PASSWORD: ''
   MONGO_ADMIN_PASSWORD: ''
+  STACK_S3_ACCESS_KEY: ''
   STACK_S3_SECRET_KEY: ''
+  STACK_GRAFANA_ADMIN_PASSWORD: ''
   REDIS_HOST: redis
   REDIS_PORT: '6379'
   REDIS_URL: ''
   S3_ENDPOINT: http://minio:9000
-  S3_ACCESS_KEY: ${STACK_S3_ACCESS_KEY:?Run `npm run stack:up`, or set STACK_S3_ACCESS_KEY in .env}
   CORS_ORIGIN: http://localhost:${STACK_DASHBOARD_PORT:-8080}
   PUBLIC_API_URL: http://localhost:${STACK_API_PORT:-4000}/api/v1
   # REV-176: the dashboard's origin: the confirmation email (API) and the outreach footer (workers) link its /privacy page
   PUBLIC_APP_URL: http://localhost:${STACK_DASHBOARD_PORT:-8080}
 
 services:
+  # REV-304: one-shot. Writes every secret of the stack into the `stack_secrets` volume, one directory per reader that only
+  # that reader's user can open: a value comes from the seed directory when it holds one (.stack-secrets/, written by
+  # `npm run stack:up` and `npm run stack:test`, which point STACK_SECRETS_SEED at it), else it is generated. A complete
+  # volume is never rewritten. It runs on the API image, which the stack builds anyway, and logs file names only.
+  secrets-init:
+    image: revamp-api:${IMAGE_TAG:-local}
+    <<: *hardening
+    user: '0:0'
+    # Root on purpose. Needs CHOWN (to hand each directory to its reader), DAC_OVERRIDE (to read the host seed directory,
+    # which is mode 700 and owned by the host user, and to clear an incomplete volume whose directories other users own)
+    # and FOWNER (to set the mode of files it has already handed over).
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    read_only: true
+    network_mode: none
+    restart: 'no'
+    entrypoint: ['node', '/revamp-scripts/stack-secrets-init.mjs']
+    volumes:
+      - ./scripts:/revamp-scripts:ro
+      - stack_secrets:/secrets
+      # The default is a tracked, empty directory: Docker would create a missing source as root on Linux, and a
+      # root-owned .stack-secrets/ would then break `npm run stack:up`
+      - ${STACK_SECRETS_SEED:-./docker/compose/no-seed}:/seed:ro
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 64m }
+    logging: *logging
+
   mongo:
     # REV-268: the image, the start-up (REV-198: access control, single-node replica set rs0, keyFile in a named
     # volume) and the data volumes are shared with dev and prod: docker/compose/data-services.yml. mongo-init creates
@@ -80,14 +115,20 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
-    environment:
-      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Run `npm run stack:up`, or set MONGO_ROOT_PASSWORD in .env}
-      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Run `npm run stack:up`, or set MONGO_APP_PASSWORD in .env}
-      MONGO_READ_PASSWORD: ${MONGO_READ_PASSWORD:?Run `npm run stack:up`, or set MONGO_READ_PASSWORD in .env}
-      MONGO_ADMIN_PASSWORD: ${MONGO_ADMIN_PASSWORD:?Run `npm run stack:up`, or set MONGO_ADMIN_PASSWORD in .env}
+      secrets-init:
+        condition: service_completed_successfully
     volumes:
       - ./scripts/mongo:/revamp-scripts:ro
-    entrypoint: ['mongosh', '--quiet', '--norc', '/revamp-scripts/ensure-ready.js']
+      - stack_secrets:/run/stack-secrets:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        export MONGO_ROOT_PASSWORD="$$(cat /run/stack-secrets/mongo/root_password)"
+        export MONGO_APP_PASSWORD="$$(cat /run/stack-secrets/mongo/app_password)"
+        export MONGO_READ_PASSWORD="$$(cat /run/stack-secrets/mongo/read_password)"
+        export MONGO_ADMIN_PASSWORD="$$(cat /run/stack-secrets/mongo/admin_password)"
+        exec mongosh --quiet --norc /revamp-scripts/ensure-ready.js
 
   redis:
     extends: { file: docker/compose/data-services.yml, service: redis }
@@ -125,10 +166,17 @@ services:
     depends_on:
       minio-volume:
         condition: service_completed_successfully
-    environment:
-      MINIO_ROOT_USER: ${STACK_S3_ACCESS_KEY:?Run `npm run stack:up`, or set STACK_S3_ACCESS_KEY in .env}
-      MINIO_ROOT_PASSWORD: ${STACK_S3_SECRET_KEY:?Run `npm run stack:up`, or set STACK_S3_SECRET_KEY in .env}
-    command: server /data --console-address ":9001"
+      secrets-init:
+        condition: service_completed_successfully
+    volumes:
+      - stack_secrets:/run/stack-secrets:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        export MINIO_ROOT_USER="$$(cat /run/stack-secrets/minio/root_user)"
+        export MINIO_ROOT_PASSWORD="$$(cat /run/stack-secrets/minio/root_password)"
+        exec minio server /data --console-address ":9001"
     networks: [backend]
     healthcheck:
       interval: 5s
@@ -146,18 +194,21 @@ services:
     depends_on:
       minio:
         condition: service_healthy
-    environment:
-      S3_ACCESS_KEY: ${STACK_S3_ACCESS_KEY:?Run `npm run stack:up`, or set STACK_S3_ACCESS_KEY in .env}
-      S3_SECRET_KEY: ${STACK_S3_SECRET_KEY:?Run `npm run stack:up`, or set STACK_S3_SECRET_KEY in .env}
+      secrets-init:
+        condition: service_completed_successfully
+    volumes:
+      - stack_secrets:/run/stack-secrets:ro
     networks: [backend]
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set myminio http://minio:9000 $$S3_ACCESS_KEY $$S3_SECRET_KEY &&
-      mc mb --ignore-existing myminio/revamp-assets &&
-      mc mb --ignore-existing myminio/revamp-demos &&
-      mc anonymous set download myminio/revamp-assets &&
-      mc anonymous set download myminio/revamp-demos
-      "
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mc alias set myminio http://minio:9000 "$$(cat /run/stack-secrets/minio/root_user)" "$$(cat /run/stack-secrets/minio/root_password)"
+        mc mb --ignore-existing myminio/revamp-assets
+        mc mb --ignore-existing myminio/revamp-demos
+        mc anonymous set download myminio/revamp-assets
+        mc anonymous set download myminio/revamp-demos
 
   # REV-266: the shared base images (docker/base/Dockerfile): the installed workspace and the compiled shared
   # packages, one flavor per C library (alpine for the API and dashboard, bookworm for the workers). They are
@@ -198,8 +249,9 @@ services:
     read_only: true
     tmpfs: [/tmp]
     restart: unless-stopped
-    env_file: .env
-    secrets: [jwt_secret, mongodb_uri, s3_secret_key]
+    env_file: [{ path: .env, required: false }]
+    volumes:
+      - stack_secrets:/run/stack-secrets:ro
     environment:
       <<: *app-environment
       PORT: '4000'
@@ -212,6 +264,8 @@ services:
       redis:
         condition: service_healthy
       minio-init:
+        condition: service_completed_successfully
+      secrets-init:
         condition: service_completed_successfully
     # The HEALTHCHECK comes from apps/api/Dockerfile (GET /api/v1/health, 503 while MongoDB or Redis is down)
     healthcheck:
@@ -239,8 +293,9 @@ services:
       - /tmp
       - /home/node:uid=1000,gid=1000
     restart: unless-stopped
-    env_file: .env
-    secrets: [jwt_secret, mongodb_uri, s3_secret_key]
+    env_file: [{ path: .env, required: false }]
+    volumes:
+      - stack_secrets:/run/stack-secrets:ro
     environment:
       <<: *app-environment
       METRICS_PORT: '9101'
@@ -248,6 +303,8 @@ services:
     depends_on:
       api:
         condition: service_healthy
+      secrets-init:
+        condition: service_completed_successfully
     # The HEALTHCHECK comes from apps/workers/Dockerfile (heartbeat file)
     deploy:
       resources:
@@ -474,8 +531,8 @@ services:
         limits: { cpus: '0.25', memory: 192m }
     logging: *logging
 
-  # Both data sources and the two dashboards are provisioned from files (deploy/grafana); the admin password is a Docker
-  # secret. No anonymous access, no sign-up.
+  # Both data sources and the two dashboards are provisioned from files (deploy/grafana); the admin password is a file of
+  # the `stack_secrets` volume. No anonymous access, no sign-up.
   grafana:
     profiles: [monitoring]
     image: grafana/grafana:13.3.3
@@ -484,10 +541,9 @@ services:
     read_only: true
     tmpfs: [/tmp]
     restart: unless-stopped
-    secrets: [grafana_admin_password]
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/stack-secrets/grafana/admin_password
       GF_AUTH_ANONYMOUS_ENABLED: 'false'
       GF_USERS_ALLOW_SIGN_UP: 'false'
       GF_ANALYTICS_REPORTING_ENABLED: 'false'
@@ -500,6 +556,7 @@ services:
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
+      - stack_secrets:/run/stack-secrets:ro
     ports:
       - '127.0.0.1:${STACK_GRAFANA_PORT:-3000}:3000'
     networks: [backend]
@@ -508,6 +565,8 @@ services:
         condition: service_healthy
       loki:
         condition: service_healthy
+      secrets-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3000/api/health']
       interval: 15s
@@ -518,19 +577,6 @@ services:
       resources:
         limits: { cpus: '0.5', memory: 512m }
     logging: *logging
-
-# Docker secrets: files that `npm run stack:up` writes (mode 600, git-ignored) and Docker mounts read-only
-# under /run/secrets in the containers that list them
-secrets:
-  jwt_secret:
-    file: ./.stack-secrets/jwt_secret
-  mongodb_uri:
-    file: ./.stack-secrets/mongodb_uri
-  s3_secret_key:
-    file: ./.stack-secrets/s3_secret_key
-  # REV-269: only the `monitoring` profile (Grafana) mounts it; `npm run stack:up` writes it
-  grafana_admin_password:
-    file: ./.stack-secrets/grafana_admin_password
 
 # `frontend` joins the dashboard and the API; `backend` joins the API, workers and the data services.
 # Neither publishes anything: only the ports above reach the host.
@@ -551,3 +597,5 @@ volumes:
   prometheus_data:
   loki_data:
   grafana_data:
+  # REV-304: every secret of the stack, written once by secrets-init. `down -v` deletes it with the data.
+  stack_secrets:

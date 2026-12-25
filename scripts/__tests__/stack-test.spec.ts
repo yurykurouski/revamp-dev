@@ -10,6 +10,7 @@ import { isPortInUse, writeStackSecretFiles } from '../lib/dev-stack.mjs';
 const {
   TEST_COMPOSE_FILES,
   buildTestEnv,
+  buildTestSecrets,
   composeArgs,
   freePort,
   freePorts,
@@ -48,64 +49,18 @@ describe('testProjectName (REV-268)', () => {
 describe('buildTestEnv (REV-268)', () => {
   const options = { dir: '/tmp/secrets', apiPort: 41000, dashboardPort: 41001 };
 
-  it('holds every value the full stack interpolates, and no LLM key', () => {
+  // REV-304: the secrets travel as seed files; the env file of a run holds no secret at all
+  it('holds no secret and no LLM key: only ports, tag and the seed directory', () => {
     const env = buildTestEnv(options);
-    for (const key of [
-      'MONGO_ROOT_PASSWORD',
-      'MONGO_APP_PASSWORD',
-      'MONGO_READ_PASSWORD',
-      'MONGO_ADMIN_PASSWORD',
-      'STACK_S3_ACCESS_KEY',
-      'STACK_S3_SECRET_KEY',
-      'JWT_SECRET',
-      'MONGODB_URI',
-    ]) {
-      expect(env[key], key).toEqual(expect.any(String));
-      expect(env[key].length, key).toBeGreaterThan(5);
-    }
-    expect(Object.keys(env).filter((key) => /_API_KEY$/.test(key))).toEqual([]);
-    expect(env.JWT_SECRET.length).toBeGreaterThanOrEqual(32);
-  });
-
-  it('never builds a secret that starts with "-" (REV-275)', () => {
-    for (let i = 0; i < 200; i += 1) {
-      for (const [key, value] of Object.entries(buildTestEnv(options))) {
-        expect(String(value).startsWith('-'), key).toBe(false);
-      }
-    }
-  });
-
-  it('carries the ports, the tag and the secrets directory of the run', () => {
-    const env = buildTestEnv(options);
+    expect(
+      Object.keys(env).filter((key) => /PASSWORD|SECRET_KEY|S3_ACCESS|_API_KEY$|URI|JWT/.test(key)),
+    ).toEqual([]);
     expect(env).toMatchObject({
       STACK_API_PORT: '41000',
       STACK_DASHBOARD_PORT: '41001',
       IMAGE_TAG: 'test',
-      REVAMP_TEST_SECRETS_DIR: '/tmp/secrets',
+      STACK_SECRETS_SEED: '/tmp/secrets',
     });
-  });
-
-  it('points the app user at the mongo container with directConnection, as stack:up does', () => {
-    const env = buildTestEnv(options);
-    expect(env.MONGODB_URI).toBe(
-      `mongodb://revamp_app:${encodeURIComponent(env.MONGO_APP_PASSWORD)}@mongo:27017/revamp?authSource=admin&replicaSet=rs0&directConnection=true`,
-    );
-  });
-
-  it('draws new passwords on every call and uses no password twice', () => {
-    const first = buildTestEnv(options);
-    const second = buildTestEnv(options);
-    expect(second.MONGO_APP_PASSWORD).not.toBe(first.MONGO_APP_PASSWORD);
-    expect(second.JWT_SECRET).not.toBe(first.JWT_SECRET);
-    const secrets = [
-      'MONGO_ROOT_PASSWORD',
-      'MONGO_APP_PASSWORD',
-      'MONGO_READ_PASSWORD',
-      'MONGO_ADMIN_PASSWORD',
-      'STACK_S3_SECRET_KEY',
-      'JWT_SECRET',
-    ].map((key) => first[key]);
-    expect(new Set(secrets).size).toBe(secrets.length);
   });
 
   it('adds the base image hash only when it is given', () => {
@@ -114,8 +69,43 @@ describe('buildTestEnv (REV-268)', () => {
   });
 
   it('writes values a dotenv file keeps as they are', () => {
-    const env = buildTestEnv(options);
-    for (const [key, value] of Object.entries(env)) expect(value, key).not.toMatch(/[\s"'$#]/);
+    for (const [key, value] of Object.entries(buildTestEnv(options)))
+      expect(value, key).not.toMatch(/[\s"'$#]/);
+  });
+});
+
+describe('buildTestSecrets (REV-268, REV-304)', () => {
+  const KEYS = [
+    'JWT_SECRET',
+    'MONGO_ROOT_PASSWORD',
+    'MONGO_APP_PASSWORD',
+    'MONGO_READ_PASSWORD',
+    'MONGO_ADMIN_PASSWORD',
+    'STACK_S3_ACCESS_KEY',
+    'STACK_S3_SECRET_KEY',
+  ];
+
+  it('holds every value of the seed files', () => {
+    const secrets = buildTestSecrets();
+    expect(Object.keys(secrets).sort()).toEqual([...KEYS].sort());
+    for (const key of KEYS) expect(secrets[key].length, key).toBeGreaterThan(5);
+    expect(secrets.JWT_SECRET.length).toBeGreaterThanOrEqual(32);
+  });
+
+  it('never builds a secret that starts with "-" (REV-275)', () => {
+    for (let i = 0; i < 200; i += 1) {
+      for (const [key, value] of Object.entries(buildTestSecrets())) {
+        expect(String(value).startsWith('-'), key).toBe(false);
+      }
+    }
+  });
+
+  it('draws new passwords on every call and uses no password twice', () => {
+    const first = buildTestSecrets();
+    const second = buildTestSecrets();
+    expect(second.MONGO_APP_PASSWORD).not.toBe(first.MONGO_APP_PASSWORD);
+    expect(second.JWT_SECRET).not.toBe(first.JWT_SECRET);
+    expect(new Set(Object.values(first)).size).toBe(KEYS.length);
   });
 });
 
@@ -227,14 +217,10 @@ describe('writeStackSecretFiles with a target directory (REV-268)', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('writes there and not into .stack-secrets', () => {
-    const env = { JWT_SECRET: 'j'.repeat(40), MONGO_APP_PASSWORD: 'pw', STACK_S3_SECRET_KEY: 's3' };
-    expect(writeStackSecretFiles(root, env, dir)).toEqual([
-      'jwt_secret',
-      'mongodb_uri',
-      's3_secret_key',
-    ]);
-    expect(fs.readdirSync(dir).sort()).toEqual(['jwt_secret', 'mongodb_uri', 's3_secret_key']);
+  it('writes the seed files there and not into .stack-secrets', () => {
+    const written = writeStackSecretFiles(root, buildTestSecrets(), dir);
+    expect(written).toHaveLength(7);
+    expect(fs.readdirSync(dir).sort()).toEqual([...written].sort());
     expect(fs.existsSync(path.join(root, '.stack-secrets'))).toBe(false);
   });
 });

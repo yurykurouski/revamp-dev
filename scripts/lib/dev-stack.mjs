@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { randomToken } from './random-token.mjs';
-import { stackMongoUri } from './stack-secrets.mjs';
+import { SEED_NAMES, stackMongoUri } from './stack-secrets.mjs';
 
 export const MIN_NODE_MAJOR = 20;
 
@@ -265,22 +265,31 @@ export { stackMongoUri };
 /** Where `npm run stack:up` writes the Docker secret files of the container stack (REV-220); git-ignored */
 export const STACK_SECRETS_DIR = '.stack-secrets';
 
+/** The .env variable each seed file of `secrets-init` comes from (the names are SEED_NAMES of stack-secrets.mjs) */
+const SEED_VARS = {
+  jwt_secret: 'JWT_SECRET',
+  mongo_root_password: 'MONGO_ROOT_PASSWORD',
+  mongo_app_password: 'MONGO_APP_PASSWORD',
+  mongo_read_password: 'MONGO_READ_PASSWORD',
+  mongo_admin_password: 'MONGO_ADMIN_PASSWORD',
+  s3_access_key: 'STACK_S3_ACCESS_KEY',
+  s3_secret_key: 'STACK_S3_SECRET_KEY',
+  grafana_admin_password: STACK_GRAFANA_VAR,
+};
+
 /**
- * Writes the three Docker secret files docker-compose.yml mounts into the API and the workers: the JWT secret, the
- * MongoDB URI of the `revamp_app` user (it holds the password) and the stack's S3 secret key. The directory is private
- * to the owner; the files are world-readable because the containers run as another user and Docker bind-mounts them
- * as they are. A fourth file, `grafana_admin_password` (REV-269, the `monitoring` profile), is written when `env` holds the
- * password; `npm run stack:up` always has it, `npm run stack:test` never starts that profile and has none. Returns the file names it wrote. `dir` defaults to .stack-secrets/ in `root`; `npm run stack:test`
- * (REV-268) passes a per-run temp directory.
+ * Writes the seed files of the `secrets-init` service (REV-304), which copies them into the stack's secrets volume on its
+ * first start. The directory is private to the owner; the files are world-readable because a container reads them as they
+ * are. Every value is required but the Grafana password (REV-269, the `monitoring` profile): `npm run stack:up` always has
+ * it, `npm run stack:test` never starts that profile. Returns the file names it wrote. `dir` defaults to .stack-secrets/
+ * in `root`; `npm run stack:test` (REV-268) passes a per-run temp directory.
  */
 export function writeStackSecretFiles(root, env, dir = path.join(root, STACK_SECRETS_DIR)) {
-  const needed = {
-    jwt_secret: env.JWT_SECRET,
-    mongodb_uri: env.MONGO_APP_PASSWORD,
-    s3_secret_key: env.STACK_S3_SECRET_KEY,
-  };
-  for (const [name, value] of Object.entries(needed)) {
-    if (!value)
+  const contents = {};
+  for (const name of SEED_NAMES) {
+    const value = env[SEED_VARS[name]];
+    if (value) contents[name] = value;
+    else if (name !== 'grafana_admin_password')
       throw new SetupError(
         `Cannot write the ${name} secret.`,
         'A value is missing in .env; run `npm run stack:up` again after `npm run setup`.',
@@ -288,12 +297,8 @@ export function writeStackSecretFiles(root, env, dir = path.join(root, STACK_SEC
   }
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.chmodSync(dir, 0o700);
-  const contents = {
-    jwt_secret: env.JWT_SECRET,
-    mongodb_uri: stackMongoUri(env.MONGO_APP_PASSWORD),
-    s3_secret_key: env.STACK_S3_SECRET_KEY,
-    ...(env[STACK_GRAFANA_VAR] ? { grafana_admin_password: env[STACK_GRAFANA_VAR] } : {}),
-  };
+  // Left by a checkout older than REV-304: the URI is now built inside the volume
+  fs.rmSync(path.join(dir, 'mongodb_uri'), { force: true });
   for (const [name, value] of Object.entries(contents)) {
     const file = path.join(dir, name);
     fs.rmSync(file, { force: true });

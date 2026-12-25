@@ -71,10 +71,11 @@ describe('README › Containers', () => {
     },
   );
 
-  it('documents every variable the full stack requires from .env', () => {
+  // REV-304: the stack requires nothing any more; every variable it reads is optional, with a default
+  it('documents every variable the full stack reads from .env', () => {
     const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
     const required = [...compose.matchAll(/\$\{([A-Z0-9_]+)(?::\?|:-)/g)].map((m) => m[1] ?? '');
-    expect(required).toContain('STACK_S3_SECRET_KEY');
+    expect(required).toContain('STACK_API_PORT');
     const missing = [...new Set(required)].filter((key) => !section.includes(`\`${key}\``));
     expect(missing).toEqual([]);
   });
