@@ -1097,18 +1097,17 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
     });
 
     it('keeps the data in memory: all four data volumes are tmpfs', () => {
-      for (const name of [
-        'mongo_data',
-        'mongo_config',
-        'redis_data',
-        'minio_data',
-        'stack_secrets',
-      ]) {
+      for (const name of ['mongo_data', 'mongo_config', 'redis_data', 'minio_data']) {
         expect(compose.volumes[name]?.driver_opts, name).toEqual({
           type: 'tmpfs',
           device: 'tmpfs',
         });
       }
+    });
+
+    // A tmpfs volume is emptied when no container mounts it, and secrets-init has exited before the first reader starts
+    it('keeps the secrets volume on disk until `down -v`, so it outlives secrets-init', () => {
+      expect(compose.volumes.stack_secrets?.driver_opts).toBeUndefined();
     });
 
     // REV-304: secrets-init takes the per-run values from STACK_SECRETS_SEED; the override declares no host secret files

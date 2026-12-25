@@ -80,6 +80,5 @@ volumes:
   minio_data:
     driver: local
     driver_opts: { type: tmpfs, device: tmpfs }
-  stack_secrets:
-    driver: local
-    driver_opts: { type: tmpfs, device: tmpfs }
+  # `stack_secrets` stays an ordinary volume: a tmpfs one is emptied when no container mounts it, and secrets-init has
+  # exited before the first reader starts. `down -v` removes it with the others.
