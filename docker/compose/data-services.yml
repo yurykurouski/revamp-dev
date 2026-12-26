@@ -72,11 +72,11 @@ services:
       test: ['CMD', 'redis-cli', 'ping']
 
   # REV-244: MinIO's own images can no longer be pulled, so the server is the Chainguard build (release
-  # RELEASE.2026-11-23T00-10-37Z), pinned by digest (REV-217). minio, minio-volume and minio-init share it: the mc inside
-  # matches the server. It runs as uid 65532, the old image as root: minio-volume is a one-shot root service that hands
-  # an existing minio_data volume to 65532 before the server starts.
+  # RELEASE.2026-12-21T00-09-29Z since REV-308), pinned by digest (REV-217). minio, minio-volume and minio-init share it:
+  # the mc inside matches the server. It runs as uid 65532, the old image as root: minio-volume is a one-shot root service
+  # that hands an existing minio_data volume to 65532 before the server starts.
   minio-volume:
-    image: cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
+    image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
     restart: 'no'
     <<: *hardening
     user: '0:0'
@@ -90,7 +90,7 @@ services:
       - minio_data:/data
 
   minio:
-    image: cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
+    image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
     <<: *hardening
     stop_grace_period: 15s
     # The healthcheck's `mc ready` writes its config to the home directory of uid 65532
@@ -105,5 +105,5 @@ services:
 
   # One-shot: creates the buckets (the entrypoint differs: production opens them with a read-only policy)
   minio-init:
-    image: cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
+    image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
     <<: *hardening
