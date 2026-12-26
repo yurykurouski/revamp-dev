@@ -431,7 +431,7 @@ Sizes are the bytes `docker image inspect` reports (the figure `docker images` s
 
 #### Image size budgets (REV-305)
 
-Each app image has a size budget, kept in one place: `IMAGE_SIZE_BUDGETS_MB` in `scripts/lib/docker-size.mjs`. A budget is for the unpacked image, in decimal MB (1 MB = 1,000,000 bytes).
+Each app image has a size budget, kept in one place: `IMAGE_SIZE_BUDGETS_MB` in `scripts/lib/docker-size.mjs`. A budget is for the apparent size of the files in the image, in decimal MB (1 MB = 1,000,000 bytes).
 
 | Image | Budget |
 | --- | --- |
@@ -439,7 +439,7 @@ Each app image has a size budget, kept in one place: `IMAGE_SIZE_BUDGETS_MB` in 
 | `revamp-workers` | 1000 MB |
 | `revamp-dashboard` | 100 MB |
 
-`npm run docker:size` adds up the layer sizes of `docker history` for each image, prints the method, the storage driver and the table, fails when an image is over its budget or missing, and warns when less than 10 % of a budget is left. `-- --tag <tag>` picks the images (default `local`, built by `npm run docker:build`). In CI the job `Stack test` runs `npm run docker:size -- --tag test` right after `npm run stack:test`, on the images that run built; CI builds amd64 and adds the table to the job summary. The sum is used because `docker image inspect` reports the compressed size on an engine with the containerd image store (the CI runner's) and the unpacked size on the classic `overlay2` store; `docker history` reports unpacked layers on both (containerd counts disk blocks, `overlay2` file sizes, so the two can differ a little). To raise a budget on purpose, change `IMAGE_SIZE_BUDGETS_MB`, say why in the PR and update this table.
+`npm run docker:size` creates a container from each image (never started, removed again), adds up the sizes of the regular files in its `docker export`, prints the method, the storage driver and the table, fails when an image is over its budget or missing, and warns when less than 10 % of a budget is left. `-- --tag <tag>` picks the images (default `local`, built by `npm run docker:build`). In CI the job `Stack test` runs `npm run docker:size -- --tag test` right after `npm run stack:test`, on the images that run built; CI builds amd64 and adds the table to the job summary. **What is measured, and why.** The export is the image's final filesystem: a hard-linked file counts once, a file replaced or deleted by a later layer not at all, and directories and symlinks add nothing. That is the same number on the classic `overlay2` store and on the containerd image store (the CI runner's), so local and CI figures are comparable (amd64 and arm64 builds still differ by their binaries). It is smaller than what `docker image ls` shows. The engine's own figures are not comparable: with the containerd store `docker image inspect` reports the compressed size, and `docker history` counts disk blocks, which grows an image of many small files by a quarter. The export takes a few seconds per image (11 s for the workers on the machine below). To raise a budget on purpose, change `IMAGE_SIZE_BUDGETS_MB`, say why in the PR and update this table.
 
 **The workers image, before and after.** Measured 26 Dec 2026 on arm64 (Apple M1 Pro), both images built from the same source on the same day. CI (amd64): see the job summary.
 
@@ -450,6 +450,7 @@ Each app image has a size budget, kept in one place: `IMAGE_SIZE_BUDGETS_MB` in 
 | Production `node_modules` | 137 MB | 108 MB |
 | Shared packages and workers `dist` | 3 MB | 3 MB |
 | **Total (`docker image ls`)** | **979 MB** | **789 MB** |
+| **Total as `npm run docker:size` measures it** | **963 MB** | **773 MB** |
 
 The `revamp-workers:test` image built on 17 Dec 2026 was 1.02 GB although it lists the same Debian packages as the rebuild of 26 Dec; the 43 MB sit in the Playwright layer and their cause was not isolated. An image can therefore move by tens of MB without a change here, and the budget is what keeps the total from drifting back over.
 

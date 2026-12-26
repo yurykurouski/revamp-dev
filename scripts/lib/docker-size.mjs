@@ -1,6 +1,6 @@
 // REV-305: the size budget of every app image, and the pure checks `npm run docker:size` runs on them.
 
-/** Budgets for the unpacked image, in decimal MB (1 MB = 1,000,000 bytes). Raise one on purpose, in a PR that says why. */
+/** Budgets for the apparent size of the image's files, in decimal MB (1 MB = 1,000,000 bytes). Raise one on purpose, in a PR that says why. */
 export const IMAGE_SIZE_BUDGETS_MB = {
   'revamp-api': 300,
   'revamp-workers': 1000,
@@ -13,29 +13,96 @@ export const WARN_HEADROOM = 0.1;
 const BYTES_PER_MB = 1_000_000;
 const round = (value) => Math.round(value * 10) / 10;
 
-/** How `unpackedSize` measures, printed with the table so a CI log says what its figures are */
-export const SIZE_METHOD = 'unpacked size, the sum of the `docker history` layer sizes';
+/** What the sizes are, printed with the table so a CI log says what its figures are */
+export const SIZE_METHOD = 'apparent size of the files in the image (`docker export`)';
+
+const BLOCK = 512;
+
+/** The size field of a tar header: octal text, or base-256 when the high bit of its first byte is set */
+function headerSize(header) {
+  const field = header.subarray(124, 136);
+  if (field[0] & 0x80) {
+    return field.reduce((value, byte, i) => value * 256 + (i === 0 ? byte & 0x7f : byte), 0);
+  }
+  const text = field.toString('latin1').replace(/\0.*$/s, '').trim();
+  if (!/^[0-7]*$/.test(text)) throw new Error('unreadable size field in a tar header');
+  return text === '' ? 0 : parseInt(text, 8);
+}
+
+/** The `size=` record of a PAX extended header ("<length> <key>=<value>\n" records), or null */
+function paxSize(data) {
+  for (let at = 0; at < data.length;) {
+    const space = data.indexOf(' ', at);
+    const length = Number(data.toString('latin1', at, space));
+    if (space < 0 || !Number.isInteger(length) || length <= 0) break;
+    const record = data.toString('utf-8', space + 1, at + length - 1);
+    if (record.startsWith('size=')) return Number(record.slice(5));
+    at += length;
+  }
+  return null;
+}
 
 /**
- * The unpacked size of an image in bytes, from the output of `docker history --human=false --format '{{.Size}}'`.
- * `docker image inspect .Size` is not used as the size: with the containerd image store it is the compressed content
- * (moby daemon/containerd/image_inspect.go), while history reports the disk usage of each unpacked layer
- * (image_history.go). With the classic overlay2 store the two are equal. The containerd history lists a layer that
- * is not unpacked as 0, so a sum below `inspectBytes` is refused rather than reported as a small image.
+ * Sums the sizes of the regular files of a tar stream, fed to `write` in chunks of any length, holding no file content.
+ * Directories, symlinks and hard links (their header size is 0, the file they name is already counted) add nothing;
+ * neither do the PAX (`x`, `g`) and GNU long-name (`L`, `K`) headers. `total` throws unless the archive ended.
  */
-export function unpackedSize(historyText, inspectBytes) {
-  const lines = historyText.split('\n').filter((line) => line.trim() !== '');
-  if (!lines.every((line) => /^\d+$/.test(line.trim()))) {
-    throw new Error('unexpected `docker history` output');
+export function createTarSizeCounter() {
+  const header = Buffer.alloc(BLOCK);
+  let filled = 0;
+  let skip = 0; // bytes of the current entry's content and padding still to pass over
+  let pax = null; // the content of a PAX header being collected: { data, filled }
+  let override = null; // the PAX size of the next entry
+  let ended = false;
+  let sum = 0;
+
+  function readHeader() {
+    if (header.every((byte) => byte === 0)) {
+      ended = true;
+      return;
+    }
+    const type = String.fromCharCode(header[156]);
+    let size = headerSize(header);
+    if (type === 'x') {
+      pax = { data: Buffer.alloc(size), filled: 0 };
+    } else if (!['g', 'L', 'K'].includes(type)) {
+      size = override ?? size;
+      override = null;
+      if (type === '0' || type === '\0') sum += size;
+    }
+    skip = Math.ceil(size / BLOCK) * BLOCK;
   }
-  const total = lines.reduce((sum, line) => sum + Number(line), 0);
-  if (total === 0) throw new Error('`docker history` reports no layer sizes');
-  if (total < inspectBytes) {
-    throw new Error(
-      `layers not unpacked: \`docker history\` sums to ${total} B, below the ${inspectBytes} B of \`docker image inspect\``,
-    );
-  }
-  return total;
+
+  return {
+    write(chunk) {
+      let at = 0;
+      while (at < chunk.length && !ended) {
+        if (skip > 0) {
+          const take = Math.min(skip, chunk.length - at);
+          if (pax) pax.filled += chunk.copy(pax.data, pax.filled, at, at + take);
+          at += take;
+          skip -= take;
+          if (skip === 0 && pax) {
+            override = paxSize(pax.data);
+            pax = null;
+          }
+        } else {
+          const take = chunk.copy(header, filled, at, at + BLOCK - filled);
+          filled += take;
+          at += take;
+          if (filled === BLOCK) {
+            filled = 0;
+            readHeader();
+          }
+        }
+      }
+    },
+    total() {
+      if (!ended) throw new Error('truncated tar stream');
+      if (sum === 0) throw new Error('the export holds no files');
+      return sum;
+    },
+  };
 }
 
 /**

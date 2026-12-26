@@ -4,7 +4,7 @@ import {
   checkImageSizes,
   exitCode,
   formatSizeTable,
-  unpackedSize,
+  createTarSizeCounter,
 } from '../lib/docker-size.mjs';
 
 const MB = 1_000_000;
@@ -68,20 +68,91 @@ describe('image size budgets (REV-305)', () => {
   });
 });
 
-describe('unpacked image size (REV-305)', () => {
-  it('sums the layer sizes of `docker history --human=false`, empty layers included', () => {
-    expect(unpackedSize('0\n1380000\n0\n593000000\n97200000\n', 691_580_000)).toBe(691_580_000);
+/** A ustar header block; `size` as a number is written in octal, a Buffer is written as it is */
+function header(name: string, size: number | Buffer, type = '0'): Buffer {
+  const block = Buffer.alloc(512);
+  block.write(name, 0, 100);
+  if (typeof size === 'number') block.write(size.toString(8).padStart(11, '0'), 124, 'ascii');
+  else size.copy(block, 124);
+  block.write(type, 156, 'ascii');
+  block.write('ustar', 257, 'ascii');
+  return block;
+}
+const pad = (data: Buffer) =>
+  Buffer.concat([data, Buffer.alloc((512 - (data.length % 512)) % 512)]);
+const file = (name: string, length: number, type = '0') =>
+  Buffer.concat([header(name, length, type), pad(Buffer.alloc(length, 7))]);
+const paxRecord = (key: string, value: string) => {
+  const body = ` ${key}=${value}\n`;
+  let length = body.length + 1;
+  while (`${length}${body}`.length !== length) length = `${length}${body}`.length;
+  return `${length}${body}`;
+};
+const extension = (type: string, text: string) =>
+  Buffer.concat([header('ext', Buffer.byteLength(text), type), pad(Buffer.from(text))]);
+const END = Buffer.alloc(1024);
+
+const measure = (parts: Buffer[], chunkSize = Infinity) => {
+  const tar = Buffer.concat(parts);
+  const counter = createTarSizeCounter();
+  for (let at = 0; at < tar.length; at += chunkSize) {
+    counter.write(tar.subarray(at, Math.min(at + chunkSize, tar.length)));
+  }
+  return counter.total();
+};
+
+describe('apparent size of an exported image (REV-305)', () => {
+  it('sums a regular file, typeflag 0 or NUL', () => {
+    expect(measure([file('a', 1000), END])).toBe(1000);
+    expect(measure([file('a', 1000), file('b', 5, '\0'), END])).toBe(1005);
   });
 
-  it('counts the unpacked layers when inspect reports the smaller compressed size (containerd store)', () => {
-    expect(unpackedSize('100000000\n246000000\n', 120_000_000)).toBe(346_000_000);
+  it('counts no directory, symlink or hard link (the linked file is counted once)', () => {
+    const parts = [header('d/', 0, '5'), header('l', 0, '2'), file('a', 10), header('h', 0, '1')];
+    expect(measure([...parts, END])).toBe(10);
   });
 
-  it('refuses a sum below the inspect size: a layer that is not unpacked is listed as 0', () => {
-    expect(() => unpackedSize('0\n1000\n', 120_000_000)).toThrow(/not unpacked/);
+  it('takes a PAX size override for the next entry, to count and to skip', () => {
+    const big = Buffer.concat([header('big', 0), pad(Buffer.alloc(3000, 7))]);
+    const pax = extension('x', paxRecord('path', 'big') + paxRecord('size', '3000'));
+    expect(measure([pax, big, file('b', 1), END])).toBe(3001);
   });
 
-  it.each(['', '\n', '12MB\n', '-1\n', '0\n0\n'])('refuses the history output %j', (text) => {
-    expect(() => unpackedSize(text, 0)).toThrow();
+  it('keeps the PAX override across a GNU long name, and counts neither header', () => {
+    const big = Buffer.concat([header('big', 0), pad(Buffer.alloc(600, 7))]);
+    const long = extension('L', `${'n'.repeat(700)}\0`);
+    expect(measure([extension('x', paxRecord('size', '600')), long, big, END])).toBe(600);
+  });
+
+  it('reads a base-256 size', () => {
+    const size = Buffer.alloc(12);
+    size[0] = 0x80;
+    size.writeUInt32BE(70_000, 8);
+    const parts = [header('a', size), pad(Buffer.alloc(70_000, 7)), file('b', 2), END];
+    expect(measure(parts)).toBe(70_002);
+  });
+
+  it.each([1, 7, 100, 511, 513, 1000])('gives the same total in chunks of %i bytes', (chunk) => {
+    const parts = [
+      extension('x', paxRecord('size', '900')),
+      Buffer.concat([header('p', 0), pad(Buffer.alloc(900, 7))]),
+      header('d/', 0, '5'),
+      file('a', 513),
+      file('b', 512),
+      END,
+    ];
+    expect(measure(parts, chunk)).toBe(1925);
+  });
+
+  it('ignores whatever follows the end of the archive', () => {
+    expect(measure([file('a', 3), END, Buffer.alloc(9216)])).toBe(3);
+  });
+
+  it('refuses a truncated archive, an empty one and a header it cannot read', () => {
+    expect(() => measure([file('a', 3)])).toThrow(/truncated/);
+    expect(() => measure([header('a', 5000), Buffer.alloc(512)])).toThrow(/truncated/);
+    expect(() => measure([])).toThrow(/truncated/);
+    expect(() => measure([END])).toThrow(/no files/);
+    expect(() => measure([header('a', Buffer.from('not a size!!')), END])).toThrow(/size/);
   });
 });

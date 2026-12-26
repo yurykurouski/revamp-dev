@@ -3,7 +3,7 @@
 // Flags: --tag <tag> (app image tag, default `local`; CI passes `test`, the images `npm run stack:test` built).
 // The table goes to the terminal and, when set, to $GITHUB_STEP_SUMMARY. Plain Node, no dependencies.
 // Logic and budgets: scripts/lib/docker-size.mjs.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import {
   IMAGE_SIZE_BUDGETS_MB,
@@ -11,7 +11,7 @@ import {
   exitCode,
   formatSizeTable,
   SIZE_METHOD,
-  unpackedSize,
+  createTarSizeCounter,
 } from './lib/docker-size.mjs';
 
 const args = process.argv.slice(2);
@@ -31,20 +31,41 @@ const docker = (...command) =>
 /** Why an image that exists has no size */
 const unmeasured = {};
 
-/** The image's unpacked size in bytes, or null when there is no image or it cannot be measured */
-function imageSize(repository) {
-  const ref = `${repository}:${tag}`;
-  let inspected;
+/** The apparent size of the files of `ref`, from the export of a container that is created, never started, and removed */
+async function exportSize(ref) {
+  const id = docker('create', '--pull', 'never', ref).trim();
   try {
-    inspected = Number(docker('image', 'inspect', '--format', '{{.Size}}', ref).trim());
+    const counter = createTarSizeCounter();
+    const child = spawn('docker', ['export', id], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const exit = new Promise((resolve, reject) => {
+      child.on('error', reject);
+      child.on('close', resolve);
+    });
+    exit.catch(() => {}); // awaited below; a failed parse must not leave it unhandled
+    try {
+      for await (const chunk of child.stdout) counter.write(chunk);
+    } catch (error) {
+      child.kill();
+      throw error;
+    }
+    const code = await exit;
+    if (code !== 0) throw new Error(`\`docker export\` exited with ${code}`);
+    return counter.total();
+  } finally {
+    docker('rm', id);
+  }
+}
+
+/** The image's size in bytes, or null when there is no image or it cannot be measured */
+async function imageSize(repository) {
+  const ref = `${repository}:${tag}`;
+  try {
+    docker('image', 'inspect', '--format', '{{.Id}}', ref);
   } catch {
     return null;
   }
   try {
-    return unpackedSize(
-      docker('history', '--no-trunc', '--human=false', '--format', '{{.Size}}', ref),
-      inspected,
-    );
+    return await exportSize(ref);
   } catch (error) {
     unmeasured[repository] = error.message;
     return null;
@@ -59,9 +80,11 @@ function storageDriver() {
   }
 }
 
-const sizes = Object.fromEntries(
-  Object.keys(IMAGE_SIZE_BUDGETS_MB).map((repository) => [repository, imageSize(repository)]),
-);
+// one after the other: two exports at once would only compete for the disk
+const sizes = {};
+for (const repository of Object.keys(IMAGE_SIZE_BUDGETS_MB)) {
+  sizes[repository] = await imageSize(repository);
+}
 const rows = checkImageSizes(sizes);
 const table = formatSizeTable(rows);
 const method = `Method: ${SIZE_METHOD}; storage driver: ${storageDriver()}`;
