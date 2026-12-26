@@ -610,6 +610,8 @@ To bump one: look up the new patch tag, compare `docker buildx imagetools inspec
 
 `docker-compose.prod.yml` runs everything on one server (2 vCPU, 3.8 GB RAM, plus the 2 GB swap `deploy/server-setup.sh` adds). The memory limits add up to 3.2 GB.
 
+**CPU limits (REV-310).** Every service has a `cpus` limit and none is above 1.5 of the 2 vCPUs, so no container can take both: `workers` 1.5 (an audit's Chromium peaks around 1.6 CPUs, so half a vCPU always stays for the API, nginx and MongoDB), `mongo` 1.0, `api` 0.75, `minio`, `nginx` and the one-shots 0.5, `redis`, `dashboard` and `certbot` 0.25. Each limit caps one container; their sum is not a reservation. Measured 26 Dec 2026 on a throw-away copy of the full stack (no nginx or certbot), pinned to 2 CPUs on an Apple M1 Pro with a load average of 30 to 45 from other work, one audit of `https://www.w3.org/` without a model key: with the workers at 1.5 the audit ended `AUDIT_FAILED` (expected without a key) after its three attempts in 69.2 s, `/api/v1/health` answered at p50 4.0 ms and p95 10.8 ms (137 requests) and the workers peaked at 150 % CPU; with no workers limit the figures were 68.8 s, 3.6 ms, 11.3 ms and 146 %. So the limit made no measurable difference in this run: the audit hardly reached it, and the figures say nothing about a busier server.
+
 | Container | Role | Networks | Published | Memory | Restart |
 | --- | --- | --- | --- | --- | --- |
 | `nginx` | TLS and edge for two host names, see below | `revamp-prod-net`, `data` | 80, 443 | 64 MB | always |
@@ -672,7 +674,7 @@ REV-268. Three environments, each with its own compose file or files, project an
 | Secrets | `.env` (MinIO keeps its `minioadmin` fallbacks for development) | generated per run into a seed temp directory that is deleted at the end; the root `.env` and `.stack-secrets/` are never read | Docker secret files written from `.env.production` by `deploy/prepare-secrets.sh` |
 | LLM keys | from `.env` | none: `env_file` is reset and the smoke run adds no lead, so no model is called | from `.env.production` |
 | Images | none built; the data services are pulled | built here as `revamp-*:test` (never replaces the `:local` images of `stack:up`) | pulled from GHCR as `<commit>` tags, never built on the server |
-| Limits | none | CPU and memory, as in the full stack | memory, sized for a 4 GB server |
+| Limits | none | CPU and memory, as in the full stack | memory and CPU, sized for a 2 vCPU, 4 GB server |
 | Restart | `unless-stopped` | `unless-stopped` (removed at the end) | `always` |
 | Logging | Docker default | `json-file`, 20 MB x 5 | `json-file` with rotation |
 
@@ -832,7 +834,7 @@ Directions claimed: all four of the maximum level (advanced optimization, produc
 | Distroless or Alpine | Partly: the API and the dashboard are Alpine; the workers are Debian slim because Chromium needs glibc | `apps/api/Dockerfile`, `apps/dashboard/Dockerfile`, `apps/workers/Dockerfile`; [Images](#images) | `docker run --rm --entrypoint cat revamp-api:local /etc/alpine-release`; `docker run --rm --entrypoint cat revamp-workers:local /etc/debian_version` |
 | Layer caching strategy documented | Done | `README.md`; [Layer caching and clean-up](#layer-caching-and-clean-up) | Read [Layer caching and clean-up](#layer-caching-and-clean-up); the measured warm build is in its last table |
 | Healthcheck for each container | Done | `apps/api/Dockerfile`, `apps/workers/Dockerfile`, `apps/dashboard/Dockerfile`, `docker-compose.yml`; [Containers (full stack and production)](#containers-full-stack-and-production) | `docker image inspect -f '{{.Config.Healthcheck.Test}}' revamp-workers:local` (the apps' checks live in their Dockerfiles), `grep -c 'healthcheck:' docker-compose.yml` (the rest); one-shots have none and are waited for until exit 0 |
-| Resource limits | Done | `docker-compose.yml`, `docker-compose.prod.yml` | `docker compose -f docker-compose.yml config \| grep -E 'memory:\|cpus:'` |
+| Resource limits | Done | `docker-compose.yml`, `docker-compose.prod.yml` | `docker compose -f docker-compose.yml config \| grep -E 'memory:\|cpus:'`; `docker compose -f docker-compose.prod.yml config --no-interpolate \| grep -E 'memory:\|cpus:'` |
 | Graceful shutdown | Done | `apps/workers/src/shutdown.ts`, `apps/api/src/index.ts`; [Runtime restrictions and shutdown (REV-270)](#runtime-restrictions-and-shutdown-rev-270) | `grep -n 'stop_grace_period' docker-compose.yml docker-compose.prod.yml docker/compose/data-services.yml`; the measured stops are in the section |
 | Restart policies | Done | `docker-compose.yml`, `docker-compose.prod.yml` | `grep -n 'restart:' docker-compose.yml docker-compose.prod.yml` |
 | JSON logging | Done | `packages/db/src/observability/logging.ts`, `docker-compose.prod.yml`; [Logs, metrics, secrets and debugging (REV-220)](#logs-metrics-secrets-and-debugging-rev-220) | `grep -n 'LOG_FORMAT' docker-compose.yml`; production logs JSON because the images set `NODE_ENV=production` (`docker image inspect -f '{{.Config.Env}}' revamp-api:local`) |

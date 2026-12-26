@@ -1731,6 +1731,30 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(String(compose.services.mongo.command)).toContain('--wiredTigerCacheSizeGB 0.25');
     });
 
+    it('limits the CPU of every production service so none can take both vCPUs (REV-310)', () => {
+      const cpus = (name: string): number =>
+        Number(compose.services[name]?.deploy?.resources?.limits?.cpus);
+      const expected: Record<string, number> = {
+        workers: 1.5,
+        mongo: 1,
+        api: 0.75,
+        minio: 0.5,
+        nginx: 0.5,
+        redis: 0.25,
+        dashboard: 0.25,
+        certbot: 0.25,
+        'mongo-init': 0.5,
+        'minio-init': 0.5,
+        'minio-volume': 0.5,
+      };
+      for (const [name, value] of Object.entries(expected)) expect(cpus(name), name).toBe(value);
+      // A new service without a limit fails here, the one-shots included
+      for (const name of Object.keys(compose.services)) {
+        expect(cpus(name), name).toBeGreaterThan(0);
+        expect(cpus(name), name).toBeLessThanOrEqual(1.5);
+      }
+    });
+
     it('keeps MongoDB, Redis and MinIO on an internal network and publishes nothing but 80 and 443 of nginx', () => {
       expect(compose.networks.data).toMatchObject({ internal: true });
       for (const name of ['mongo', 'redis', 'minio', 'minio-init']) {
