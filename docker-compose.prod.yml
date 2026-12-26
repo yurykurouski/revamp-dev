@@ -8,6 +8,8 @@
 #                   API and workers, which need the internet (audits, geocoding, the model provider).
 # Memory (3.2 GB of a 3.8 GB server, plus 2 GB swap from deploy/server-setup.sh): mongo 768m, redis 128m, minio 256m,
 # api 384m, workers 1536m, dashboard 64m, nginx 64m, certbot 64m.
+# CPU (REV-310, 2 vCPUs): every service has a `cpus` limit, none above 1.5, so no container can take both. Each limit caps
+# one container; their sum is not a reservation.
 name: revamp-prod
 
 # REV-270: every container runs with no-new-privileges and without any Linux capability. The data services get the
@@ -58,6 +60,8 @@ services:
     deploy:
       resources:
         limits:
+          # Queries and index builds; at most one vCPU
+          cpus: '1.0'
           memory: 768M
     logging: *logging
 
@@ -84,6 +88,11 @@ services:
         export MONGO_READ_PASSWORD="$$(cat /run/secrets/mongo_read_password)"
         export MONGO_ADMIN_PASSWORD="$$(cat /run/secrets/mongo_admin_password)"
         exec mongosh --quiet --norc /revamp-scripts/ensure-ready.js
+    deploy:
+      resources:
+        limits:
+          # A one-shot at start-up
+          cpus: '0.5'
 
   redis:
     extends: { file: docker/compose/data-services.yml, service: redis }
@@ -116,6 +125,8 @@ services:
     deploy:
       resources:
         limits:
+          # Queues and tokens
+          cpus: '0.25'
           memory: 128M
     logging: *logging
 
@@ -123,6 +134,11 @@ services:
     # REV-244: one-shot root service that hands the volume to uid 65532, the user of the Chainguard image
     extends: { file: docker/compose/data-services.yml, service: minio-volume }
     container_name: revamp-prod-minio-volume
+    deploy:
+      resources:
+        limits:
+          # A one-shot at start-up
+          cpus: '0.5'
 
   minio:
     # REV-244: pinned by digest in docker/compose/data-services.yml (REV-268), like dev and the container stack
@@ -151,6 +167,8 @@ services:
     deploy:
       resources:
         limits:
+          # Serves the demo pages and screenshots
+          cpus: '0.5'
           memory: 256M
     logging: *logging
 
@@ -176,6 +194,11 @@ services:
           printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::%s/*"]}]}' "$$bucket" > /tmp/policy.json
           mc anonymous set-json /tmp/policy.json "myminio/$$bucket"
         done
+    deploy:
+      resources:
+        limits:
+          # A one-shot at start-up
+          cpus: '0.5'
 
   api:
     build:
@@ -225,6 +248,8 @@ services:
     deploy:
       resources:
         limits:
+          # Express plus auth hashing; idle under 1 %
+          cpus: '0.75'
           memory: 384M
     healthcheck:
       test:
@@ -271,6 +296,8 @@ services:
     deploy:
       resources:
         limits:
+          # An audit's Chromium peaks around 1.6 CPUs; capped at 1.5 so half a vCPU always stays for the API, nginx and MongoDB
+          cpus: '1.5'
           memory: 1536M
     logging: *logging
     depends_on:
@@ -303,6 +330,8 @@ services:
     deploy:
       resources:
         limits:
+          # Static files only
+          cpus: '0.25'
           memory: 64M
     logging:
       driver: 'json-file'
@@ -361,6 +390,8 @@ services:
     deploy:
       resources:
         limits:
+          # TLS and the proxy for every request
+          cpus: '0.5'
           memory: 64M
     logging: *logging
 
@@ -397,6 +428,8 @@ services:
     deploy:
       resources:
         limits:
+          # One renewal check every 12 h
+          cpus: '0.25'
           memory: 64M
     logging: *logging
 
