@@ -4,6 +4,7 @@ import {
   checkImageSizes,
   exitCode,
   formatSizeTable,
+  unpackedSize,
 } from '../lib/docker-size.mjs';
 
 const MB = 1_000_000;
@@ -64,5 +65,23 @@ describe('image size budgets (REV-305)', () => {
     );
     expect(lines[2]).toBe('| revamp-api | 216 | 300 | 84 | ok |');
     expect(lines[3]).toBe('| revamp-workers | - | 1000 | - | missing |');
+  });
+});
+
+describe('unpacked image size (REV-305)', () => {
+  it('sums the layer sizes of `docker history --human=false`, empty layers included', () => {
+    expect(unpackedSize('0\n1380000\n0\n593000000\n97200000\n', 691_580_000)).toBe(691_580_000);
+  });
+
+  it('counts the unpacked layers when inspect reports the smaller compressed size (containerd store)', () => {
+    expect(unpackedSize('100000000\n246000000\n', 120_000_000)).toBe(346_000_000);
+  });
+
+  it('refuses a sum below the inspect size: a layer that is not unpacked is listed as 0', () => {
+    expect(() => unpackedSize('0\n1000\n', 120_000_000)).toThrow(/not unpacked/);
+  });
+
+  it.each(['', '\n', '12MB\n', '-1\n', '0\n0\n'])('refuses the history output %j', (text) => {
+    expect(() => unpackedSize(text, 0)).toThrow();
   });
 });

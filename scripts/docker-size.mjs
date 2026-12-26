@@ -10,6 +10,8 @@ import {
   checkImageSizes,
   exitCode,
   formatSizeTable,
+  SIZE_METHOD,
+  unpackedSize,
 } from './lib/docker-size.mjs';
 
 const args = process.argv.slice(2);
@@ -23,31 +25,52 @@ if (tagIndex !== -1) {
   }
 }
 
-/** The image's size in bytes, or null when `docker image inspect` fails */
-function imageSize(ref) {
+const docker = (...command) =>
+  execFileSync('docker', command, { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] });
+
+/** Why an image that exists has no size */
+const unmeasured = {};
+
+/** The image's unpacked size in bytes, or null when there is no image or it cannot be measured */
+function imageSize(repository) {
+  const ref = `${repository}:${tag}`;
+  let inspected;
   try {
-    const out = execFileSync('docker', ['image', 'inspect', '--format', '{{.Size}}', ref], {
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    const bytes = Number(out.trim());
-    return Number.isFinite(bytes) && bytes > 0 ? bytes : null;
+    inspected = Number(docker('image', 'inspect', '--format', '{{.Size}}', ref).trim());
   } catch {
+    return null;
+  }
+  try {
+    return unpackedSize(
+      docker('history', '--no-trunc', '--human=false', '--format', '{{.Size}}', ref),
+      inspected,
+    );
+  } catch (error) {
+    unmeasured[repository] = error.message;
     return null;
   }
 }
 
+function storageDriver() {
+  try {
+    return docker('info', '--format', '{{.Driver}}').trim();
+  } catch {
+    return 'unknown';
+  }
+}
+
 const sizes = Object.fromEntries(
-  Object.keys(IMAGE_SIZE_BUDGETS_MB).map((repository) => [
-    repository,
-    imageSize(`${repository}:${tag}`),
-  ]),
+  Object.keys(IMAGE_SIZE_BUDGETS_MB).map((repository) => [repository, imageSize(repository)]),
 );
 const rows = checkImageSizes(sizes);
 const table = formatSizeTable(rows);
-console.log(table);
+const method = `Method: ${SIZE_METHOD}; storage driver: ${storageDriver()}`;
+console.log(`${method}\n\n${table}`);
 if (process.env.GITHUB_STEP_SUMMARY) {
-  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Image sizes (${tag})\n\n${table}\n`);
+  fs.appendFileSync(
+    process.env.GITHUB_STEP_SUMMARY,
+    `### Image sizes (${tag})\n\n${method}\n\n${table}\n`,
+  );
 }
 
 for (const row of rows) {
@@ -57,6 +80,8 @@ for (const row of rows) {
     console.log(
       `::error::${row.repository} is over its budget (${row.sizeMb} MB > ${row.budgetMb} MB)`,
     );
+  } else if (row.status === 'missing' && unmeasured[row.repository]) {
+    console.log(`::error::${row.repository}:${tag} not measured: ${unmeasured[row.repository]}`);
   } else if (row.status === 'missing') {
     console.log(
       `::error::${row.repository}:${tag} not found: build it with npm run docker:build (or npm run stack:test for :test)`,

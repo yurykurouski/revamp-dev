@@ -431,7 +431,7 @@ Sizes are the bytes `docker image inspect` reports (the figure `docker images` s
 
 #### Image size budgets (REV-305)
 
-Each app image has a size budget, kept in one place: `IMAGE_SIZE_BUDGETS_MB` in `scripts/lib/docker-size.mjs`. Sizes are decimal (1 MB = 1,000,000 bytes), as `docker image ls` prints them.
+Each app image has a size budget, kept in one place: `IMAGE_SIZE_BUDGETS_MB` in `scripts/lib/docker-size.mjs`. A budget is for the unpacked image, in decimal MB (1 MB = 1,000,000 bytes).
 
 | Image | Budget |
 | --- | --- |
@@ -439,7 +439,7 @@ Each app image has a size budget, kept in one place: `IMAGE_SIZE_BUDGETS_MB` in 
 | `revamp-workers` | 1000 MB |
 | `revamp-dashboard` | 100 MB |
 
-`npm run docker:size` reads each image with `docker image inspect` (on Docker Desktop it agrees with `docker image ls`), prints the table, fails when an image is over its budget or missing, and warns when less than 10 % of a budget is left. `-- --tag <tag>` picks the images (default `local`, built by `npm run docker:build`). In CI the job `Stack test` runs `npm run docker:size -- --tag test` right after `npm run stack:test`, on the images that run built; CI builds amd64 and adds the table to the job summary. To raise a budget on purpose, change `IMAGE_SIZE_BUDGETS_MB`, say why in the PR and update this table.
+`npm run docker:size` adds up the layer sizes of `docker history` for each image, prints the method, the storage driver and the table, fails when an image is over its budget or missing, and warns when less than 10 % of a budget is left. `-- --tag <tag>` picks the images (default `local`, built by `npm run docker:build`). In CI the job `Stack test` runs `npm run docker:size -- --tag test` right after `npm run stack:test`, on the images that run built; CI builds amd64 and adds the table to the job summary. The sum is used because `docker image inspect` reports the compressed size on an engine with the containerd image store (the CI runner's) and the unpacked size on the classic `overlay2` store; `docker history` reports unpacked layers on both (containerd counts disk blocks, `overlay2` file sizes, so the two can differ a little). To raise a budget on purpose, change `IMAGE_SIZE_BUDGETS_MB`, say why in the PR and update this table.
 
 **The workers image, before and after.** Measured 26 Dec 2026 on arm64 (Apple M1 Pro), both images built from the same source on the same day. CI (amd64): see the job summary.
 
