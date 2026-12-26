@@ -137,6 +137,9 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
         'libdrm-amdgpu1',
         'libdrm-nouveau2',
         'libdrm-radeon1',
+        // REV-309: nothing loads these since the removals above
+        'libxml2',
+        'libicu72',
       ]);
       expect(install.indexOf('dpkg --purge')).toBeGreaterThan(
         install.indexOf('install --with-deps'),
