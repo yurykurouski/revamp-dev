@@ -56,12 +56,14 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 #   libdrm-amdgpu1,    GPU-specific kernel interfaces, only for libgl1-mesa-dri; the container has no GPU
 #   libdrm-nouveau2,
 #   libdrm-radeon1
+#   libxml2            XML parser, only for libllvm15
+#   libicu72           Unicode (ICU) data, only for libxml2; node and the headless shell carry their own ICU
 #   ffmpeg             Playwright uses it only to record video, which the audit never does
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     && apt-get update && apt-get upgrade -y --no-install-recommends \
     && node node_modules/playwright/cli.js install --with-deps --only-shell chromium \
-    && dpkg --purge --force-depends libgl1-mesa-dri libllvm15 libz3-4 libedit2 libelf1 libsensors5 libsensors-config libdrm-amdgpu1 libdrm-nouveau2 libdrm-radeon1 \
+    && dpkg --purge --force-depends libgl1-mesa-dri libllvm15 libz3-4 libedit2 libelf1 libsensors5 libsensors-config libdrm-amdgpu1 libdrm-nouveau2 libdrm-radeon1 libxml2 libicu72 \
     && rm -rf /ms-playwright/ffmpeg-* \
     && rm -rf /var/lib/apt/lists/* /root/.cache /tmp/* \
     && chmod -R a+rX /ms-playwright
