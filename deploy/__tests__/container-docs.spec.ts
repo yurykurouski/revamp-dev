@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { missingPaths, parseTraceabilityTable, pathsIn } from './traceability';
+import { IMAGE_SIZE_BUDGETS_MB } from '../../scripts/lib/docker-size.mjs';
 
 /** REV-219: the Containers section of the README stays in step with the environment templates and the compose files */
 describe('README › Containers', () => {
@@ -118,6 +119,19 @@ describe('README › Containers', () => {
     }
     expect(section).toMatch(/\| cold,/);
     expect(section).toMatch(/\| warm,/);
+  });
+
+  it('documents the image size budgets, the check and the criterion as done (REV-305)', () => {
+    const from = section.indexOf('#### Image size budgets (REV-305)');
+    expect(from).toBeGreaterThan(-1);
+    const budgets = section.slice(from, section.indexOf('\n### ', from));
+    for (const [repository, budget] of Object.entries(IMAGE_SIZE_BUDGETS_MB)) {
+      expect(budgets, repository).toContain(`| \`${repository}\` | ${budget} MB |`);
+    }
+    expect(budgets).toContain('npm run docker:size');
+    expect(budgets).toContain('IMAGE_SIZE_BUDGETS_MB');
+    const row = section.split('\n').find((line) => line.startsWith('| Image size limits |')) ?? '';
+    expect(row.split('|')[2]?.trim()).toBe('Done');
   });
 
   it('quotes the outdated 22 Nov image sizes only as old figures (REV-266)', () => {

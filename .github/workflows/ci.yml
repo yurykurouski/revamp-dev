@@ -303,6 +303,10 @@ jobs:
       - name: Build, smoke-test and remove the test stack
         run: npm run stack:test
 
+      # REV-305: the images stack:test built must fit their budgets (scripts/lib/docker-size.mjs); plain Node, no `npm ci`
+      - name: Check image sizes against their budgets (REV-305)
+        run: npm run docker:size -- --tag test
+
       - name: Install dependencies for the scan script
         run: npm ci --ignore-scripts --no-audit --no-fund
 

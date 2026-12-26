@@ -14,6 +14,7 @@ interface Step {
   uses?: string;
   run?: string;
   if?: string;
+  'continue-on-error'?: boolean;
   env?: Record<string, string>;
   with?: Record<string, unknown>;
 }
@@ -359,6 +360,18 @@ describe('CI/CD workflow (.github/workflows/ci.yml, REV-177)', () => {
     expect(text).not.toContain('docker login');
     expect(rootScripts()['stack:test']).toBe('node scripts/stack-test.mjs');
     expect(raw).toContain('Stack test');
+  });
+
+  it('checks image sizes right after stack:test (REV-305)', () => {
+    const { wf } = readWorkflow();
+    const steps = wf.jobs['stack-test']!.steps;
+    const stackIndex = steps.findIndex((s) => s.run === 'npm run stack:test');
+    const sizeIndex = steps.findIndex((s) => s.run === 'npm run docker:size -- --tag test');
+    expect(sizeIndex).toBe(stackIndex + 1);
+    expect(steps[sizeIndex]?.['continue-on-error']).toBeUndefined();
+    expect(steps[sizeIndex]?.if).toBeUndefined();
+    expect(sizeIndex).toBeLessThan(steps.findIndex((s) => s.run?.includes('npm run docker:scan')));
+    expect(rootScripts()['docker:size']).toBe('node scripts/docker-size.mjs');
   });
 
   it('scans the images stack:test built for known CVEs, with a cached Trivy DB, in the Stack test job (REV-267)', () => {
