@@ -114,6 +114,49 @@ describe('Production Deployment & Infrastructure Verification (REV-20)', () => {
       expect(content).toContain('apps/workers/dist/index.js');
     });
 
+    it('apps/workers/Dockerfile should drop what headless Chromium does not load (REV-305)', () => {
+      const content = fs
+        .readFileSync(path.join(rootDir, 'apps/workers/Dockerfile'), 'utf-8')
+        // comments out, continuation lines joined, so one instruction is one line
+        .replace(/^\s*#.*\n/gm, '')
+        .replace(/\\\n/g, ' ')
+        .replace(/[ \t]+/g, ' ');
+      const runner = content.slice(content.indexOf(' AS runner'));
+      const install = runner.split('\n').find((line) => line.includes('install --with-deps')) ?? '';
+
+      // Mesa's software GL and the libraries only it needs, by exact name, after Playwright's install in its layer
+      const purge = /dpkg --purge --force-depends ([a-z0-9. -]+?) &&/.exec(install);
+      expect(purge?.[1]?.split(' ')).toEqual([
+        'libgl1-mesa-dri',
+        'libllvm15',
+        'libz3-4',
+        'libedit2',
+        'libelf1',
+        'libsensors5',
+        'libsensors-config',
+        'libdrm-amdgpu1',
+        'libdrm-nouveau2',
+        'libdrm-radeon1',
+      ]);
+      expect(install.indexOf('dpkg --purge')).toBeGreaterThan(
+        install.indexOf('install --with-deps'),
+      );
+      expect(runner.slice(runner.indexOf('dpkg --purge'))).not.toContain('apt-get');
+      expect(install).toContain('rm -rf /ms-playwright/ffmpeg-*');
+
+      // sharp's builds for other C libraries go before the runner copies node_modules: a later layer would save nothing
+      const prodDeps = content.slice(
+        content.indexOf(' AS prod-deps'),
+        content.indexOf(' AS builder'),
+      );
+      expect(prodDeps).toContain(
+        "find node_modules/@img -maxdepth 1 \\( -name '*linuxmusl*' -o -name '*wasm32*' \\) -exec rm -rf {} +",
+      );
+      expect(prodDeps.indexOf('find node_modules/@img')).toBeGreaterThan(
+        prodDeps.indexOf('npm prune --omit=dev'),
+      );
+    });
+
     it.each(['apps/api/Dockerfile', 'apps/workers/Dockerfile'])(
       '%s should build and ship the shared @revamp/db models (REV-48)',
       (dockerfile) => {

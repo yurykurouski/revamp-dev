@@ -9,7 +9,11 @@
 # leaves that layer cached.
 FROM base AS prod-deps
 
-RUN rm -rf apps/api apps/dashboard && npm prune --omit=dev
+# REV-305: sharp installs a build per C library; this image is glibc, so the musl builds (`linuxmusl`) and the
+# WebAssembly fallback (`wasm32`) are never loaded. Removed here, before the runner copies node_modules: a later
+# layer would only hide them.
+RUN rm -rf apps/api apps/dashboard && npm prune --omit=dev \
+    && find node_modules/@img -maxdepth 1 \( -name '*linuxmusl*' -o -name '*wasm32*' \) -exec rm -rf {} +
 
 FROM base AS builder
 
@@ -38,10 +42,27 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 # CVE scan reports in a Node image). Debian security updates that the Node image has not picked up yet are applied
 # (`apt-get upgrade`), so the scan's fixable findings in the base packages are gone at build time.
 # System libraries and the headless shell in one layer; the apt lists and caches are removed in it
+#
+# REV-305: what Playwright installs that the headless shell never loads is removed in the same layer. Keep `apt-get`
+# out of everything after the purge: apt would try to repair the dependencies it breaks.
+#   libgl1-mesa-dri    Mesa's software OpenGL drivers; headless Chromium renders (WebGL too) with its own ANGLE and
+#                      SwiftShader, which ship in /ms-playwright
+#   libllvm15          the compiler those drivers use; nothing else links it
+#   libz3-4            the solver only libllvm15 links
+#   libedit2           line editing, only for libllvm15
+#   libelf1            ELF reader, only for libgl1-mesa-dri
+#   libsensors5,       hardware sensors, only for libgl1-mesa-dri
+#   libsensors-config
+#   libdrm-amdgpu1,    GPU-specific kernel interfaces, only for libgl1-mesa-dri; the container has no GPU
+#   libdrm-nouveau2,
+#   libdrm-radeon1
+#   ffmpeg             Playwright uses it only to record video, which the audit never does
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     && apt-get update && apt-get upgrade -y --no-install-recommends \
     && node node_modules/playwright/cli.js install --with-deps --only-shell chromium \
+    && dpkg --purge --force-depends libgl1-mesa-dri libllvm15 libz3-4 libedit2 libelf1 libsensors5 libsensors-config libdrm-amdgpu1 libdrm-nouveau2 libdrm-radeon1 \
+    && rm -rf /ms-playwright/ffmpeg-* \
     && rm -rf /var/lib/apt/lists/* /root/.cache /tmp/* \
     && chmod -R a+rX /ms-playwright
 
