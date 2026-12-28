@@ -2,6 +2,7 @@ import { DesignCritiqueOutputSchema, DesignCritiqueOutput } from '@revamp/valida
 import { env } from '../config/env.js';
 import { ClaudeCliVisionRunner, createClaudeCliVisionRunner } from './claude-cli.js';
 import { findExecutable } from './llm-capabilities.js';
+import { LlmClient, LlmImage } from './llm-client.js';
 
 export interface AnalyzeDesignInput {
   mobileScreenshotWebp: Buffer;
@@ -79,7 +80,7 @@ export class DesignCritiqueService {
   readonly provider: VisionProvider | undefined;
   private anthropicApiKey?: string;
   private openaiApiKey?: string;
-  private fetcher: typeof fetch;
+  private llm?: LlmClient;
   private claudeCliAvailable: boolean;
   private claudeCliModel: string;
   private claudeCliRunner: ClaudeCliVisionRunner;
@@ -87,7 +88,6 @@ export class DesignCritiqueService {
   constructor(options: DesignCritiqueServiceOptions = {}) {
     this.anthropicApiKey = options.anthropicApiKey ?? env.ANTHROPIC_API_KEY;
     this.openaiApiKey = options.openaiApiKey ?? env.OPENAI_API_KEY;
-    this.fetcher = options.customFetcher ?? fetch;
     this.claudeCliAvailable =
       options.claudeCliAvailable ?? Boolean(findExecutable(env.CLAUDE_CLI_PATH));
     this.claudeCliModel = options.claudeCliModel ?? env.CLAUDE_CLI_MODEL;
@@ -109,6 +109,16 @@ export class DesignCritiqueService {
       this.provider = 'openai';
     } else if (this.claudeCliAvailable) {
       this.provider = 'claude-cli';
+    }
+
+    // The page generator's client, so the model and the request rules come from one place (REV-311)
+    if (this.provider === 'anthropic' || this.provider === 'openai') {
+      this.llm = new LlmClient({
+        provider: this.provider,
+        anthropicApiKey: this.anthropicApiKey,
+        openaiApiKey: this.openaiApiKey,
+        customFetcher: options.customFetcher,
+      });
     }
   }
 
@@ -134,22 +144,14 @@ export class DesignCritiqueService {
 
   /** Model behind the provider, recorded as `modelUsed` */
   get modelName(): string {
-    switch (this.provider) {
-      case 'anthropic':
-        return 'claude-3-5-sonnet-20241022';
-      case 'openai':
-        return 'gpt-4o';
-      case 'claude-cli':
-        return `claude-cli:${this.claudeCliModel}`;
-      default:
-        return 'none';
-    }
+    if (this.provider === 'claude-cli') return `claude-cli:${this.claudeCliModel}`;
+    return this.llm?.modelName ?? 'none';
   }
 
   /**
    * Analyzes screenshots and metrics to generate a structured design critique.
    * Complies with the Strict Fallback Policy:
-   * - 2 retries on parsing error with temperature dropped to 0.0
+   * - 2 retries on parsing error with temperature dropped to 0.0, where the model takes one
    * - Deterministic fallback if repeated failure, setting aiFallbackUsed: true
    * Throws when no Vision LLM can be called: no critique is invented without one (REV-45).
    */
@@ -170,23 +172,11 @@ export class DesignCritiqueService {
           `[DesignCritiqueService] Attempt ${attempt + 1}/${temperatures.length} using ${this.provider} (temp: ${currentTemperature})...`,
         );
 
-        let rawResponse: string;
-        let tokenUsage: TokenUsage | undefined;
-
-        if (this.provider === 'anthropic') {
-          const res = await this.callAnthropicVision(input, currentTemperature);
-          rawResponse = res.rawResponse;
-          tokenUsage = res.tokenUsage;
-        } else if (this.provider === 'claude-cli') {
-          // The CLI has no temperature setting; retries rerun the same prompt
-          const res = await this.callClaudeCliVision(input);
-          rawResponse = res.rawResponse;
-          tokenUsage = res.tokenUsage;
-        } else {
-          const res = await this.callOpenAiVision(input, currentTemperature);
-          rawResponse = res.rawResponse;
-          tokenUsage = res.tokenUsage;
-        }
+        // The CLI and current Anthropic models take no temperature; their retries rerun the same prompt
+        const { rawResponse, tokenUsage } =
+          this.provider === 'claude-cli'
+            ? await this.callClaudeCliVision(input)
+            : await this.callApiVision(input, currentTemperature);
 
         const parsedJson = this.extractAndParseJson(rawResponse);
         const validation = DesignCritiqueOutputSchema.safeParse(parsedJson);
@@ -245,179 +235,43 @@ export class DesignCritiqueService {
     return `Business niche: ${input.niche || 'not specified'}\nAccessibility score (a11yScore): ${input.a11yScore ?? 'N/A'}/100\nLCP: ${input.lcpSeconds ?? 'N/A'} s\n\nAnalyze the attached above-the-fold screenshot and return a clean JSON object that follows the specification.`;
   }
 
+  /** The mobile screenshot, then the desktop one when there is one */
+  private screenshots(input: AnalyzeDesignInput): LlmImage[] {
+    const images: LlmImage[] = [{ mediaType: 'image/webp', data: input.mobileScreenshotWebp }];
+    if (input.desktopScreenshotWebp) {
+      images.push({ mediaType: 'image/webp', data: input.desktopScreenshotWebp });
+    }
+    return images;
+  }
+
   /**
    * Calls the local Claude Code CLI with both screenshots as image blocks (REV-51)
    */
   private async callClaudeCliVision(
     input: AnalyzeDesignInput,
   ): Promise<{ rawResponse: string; tokenUsage?: TokenUsage }> {
-    const images = [{ mediaType: 'image/webp' as const, data: input.mobileScreenshotWebp }];
-    if (input.desktopScreenshotWebp) {
-      images.push({ mediaType: 'image/webp', data: input.desktopScreenshotWebp });
-    }
     const res = await this.claudeCliRunner({
       systemPrompt: DESIGN_CRITIQUE_SYSTEM_PROMPT,
       userPrompt: this.buildUserPrompt(input),
-      images,
+      images: this.screenshots(input),
       model: this.claudeCliModel,
     });
     return { rawResponse: res.text, tokenUsage: res.usage };
   }
 
-  /**
-   * Calls Anthropic Claude 3.5 Sonnet Vision API
-   */
-  private async callAnthropicVision(
+  /** Calls the provider's catalog model over HTTP with the screenshots after the text (REV-311) */
+  private async callApiVision(
     input: AnalyzeDesignInput,
     temperature: number,
   ): Promise<{ rawResponse: string; tokenUsage?: TokenUsage }> {
-    const mobileBase64 = input.mobileScreenshotWebp.toString('base64');
-    const content: Array<Record<string, unknown>> = [
-      {
-        type: 'text',
-        text: this.buildUserPrompt(input),
-      },
-      {
-        type: 'image',
-        source: {
-          type: 'base64',
-          media_type: 'image/webp',
-          data: mobileBase64,
-        },
-      },
-    ];
-
-    if (input.desktopScreenshotWebp) {
-      content.push({
-        type: 'image',
-        source: {
-          type: 'base64',
-          media_type: 'image/webp',
-          data: input.desktopScreenshotWebp.toString('base64'),
-        },
-      });
-    }
-
-    const response = await this.fetcher('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': this.anthropicApiKey!,
-        'anthropic-version': '2023-06-01',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'claude-3-5-sonnet-20241022',
-        max_tokens: 1500,
-        temperature,
-        system: DESIGN_CRITIQUE_SYSTEM_PROMPT,
-        messages: [{ role: 'user', content }],
-      }),
+    const res = await this.llm!.completeWithUsage({
+      systemPrompt: DESIGN_CRITIQUE_SYSTEM_PROMPT,
+      userPrompt: this.buildUserPrompt(input),
+      temperature,
+      images: this.screenshots(input).map((image) => ({ ...image, detail: 'high' as const })),
     });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`Anthropic API error (${response.status}): ${errText}`);
-    }
-
-    const data = (await response.json()) as {
-      content?: Array<{ type: string; text?: string }>;
-      usage?: { input_tokens?: number; output_tokens?: number };
-    };
-    const textBlock = data.content?.find((c) => c.type === 'text');
-    if (!textBlock?.text) {
-      throw new Error('Anthropic response missing text content block');
-    }
-
-    const promptTokens = data.usage?.input_tokens ?? 0;
-    const completionTokens = data.usage?.output_tokens ?? 0;
-    const tokenUsage: TokenUsage | undefined =
-      promptTokens || completionTokens
-        ? {
-            promptTokens,
-            completionTokens,
-            totalTokens: promptTokens + completionTokens,
-          }
-        : undefined;
-
-    return { rawResponse: textBlock.text, tokenUsage };
-  }
-
-  /**
-   * Calls OpenAI GPT-4o Vision API
-   */
-  private async callOpenAiVision(
-    input: AnalyzeDesignInput,
-    temperature: number,
-  ): Promise<{ rawResponse: string; tokenUsage?: TokenUsage }> {
-    const mobileBase64 = input.mobileScreenshotWebp.toString('base64');
-    const content: Array<Record<string, unknown>> = [
-      {
-        type: 'text',
-        text: this.buildUserPrompt(input),
-      },
-      {
-        type: 'image_url',
-        image_url: {
-          url: `data:image/webp;base64,${mobileBase64}`,
-          detail: 'high',
-        },
-      },
-    ];
-
-    if (input.desktopScreenshotWebp) {
-      content.push({
-        type: 'image_url',
-        image_url: {
-          url: `data:image/webp;base64,${input.desktopScreenshotWebp.toString('base64')}`,
-          detail: 'high',
-        },
-      });
-    }
-
-    const response = await this.fetcher('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.openaiApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o',
-        max_tokens: 1500,
-        temperature,
-        messages: [
-          { role: 'system', content: DESIGN_CRITIQUE_SYSTEM_PROMPT },
-          { role: 'user', content },
-        ],
-      }),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`OpenAI API error (${response.status}): ${errText}`);
-    }
-
-    const data = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-      usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
-    };
-    const choice = data.choices?.[0]?.message?.content;
-    if (!choice) {
-      throw new Error('OpenAI response missing message content');
-    }
-
-    const promptTokens = data.usage?.prompt_tokens ?? 0;
-    const completionTokens = data.usage?.completion_tokens ?? 0;
-    const totalTokens = data.usage?.total_tokens ?? promptTokens + completionTokens;
-    const tokenUsage: TokenUsage | undefined =
-      promptTokens || completionTokens || totalTokens
-        ? {
-            promptTokens,
-            completionTokens,
-            totalTokens,
-          }
-        : undefined;
-
-    return { rawResponse: choice, tokenUsage };
+    if (!res.text) throw new Error(`${this.provider} response has no text`);
+    return { rawResponse: res.text, tokenUsage: res.usage };
   }
 
   /**

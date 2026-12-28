@@ -301,6 +301,28 @@ describe('images and usage (REV-113)', () => {
   const bodyOf = (fetcher: ReturnType<typeof ok>) =>
     JSON.parse((fetcher.mock.calls[0] as [string, { body: string }])[1].body);
 
+  it('asks OpenAI for high detail only when an image wants it, and never tells Anthropic (REV-311)', async () => {
+    const detailed = { ...img, detail: 'high' as const };
+    const openai = okJson({ choices: [{ message: { content: '{}' } }] });
+    await new LlmClient({
+      provider: 'openai',
+      openaiApiKey: 'k',
+      customFetcher: openai as unknown as typeof fetch,
+    }).complete({ systemPrompt: 'S', userPrompt: 'U', temperature: 0, images: [detailed] });
+    expect(JSON.parse(openai.mock.calls[0]![1].body).messages[1].content[1].image_url).toEqual({
+      url: 'data:image/webp;base64,YWJj',
+      detail: 'high',
+    });
+
+    const anthropic = okJson({ content: [{ type: 'text', text: '{}' }] });
+    await new LlmClient({
+      provider: 'anthropic',
+      anthropicApiKey: 'k',
+      customFetcher: anthropic as unknown as typeof fetch,
+    }).complete({ systemPrompt: 'S', userPrompt: 'U', temperature: 0, images: [detailed] });
+    expect(anthropic.mock.calls[0]![1].body).not.toContain('detail');
+  });
+
   it('sends images to Anthropic after the text, and returns token usage', async () => {
     const fetcher = ok({
       content: [{ type: 'text', text: '{}' }],
