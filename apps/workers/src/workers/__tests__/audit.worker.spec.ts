@@ -251,7 +251,7 @@ describe('AuditWorker (@revamp/workers)', () => {
         quickWins: ['Win 1', 'Win 2', 'Win 3'],
       },
       aiFallbackUsed: false,
-      modelUsed: 'claude-3-5-sonnet-20241022',
+      modelUsed: 'claude-opus-5',
       attempts: 1,
       tokenUsage: {
         promptTokens: 450,
@@ -444,7 +444,7 @@ describe('AuditWorker (@revamp/workers)', () => {
         tenantId: 'studio-9',
         eventType: 'token_usage',
         metadata: {
-          model: 'claude-3-5-sonnet-20241022',
+          model: 'claude-opus-5',
           promptTokens: 450,
           completionTokens: 180,
           totalTokens: 630,

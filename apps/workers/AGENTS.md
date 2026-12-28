@@ -24,6 +24,7 @@ Read this when you change the workers: audit, site assessment, content and brand
 ## Failed measurements and the Before / After banner
 
 * A measurement that failed is never replaced by a stand-in value (REV-100): its value is left out, the total is weighted over the measured pillars, and the failure goes into `Audit.measurementErrors` (`AUDIT_MEASUREMENTS`). The Vision critique's templated fallback counts as such a failure (`design`, REV-101): the template is saved for the operator to read but never scored. `Audit.aiFallbackUsed` also covers MVP copy, so read the `design` measurement error, not that flag, to know the critique is a template.
+* The critique calls the vision model through `LlmClient` with the catalog's default model (REV-311): never a model name or an HTTP call of its own.
 * The Before / After banner (`ImageService.createComparisonBanner`, attached to outreach) carries measured values only (REV-126): the original's LCP, axe violation count and standards score (`comparableStandardsScore`: only when every check was read), and the published MVP's standards score, read from its HTML before the upload. The MVP's web vitals stay off it, because they are measured on the demo host. A value not measured is left out with nothing in its place, and a missing original screenshot shows "Original screenshot not available", never the MVP.
 
 ## Egress guard (REV-260)

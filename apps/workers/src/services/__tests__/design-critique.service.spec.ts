@@ -5,7 +5,11 @@ import {
   DESIGN_CRITIQUE_SYSTEM_PROMPT,
 } from '../design-critique.service.js';
 import type { ClaudeCliVisionRunner } from '../claude-cli.js';
+import { LlmClient } from '../llm-client.js';
+import { LLM_PROVIDER_CATALOG } from '@revamp/shared-types';
 import { DesignCritiqueOutputSchema } from '@revamp/validation';
+
+const catalogDefault = (id: string) => LLM_PROVIDER_CATALOG.find((p) => p.id === id)!.defaultModel;
 
 describe('DesignCritiqueService', () => {
   const dummyMobileWebp = Buffer.from('fake-mobile-webp');
@@ -202,7 +206,10 @@ describe('DesignCritiqueService', () => {
       const mockFetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => ({
-          content: [{ type: 'text', text: JSON.stringify(validCritiqueResponse) }],
+          content: [
+            { type: 'thinking', thinking: '' },
+            { type: 'text', text: JSON.stringify(validCritiqueResponse) },
+          ],
         }),
       });
 
@@ -215,7 +222,7 @@ describe('DesignCritiqueService', () => {
       const result = await service.analyzeDesign(baseInput);
 
       expect(result.aiFallbackUsed).toBe(false);
-      expect(result.modelUsed).toBe('claude-3-5-sonnet-20241022');
+      expect(result.modelUsed).toBe(catalogDefault('anthropic'));
       expect(result.attempts).toBe(1);
       expect(result.critique.visualHierarchyRating).toBe(72);
       expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -224,9 +231,19 @@ describe('DesignCritiqueService', () => {
       const [url, options] = mockFetch.mock.calls[0];
       expect(url).toBe('https://api.anthropic.com/v1/messages');
       const body = JSON.parse(options.body);
-      expect(body.model).toBe('claude-3-5-sonnet-20241022');
-      expect(body.temperature).toBe(0.2);
-      expect(body.messages[0].content).toHaveLength(3); // text + mobile img + desktop img
+      expect(body.model).toBe(catalogDefault('anthropic'));
+      // Current models answer 400 to a sampling temperature, and think within max_tokens (REV-311)
+      expect(body).not.toHaveProperty('temperature');
+      expect(body.max_tokens).toBe(16000);
+      expect(body.messages[0].content).toEqual([
+        expect.objectContaining({ type: 'text' }),
+        expect.objectContaining({
+          source: expect.objectContaining({ data: dummyMobileWebp.toString('base64') }),
+        }),
+        expect.objectContaining({
+          source: expect.objectContaining({ data: dummyDesktopWebp.toString('base64') }),
+        }),
+      ]);
     });
 
     it('should handle markdown wrapped JSON block (```json ... ```)', async () => {
@@ -267,14 +284,17 @@ describe('DesignCritiqueService', () => {
       const result = await service.analyzeDesign(baseInput);
 
       expect(result.aiFallbackUsed).toBe(false);
-      expect(result.modelUsed).toBe('gpt-4o');
+      expect(result.modelUsed).toBe(catalogDefault('openai'));
       expect(result.attempts).toBe(1);
 
       const [url, options] = mockFetch.mock.calls[0];
       expect(url).toBe('https://api.openai.com/v1/chat/completions');
       const body = JSON.parse(options.body);
-      expect(body.model).toBe('gpt-4o');
+      expect(body.model).toBe(catalogDefault('openai'));
       expect(body.temperature).toBe(0.2);
+      const images = body.messages[1].content.slice(1);
+      expect(images).toHaveLength(2);
+      for (const image of images) expect(image.image_url.detail).toBe('high');
     });
 
     it('should retry with temperature 0.0 when first attempt fails validation, and succeed on second attempt', async () => {
@@ -286,20 +306,20 @@ describe('DesignCritiqueService', () => {
         .mockResolvedValueOnce({
           ok: true,
           json: async () => ({
-            content: [{ type: 'text', text: JSON.stringify(invalidCritique) }],
+            choices: [{ message: { content: JSON.stringify(invalidCritique) } }],
           }),
         })
         // Attempt 2: returns valid schema
         .mockResolvedValueOnce({
           ok: true,
           json: async () => ({
-            content: [{ type: 'text', text: JSON.stringify(validCritiqueResponse) }],
+            choices: [{ message: { content: JSON.stringify(validCritiqueResponse) } }],
           }),
         });
 
       const service = new DesignCritiqueService({
-        provider: 'anthropic',
-        anthropicApiKey: 'sk-ant-test-key',
+        provider: 'openai',
+        openaiApiKey: 'sk-openai-test-key',
         customFetcher: mockFetch as any,
       });
 
@@ -315,6 +335,37 @@ describe('DesignCritiqueService', () => {
       expect(bodyAttempt1.temperature).toBe(0.2);
       expect(bodyAttempt2.temperature).toBe(0.0);
     });
+
+    it('falls back with the reason when Anthropic answers with only a thinking block (REV-311)', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ content: [{ type: 'thinking', thinking: '' }] }),
+      });
+      const service = new DesignCritiqueService({
+        provider: 'anthropic',
+        anthropicApiKey: 'k',
+        customFetcher: mockFetch as any,
+      });
+
+      const result = await service.analyzeDesign(baseInput);
+
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+      expect(result.aiFallbackUsed).toBe(true);
+      expect(result.fallbackReason).toContain('anthropic response has no text');
+    });
+
+    it.each(['anthropic', 'openai'] as const)(
+      "uses the %s catalog default, the page generator's model (REV-311)",
+      (provider) => {
+        const service = new DesignCritiqueService({
+          provider,
+          anthropicApiKey: 'k',
+          openaiApiKey: 'k',
+        });
+        expect(service.modelName).toBe(catalogDefault(provider));
+        expect(service.modelName).toBe(new LlmClient({ provider }).modelName);
+      },
+    );
 
     it('should activate deterministic fallback after 3 failed attempts (initial + 2 retries)', async () => {
       const invalidCritique = { invalid: true };

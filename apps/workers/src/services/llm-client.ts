@@ -35,6 +35,8 @@ export interface LlmClientOptions {
 export interface LlmImage {
   mediaType: 'image/webp' | 'image/png' | 'image/jpeg';
   data: Buffer;
+  /** OpenAI's image detail; its own default otherwise. The other providers have no such setting (REV-311) */
+  detail?: 'high';
 }
 
 export interface LlmUsage {
@@ -294,7 +296,10 @@ export class LlmClient {
                   { type: 'text', text: request.userPrompt },
                   ...request.images.map((image) => ({
                     type: 'image_url',
-                    image_url: { url: `data:${image.mediaType};base64,${base64(image)}` },
+                    image_url: {
+                      url: `data:${image.mediaType};base64,${base64(image)}`,
+                      ...(image.detail ? { detail: image.detail } : {}),
+                    },
                   })),
                 ]
               : request.userPrompt,
