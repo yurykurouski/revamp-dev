@@ -91,6 +91,14 @@ describe('buildMvpSourceBrief (REV-136)', () => {
     expect(brief.placeholders).toEqual(['phone', 'email', 'booking']);
   });
 
+  it('offers no phone or hours placeholder when the audit found neither (REV-313)', () => {
+    const brief = buildMvpSourceBrief(
+      audit({ extractedContacts: { email: EMAIL, address: ADDRESS, socialLinks: [] } }),
+      lead(),
+    );
+    expect(brief.placeholders).toEqual(['email', 'address', 'booking']);
+  });
+
   it('offers only the booking placeholder when no contact is verified', () => {
     const brief = buildMvpSourceBrief(
       audit({ extractedContacts: { phone: '  ', socialLinks: [] } }),

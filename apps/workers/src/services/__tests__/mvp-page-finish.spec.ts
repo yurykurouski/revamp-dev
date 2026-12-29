@@ -62,6 +62,13 @@ describe('finishMvpPage (REV-136)', () => {
     });
   });
 
+  it('shows no phone link and no telephone when no phone is known (REV-313)', () => {
+    const html = finishMvpPage(VALID, ctx({ contacts: {} }));
+    expect(html).not.toContain('{{');
+    expect(html).not.toContain('tel:');
+    expect(html).not.toContain('"telephone"');
+  });
+
   it('escapes contact values', () => {
     const html = finishMvpPage(
       VALID,

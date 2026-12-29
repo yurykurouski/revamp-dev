@@ -1,6 +1,7 @@
 import { IExtractedBrandTokens, IExtractedContacts, ISiteContent } from '@revamp/shared-types';
 import { ExtractedContactsSchema, SiteContentSchema } from '@revamp/validation';
 import type { ZodTypeAny } from 'zod';
+import { findPhone, looksLikeOpeningHours, looksLikePhone } from './contact-fields.js';
 import { RawSiteContent } from './site-content.extractor.js';
 
 export interface RgbColor {
@@ -14,10 +15,14 @@ export interface RawBrandExtractionData {
   fontFamilies: string[];
   faviconUrl?: string;
   logoUrl?: string;
+  /** The `tel:` link's number */
   phone?: string;
+  /** Texts the phone rules read: elements marked as a phone, then contact, footer and header (REV-313) */
+  phoneTexts?: { marked: string[]; general: string[] };
   email?: string;
   address?: string;
-  workingHours?: string;
+  /** Texts that may be opening hours (REV-313) */
+  workingHoursTexts?: string[];
   socialLinks: Array<{ platform: string; url: string }>;
   services: string[];
   /** The site's own copy and structured business data (REV-23) */
@@ -311,13 +316,13 @@ export class BrandExtractorService {
   }
 
   /**
-   * Sanitizes phone strings: strips tel:, extraneous whitespace/quotes, validates 7-18 digits
+   * Sanitizes phone strings: strips tel:, extraneous whitespace/quotes, rejects dates, ranges and values
+   * outside 7-18 digits
    */
   static sanitizePhone(phone?: string): string | undefined {
     if (!phone || typeof phone !== 'string') return undefined;
     const clean = phone.trim().replace(/^tel:/i, '').replace(/['"]/g, '');
-    const digitsOnly = clean.replace(/\D/g, '');
-    if (digitsOnly.length < 7 || digitsOnly.length > 18) {
+    if (!looksLikePhone(clean)) {
       return undefined;
     }
     return clean.replace(/\s+/g, ' ').trim();
@@ -363,7 +368,11 @@ export class BrandExtractorService {
 
     // Contact precedence: schema.org data > dedicated DOM element > visible-text heuristics
     const contacts: IExtractedContacts = {
-      phone: this.sanitizePhone(structured?.telephone || rawData.phone),
+      // A rejected value never hides the next source (REV-313)
+      phone:
+        this.sanitizePhone(structured?.telephone) ??
+        this.sanitizePhone(rawData.phone) ??
+        (rawData.phoneTexts ? findPhone(rawData.phoneTexts) : undefined),
       email: this.sanitizeEmail(structured?.email || rawData.email),
       // DOM class matches ("[class*=address]", "[class*=hours]") are noisy: trust them only with digits
       address: this.sanitizeText(
@@ -373,7 +382,7 @@ export class BrandExtractorService {
       workingHours: this.sanitizeText(
         structured?.openingHours ||
           content?.workingHoursText ||
-          this.withDigits(rawData.workingHours),
+          rawData.workingHoursTexts?.find(looksLikeOpeningHours),
         100,
       ),
       socialLinks: rawData.socialLinks || [],

@@ -349,7 +349,7 @@ describe('REV-19: E2E Pipeline Testing on 20 Diverse SMB Sites & Token Optimizat
           phone: site.contactPhone,
           email: site.contactEmail,
           address: `1 Central St, ${site.city}`,
-          workingHours: 'Mon-Fri: 09:00 - 20:00',
+          workingHoursTexts: ['Mon-Fri: 09:00 - 20:00'],
           socialLinks: [{ platform: 'telegram', url: 'https://t.me/revamp_demo' }],
           services: [`${site.niche} consultation`, `Full service by ${site.businessName}`],
         };

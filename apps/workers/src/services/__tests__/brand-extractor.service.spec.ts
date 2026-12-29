@@ -187,7 +187,7 @@ describe('BrandExtractorService', () => {
         phone: '+1 (555) 123-4567',
         email: 'info@example.com',
         address: '123 Main St, New York, NY',
-        workingHours: 'Mon-Fri: 9am - 6pm',
+        workingHoursTexts: ['Mon-Fri: 9am - 6pm'],
         socialLinks: [{ platform: 'telegram', url: 'https://t.me/example' }],
         services: ['General Dentistry', 'Teeth Whitening', 'Dental Implants'],
       };
@@ -298,7 +298,7 @@ describe('BrandExtractorService', () => {
         services: ['Implants'],
         phone: '+48 111 222 333',
         address: 'Our address',
-        workingHours: 'Centrum handlowe',
+        workingHoursTexts: ['Centrum handlowe'],
         content: {
           headings: [],
           paragraphs: ['A long description of the clinic and what it offers to patients.'],
@@ -335,6 +335,50 @@ describe('BrandExtractorService', () => {
       expect(result.siteContent.paragraphs).toHaveLength(1);
     });
 
+    const raw = (over: Partial<RawBrandExtractionData>): RawBrandExtractionData => ({
+      colors: [],
+      fontFamilies: [],
+      socialLinks: [],
+      services: [],
+      ...over,
+    });
+    const contactsOf = (over: Partial<RawBrandExtractionData>) =>
+      BrandExtractorService.processBrandData(raw(over), 'EHU').contacts;
+
+    it('tries the tel: link when the schema.org phone is a date (REV-313)', () => {
+      const content = {
+        headings: [],
+        paragraphs: [],
+        serviceItems: [],
+        navItems: [],
+        testimonials: [],
+        images: [],
+        structured: { telephone: '23-12-2026' },
+      };
+      expect(contactsOf({ phone: '+370 5 263 9650', content }).phone).toBe('+370 5 263 9650');
+    });
+
+    it('finds the phone in the visible texts after a date (REV-313)', () => {
+      const phoneTexts = { marked: [], general: ['23-12-2026', '+370 5 263 9650'] };
+      expect(contactsOf({ phoneTexts }).phone).toBe('+370 5 263 9650');
+    });
+
+    it('leaves the phone empty when there is only a date (REV-313)', () => {
+      const contacts = contactsOf({
+        phone: '23-12-2026',
+        phoneTexts: { marked: ['23-12-2026'], general: ['23-12-2026'] },
+      });
+      expect(contacts.phone).toBeUndefined();
+      expect(BrandExtractorService.sanitizePhone('23.12.2026')).toBeUndefined();
+    });
+
+    it('takes the first text that is opening hours (REV-313)', () => {
+      expect(contactsOf({ workingHoursTexts: ['14', 'Mon-Fri: 9am - 6pm'] }).workingHours).toBe(
+        'Mon-Fri: 9am - 6pm',
+      );
+      expect(contactsOf({ workingHoursTexts: ['14'] }).workingHours).toBeUndefined();
+    });
+
     it('should ignore DOM address/hours matches without digits', () => {
       const rawData: RawBrandExtractionData = {
         colors: [],
@@ -342,7 +386,7 @@ describe('BrandExtractorService', () => {
         socialLinks: [],
         services: [],
         address: 'See our address below',
-        workingHours: 'Centrum handlowe',
+        workingHoursTexts: ['Centrum handlowe'],
       };
 
       const result = BrandExtractorService.processBrandData(rawData, 'Mall');

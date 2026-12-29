@@ -71,14 +71,17 @@ function onColor(color: string): string {
   return contrastRatio('#111111', color) >= contrastRatio('#ffffff', color) ? '#111111' : '#ffffff';
 }
 
-function placeholderHref(name: string, contacts: VerifiedContacts): string {
+/** No link at all for a contact that is not known (REV-313): never an empty `tel:` or `mailto:` */
+function placeholderHref(name: string, contacts: VerifiedContacts): string | undefined {
   switch (name) {
     case 'phone':
-      return `tel:${(contacts.phone ?? '').replace(/[^+\d]/g, '')}`;
+      return contacts.phone ? `tel:${contacts.phone.replace(/[^+\d]/g, '')}` : undefined;
     case 'email':
-      return `mailto:${contacts.email ?? ''}`;
+      return contacts.email ? `mailto:${contacts.email}` : undefined;
     case 'address':
-      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(contacts.address ?? '')}`;
+      return contacts.address
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(contacts.address)}`
+        : undefined;
     default:
       return '#booking';
   }
@@ -137,7 +140,10 @@ export function finishMvpPage(page: string, ctx: MvpFinishContext): string {
     for (const el of Array.from(doc.querySelectorAll('[href]'))) {
       const href = el.getAttribute('href') ?? '';
       const match = /^\{\{([a-z]+)\}\}$/.exec(href.trim());
-      if (match) el.setAttribute('href', placeholderHref(match[1] ?? '', ctx.contacts));
+      if (!match) continue;
+      const target = placeholderHref(match[1] ?? '', ctx.contacts);
+      if (target) el.setAttribute('href', target);
+      else el.removeAttribute('href');
     }
 
     // 2. Search tags and icon: the verified ones only; the charset and viewport the page needs, when it lacks them
