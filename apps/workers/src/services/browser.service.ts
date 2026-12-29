@@ -393,10 +393,12 @@ export class BrowserService {
   }
 
   /**
-   * Captures a full-page screenshot, capped at maxHeight CSS pixels.
+   * Captures a full-page screenshot, as wide as the viewport and capped at maxHeight CSS pixels. Always
+   * clipped (Playwright trims the clip to the page): a page that overflows sideways, for example before its
+   * carousels start, would otherwise be captured at its scroll width and shrink to a strip (REV-313).
    */
   async captureFullPageScreenshot(page: Page, maxHeight: number): Promise<Buffer> {
-    const pageHeight = await this.autoScroll(page, maxHeight);
+    await this.autoScroll(page, maxHeight);
     await page.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => {});
     if (typeof page.addStyleTag === 'function') {
       await page.addStyleTag({ content: REVEAL_ANIMATIONS_CSS }).catch(() => {});
@@ -404,12 +406,11 @@ export class BrowserService {
     }
 
     const viewport = typeof page.viewportSize === 'function' ? page.viewportSize() : null;
-    const exceedsCap = pageHeight > maxHeight && viewport;
 
     const buffer = await page.screenshot({
       type: 'png',
       fullPage: true,
-      ...(exceedsCap ? { clip: { x: 0, y: 0, width: viewport.width, height: maxHeight } } : {}),
+      ...(viewport ? { clip: { x: 0, y: 0, width: viewport.width, height: maxHeight } } : {}),
     });
     return Buffer.from(buffer);
   }

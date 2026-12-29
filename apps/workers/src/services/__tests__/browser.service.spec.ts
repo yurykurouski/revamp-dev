@@ -323,13 +323,30 @@ describe('BrowserService', () => {
     await expect(service.autoScroll(mockPage, 5000)).resolves.toBe(0);
   });
 
-  it('should not clip full-page screenshots for pages within the height cap', async () => {
+  it('should clip to the viewport width for pages within the height cap (REV-313)', async () => {
     const service = new BrowserService(20);
     mockPage.evaluate.mockResolvedValue(4000);
 
     await service.captureFullPageScreenshot(mockPage, FULL_PAGE_MAX_HEIGHT.desktop);
 
-    expect(mockPage.screenshot).toHaveBeenCalledWith({ type: 'png', fullPage: true });
+    expect(mockPage.screenshot).toHaveBeenCalledWith({
+      type: 'png',
+      fullPage: true,
+      clip: { x: 0, y: 0, width: 1440, height: FULL_PAGE_MAX_HEIGHT.desktop },
+    });
+  });
+
+  it('should clip to the viewport width when the page height cannot be read (REV-313)', async () => {
+    const service = new BrowserService(20);
+    mockPage.evaluate.mockRejectedValue(new Error('Execution context was destroyed'));
+
+    await service.captureFullPageScreenshot(mockPage, 8000);
+
+    expect(mockPage.screenshot).toHaveBeenCalledWith({
+      type: 'png',
+      fullPage: true,
+      clip: { x: 0, y: 0, width: 1440, height: 8000 },
+    });
   });
 
   it('should force scroll-reveal animations visible before the full-page capture', async () => {
