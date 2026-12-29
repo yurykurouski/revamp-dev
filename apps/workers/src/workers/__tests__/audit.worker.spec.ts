@@ -212,7 +212,7 @@ describe('AuditWorker (@revamp/workers)', () => {
         phone: '+1 555-1234',
         email: 'info@example.com',
         address: '123 Test St',
-        workingHours: '9-18',
+        workingHoursTexts: ['9-18'],
         socialLinks: [{ platform: 'telegram', url: 'https://t.me/test' }],
         services: ['General Dentistry'],
       },

@@ -547,25 +547,18 @@ export class BrowserService {
         logoUrl = logoImg.src;
       }
 
-      // Contact phone
-      let phone: string | undefined = undefined;
+      // Contact phone: the tel: link, plus candidate texts that Node's rules read (REV-313).
+      // Line breaks are kept, because one ends a number.
       const telLink = document.querySelector('a[href^="tel:"]') as HTMLAnchorElement | null;
-      if (telLink) {
-        phone = telLink.getAttribute('href')?.replace(/^tel:/i, '').trim();
-      }
-      if (!phone) {
-        const textBlocks = Array.from(
-          document.querySelectorAll('header, footer, [class*="contact"], [class*="phone"]'),
-        )
-          .map((el) => el.textContent || '')
-          .join(' ');
-        const phoneMatch = textBlocks.match(
-          /(?:\+?\d{1,3}[-.\s]?)?\(?\d{2,4}\)?[-.\s]?\d{2,4}[-.\s]?\d{2,4}/,
-        );
-        if (phoneMatch && phoneMatch[0] && phoneMatch[0].replace(/\D/g, '').length >= 7) {
-          phone = phoneMatch[0].trim();
-        }
-      }
+      const phone = telLink?.getAttribute('href')?.replace(/^tel:/i, '').trim() || undefined;
+      const textsOf = (selector: string): string[] =>
+        Array.from(document.querySelectorAll(selector))
+          .slice(0, 50)
+          .map((el) => (el.textContent || '').slice(0, 5000));
+      const phoneTexts = {
+        marked: textsOf('[itemprop="telephone"], [class*="phone" i]'),
+        general: [...textsOf('[class*="contact" i]'), ...textsOf('footer'), ...textsOf('header')],
+      };
 
       // Contact email
       let email: string | undefined = undefined;
@@ -598,14 +591,14 @@ export class BrowserService {
         address = addressEl.textContent.trim().replace(/\s+/g, ' ');
       }
 
-      // Working hours
-      let workingHours: string | undefined = undefined;
-      const hoursEl = document.querySelector(
-        '[itemprop="openingHours"], [class*="hours"], [class*="schedule"]',
-      );
-      if (hoursEl && hoursEl.textContent) {
-        workingHours = hoursEl.textContent.trim().replace(/\s+/g, ' ');
-      }
+      // Working hours candidates; Node's rules pick the one that is opening hours (REV-313)
+      const workingHoursTexts = Array.from(
+        document.querySelectorAll(
+          '[itemprop="openingHours"], [class*="hours"], [class*="schedule"]',
+        ),
+      )
+        .slice(0, 20)
+        .map((el) => (el.textContent || '').trim().replace(/\s+/g, ' '));
 
       // Social Links
       const socialLinks: Array<{ platform: string; url: string }> = [];
@@ -646,9 +639,10 @@ export class BrowserService {
         faviconUrl,
         logoUrl,
         phone,
+        phoneTexts,
         email,
         address,
-        workingHours,
+        workingHoursTexts,
         socialLinks,
         services,
       };
