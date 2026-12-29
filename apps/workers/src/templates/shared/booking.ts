@@ -69,7 +69,7 @@ export function bookingFormHtml(opts: {
             </div>
 
             <div class="form-checkbox-container">
-              <input type="checkbox" id="policy-consent" class="form-checkbox" checked required />
+              <input type="checkbox" id="policy-consent" class="form-checkbox" required />
               <label for="policy-consent" class="checkbox-label">
                 ${escapeHtml(t.consent)}
               </label>
@@ -168,6 +168,7 @@ export function bookingScript(opts: {
         const nameInput = document.getElementById('lead-name');
         const phoneInput = document.getElementById('lead-phone');
         const serviceSelect = document.getElementById('lead-service');
+        const consentInput = document.getElementById('policy-consent');
 
         if (!nameInput || !phoneInput) return;
 
@@ -181,6 +182,12 @@ export function bookingScript(opts: {
 
         if (!phoneVal || phoneVal.length < 6) {
           phoneInput.focus();
+          return;
+        }
+
+        // Consent is the visitor's to give; the browser's own message is in their language
+        if (consentInput && !consentInput.checked) {
+          consentInput.reportValidity();
           return;
         }
 

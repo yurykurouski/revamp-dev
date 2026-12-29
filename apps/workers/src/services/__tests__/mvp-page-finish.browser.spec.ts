@@ -14,7 +14,7 @@ const ALLOWED_ORIGINS = new Set([
   'https://api.revamp.test',
 ]);
 
-const html = finishMvpPage(VALID, {
+const context: Parameters<typeof finishMvpPage>[1] = {
   businessName: 'Falco-Dent',
   language: 'pl',
   services: ['Implanty'],
@@ -31,7 +31,8 @@ const html = finishMvpPage(VALID, {
     fontBody: 'sans-serif',
   },
   publicApiUrl: API,
-});
+};
+const html = finishMvpPage(VALID, context);
 
 describe('a finished page in Chromium (REV-138)', () => {
   let browser: Browser;
@@ -68,6 +69,45 @@ describe('a finished page in Chromium (REV-138)', () => {
     expect(outside).toEqual([]);
     // The booking form and its script are live
     expect(await page.locator('#booking form').count()).toBe(1);
+    await page.close();
+  }, 30_000);
+
+  it('sends a booking only after the visitor ticks the consent box (REV-313)', async () => {
+    const page = await browser.newPage();
+    await page.route('**/*', (route) => route.abort());
+    await page.setContent(finishMvpPage(VALID, { ...context, trackingToken: 'tok-1' }), {
+      waitUntil: 'load',
+    });
+    // Records what the page reports, in place of the network
+    await page.evaluate(() => {
+      const events: string[] = [];
+      Object.assign(window, { events });
+      navigator.sendBeacon = (_url, data) => {
+        void (data as Blob).text().then((body) => events.push(body));
+        return true;
+      };
+    });
+    const bookings = () =>
+      page.evaluate(() =>
+        (window as unknown as { events: string[] }).events.filter((e) =>
+          e.includes('booking_intent'),
+        ),
+      );
+
+    expect(await page.locator('#policy-consent').isChecked()).toBe(false);
+    await page.fill('#lead-name', 'Anna');
+    await page.fill('#lead-phone', '+48 600 100 200');
+    await page.click('#booking-submit-btn');
+    // Longer than the script's 300 ms delay before the confirmation
+    await page.waitForTimeout(600);
+    expect(await page.locator('#lead-booking-form').isVisible()).toBe(true);
+    expect(await page.locator('#booking-success-message').isVisible()).toBe(false);
+    expect(await bookings()).toEqual([]);
+
+    await page.check('#policy-consent');
+    await page.click('#booking-submit-btn');
+    await page.locator('#booking-success-message').waitFor({ state: 'visible' });
+    expect(await bookings()).toHaveLength(1);
     await page.close();
   }, 30_000);
 });
