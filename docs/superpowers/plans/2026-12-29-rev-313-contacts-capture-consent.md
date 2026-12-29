@@ -17,6 +17,8 @@
 3. **Cause of the narrow screenshot.** Until the site's carousels have started, the page overflows: one run measured 3022 × 11090 before the capture and 1445 × 6514 after it. The faulty image has the proportions of a page about 30,000 × 11,200, the same height as that early state. Playwright's `fullPage` takes the document's scroll width, and we clip only pages over the height cap.
 4. **Removing `checked` is not enough.** The form is `novalidate` and its script never reads `#policy-consent`, so it would send without consent.
 
+5. **The planned candidate pattern absorbed what followed a phone** (found in review): an hour, a year, part of a date, a postcode or a second number. The pattern was tightened: what is certainly not a phone is cut out first, a number of a fixed-length plan ends at its national length, an over-long run is rejected, and dotted or month-named ranges are no longer opening hours. A year after a number of another plan cannot be told from its last group, so it stays.
+
 ## Global Constraints
 
 - When the code is not sure, the field stays empty; no value is guessed (root `AGENTS.md` §3.2.2, REV-45).

@@ -69,6 +69,37 @@ describe('looksLikePhone and findPhone (REV-313)', () => {
   );
 });
 
+describe('a number beside the phone is not part of it (REV-313 review)', () => {
+  const both = (text: string) => [
+    findPhone({ marked: [text], general: [] }),
+    findPhone({ marked: [], general: [text] }),
+  ];
+
+  it.each([
+    ['Tel. +370 5 263 9650 9:00-18:00', '+370 5 263 9650'],
+    ['Tel. +370 5 263 9650 2026', '+370 5 263 9650'],
+    ['+370 5 263 9650 23-12-2026', '+370 5 263 9650'],
+    ['tel. 22 542 18 04 9.00-17.00', '22 542 18 04'],
+    ['+370 5 263 9650 (8-17)', '+370 5 263 9650'],
+    ['+370 5 263 9650 24/7', '+370 5 263 9650'],
+    ['(22) 123-45-67 00-001 Warszawa', '(22) 123-45-67'],
+    ['+48 22 542 18 04 00-001 Warszawa', '+48 22 542 18 04'],
+  ])('finds only the phone in %j', (text, phone) => expect(both(text)).toEqual([phone, phone]));
+
+  it.each(['LT12 3456 7890 1234 5678', '8 5 263 96508 612 34567'])('finds no phone in %j', (text) =>
+    expect(both(text)).toEqual([undefined, undefined]),
+  );
+
+  it.each([
+    '+375 17 200-50-60',
+    '+48 12 345 20 26',
+    '22 542 20 26',
+    '(22) 123-20-26',
+    '+44 20 7946 2026',
+    '+48 (0) 22 542 18 04',
+  ])('keeps %s whole', (v) => expect(both(v)).toEqual([v, v]));
+});
+
 describe('looksLikeOpeningHours (REV-313)', () => {
   it.each(['Mon-Fri: 9am - 6pm', 'Pon-Pt: 09:00 – 19:00', 'I-V 9.00-18.00', 'Пн-Пт 9-18', '24/7'])(
     '%s is opening hours',
@@ -83,5 +114,7 @@ describe('looksLikeOpeningHours (REV-313)', () => {
     '2026-2027',
     '23-12-2026',
     'Centrum handlowe',
+    '10.12-12.12',
+    'Sat, January 10-12',
   ])('%s is not opening hours', (v) => expect(looksLikeOpeningHours(v)).toBe(false));
 });
