@@ -941,6 +941,7 @@ export function buildDemoDataset(
       trackingToken,
       publicApiUrl: 'http://localhost:4000/api/v1',
       privacyUrl: 'http://localhost:5173/privacy',
+      previewUrl: fullPreviewUrl,
     });
     ds.emailCampaigns.push({
       _id: campaignId,

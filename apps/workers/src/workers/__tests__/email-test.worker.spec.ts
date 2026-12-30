@@ -14,10 +14,14 @@ import { loadStudioSender, simulateDelivery } from '../../services/email.service
 vi.mock('../../models/Lead.model.js');
 vi.mock('../../models/EmailCampaign.model.js');
 vi.mock('../../services/mx.validator.js');
-vi.mock('../../services/email.service.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/email.service.js')>()),
-  loadStudioSender: vi.fn(),
-}));
+vi.mock('../../services/email.service.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/email.service.js')>();
+  return {
+    ...actual,
+    loadStudioSender: vi.fn(),
+    simulateDelivery: vi.fn(actual.simulateDelivery),
+  };
+});
 vi.mock('../../queues/connection.js', () => ({
   redisConnection: {} as any,
 }));
@@ -82,6 +86,12 @@ describe('EmailTestWorker (REV-60, REV-221)', () => {
       simulated: true,
     });
     expect(vi.mocked(loadStudioSender).mock.calls[0]![0].toString()).toBe(data.tenantId);
+  });
+
+  it('keeps the direct prototype link: no previewUrl is passed to rendering (REV-314)', async () => {
+    await processEmailTestJob(data);
+
+    expect(vi.mocked(simulateDelivery).mock.calls[0]![0]).not.toHaveProperty('previewUrl');
   });
 
   it('renders the draft without an open pixel, with the test token in the footer', () => {

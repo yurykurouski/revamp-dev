@@ -354,6 +354,17 @@ describe('demo studio sender and simulated outbox (REV-221)', () => {
     });
   });
 
+  it('links the prototype through click tracking in every sent demo email (REV-314)', () => {
+    for (const c of ds.emailCampaigns.filter((c) => c.outbox)) {
+      const click = `/track/click/${c.trackingToken}`;
+      expect(c.outbox?.html).toContain(click);
+      expect(c.outbox?.text).toContain(click);
+      expect(c.outbox?.html).not.toContain('/index.html');
+      expect(c.outbox?.text).not.toContain('/index.html');
+      expect(c.bodyHtml).toContain('/index.html');
+    }
+  });
+
   it('marks every sent demo campaign SIMULATED with an outbox from the studio sender', () => {
     const delivered = ds.emailCampaigns.filter((c) => c.status === 'DELIVERED');
     expect(delivered.length).toBeGreaterThan(0);
