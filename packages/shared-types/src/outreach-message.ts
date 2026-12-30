@@ -2,9 +2,46 @@ import type { IOutboxMessage, IStudioSender } from './index.js';
 
 /**
  * Renders an outreach email exactly as it would be sent (REV-221): the From header, the RFC 2369 / 8058
- * unsubscribe headers, the one-click footer and the open pixel. Pure and free of Node APIs, so the
+ * unsubscribe headers, the one-click footer, the open pixel and the tracked prototype link (REV-314). Pure and free of Node APIs, so the
  * workers and the demo seed share one function. Nothing is delivered; the result is the outbox record.
  */
+
+const escapeAttribute = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The prototype's address with any query or fragment; one that goes on with a longer path is another page */
+const addressPattern = (url: string, inHtml: boolean): string => {
+  const queryChar = inHtml ? `&amp;|[^\\s"'<>&]` : `[^\\s"'<>]`;
+  return `${escapeRegExp(inHtml ? escapeAttribute(url) : url)}(?:[?#](?:${queryChar})*\\w|(?![\\w/%-]|\\.\\w))`;
+};
+
+/**
+ * REV-314: sends every link to the prototype through click tracking. The visible address is the tracked one, so the
+ * link never shows one address and opens another. Replacer functions keep a `$` in an address literal.
+ */
+const trackPreviewLinks = (
+  html: string,
+  text: string,
+  previewUrl: string,
+  clickUrl: string,
+): { html: string; text: string } => {
+  const href = escapeAttribute(clickUrl);
+  const inText = new RegExp(addressPattern(previewUrl, false), 'gi');
+  const inHtml = addressPattern(previewUrl, true);
+  const address = new RegExp(inHtml, 'gi');
+  // An existing link first, so a bare address is never wrapped inside one; then any other tag, left as it is
+  const tokens = new RegExp(`<a\\b[^>]*>[\\s\\S]*?</a>|<[^>]+>|${inHtml}`, 'gi');
+  return {
+    html: html.replace(tokens, (match) => {
+      if (/^<a\b/i.test(match)) return match.replace(address, () => href);
+      if (match.startsWith('<')) return match;
+      return `<a href="${href}">${href}</a>`;
+    }),
+    text: text.replace(inText, () => clickUrl),
+  };
+};
 
 /** `"Name" <address>`: the name quoted, backslashes and inner quotes escaped, so commas and non-ASCII stay valid */
 export function formatFromHeader(sender: IStudioSender): string {
@@ -27,6 +64,11 @@ export interface IRenderOutreachMessageInput {
    * was prepared with Revamp and links it; the studio stays the sender.
    */
   privacyUrl?: string;
+  /**
+   * REV-314: the lead's prototype address. When given, its links in the message go through `/track/click/{token}`;
+   * left out for test sends
+   */
+  previewUrl?: string;
   /** The mailbox of the mailto: part of List-Unsubscribe; defaults to `unsubscribe@` on the sender's domain */
   unsubscribeEmail?: string;
 }
@@ -43,12 +85,6 @@ export function renderOutreachMessage(input: IRenderOutreachMessageInput): IOutb
   };
 
   const privacyUrl = input.privacyUrl;
-  const escapeAttribute = (value: string): string =>
-    value
-      .replace(/&/g, '&amp;')
-      .replace(/"/g, '&quot;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
   const privacyHtml = privacyUrl
     ? `\n  <p style="margin: 0 0 6px 0;">This message was prepared with Revamp. <a href="${escapeAttribute(privacyUrl)}" style="color: #64748b; text-decoration: underline;">Revamp privacy notice</a></p>`
     : '';
@@ -56,7 +92,18 @@ export function renderOutreachMessage(input: IRenderOutreachMessageInput): IOutb
     ? `\nThis message was prepared with Revamp. Privacy notice: ${privacyUrl}`
     : '';
 
-  let html = input.html;
+  // Before the footer and the pixel are added, so only the operator's own content is rewritten
+  const body = { html: input.html, text: input.text || '' };
+  const tracked = input.previewUrl
+    ? trackPreviewLinks(
+        body.html,
+        body.text,
+        input.previewUrl,
+        `${publicUrl}/track/click/${input.trackingToken}`,
+      )
+    : body;
+
+  let html = tracked.html;
   if (!html.includes(unsubscribeUrl)) {
     const footer = `
 <div style="margin-top: 32px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-family: sans-serif; font-size: 12px; color: #64748b; text-align: center;">
@@ -76,7 +123,7 @@ export function renderOutreachMessage(input: IRenderOutreachMessageInput): IOutb
       : `${html}${pixel}`;
   }
 
-  let text = input.text || '';
+  let text = tracked.text;
   if (!text.includes(unsubscribeUrl)) {
     text =
       `${text}\n\n---\nYou are receiving this email because your business is listed in public directories.${privacyText}\nUnsubscribe in one click: ${unsubscribeUrl}`.trim();
