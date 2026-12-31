@@ -9,6 +9,7 @@ import {
   nudgePanelPosition,
   parsePanelState,
   resolvePanelPosition,
+  scrollTopToReveal,
 } from '../floatingPanel.js';
 
 const bounds: PanelBounds = { areaWidth: 800, areaHeight: 600, panelWidth: 300, panelHeight: 120 };
@@ -113,5 +114,17 @@ describe('remembered panel state (REV-88)', () => {
       parsePanelState(JSON.stringify({ position: { x: 'a', y: 2 }, collapsed: 'yes' })),
     ).toEqual(fallback);
     expect(parsePanelState(JSON.stringify({ position: { x: 1 } }))).toEqual(fallback);
+  });
+});
+
+describe('showing an item of the scrolling tools (REV-318)', () => {
+  it.each([
+    ['is already in view', 0, 200, 50, 40, 0],
+    ['is below', 0, 100, 300, 40, 248],
+    ['is above', 400, 100, 300, 40, 292],
+    ['is taller than the view', 0, 80, 300, 120, 292],
+    ['is above, at the very top', 50, 100, 4, 40, 0],
+  ])('an item that %s', (_case, scrollTop, viewHeight, itemTop, itemHeight, expected) => {
+    expect(scrollTopToReveal({ scrollTop, viewHeight, itemTop, itemHeight })).toBe(expected);
   });
 });

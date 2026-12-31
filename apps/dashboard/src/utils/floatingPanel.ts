@@ -102,3 +102,24 @@ export function parsePanelState(raw: string | null): FloatingPanelState {
     return fallback;
   }
 }
+
+/** The gap kept between a shown item and the edge of the panel's visible content */
+export const PANEL_REVEAL_GAP = 8;
+
+/** The scroll position that shows an item of a scrolling box: unchanged when it is already in view */
+export function scrollTopToReveal(box: {
+  scrollTop: number;
+  viewHeight: number;
+  /** The item's top and height, measured from the start of the box's content */
+  itemTop: number;
+  itemHeight: number;
+}): number {
+  const { scrollTop, viewHeight, itemTop, itemHeight } = box;
+  // Where the box must be to show the item's start, and its end
+  const showStart = itemTop - PANEL_REVEAL_GAP;
+  const showEnd = itemTop + itemHeight + PANEL_REVEAL_GAP - viewHeight;
+  if (showStart < scrollTop) return Math.max(showStart, 0);
+  // An item taller than the view is aligned to its start
+  if (showEnd > scrollTop) return Math.min(showEnd, showStart);
+  return scrollTop;
+}

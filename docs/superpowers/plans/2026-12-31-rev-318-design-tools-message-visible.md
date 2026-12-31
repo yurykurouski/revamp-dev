@@ -64,7 +64,7 @@ export function scrollTopToReveal(box: {
 }): number;
 ```
 
-- [ ] **Step 1: Write the failing tests** in `floatingPanel.spec.ts`:
+- [x] **Step 1: Write the failing tests** in `floatingPanel.spec.ts`:
 
 | Case | `scrollTop, viewHeight, itemTop, itemHeight` | Result |
 |---|---|---|
@@ -74,10 +74,10 @@ export function scrollTopToReveal(box: {
 | taller than the view | 0, 80, 300, 120 | 292 |
 | above, at the very top | 50, 100, 4, 40 | 0, never negative |
 
-- [ ] **Step 2:** Run `npx vitest run apps/dashboard/src/utils/__tests__/floatingPanel.spec.ts`. Expected: the new tests fail.
-- [ ] **Step 3:** Implement it. An item that does not fit with both gaps is aligned to its top.
-- [ ] **Step 4:** Run the same command. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(REV-318): the scroll position that shows an item of the tools panel`.
+- [x] **Step 2:** Run `npx vitest run apps/dashboard/src/utils/__tests__/floatingPanel.spec.ts`. Expected: the new tests fail.
+- [x] **Step 3:** Implement it. An item that does not fit with both gaps is aligned to its top.
+- [x] **Step 4:** Run the same command. Expected: all pass.
+- [x] **Step 5:** Commit `feat(REV-318): the scroll position that shows an item of the tools panel`.
 
 ### Task 2: The message shows itself
 
