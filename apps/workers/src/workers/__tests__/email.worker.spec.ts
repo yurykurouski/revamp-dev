@@ -104,6 +104,7 @@ describe('EmailWorker (@revamp/workers)', () => {
       domain: 'listonosz.site',
       contactEmail: 'director@listonosz.site',
       status: 'SCHEDULED', // Operator approved
+      previewUrl: 'https://files.test/v/listonosz/index.html',
     };
 
     const mockCampaign = {
@@ -168,6 +169,8 @@ describe('EmailWorker (@revamp/workers)', () => {
         subject: mockCampaign.subject,
         html: '<p>Welcome text</p>',
         text: 'Welcome text',
+        // REV-314: rendering tracks this address
+        previewUrl: 'https://files.test/v/listonosz/index.html',
       }),
     );
 

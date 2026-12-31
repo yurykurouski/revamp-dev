@@ -267,6 +267,8 @@ export const createEmailWorker = (): Worker => {
         html: claimed.bodyHtml,
         text: claimed.bodyPlainText,
         trackingToken: claimed.trackingToken,
+        // REV-314: the link to the prototype goes through click tracking; the stored draft keeps the direct one
+        previewUrl: lead.previewUrl,
       });
 
       // 7. Record the message first: if this or anything later throws, the campaign stays SENDING and a retry skips

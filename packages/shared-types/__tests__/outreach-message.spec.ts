@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatFromHeader, renderOutreachMessage } from '../src/index.js';
+import { draftToHtml, formatFromHeader, renderOutreachMessage } from '../src/index.js';
 
 const sender = { name: 'Studio A', address: 'a@studio-a.test' };
 const base = {
@@ -121,5 +121,74 @@ describe('renderOutreachMessage (REV-221)', () => {
   it('escapes the privacy URL in the html attribute (REV-176)', () => {
     const m = renderOutreachMessage({ ...base, privacyUrl: 'https://x.test/p?a=1&b="2"' });
     expect(m.html).toContain('href="https://x.test/p?a=1&amp;b=&quot;2&quot;"');
+  });
+});
+
+describe('tracked prototype link (REV-314)', () => {
+  const previewUrl = 'http://localhost:9000/revamp-demos/v/dr-smile/index.html';
+  const click = 'http://localhost:4000/api/v1/track/click/token-abc-123';
+  const link = `<a href="${click}">${click}</a>`;
+  const render = (body: string, over = {}) =>
+    renderOutreachMessage({ ...base, html: draftToHtml(body), text: body, previewUrl, ...over });
+
+  it('replaces the link in the html and the text, and makes it pressable', () => {
+    const m = render(`See it:\n👉 ${previewUrl}`);
+    expect(m.html).toContain(`<p>See it:<br>👉 ${link}</p>`);
+    expect(m.text.startsWith(`See it:\n👉 ${click}`)).toBe(true);
+    expect(m.html + m.text).not.toContain(previewUrl);
+  });
+
+  it('keeps quotes, brackets and punctuation around the link', () => {
+    const m = render(`"${previewUrl}" (${previewUrl}). ${previewUrl}?`);
+    expect(m.html).toContain(`<p>&quot;${link}&quot; (${link}). ${link}?</p>`);
+    expect(m.text.startsWith(`"${click}" (${click}). ${click}?`)).toBe(true);
+  });
+
+  it('tracks the address with a query or a fragment and leaves none of it behind', () => {
+    const m = render(`${previewUrl}?v=12&b=1#top.`);
+    expect(m.html).toContain(`<p>${link}.</p>`);
+    expect(m.text.startsWith(`${click}.`)).toBe(true);
+  });
+
+  it('tracks every occurrence, the preheader included', () => {
+    const html = draftToHtml(`${previewUrl} and ${previewUrl}`, `Look: ${previewUrl}`);
+    const m = renderOutreachMessage({ ...base, html, previewUrl });
+    expect(m.html.split(`href="${click}"`)).toHaveLength(4);
+    expect(m.html).not.toContain(previewUrl);
+  });
+
+  it('changes only the href of an existing link and never nests links', () => {
+    const named = renderOutreachMessage({
+      ...base,
+      previewUrl,
+      html: `<a href="${previewUrl}">See the preview</a>`,
+    });
+    expect(named.html).toContain(`<a href="${click}">See the preview</a>`);
+    const bare = renderOutreachMessage({
+      ...base,
+      previewUrl,
+      html: `<a href="${previewUrl}">${previewUrl}</a>`,
+    });
+    expect(bare.html.startsWith(`${link}\n`)).toBe(true);
+  });
+
+  it.each([`${previewUrl}.bak`, `${previewUrl}/more`, `${previewUrl}x`, 'https://dr-smile.lt'])(
+    'leaves another address alone: %s',
+    (other) => {
+      const m = render(other);
+      expect(m.html).toContain(`<p>${other}</p>`);
+      expect(m.html + m.text).not.toContain('/track/click/');
+    },
+  );
+
+  it('adds no link when the draft has none', () => {
+    const m = render('Hello!');
+    expect(m.html + m.text).not.toContain('/track/click/');
+  });
+
+  it('keeps the direct link without previewUrl', () => {
+    const m = render(previewUrl, { previewUrl: undefined });
+    expect(m.html).toContain(`<p>${previewUrl}</p>`);
+    expect(m.html + m.text).not.toContain('/track/click/');
   });
 });

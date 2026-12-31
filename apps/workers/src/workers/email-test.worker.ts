@@ -26,6 +26,7 @@ export async function processEmailTestJob(data: IEmailTestJobData): Promise<IEma
   );
   const sender = await loadStudioSender(tenant);
   if (!sender) throw new Error('SENDER_NOT_CONFIGURED: this studio has no sender');
+  // No previewUrl (REV-314): the test token has no campaign, so a tracked link would not reach the prototype
   const message = simulateDelivery({
     sender,
     to: data.to,
