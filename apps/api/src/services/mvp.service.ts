@@ -5,7 +5,7 @@ import type { EditMvpSchema, GenerateMvpSchema, UpdateMvpTokensSchema } from '@r
 import { bySecret, tenantIdOf, type TenantScope } from '../data/tenant-scope.js';
 import { findGenerationAudit } from './audit-lookup.js';
 import { queueUnavailable } from './queue-unavailable.js';
-import { addAiGenerationJob } from '../queues/ai.queue.js';
+import { enqueueGenerationOrRevert } from './generation-enqueue.js';
 import {
   MVP_PAGE_CHANGE_WAIT_MS,
   MVP_PAGE_PUBLISH_WAIT_MS,
@@ -29,7 +29,10 @@ export class MvpService {
     return getLlmProviders(redisConnection, env.NODE_ENV);
   }
 
-  /** Claims the lead for generation and enqueues the job (REV-31, REV-55, REV-62). */
+  /**
+   * Claims the lead for generation and enqueues the job (REV-31, REV-55, REV-62); a job that cannot be queued returns the
+   * lead (REV-317).
+   */
   static async generate(
     scope: TenantScope,
     input: GenerateMvpInput,
@@ -97,7 +100,7 @@ export class MvpService {
       );
     }
 
-    const job = await addAiGenerationJob({
+    const { jobId } = await enqueueGenerationOrRevert(scope, {
       leadId: lead._id.toString(),
       tenantId: tenantIdOf(scope),
       auditId: audit._id.toString(),
@@ -111,7 +114,7 @@ export class MvpService {
     return {
       leadId: lead._id.toString(),
       auditId: audit._id.toString(),
-      jobId: job.id,
+      jobId,
       status: 'GENERATING',
     };
   }

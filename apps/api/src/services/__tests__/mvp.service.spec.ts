@@ -79,6 +79,21 @@ describe('MvpService.generate', () => {
     });
   });
 
+  it('answers 503 and returns the lead when the queue is unavailable (REV-317)', async () => {
+    vi.mocked(findGenerationAudit).mockResolvedValue(found('AUDITED') as never);
+    vi.mocked(addAiGenerationJob).mockRejectedValue(new Error('ECONNREFUSED'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(MvpService.generate(scope, { auditId: AUDIT_ID })).rejects.toMatchObject({
+      statusCode: 503,
+      code: 'QUEUE_UNAVAILABLE',
+      details: { leadId: LEAD_ID },
+    });
+    expect(vi.mocked(Lead.findOneAndUpdate).mock.calls[1]![1]).toMatchObject({
+      $set: { status: 'AUDITED' },
+    });
+  });
+
   it('forwards forceRedesign to the job, and omits it when false or absent (REV-124)', async () => {
     vi.mocked(findGenerationAudit).mockResolvedValue(found('NEEDS_APPROVAL') as never);
     await MvpService.generate(scope, {
