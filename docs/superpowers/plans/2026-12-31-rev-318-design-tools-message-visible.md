@@ -95,7 +95,7 @@ export const MvpToolsMessage: React.FC<
 
 `itemTop` is `item.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop`. The returned function is stable between renders. Both alerts in `MvpDesignTools` become `MvpToolsMessage` with the same props and `sx`.
 
-- [ ] **Step 1: Write the failing tests** in `MvpDesignTools.spec.ts`. happy-dom has no layout, so stub `getBoundingClientRect` and `clientHeight` for the content box (top 0, height 100) and the message (top 300, height 40, less the box's `scrollTop`):
+- [x] **Step 1: Write the failing tests** in `MvpDesignTools.spec.ts`. happy-dom has no layout, so stub `getBoundingClientRect` and `clientHeight` for the content box (top 0, height 100) and the message (top 300, height 40, less the box's `scrollTop`):
 
 | Test | Asserts |
 |---|---|
@@ -106,10 +106,10 @@ export const MvpToolsMessage: React.FC<
 | leaves focus and the page alone | `document.activeElement` is unchanged by the message, and a spy on `Element.prototype.scrollIntoView` was not called |
 | shows it when a collapsed panel is opened | collapse during the request, resolve, expand: 248 |
 
-- [ ] **Step 2:** Run `npx vitest run apps/dashboard/src/components/__tests__/MvpDesignTools.spec.ts apps/dashboard/src/components/__tests__/FloatingToolsPanel.spec.ts`. Expected: the new tests fail.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run the same command. Expected: all pass.
-- [ ] **Step 5:** Commit `fix(REV-318): the result of a design change is shown in the visible part of the panel`.
+- [x] **Step 2:** Run `npx vitest run apps/dashboard/src/components/__tests__/MvpDesignTools.spec.ts apps/dashboard/src/components/__tests__/FloatingToolsPanel.spec.ts`. Expected: the new tests fail.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run the same command. Expected: all pass.
+- [x] **Step 5:** Commit `fix(REV-318): the result of a design change is shown in the visible part of the panel`.
 
 ### Task 3: Real layout, docs and gates
 

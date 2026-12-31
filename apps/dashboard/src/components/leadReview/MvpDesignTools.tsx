@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Box, Divider, Typography } from '@mui/material';
+import { Box, Divider, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import {
@@ -24,6 +24,7 @@ import { FloatingToolsPanel } from './FloatingToolsPanel.js';
 import { MvpColorControls } from './MvpColorControls.js';
 import { MvpEditPrompt } from './MvpEditPrompt.js';
 import { MvpFontControl } from './MvpFontControl.js';
+import { MvpToolsMessage } from './MvpToolsMessage.js';
 import { MvpVersionList } from './MvpVersionList.js';
 
 interface UseMvpDesignToolsOptions {
@@ -159,24 +160,22 @@ export const MvpDesignTools: React.FC<MvpDesignToolsProps> = ({ tools, lead, loc
             onChange={(fonts) => tools.run({ action: 'controls', controls: { fonts } })}
           />
           {tools.outcome && (
-            <Alert
+            <MvpToolsMessage
               severity={tools.outcome.tone}
               onClose={tools.clearAnswer}
               data-testid="mvp-page-outcome"
-              sx={{ py: 0 }}
             >
               {String(t(tools.outcome.text.key as never, tools.outcome.text.values as never))}
-            </Alert>
+            </MvpToolsMessage>
           )}
           {tools.error && (
-            <Alert
+            <MvpToolsMessage
               severity={tools.timedOut ? 'warning' : 'error'}
               onClose={tools.clearAnswer}
               data-testid="mvp-page-error"
-              sx={{ py: 0 }}
             >
               {tools.timedOut ? tools.error : t('mvpEdit.failed', { message: tools.error })}
-            </Alert>
+            </MvpToolsMessage>
           )}
           <Divider flexItem />
           <MvpVersionList

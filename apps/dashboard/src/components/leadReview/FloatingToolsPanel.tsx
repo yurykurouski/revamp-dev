@@ -15,6 +15,7 @@ import {
   nudgePanelPosition,
   parsePanelState,
   resolvePanelPosition,
+  scrollTopToReveal,
 } from '../../utils/floatingPanel.js';
 
 /** Where the panel's position and collapse state are kept for the browser session, for every lead */
@@ -40,6 +41,27 @@ const readDockedState = (): FloatingPanelState => {
 };
 
 const EMPTY_BOUNDS: PanelBounds = { areaWidth: 0, areaHeight: 0, panelWidth: 0, panelHeight: 0 };
+
+/** Marks the panel's scrolling content */
+const CONTENT_TEST_ID = 'mvp-tools-content';
+
+/** Scrolls only the panel's content, just far enough to show the item; does nothing outside a panel */
+const revealInToolsPanel = (item: HTMLElement) => {
+  // Found from the item, not through a ref: a child's layout effect runs before its parent's ref is attached,
+  // so a message mounted together with the content (an expanded panel) would find no box
+  const box = item.closest<HTMLElement>(`[data-testid="${CONTENT_TEST_ID}"]`);
+  if (!box) return;
+  const itemRect = item.getBoundingClientRect();
+  box.scrollTop = scrollTopToReveal({
+    scrollTop: box.scrollTop,
+    viewHeight: box.clientHeight,
+    itemTop: itemRect.top - box.getBoundingClientRect().top + box.scrollTop,
+    itemHeight: itemRect.height,
+  });
+};
+
+/** The same function on every render, so a message can reveal itself once, when it mounts (REV-318) */
+export const useRevealInToolsPanel = () => revealInToolsPanel;
 
 interface FloatingToolsPanelProps {
   children: React.ReactNode;
@@ -259,6 +281,7 @@ export const FloatingToolsPanel: React.FC<FloatingToolsPanelProps> = ({ children
       </Box>
       {!state.collapsed && (
         <Box
+          data-testid={CONTENT_TEST_ID}
           sx={{
             p: 1,
             display: 'flex',
