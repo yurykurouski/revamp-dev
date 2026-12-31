@@ -143,6 +143,42 @@ describe('waitForJob (REV-317)', () => {
     });
   });
 
+  it.each(['completed', 'unknown', 'active'])(
+    'does not say a %s job was not run, and leaves it',
+    async (state) => {
+      const job = fakeJob();
+      job.waitUntilFinished.mockRejectedValue(new Error('timed out'));
+      job.getState.mockResolvedValue(state);
+      await expect(waitForJob(job, events, 1000)).resolves.toEqual({
+        status: 'timeout',
+        running: true,
+      });
+      expect(job.remove).not.toHaveBeenCalled();
+    },
+  );
+
+  it('reads the reason of a failed job whose event was lost, never passing on a timeout', async () => {
+    const lost = new Error(
+      'Job wait change timed out before finishing, no finish notification arrived after 1000ms (id=1)',
+    );
+    const job = fakeJob();
+    job.getState.mockResolvedValue('failed');
+    job.waitUntilFinished.mockRejectedValueOnce(lost).mockRejectedValueOnce(new Error('boom'));
+    await expect(waitForJob(job, events, 1000)).resolves.toEqual({
+      status: 'failed',
+      reason: 'boom',
+    });
+
+    // neither wait is answered
+    job.waitUntilFinished.mockReturnValue(never());
+    const pending = waitForJob(job, events, 1000);
+    await vi.advanceTimersByTimeAsync(11_000);
+    await expect(pending).resolves.toEqual({
+      status: 'failed',
+      reason: 'the worker reported a failure without a reason',
+    });
+  });
+
   it.each(['waiting', 'delayed', 'prioritized'])('drops a %s job nobody picked up', async (s) => {
     const job = fakeJob();
     job.waitUntilFinished.mockRejectedValue(new Error('timed out'));

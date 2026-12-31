@@ -42,7 +42,7 @@ export async function closeMvpPageEvents(): Promise<void> {
 export type MvpPageOutcome =
   | { status: 'done'; result: IMvpPageJobResult }
   | { status: 'failed'; reason: string }
-  /** `running`: a worker had started the job, which may still publish within its reserve */
+  /** `running`: a worker had started or finished the job, or its state could not be read, so it may be published */
   | { status: 'timeout'; running: boolean }
   /** The job was not queued in time (REV-317); `maybeQueued`: it may still land */
   | { status: 'unavailable'; maybeQueued: boolean };

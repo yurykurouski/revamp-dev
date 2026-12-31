@@ -318,7 +318,7 @@ export class OutreachService {
       throw new AppError(
         504,
         'EMAIL_TEST_TIMEOUT',
-        'The workers did not send the test email in time. Check that the workers are running.',
+        'The workers did not confirm the test email in time. Check the outbox and that the workers are running.',
       );
     }
 

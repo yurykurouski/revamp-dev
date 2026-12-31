@@ -73,8 +73,33 @@ export async function readWithin<T>(
 export type WaitOutcome<R> =
   | { status: 'done'; result: R }
   | { status: 'failed'; reason: string }
-  /** `running`: a worker had started the job, or its state could not be read */
+  /** `running`: a worker had started or finished the job, or its state could not be read */
   | { status: 'timeout'; running: boolean };
+
+/** The texts of a wait that ran out of time, ours and BullMQ's: they say nothing about why a job failed */
+const WAIT_TIMEOUT =
+  /^Job (wait .*timed out before finishing|(result|reason) did not answer within)/;
+const NO_REASON = 'the worker reported a failure without a reason';
+
+/**
+ * The worker's reason for a failed job. When the wait ran out of time the failed event was lost, so a second wait asks
+ * again: it finds the job finished and rejects with the stored reason (`job.failedReason` here is stale).
+ */
+async function failureReason<R>(
+  job: Pick<Job<unknown, R>, 'waitUntilFinished'>,
+  events: QueueEvents,
+  error: unknown,
+  readMs: number,
+): Promise<string> {
+  let reason = reasonOf(error);
+  if (WAIT_TIMEOUT.test(reason)) {
+    reason = await withTimeout(job.waitUntilFinished(events, readMs), readMs, 'Job reason').then(
+      () => NO_REASON,
+      reasonOf,
+    );
+  }
+  return WAIT_TIMEOUT.test(reason) ? NO_REASON : reason;
+}
 
 /**
  * Waits for a job no longer than its limit plus a grace: BullMQ starts its own timer only once the queue is ready, so
@@ -101,10 +126,12 @@ export async function waitForJob<R>(
     } catch {
       return { status: 'timeout', running: true };
     }
-    if (state === 'failed') return { status: 'failed', reason: reasonOf(error) };
-    if (state === 'waiting' || state === 'delayed' || state === 'prioritized') {
-      await readWithin(() => job.remove(), 'Job removal', readMs).catch(() => undefined);
+    if (state === 'failed') {
+      return { status: 'failed', reason: await failureReason(job, events, error, readMs) };
     }
-    return { status: 'timeout', running: state === 'active' };
+    // Only a job still in line was certainly not run: `completed`, `unknown` (removed once finished) and the rest may have
+    const queued = state === 'waiting' || state === 'delayed' || state === 'prioritized';
+    if (queued) await readWithin(() => job.remove(), 'Job removal', readMs).catch(() => undefined);
+    return { status: 'timeout', running: !queued };
   }
 }

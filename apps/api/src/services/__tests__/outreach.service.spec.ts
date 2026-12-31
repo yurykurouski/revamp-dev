@@ -384,7 +384,12 @@ describe('OutreachService.sendTest', () => {
 
   it('answers 504 on a timeout', async () => {
     vi.mocked(sendTestEmailJob).mockResolvedValue({ status: 'timeout' } as never);
-    await expect(send()).rejects.toMatchObject({ statusCode: 504, code: 'EMAIL_TEST_TIMEOUT' });
+    await expect(send()).rejects.toMatchObject({
+      statusCode: 504,
+      code: 'EMAIL_TEST_TIMEOUT',
+      message:
+        'The workers did not confirm the test email in time. Check the outbox and that the workers are running.',
+    });
   });
 
   it('answers 409 when the sender is gone by the time the job runs', async () => {

@@ -89,7 +89,7 @@ export function readWithin<T>(read: () => Promise<T>, what: string, timeoutMs?: 
 export type WaitOutcome<R> =
   | { status: 'done'; result: R }
   | { status: 'failed'; reason: string }
-  /** `running`: a worker had started the job, or its state could not be read */
+  /** `running`: a worker had started or finished the job, or its state could not be read */
   | { status: 'timeout'; running: boolean };
 
 export function waitForJob<R>(
@@ -103,7 +103,7 @@ export function waitForJob<R>(
 Behavior the signatures leave open:
 
 - `enqueueWithin` throws at once, without calling `add`, unless `redisStatus()` is `ready` (`maybeQueued: false`). At the limit it aborts the signal and throws with `maybeQueued: true`. If `add` resolves later, it calls `job.remove()` and ignores a failure of that call. An `add` that rejects is rethrown as `QueueUnavailableError` with `maybeQueued: false`.
-- `waitForJob` bounds `waitUntilFinished(events, timeoutMs)` with `timeoutMs + graceMs`. After any rejection it reads the state within `readMs`: `failed` gives `failed` with the rejection's message; `waiting`, `delayed` and `prioritized` give `running: false` after a bounded `remove()` whose failure is ignored; `active` gives `running: true`; a state that cannot be read gives `running: true`; any other state gives `running: false`, as today.
+- `waitForJob` bounds `waitUntilFinished(events, timeoutMs)` with `timeoutMs + graceMs`. After any rejection it reads the state within `readMs`: `failed` gives `failed` with the rejection's message; `waiting`, `delayed` and `prioritized` give `running: false` after a bounded `remove()` whose failure is ignored; a state that cannot be read gives `running: true`; any other state (`active`, `completed`, `unknown`) gives `running: true`, because the job was or may have been run. A `failed` job whose event was lost has its reason read by a second wait, never our timeout text.
 
 - [x] **Step 1: Write the failing unit tests** (mock `../connection.js` with a changeable status, as `services/__tests__/email-enqueue.spec.ts` does; fake timers for the limits):
 
