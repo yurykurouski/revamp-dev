@@ -2,6 +2,12 @@ import { Queue, QueueEvents } from 'bullmq';
 import { IMvpPageJobData, IMvpPageJobResult } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
 import { QUEUE_JOB_OPTIONS, QUEUE_NAMES } from './queue.constants.js';
+import {
+  ENQUEUE_TIMEOUT_MS,
+  QueueUnavailableError,
+  enqueueWithin,
+  waitForJob,
+} from './bounded-job.js';
 
 /**
  * How long the API waits for a change in the operator's words (REV-139): up to two model calls (the generator keeps to
@@ -36,8 +42,10 @@ export async function closeMvpPageEvents(): Promise<void> {
 export type MvpPageOutcome =
   | { status: 'done'; result: IMvpPageJobResult }
   | { status: 'failed'; reason: string }
-  /** `running`: a worker had started the job, which may still publish within its reserve */
-  | { status: 'timeout'; running: boolean };
+  /** `running`: a worker had started or finished the job, or its state could not be read, so it may be published */
+  | { status: 'timeout'; running: boolean }
+  /** The job was not queued in time (REV-317); `maybeQueued`: it may still land */
+  | { status: 'unavailable'; maybeQueued: boolean };
 
 /**
  * Queues an operator's change to a model-designed page (REV-85, REV-139) and waits for the worker's result. The job
@@ -47,21 +55,26 @@ export type MvpPageOutcome =
 export async function runMvpPageJob(
   data: Omit<IMvpPageJobData, 'deadline'>,
   timeoutMs: number,
+  enqueueTimeoutMs: number = ENQUEUE_TIMEOUT_MS,
 ): Promise<MvpPageOutcome> {
   const events = getQueueEvents();
-  await events.waitUntilReady();
-  const job = await mvpPageQueue.add(data.action, { ...data, deadline: Date.now() + timeoutMs });
-
+  let job;
   try {
-    const result = await job.waitUntilFinished(events, timeoutMs);
-    return { status: 'done', result };
+    job = await enqueueWithin(
+      async (signal) => {
+        // Listen before adding, so a fast job can't finish before anyone hears it
+        await events.waitUntilReady();
+        signal.throwIfAborted();
+        return mvpPageQueue.add(data.action, { ...data, deadline: Date.now() + timeoutMs });
+      },
+      'MVP page queue',
+      enqueueTimeoutMs,
+    );
   } catch (error) {
-    const state = await job.getState();
-    if (state === 'failed') {
-      return { status: 'failed', reason: error instanceof Error ? error.message : String(error) };
-    }
-    const queued = state === 'waiting' || state === 'delayed' || state === 'prioritized';
-    if (queued) await job.remove().catch(() => undefined);
-    return { status: 'timeout', running: state === 'active' };
+    if (!(error instanceof QueueUnavailableError)) throw error;
+    console.error(`[MvpPageQueue] Could not queue the change of MVP ${data.mvpProjectId}:`, error);
+    return { status: 'unavailable', maybeQueued: error.maybeQueued };
   }
+
+  return waitForJob(job, events, timeoutMs);
 }

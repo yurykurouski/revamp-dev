@@ -9,7 +9,8 @@ const job = {
 const queue = { add: vi.fn() };
 const events = { waitUntilReady: vi.fn(), close: vi.fn() };
 
-vi.mock('../connection.js', () => ({ redisConnection: {} }));
+const redis = vi.hoisted(() => ({ status: 'ready' }));
+vi.mock('../connection.js', () => ({ redisConnection: {}, redisStatus: () => redis.status }));
 vi.mock('bullmq', () => ({
   Queue: vi.fn().mockImplementation(function () {
     return queue;
@@ -30,6 +31,7 @@ describe('sendTestEmailJob (REV-60)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    redis.status = 'ready';
     queue.add.mockResolvedValue(job);
     events.waitUntilReady.mockResolvedValue(undefined);
     job.remove.mockResolvedValue(undefined);
@@ -101,5 +103,34 @@ describe('sendTestEmailJob (REV-60)', () => {
 
     await sendTestEmailJob(data);
     expect(QueueEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds nothing while Redis is not ready (REV-317)', async () => {
+    redis.status = 'reconnecting';
+    await expect(sendTestEmailJob(data, 1000)).resolves.toEqual({
+      status: 'unavailable',
+      maybeQueued: false,
+    });
+    expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  it('gives up on an add that does not answer (REV-317)', async () => {
+    queue.add.mockReturnValue(new Promise(() => {}));
+    await expect(sendTestEmailJob(data, 1000, 10)).resolves.toEqual({
+      status: 'unavailable',
+      maybeQueued: true,
+    });
+  });
+
+  it('adds nothing when the listener is ready only after the limit (REV-317)', async () => {
+    let ready: () => void = () => {};
+    events.waitUntilReady.mockReturnValue(new Promise<void>((resolve) => (ready = resolve)));
+    await expect(sendTestEmailJob(data, 1000, 10)).resolves.toEqual({
+      status: 'unavailable',
+      maybeQueued: true,
+    });
+    ready();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(queue.add).not.toHaveBeenCalled();
   });
 });

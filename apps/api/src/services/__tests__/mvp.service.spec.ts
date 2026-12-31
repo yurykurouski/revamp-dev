@@ -79,6 +79,21 @@ describe('MvpService.generate', () => {
     });
   });
 
+  it('answers 503 and returns the lead when the queue is unavailable (REV-317)', async () => {
+    vi.mocked(findGenerationAudit).mockResolvedValue(found('AUDITED') as never);
+    vi.mocked(addAiGenerationJob).mockRejectedValue(new Error('ECONNREFUSED'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(MvpService.generate(scope, { auditId: AUDIT_ID })).rejects.toMatchObject({
+      statusCode: 503,
+      code: 'QUEUE_UNAVAILABLE',
+      details: { leadId: LEAD_ID },
+    });
+    expect(vi.mocked(Lead.findOneAndUpdate).mock.calls[1]![1]).toMatchObject({
+      $set: { status: 'AUDITED' },
+    });
+  });
+
   it('forwards forceRedesign to the job, and omits it when false or absent (REV-124)', async () => {
     vi.mocked(findGenerationAudit).mockResolvedValue(found('NEEDS_APPROVAL') as never);
     await MvpService.generate(scope, {
@@ -316,6 +331,41 @@ describe('MvpService.runPageChange', () => {
       { mvpProjectId: MVP_ID, tenantId: TENANT, ...job },
       1000,
     );
+  });
+});
+
+describe('page changes while the queue is unavailable (REV-317)', () => {
+  const notApplied =
+    'The queue is unavailable, so the change was not applied. Try again in a moment.';
+  const unanswered =
+    'The queue did not answer. The change may still be published: reload the MVP before trying again.';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(MvpProject.findById).mockReturnValue(
+      exec({ leadId: LEAD_ID, page: {}, versions: [{ n: 2 }] }) as never,
+    );
+    vi.mocked(Lead.findById).mockReturnValue(exec({ status: 'NEEDS_APPROVAL' }) as never);
+  });
+
+  const changes = {
+    updateTokens: () => MvpService.updateTokens(scope, MVP_ID, {} as never),
+    restoreVersion: () => MvpService.restoreVersion(scope, MVP_ID, 2),
+    changePage: () => MvpService.changePage(scope, MVP_ID, { instruction: 'Shorter' }),
+  };
+
+  it.each(Object.entries(changes))('%s answers 503 with what is known', async (_name, change) => {
+    for (const [maybeQueued, message] of [
+      [false, notApplied],
+      [true, unanswered],
+    ] as const) {
+      vi.mocked(runMvpPageJob).mockResolvedValue({ status: 'unavailable', maybeQueued });
+      await expect(change()).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'QUEUE_UNAVAILABLE',
+        message,
+      });
+    }
   });
 });
 

@@ -306,6 +306,7 @@ export const outreachOperations: OperationDef[] = [
         description: '`EMAIL_SEND_FAILED`: the workers could not render the simulated message',
         content: { 'application/json': { schema: ErrorResponseWireSchema } },
       },
+      '503': 'QueueUnavailable',
       '504': {
         description:
           '`EMAIL_TEST_TIMEOUT`: the workers did not answer within 30 s (the waiting job is removed)',

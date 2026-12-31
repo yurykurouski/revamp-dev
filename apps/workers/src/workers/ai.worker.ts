@@ -56,12 +56,15 @@ export const createAiWorker = (): Worker => {
         throw new Error(`No completed audit found for lead ${leadId}`);
       }
 
-      // 1. Transition Lead status to GENERATING (the API usually did already). A lead that was
-      // rejected or moved on since the job was queued is not generated for (REV-62)
+      // 1. Transition Lead status to GENERATING. A lead that was rejected or moved on since the job was queued is not
+      // generated for (REV-62). A job with `previousStatus` comes from the API, which had already moved the lead: any
+      // other status means that request was undone, so no model is called for it (REV-317)
       const generating = await Lead.findOneAndUpdate(
         withTenant(tenant, {
           _id: leadId,
-          status: { $in: leadStatusesInto('GENERATING', { includeSelf: true }) },
+          status: previousStatus
+            ? ('GENERATING' as const)
+            : { $in: leadStatusesInto('GENERATING', { includeSelf: true }) },
         }),
         { $set: { status: 'GENERATING' } },
       ).exec();

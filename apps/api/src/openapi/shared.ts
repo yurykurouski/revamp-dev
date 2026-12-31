@@ -250,6 +250,11 @@ export const NAMED_RESPONSES: Record<string, ResponseDef> = {
       '`AUDIT_QUEUE_UNAVAILABLE`: the lead was saved but its audit was not queued within 5 s; the lead is `AUDIT_FAILED`; `details.leadId`',
     content: { 'application/json': { schema: ErrorResponseWireSchema } },
   },
+  QueueUnavailable: {
+    description:
+      '`QUEUE_UNAVAILABLE`: the queue (Redis) is down or did not answer within 5 s; `message` says whether the change may still be published',
+    content: { 'application/json': { schema: ErrorResponseWireSchema } },
+  },
   InvitationNotFound: {
     description: '`INVITATION_NOT_FOUND`',
     content: { 'application/json': { schema: ErrorResponseWireSchema } },

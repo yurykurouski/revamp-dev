@@ -190,6 +190,38 @@ describe('AiWorker on the model-designed page (REV-138)', () => {
     });
   });
 
+  it('claims only a GENERATING lead for a request of the API, and skips an undone one (REV-317)', async () => {
+    vi.mocked(Lead.findById).mockReturnValue({
+      exec: vi.fn().mockResolvedValue({ ...lead, status: 'AUDITED' }),
+    } as any);
+    vi.mocked(Lead.findOneAndUpdate).mockReturnValue({
+      exec: vi.fn().mockResolvedValue(null),
+    } as any);
+
+    const result = await capturedProcessor!(job({ previousStatus: 'AUDITED' }));
+
+    expect(vi.mocked(Lead.findOneAndUpdate).mock.calls[0]![0]).toMatchObject({
+      _id: 'lead-123',
+      status: 'GENERATING',
+    });
+    expect(result).toMatchObject({ success: false, skipped: true });
+    expect(generate).not.toHaveBeenCalled();
+    expect(addDeployJob).not.toHaveBeenCalled();
+  });
+
+  it('still claims an AUDITED lead for an automatic job (REV-317)', async () => {
+    vi.mocked(Lead.findById).mockReturnValue({
+      exec: vi.fn().mockResolvedValue({ ...lead, status: 'AUDITED' }),
+    } as any);
+
+    await capturedProcessor!(job());
+
+    expect(vi.mocked(Lead.findOneAndUpdate).mock.calls[0]![0]).toMatchObject({
+      status: { $in: expect.arrayContaining(['AUDITED']) },
+    });
+    expect(generate).toHaveBeenCalled();
+  });
+
   it('generates text-only when the capture cannot be loaded', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNREFUSED')));
     await capturedProcessor!(job());
