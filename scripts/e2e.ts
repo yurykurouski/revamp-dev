@@ -12,12 +12,17 @@
  * shared service is Redis (`E2E_REDIS_HOST`, `E2E_REDIS_PORT`, default 127.0.0.1:6379): the API keeps its rate-limit
  * counters there, and the specs call no route that queues a job. Teardown always runs: it stops only the processes
  * started here, by their own handles, then the replica set, then deletes the temp directory.
+ *
+ * REV-315: `--demo` (`npm run demo:rehearse`) plays the demo acts in e2e/demo/, which write. It adds the real workers
+ * with no provider configured, an in-memory object storage and a spare Redis database (`E2E_DEMO_REDIS_DB`, default 15):
+ * claimed only when empty, flushed only after the API and workers have stopped. `--video` records every act.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Redis } from 'ioredis';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import {
   buildApiEnv,
@@ -27,7 +32,13 @@ import {
   stopChild,
   waitUntil,
 } from './lib/e2e-stack.js';
-import { seedDemoData } from './lib/demo-seed.js';
+import {
+  buildWorkerEnv,
+  demoRedisDb,
+  startMemoryStorage,
+  type MemoryStorage,
+} from './lib/demo-rehearsal.js';
+import { publishDemoPages, seedDemoData } from './lib/demo-seed.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'node_modules', '.bin');
@@ -44,7 +55,10 @@ interface Started {
 const started: Started[] = [];
 let replSet: MongoMemoryReplSet | undefined;
 let tempDir: string | undefined;
-let tornDown = false;
+let storage: MemoryStorage | undefined;
+/** Set only after the index was found empty: teardown flushes this connection's database and no other */
+let claimedRedis: Redis | undefined;
+let tearingDown: Promise<void> | undefined;
 
 const log = (message: string) => console.log(`[e2e] ${message}`);
 
@@ -55,6 +69,7 @@ function start(
   args: string[],
   options: { cwd: string; env: Record<string, string> },
 ): Started {
+  if (tearingDown) throw new Error(`Not starting ${name}: the run is stopping.`);
   const child = spawn(command, args, {
     cwd: options.cwd,
     env: options.env,
@@ -84,6 +99,7 @@ function run(
   options: { cwd: string; env: Record<string, string | undefined> },
 ): Promise<number> {
   return new Promise((resolve, reject) => {
+    if (tearingDown) return reject(new Error('The run is stopping.'));
     const child = spawn(command, args, {
       cwd: options.cwd,
       env: options.env as NodeJS.ProcessEnv,
@@ -97,10 +113,21 @@ function run(
   });
 }
 
-async function teardown(): Promise<void> {
-  if (tornDown) return;
-  tornDown = true;
-  for (const { child } of [...started].reverse()) await stopChild(child, 5000);
+/** Every caller waits for the same run of it, so a signal and the end of `main` never cut it short */
+function teardown(): Promise<void> {
+  tearingDown ??= stopEverything();
+  return tearingDown;
+}
+
+async function stopEverything(): Promise<void> {
+  // Newest first: Playwright, the workers, the API, the preview. The workers force their own close after 5 s
+  for (const { child } of [...started].reverse()) await stopChild(child, 10_000);
+  if (claimedRedis) {
+    await claimedRedis.flushdb().catch(() => undefined);
+    claimedRedis.disconnect();
+    log('Flushed the Redis database of this run.');
+  }
+  if (storage) await storage.close();
   if (replSet) await replSet.stop().catch(() => undefined);
   if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
   log('Stopped everything this run started.');
@@ -117,7 +144,23 @@ function screenshotsDirFromArgs(args: string[]): string | undefined {
   );
 }
 
+/** Takes the spare Redis database of a rehearsal; refuses one that holds anything */
+async function claimRedisDb(host: string, port: number, db: number): Promise<void> {
+  const probe = new Redis({ host, port, db, lazyConnect: true });
+  await probe.connect();
+  const keys = await probe.dbsize();
+  if (keys > 0) {
+    probe.disconnect();
+    throw new Error(
+      `Redis database ${db} holds ${keys} keys: refusing to start. Pick another index with E2E_DEMO_REDIS_DB.`,
+    );
+  }
+  claimedRedis = probe;
+}
+
 async function main(): Promise<number> {
+  const args = process.argv.slice(2);
+  const demo = args.includes('--demo');
   const redisHost = process.env['E2E_REDIS_HOST'] || HOST;
   const redisPort = Number(process.env['E2E_REDIS_PORT'] || 6379);
   if (!(await redisAnswers(redisHost, redisPort, 2000))) {
@@ -126,13 +169,17 @@ async function main(): Promise<number> {
     );
   }
 
+  const redisDb = demo ? demoRedisDb(process.env['E2E_DEMO_REDIS_DB']) : undefined;
+  if (redisDb !== undefined) await claimRedisDb(redisHost, redisPort, redisDb);
+
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'revamp-e2e-'));
   // The API reads `../../.env` of its working directory (dotenv): two levels down, that is a file that never exists
   const apiCwd = path.join(tempDir, 'run', 'api');
   fs.mkdirSync(apiCwd, { recursive: true });
   const distDir = path.join(tempDir, 'dashboard');
 
-  const [apiPort, previewPort] = (await findFreePorts(2)) as [number, number];
+  const [apiPort, previewPort, storagePort] = (await findFreePorts(3)) as [number, number, number];
+  if (demo) storage = await startMemoryStorage(storagePort);
   const apiOrigin = `http://${HOST}:${apiPort}`;
   const previewOrigin = `http://${HOST}:${previewPort}`;
   log(`API ${apiOrigin}, dashboard ${previewOrigin}`);
@@ -141,7 +188,8 @@ async function main(): Promise<number> {
   replSet = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
   await replSet.waitUntilRunning();
   const mongoUri = replSet.getUri(DB_NAME);
-  const seeded = await seedDemoData(mongoUri, 'http://127.0.0.1:9');
+  const seeded = await seedDemoData(mongoUri, storage?.origin ?? 'http://127.0.0.1:9');
+  if (storage) await publishDemoPages(mongoUri, storage, seeded.pages);
   log(`Seeded ${seeded.leads} demo leads and ${seeded.users} demo users.`);
 
   log('Building the dashboard (production build)...');
@@ -164,18 +212,38 @@ async function main(): Promise<number> {
     ['preview', '--outDir', distDir, '--host', HOST, '--port', String(previewPort), '--strictPort'],
     { cwd: path.join(ROOT, 'apps', 'dashboard'), env: buildEnv as Record<string, string> },
   );
+  const apiEnv = {
+    ...buildApiEnv(
+      { apiPort, previewOrigin, mongoUri, redisHost, redisPort, jwtSecret: makeJwtSecret() },
+      process.env,
+    ),
+    ...(storage
+      ? {
+          REDIS_URL: `redis://${redisHost}:${redisPort}/${redisDb}`,
+          S3_ENDPOINT: storage.origin,
+          // Act 10: the demo owner is the platform admin of this stack
+          PLATFORM_ADMIN_EMAILS: 'demo-owner@revamp-demo.test',
+        }
+      : {}),
+  };
   const api = start(
     'API',
     path.join(BIN, 'tsx'),
     [path.join(ROOT, 'apps', 'api', 'src', 'index.ts')],
-    {
-      cwd: apiCwd,
-      env: buildApiEnv(
-        { apiPort, previewOrigin, mongoUri, redisHost, redisPort, jwtSecret: makeJwtSecret() },
-        process.env,
-      ),
-    },
+    { cwd: apiCwd, env: apiEnv },
   );
+  const workers = demo
+    ? start(
+        'workers',
+        path.join(BIN, 'tsx'),
+        [
+          '--import',
+          pathToFileURL(path.join(ROOT, 'scripts', 'lib', 'demo-mx.mjs')).href,
+          path.join(ROOT, 'apps', 'workers', 'src', 'index.ts'),
+        ],
+        { cwd: apiCwd, env: buildWorkerEnv(apiEnv) },
+      )
+    : undefined;
 
   const exited = (entry: Started) => () =>
     entry.child.exitCode !== null || entry.child.signalCode !== null
@@ -195,7 +263,14 @@ async function main(): Promise<number> {
       label: 'The dashboard preview',
       abort: exited(preview),
     });
+    if (workers) {
+      await waitUntil(
+        async () => workers.tail.some((line) => line.includes('All background workers are active')),
+        { timeoutMs: 40_000, intervalMs: 250, label: 'The workers', abort: exited(workers) },
+      );
+    }
   } catch (error) {
+    if (workers) printTail(workers);
     printTail(api);
     printTail(preview);
     throw error;
@@ -203,13 +278,13 @@ async function main(): Promise<number> {
   log('Everything is up. Running Playwright...');
 
   // REV-214: `--screenshots [dir]` runs only the layout guard and saves a full-page screenshot of every state
-  const screenshotsDir = screenshotsDirFromArgs(process.argv.slice(2));
+  const screenshotsDir = demo ? undefined : screenshotsDirFromArgs(args);
   const code = await run(
     path.join(BIN, 'playwright'),
     [
       'test',
       '-c',
-      path.join(ROOT, 'e2e', 'playwright.config.ts'),
+      path.join(ROOT, 'e2e', ...(demo ? ['demo'] : []), 'playwright.config.ts'),
       ...(screenshotsDir ? ['mobile-layout'] : []),
     ],
     {
@@ -219,15 +294,26 @@ async function main(): Promise<number> {
         ...(screenshotsDir ? { E2E_SCREENSHOTS_DIR: screenshotsDir } : {}),
         E2E_BASE_URL: previewOrigin,
         E2E_API_URL: `${apiOrigin}/api/v1`,
+        ...(demo
+          ? {
+              E2E_REDIS_URL: apiEnv.REDIS_URL,
+              E2E_VIDEO: args.includes('--video') ? '1' : '',
+            }
+          : {}),
       },
     },
   );
-  if (code !== 0) printTail(api);
+  if (code !== 0) {
+    if (workers) printTail(workers);
+    printTail(api);
+  }
   return code;
 }
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => {
+  // `on`, not `once`: npm and tsx send the signal again, and without a listener tsx would exit in the middle of the teardown
+  process.on(signal, () => {
+    if (tearingDown) return;
     log(`${signal}: stopping...`);
     void teardown().then(() => process.exit(130));
   });

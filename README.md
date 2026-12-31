@@ -111,6 +111,7 @@ docker/         Shared base image (base/) and the data-service definitions the c
 .github/        GitHub Actions CI/CD workflow (gates on every PR, deploy from main)
 scripts/        setup / dev launchers, maintenance and live-crawl scripts; e2e.ts runs the browser specs
 e2e/            Playwright specs (*.e2e.ts): sign-in, lead review and the mobile layout guard, run by npm run test:e2e
+  demo/         the demo acts (*.demo.ts) that write, run by npm run demo:rehearse
 ```
 
 ## Local development
@@ -237,6 +238,7 @@ Generated MVPs are served from the `revamp-demos` bucket, not the API, so the pa
 | `npm test` | Vitest, all workspaces |
 | `npm run screenshots` | REV-214: the layout guard only, saving every page state at 375 and 1440 px as PNG into `reports/screenshots/` (same requirements as `test:e2e`) |
 | `npm run test:e2e` | REV-213: the browser specs in `e2e/` against a throw-away system (in-memory MongoDB with the demo data, the production dashboard build, the API on free ports); see [Browser e2e tests](#browser-e2e-tests-rev-213). Needs Redis (`npm run docker:up`) and Chromium (`npm run setup`) |
+| `npm run demo:rehearse` | REV-315: plays the repeatable demo acts in a browser on a throw-away system with workers and no provider; `-- --video` records them; see [Demo rehearsal](#demo-rehearsal-rev-315). Needs Redis and Chromium; not a gate, not run by CI |
 | `npm run test:load` | REV-216: a manual load test of the leads list, lead detail, sign-in and Add lead (autocannon) against a throw-away API on the demo data; see [Load test](#load-test-rev-216). Needs Redis only (`npm run docker:up`); not a gate, not run by CI |
 | `npm run test:coverage` | REV-179: the same tests measured with v8; prints a text summary, writes the JSON test report `reports/vitest.json` (REV-273, git-ignored), writes the HTML report to `coverage/index.html` and fails below 70 % lines, branches, functions or statements, globally or in any one workspace. `npm run coverage:summary` then prints the per-workspace table |
 | `npm run test:summary` | REV-273: prints the test count, the failed tests and the five slowest files from `reports/vitest.json`; in CI it also goes to the job summary |
@@ -355,6 +357,29 @@ Flags: `--quick` (3 s per scenario, 50 sign-ins, 6 leads: a smoke run), `--durat
 **Mobile layout guard (REV-214):** `e2e/mobile-layout.e2e.ts` (helpers in `e2e/layout.ts`) walks every page state of the dashboard (sign-in, register, invite, owner check, the queue and a lead's three steps, All leads as board and table, the lead page, the preview with the Design tools, market, settings, team, the Discovery drawer and the Add lead dialog) at 375x812 as a touch phone (`isMobile`, `hasTouch`, so `pointer: coarse` matches) and at 1440x900. It fails when the page scrolls sideways, when an element is cut off by the box that clips it or by the viewport edge (a box that scrolls sideways on purpose, like the Kanban board, the table or scrollable tabs, is fine), and, on the phone, when a visible enabled control is under 44x44 px (a link inside a sentence is exempt). It only opens and closes dialogs and never submits. `npm run screenshots` runs just this spec and saves a full-page screenshot of every state, `<state>-375.png` and `<state>-1440.png`, into `reports/screenshots/` (or the directory after `--screenshots`, or `E2E_SCREENSHOTS_DIR`).
 
 **Writing a spec:** read the page through roles and visible English text or an existing `data-testid` (no CSS selectors); keep the specs read-only; sign in through the form (`e2e/sign-in.ts`) and fail on uncaught page errors (`trackPageErrors`).
+
+## Demo rehearsal (REV-315)
+
+`npm run demo:rehearse` plays the repeatable acts of the demo scenario in a real browser, in order, on a throw-away copy of the system, and stops at the first failure with a non-zero exit code. It is for the day before a demo; it is not a gate and CI does not run it. A run takes about a minute and a half.
+
+| Act | Plays |
+|---|---|
+| 1. Sign in and look around | Queue, buckets, shortcuts, filters, table and board, search, theme and language |
+| 4. Review a lead | Audit, a refused and an applied color change, restore of a version, data check, saved draft, test email |
+| 5. Approve and track | Approval, the simulated email, its tracked link, a 30 s visit, open and click hits, unsubscribe |
+| 6. When things do not fit | A retried failed audit, an unmeasured value, a lead with no email, a complex site, the country rule |
+| 7. Team, roles and analytics | Invitation, a viewer made operator and removed, studio sender, funnel counts |
+| 10. Platform admin | Simulation run twice, a data-subject lookup and export (the erasure is cancelled), API reference and metrics |
+
+Not covered, because they need a model, the map, a payment or the captcha: adding a live site (2), discovery (3), the owner's public check (8), the market (9) and the demand, scans and lots of act 10. It never clicks Describe a change, Regenerate MVP, Generate redesign anyway, a scan, a search or Buy.
+
+**What it starts** (the `--demo` mode of `scripts/e2e.ts`): what [`test:e2e`](#browser-e2e-tests-rev-213) starts, plus the real workers with an environment built from scratch (no model, payment, captcha or map setting, whatever your shell or `.env` holds), an in-memory object storage that serves the seeded prototypes, and one Redis database. The demo owner is the platform admin of this stack. Two things differ from production: a `.test` mail domain gets a supplied MX answer (`scripts/lib/demo-mx.mjs`; delivery is simulated as always), and the act 5 email is sent at once instead of after its random 15 to 45 s delay.
+
+**What it needs:** Redis (`npm run docker:up`), Chromium (`npm run setup`) and built packages (`npm run build:packages`).
+
+**What it never touches:** `revamp-mongo`, MinIO, the dev ports (4000, 5173, 4100, 5174) and Redis database 0. It uses database 15 (`E2E_DEMO_REDIS_DB` picks another from 1 to 15), refuses to start when that one holds any key, and clears only the database it claimed, after the API and workers have stopped (also after a failure or Ctrl+C).
+
+**Reports:** `reports/demo/results/` (git-ignored) gets the trace and screenshot of a failed act (`npx playwright show-trace <trace.zip>`). `npm run demo:rehearse -- --video` also saves a video of each act there. Each run empties the folder first.
 
 ## Containers
 

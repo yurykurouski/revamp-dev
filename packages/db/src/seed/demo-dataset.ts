@@ -543,7 +543,7 @@ const TEMPLATE_CRITIQUE = {
 function page(
   spec: LeadSpec,
   theme: IMvpTheme,
-  contacts: { phone: string; email: string },
+  contacts: { phone: string; phoneHref: string; email: string; emailHref: string },
 ): string {
   return `<!doctype html>
 <html lang="en">
@@ -572,7 +572,7 @@ h1, h2 { font-family: var(--rv-font-heading); color: var(--rv-color-primary); }
 <body>
 <header><h1>${spec.name}</h1><p>Demo business in ${spec.city}. This page is seed data for the Revamp demo.</p><a class="cta" href="#contact">Get in touch</a></header>
 <section class="card"><h2>Services</h2><p>Consultations, appointments and friendly advice.</p></section>
-<footer id="contact"><h2>Contact</h2><p>Phone: ${contacts.phone}</p><p>Email: ${contacts.email}</p></footer>
+<footer id="contact"><h2>Contact</h2><p>Phone: <a href="${contacts.phoneHref}">${contacts.phone}</a></p><p>Email: <a href="${contacts.emailHref}">${contacts.email}</a></p></footer>
 </body>
 </html>
 `;
@@ -885,11 +885,21 @@ export function buildDemoDataset(
     const generated = new Date(audited.getTime() + 20 * 60_000);
     const storageHtmlPath = `v/${slug}/index.html`;
     const fullPreviewUrl = `${endpoint}/${storage.demosBucket}/${storageHtmlPath}`;
-    const versionHtml = page(spec, theme, { phone: '{{phone}}', email: '{{email}}' });
+    const versionHtml = page(spec, theme, {
+      phone: '{{phone}}',
+      phoneHref: '{{phone}}',
+      email: '{{email}}',
+      emailHref: '{{email}}',
+    });
     ds.pages.push({
       slug,
       versionHtml,
-      indexHtml: page(spec, theme, { phone: spec.phone, email: spec.email ?? '' }),
+      indexHtml: page(spec, theme, {
+        phone: spec.phone,
+        phoneHref: `tel:${spec.phone.replace(/\s+/g, '')}`,
+        email: spec.email ?? '',
+        emailHref: `mailto:${spec.email ?? ''}`,
+      }),
     });
 
     ds.mvpProjects.push({

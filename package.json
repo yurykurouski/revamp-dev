@@ -31,6 +31,7 @@
     "test:watch": "vitest",
     "test:e2e": "tsx scripts/e2e.ts",
     "test:load": "tsx scripts/load-test.ts",
+    "demo:rehearse": "node --import tsx scripts/e2e.ts --demo",
     "screenshots": "tsx scripts/e2e.ts --screenshots",
     "dev:api": "npm run dev --workspace=@revamp/api",
     "dev:workers": "npm run dev --workspace=@revamp/workers",
