@@ -150,6 +150,16 @@ describe('buildDemoDataset (REV-199)', () => {
     }
   });
 
+  it('shows the phone and email of a seeded prototype as links, in the version and the published page (REV-315)', () => {
+    const fitness = ds.pages.find((p) => p.slug === 'demo-fitness')!;
+    expect(fitness.versionHtml).toContain('<a href="{{phone}}">{{phone}}</a>');
+    expect(fitness.versionHtml).toContain('<a href="{{email}}">{{email}}</a>');
+    expect(fitness.indexHtml).toContain('<a href="tel:+48710000005">+48 71 000 0005</a>');
+    expect(fitness.indexHtml).toContain(
+      '<a href="mailto:team@fitness-club.test">team@fitness-club.test</a>',
+    );
+  });
+
   it('Mixed fields pass their Zod schemas', () => {
     for (const m of ds.mvpProjects) {
       expect(MvpThemeSchema.safeParse(m.theme).success).toBe(true);
