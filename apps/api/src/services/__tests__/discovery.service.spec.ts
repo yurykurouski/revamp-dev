@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { DiscoveryService } from '../discovery.service.js';
 import { addDiscoveryJob, getDiscoveryJob } from '../../queues/discovery.queue.js';
 import { AppError } from '../../middlewares/errorHandler.js';
@@ -10,6 +10,11 @@ import { contactAvailabilityByDomain } from '@revamp/db';
 vi.mock('../../data/tenant-scope.js', async () =>
   (await import('../../__tests__/scope-passthrough.js')).tenantScopeMock(),
 );
+const redis = vi.hoisted(() => ({ status: 'ready' }));
+vi.mock('../../queues/connection.js', () => ({
+  redisConnection: {},
+  redisStatus: () => redis.status,
+}));
 vi.mock('../../queues/discovery.queue.js', () => ({
   addDiscoveryJob: vi.fn(),
   getDiscoveryJob: vi.fn(),
@@ -73,7 +78,83 @@ const scope = scopeFor(TENANT);
 describe('DiscoveryService (API)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    redis.status = 'ready';
     vi.mocked(contactAvailabilityByDomain).mockResolvedValue(new Map());
+  });
+
+  describe('while the queue does not answer (REV-317)', () => {
+    const never = <T>() => new Promise<T>(() => {});
+    const unavailable = (message: string) => ({
+      statusCode: 503,
+      code: 'QUEUE_UNAVAILABLE',
+      message,
+    });
+    const settle = async (promise: Promise<unknown>) => {
+      const assertion = promise.then(
+        () => null,
+        (e: unknown) => e,
+      );
+      await vi.advanceTimersByTimeAsync(5000);
+      return assertion;
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const queueMessage = 'The search could not be queued. Try again in a moment.';
+    const statusMessage = 'The search status is unavailable right now. Try again in a moment.';
+    const resultsMessage = 'The search results are unavailable right now. Try again in a moment.';
+
+    it('startDiscovery answers 503 while Redis is not ready, without adding', async () => {
+      redis.status = 'reconnecting';
+      expect(await settle(DiscoveryService.startDiscovery(scope, params))).toMatchObject(
+        unavailable(queueMessage),
+      );
+      expect(addDiscoveryJob).not.toHaveBeenCalled();
+    });
+
+    it('startDiscovery answers 503 when the add is not answered', async () => {
+      vi.mocked(addDiscoveryJob).mockReturnValue(never());
+      expect(await settle(DiscoveryService.startDiscovery(scope, params))).toMatchObject(
+        unavailable(queueMessage),
+      );
+    });
+
+    it('getDiscoveryStatus answers 503 when the job or its state is not answered', async () => {
+      vi.mocked(getDiscoveryJob).mockReturnValue(never());
+      expect(await settle(DiscoveryService.getDiscoveryStatus(scope, 'disc-9'))).toMatchObject(
+        unavailable(statusMessage),
+      );
+      vi.mocked(getDiscoveryJob).mockResolvedValue({
+        ...completedJob([]),
+        getState: vi.fn(never),
+      } as any);
+      expect(await settle(DiscoveryService.getDiscoveryStatus(scope, 'disc-9'))).toMatchObject(
+        unavailable(statusMessage),
+      );
+    });
+
+    it('the import answers 503 and creates no lead', async () => {
+      const dto = { externalIds: ['node/1'] };
+      vi.mocked(getDiscoveryJob).mockReturnValue(never());
+      expect(await settle(DiscoveryService.importCandidates(scope, 'disc-9', dto))).toMatchObject(
+        unavailable(resultsMessage),
+      );
+      vi.mocked(getDiscoveryJob).mockResolvedValue({
+        ...completedJob([candidate('1')]),
+        getState: vi.fn(never),
+      } as any);
+      expect(await settle(DiscoveryService.importCandidates(scope, 'disc-9', dto))).toMatchObject(
+        unavailable(resultsMessage),
+      );
+      expect(LeadService.createLead).not.toHaveBeenCalled();
+    });
   });
 
   it('startDiscovery should enqueue a job with only the known fields', async () => {

@@ -4,6 +4,10 @@ import {
   LLM_CAPABILITIES_REDIS_KEY,
   LLM_PROVIDER_CATALOG,
 } from '@revamp/shared-types';
+import { withTimeout } from './with-timeout.js';
+
+/** How long the list waits for the worker's report before it counts as unknown (REV-317) */
+const CAPABILITIES_TIMEOUT_MS = 2000;
 
 interface RedisGetter {
   get(key: string): Promise<string | null>;
@@ -19,7 +23,11 @@ export async function getLlmProviders(
 ): Promise<ILlmProvidersResponse> {
   let capabilities: ILlmCapabilities | null = null;
   try {
-    const raw = await redis.get(LLM_CAPABILITIES_REDIS_KEY);
+    const raw = await withTimeout(
+      redis.get(LLM_CAPABILITIES_REDIS_KEY),
+      CAPABILITIES_TIMEOUT_MS,
+      'Redis',
+    );
     capabilities = raw ? (JSON.parse(raw) as ILlmCapabilities) : null;
   } catch (err) {
     console.warn(

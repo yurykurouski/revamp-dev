@@ -26,6 +26,8 @@ import { addDiscoveryJob, getDiscoveryJob } from '../queues/discovery.queue.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { tenantIdOf, type TenantScope } from '../data/tenant-scope.js';
 import { LeadService } from './lead.service.js';
+import { QueueUnavailableError, enqueueWithin, readWithin } from '../queues/bounded-job.js';
+import { queueUnavailable } from './queue-unavailable.js';
 
 /**
  * Finds which candidates are already leads, matching on the provider id, domain and phone.
@@ -79,9 +81,27 @@ const REFUSAL_OUTCOME: Record<string, DiscoveryImportOutcome> = {
   BUSINESS_OPTED_OUT: 'opted_out',
 };
 
+const QUEUE_FAILED = 'The search could not be queued. Try again in a moment.';
+const STATUS_UNAVAILABLE = 'The search status is unavailable right now. Try again in a moment.';
+const RESULTS_UNAVAILABLE = 'The search results are unavailable right now. Try again in a moment.';
+
+/** Runs a queue call of a search; while Redis does not answer in time it is a 503 with `message` (REV-317) */
+async function answerQueue<T>(call: () => Promise<T>, message: string): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (!(error instanceof QueueUnavailableError)) throw error;
+    console.error('[Discovery] The queue did not answer:', error);
+    throw queueUnavailable(message);
+  }
+}
+
+const readQueue = <T>(read: () => Promise<T>, message: string): Promise<T> =>
+  answerQueue(() => readWithin(read, 'Discovery queue'), message);
+
 /** A search belongs to the studio that started it; another studio's job answers like a missing one (REV-209) */
-async function getOwnedJob(scope: TenantScope, jobId: string) {
-  const job = await getDiscoveryJob(jobId);
+async function getOwnedJob(scope: TenantScope, jobId: string, unavailableMessage: string) {
+  const job = await readQueue(() => getDiscoveryJob(jobId), unavailableMessage);
   const owner = job?.data.tenantId;
   if (!job || !owner || !scope.tenantId || owner !== scope.tenantId.toString()) {
     throw new AppError(404, 'DISCOVERY_JOB_NOT_FOUND', 'Discovery job not found');
@@ -106,7 +126,7 @@ export class DiscoveryService {
    * Enqueues a maps-provider search; the operator reviews its results before importing any
    */
   static async startDiscovery(scope: TenantScope, dto: StartDiscoveryDto) {
-    const job = await addDiscoveryJob({
+    const data: IDiscoveryJobData = {
       ...(scope.tenantId ? { tenantId: scope.tenantId.toString() } : {}),
       provider: dto.provider,
       niche: dto.niche,
@@ -114,7 +134,11 @@ export class DiscoveryService {
       keyword: dto.keyword,
       limit: dto.limit,
       ...(dto.excludeDomains?.length ? { excludeDomains: dto.excludeDomains } : {}),
-    });
+    };
+    const job = await answerQueue(
+      () => enqueueWithin(() => addDiscoveryJob(data), 'Discovery queue'),
+      QUEUE_FAILED,
+    );
     return { jobId: job.id as string, params: publicParams(job.data) };
   }
 
@@ -122,9 +146,9 @@ export class DiscoveryService {
    * Returns the state of a discovery job and, once finished, its import summary
    */
   static async getDiscoveryStatus(scope: TenantScope, jobId: string): Promise<IDiscoveryJobStatus> {
-    const job = await getOwnedJob(scope, jobId);
+    const job = await getOwnedJob(scope, jobId, STATUS_UNAVAILABLE);
 
-    const state = (await job.getState()) as DiscoveryJobState;
+    const state = (await readQueue(() => job.getState(), STATUS_UNAVAILABLE)) as DiscoveryJobState;
     return {
       jobId: job.id as string,
       state,
@@ -184,8 +208,8 @@ export class DiscoveryService {
     jobId: string,
     dto: ImportDiscoveryDto,
   ): Promise<IDiscoveryImportResult> {
-    const job = await getOwnedJob(scope, jobId);
-    if ((await job.getState()) !== 'completed') {
+    const job = await getOwnedJob(scope, jobId, RESULTS_UNAVAILABLE);
+    if ((await readQueue(() => job.getState(), RESULTS_UNAVAILABLE)) !== 'completed') {
       throw new AppError(409, 'DISCOVERY_JOB_NOT_COMPLETED', 'Discovery job has not completed yet');
     }
 
