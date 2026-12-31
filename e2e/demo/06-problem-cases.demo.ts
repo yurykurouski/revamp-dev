@@ -13,10 +13,15 @@ test('act 6: when things do not fit', async ({ page }) => {
     await expect(lead.getByRole('alert').first()).toContainText('(demo data)');
     await expect(lead.getByRole('button', { name: 'Reject lead' }).first()).toBeVisible();
     const retry = lead.getByRole('button', { name: 'Retry audit' });
+    // The lead can be Audit failed again before the page refetches, so the accepted request is the proof, not the button
+    const retried = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname.endsWith('/audits/trigger'),
+    );
     await retry.click();
-    // The lead left Audit failed, so the retry was accepted
-    await expect(retry).toBeHidden();
-    // The domain does not exist: three attempts, then failed again with the crawler's own reason
+    expect((await retried).ok()).toBe(true);
+    // The domain does not exist, a permanent error: it fails again at once, with the crawler's own reason
     await expect(async () => {
       const again = await openFromQueue(page, 'Needs you', FAILED_LEAD);
       await expect(again.getByRole('button', { name: 'Retry audit' })).toBeVisible({

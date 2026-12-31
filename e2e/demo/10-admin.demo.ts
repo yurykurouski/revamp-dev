@@ -15,15 +15,20 @@ test('act 10: platform admin and operations', async ({ page, request }) => {
     const run = async () => {
       const answered = page.waitForResponse(
         (response) =>
-          response.request().method() !== 'OPTIONS' && response.url().includes('simulation'),
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname.endsWith('/admin/simulations'),
       );
       await page.getByRole('button', { name: 'Run simulation' }).click();
-      expect((await answered).ok()).toBe(true);
+      const response = await answered;
+      expect(response.ok()).toBe(true);
       await expect(scenario).toBeVisible();
-      return scenario.innerText();
+      // The answers, not the screen: the first report is still shown while the second one renders. The whole report is
+      // seeded, so no field of it may differ
+      return ((await response.json()) as { data: { scenarios: unknown[] } }).data;
     };
     const first = await run();
-    expect(await run()).toBe(first);
+    expect(first.scenarios.length).toBeGreaterThan(0);
+    expect(await run()).toEqual(first);
   });
 
   await test.step('a data-subject request: look up, export, do not erase', async () => {
