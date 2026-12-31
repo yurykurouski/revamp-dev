@@ -4,7 +4,7 @@
 
 **Goal:** The operator sees the result of every Design tools change without scrolling.
 
-**Architecture:** The panel's content box already scrolls. When a result message appears, it asks the panel to scroll just far enough to show it. The panel shares its scrolling element through a React context; a small pure function works out the new position.
+**Architecture:** The panel's content box already scrolls. When a result message appears, it asks the panel to scroll just far enough to show it. The message finds the panel's scrolling element from its own place in the page; a small pure function works out the new position. (Planned as a React context, but a parent's ref is not attached yet when a message mounts together with the panel's content.)
 
 **Tech Stack:** React, MUI, Vitest with happy-dom, Playwright. No new dependency.
 
@@ -38,7 +38,7 @@
 | File | Change |
 |---|---|
 | `apps/dashboard/src/utils/floatingPanel.ts` | `scrollTopToReveal` |
-| `apps/dashboard/src/components/leadReview/FloatingToolsPanel.tsx` | A ref on the content box, `data-testid="mvp-tools-content"`, and the context |
+| `apps/dashboard/src/components/leadReview/FloatingToolsPanel.tsx` | `data-testid="mvp-tools-content"` on the content box, and the function that scrolls it |
 | `apps/dashboard/src/components/leadReview/MvpToolsMessage.tsx` | New: an `Alert` that shows itself when it mounts |
 | `apps/dashboard/src/components/leadReview/MvpDesignTools.tsx` | Both alerts use it |
 | `e2e/demo/04-review.demo.ts` | Checks that both messages of act 4 are in view |
@@ -116,8 +116,8 @@ export const MvpToolsMessage: React.FC<
 The demo rehearsal runs at 1280×720, the size where the bug was seen, and act 4 already applies colors and restores a version.
 
 - [x] **Step 1:** In `e2e/demo/04-review.demo.ts`, after each of the two `toContainText` checks on `outcome`, add `await expect(outcome).toBeInViewport({ ratio: 1 })`. It takes the clipping of the panel into account.
-- [ ] **Step 2: Prove that the check catches the bug.** Run `npm run demo:rehearse` with the dashboard code of Task 2 set back to `main` in a temporary commit. Expected: act 4 fails on the new line. Undo that commit and run it again. Expected: 6 passed. If it passes without the fix, report it and do not claim that the act guards this bug.
-- [ ] **Step 3: Check the other cases** with a temporary, uncommitted act `e2e/demo/zz-message.demo.ts` that answers the change requests with `page.route`, so no model is needed:
+- [x] **Step 2: Prove that the check catches the bug.** Run `npm run demo:rehearse` with the dashboard code of Task 2 set back to `main` in a temporary commit. Expected: act 4 fails on the new line. Undo that commit and run it again. Expected: 6 passed. If it passes without the fix, report it and do not claim that the act guards this bug.
+- [x] **Step 3: Check the other cases** with a temporary, uncommitted act `e2e/demo/zz-message.demo.ts` that answers the change requests with `page.route`, so no model is needed:
 
 | Case | Where |
 |---|---|
@@ -130,7 +130,7 @@ The demo rehearsal runs at 1280×720, the size where the bug was seen, and act 4
 For each: the message is in view (`ratio: 1`, or its first line when it is taller than the panel), the scroll positions of the window and of every scrolling ancestor of the panel are unchanged, and there are no page or console errors other than the browser's own line for a routed 503. Take one screenshot per case, then delete the act.
 
 - [x] **Step 4:** Add to the review and design tools part of `apps/dashboard/AGENTS.md`: a message inside the Design tools panel is an `MvpToolsMessage`, which scrolls only the panel's content (REV-318); never `scrollIntoView` there.
-- [ ] **Step 5:** Gates. Those on one line do not depend on each other, so run them together:
+- [x] **Step 5:** Gates. Those on one line do not depend on each other, so run them together:
   - `npm run build:packages`
   - `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm audit --audit-level=high`
   - `npm test`
