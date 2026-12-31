@@ -105,7 +105,7 @@ Behavior the signatures leave open:
 - `enqueueWithin` throws at once, without calling `add`, unless `redisStatus()` is `ready` (`maybeQueued: false`). At the limit it aborts the signal and throws with `maybeQueued: true`. If `add` resolves later, it calls `job.remove()` and ignores a failure of that call. An `add` that rejects is rethrown as `QueueUnavailableError` with `maybeQueued: false`.
 - `waitForJob` bounds `waitUntilFinished(events, timeoutMs)` with `timeoutMs + graceMs`. After any rejection it reads the state within `readMs`: `failed` gives `failed` with the rejection's message; `waiting`, `delayed` and `prioritized` give `running: false` after a bounded `remove()` whose failure is ignored; `active` gives `running: true`; a state that cannot be read gives `running: true`; any other state gives `running: false`, as today.
 
-- [ ] **Step 1: Write the failing unit tests** (mock `../connection.js` with a changeable status, as `services/__tests__/email-enqueue.spec.ts` does; fake timers for the limits):
+- [x] **Step 1: Write the failing unit tests** (mock `../connection.js` with a changeable status, as `services/__tests__/email-enqueue.spec.ts` does; fake timers for the limits):
 
 | Test | Asserts |
 |---|---|
@@ -118,7 +118,7 @@ Behavior the signatures leave open:
 | drops a job nobody picked up | state `waiting`: `running: false`, `remove` called |
 | ends even when the removal does not answer | state `waiting`, `remove` pending: `running: false` after the read limit |
 
-- [ ] **Step 2: Write the failing tests on a real connection**, in the same file: a loopback `net` server that accepts connections and never answers, an ioredis client with the options of `connection.ts` pointed at it, and a real BullMQ `Queue`.
+- [x] **Step 2: Write the failing tests on a real connection**, in the same file: a loopback `net` server that accepts connections and never answers, an ioredis client with the options of `connection.ts` pointed at it, and a real BullMQ `Queue`.
 
 | Test | Asserts |
 |---|---|
@@ -127,10 +127,10 @@ Behavior the signatures leave open:
 
 Close the client with `disconnect()` in `afterEach`, and attach an `error` listener to the client and the queue.
 
-- [ ] **Step 3:** Run `npx vitest run apps/api/src/queues/__tests__/bounded-job.spec.ts`. Expected: fails, module not found.
-- [ ] **Step 4:** Implement the module.
-- [ ] **Step 5:** Run the same command. Expected: all pass, no unhandled rejection.
-- [ ] **Step 6:** Commit `feat(REV-317): time limits for queueing a job and waiting for it`.
+- [x] **Step 3:** Run `npx vitest run apps/api/src/queues/__tests__/bounded-job.spec.ts`. Expected: fails, module not found.
+- [x] **Step 4:** Implement the module.
+- [x] **Step 5:** Run the same command. Expected: all pass, no unhandled rejection.
+- [x] **Step 6:** Commit `feat(REV-317): time limits for queueing a job and waiting for it`.
 
 ### Task 2: Page changes and test emails
 
@@ -159,7 +159,7 @@ Messages, exact:
 | Page change, `maybeQueued` | `The queue did not answer. The change may still be published: reload the MVP before trying again.` |
 | Test email, both cases | `The test email could not be queued. Try again in a moment.` |
 
-- [ ] **Step 1: Write the failing tests.** Add `redisStatus: () => 'ready'` to the connection mocks of both queue specs; the existing tests there must pass unchanged otherwise.
+- [x] **Step 1: Write the failing tests.** Add `redisStatus: () => 'ready'` to the connection mocks of both queue specs; the existing tests there must pass unchanged otherwise.
 
 | Spec | Test asserts |
 |---|---|
@@ -169,10 +169,10 @@ Messages, exact:
 | `mvp.service.spec.ts` | each `unavailable` outcome gives an `AppError` 503 `QUEUE_UNAVAILABLE` with the message above, for `updateTokens`, `restoreVersion` and `changePage` |
 | `outreach.service.spec.ts` | `sendTest` gives 503 `QUEUE_UNAVAILABLE` |
 
-- [ ] **Step 2:** Run `npx vitest run apps/api/src/queues apps/api/src/services/__tests__/mvp.service.spec.ts apps/api/src/services/__tests__/outreach.service.spec.ts`. Expected: the new tests fail.
-- [ ] **Step 3:** Add `'QUEUE_UNAVAILABLE'` to `API_ERROR_CODES` after `'EMAIL_QUEUE_UNAVAILABLE'` with a one-line comment (REV-317), run `npm run build:packages`, and implement.
-- [ ] **Step 4:** Run the same command. Expected: all pass.
-- [ ] **Step 5:** Commit `fix(REV-317): page changes and test emails end when Redis does not answer`.
+- [x] **Step 2:** Run `npx vitest run apps/api/src/queues apps/api/src/services/__tests__/mvp.service.spec.ts apps/api/src/services/__tests__/outreach.service.spec.ts`. Expected: the new tests fail.
+- [x] **Step 3:** Add `'QUEUE_UNAVAILABLE'` to `API_ERROR_CODES` after `'EMAIL_QUEUE_UNAVAILABLE'` with a one-line comment (REV-317), run `npm run build:packages`, and implement.
+- [x] **Step 4:** Run the same command. Expected: all pass.
+- [x] **Step 5:** Commit `fix(REV-317): page changes and test emails end when Redis does not answer`.
 
 ### Task 3: Generation
 
@@ -198,7 +198,7 @@ Worker rule: when `job.data.previousStatus` is set, the API had already moved th
 
 One case stays open on purpose: the operator presses Generate again before the late job of the first request is removed. Then both jobs find `GENERATING`, and two runs can start. Closing it needs a run id on the lead, which this ticket does not add.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 | Spec | Test asserts |
 |---|---|
@@ -210,16 +210,16 @@ One case stays open on purpose: the operator presses Generate again before the l
 | `ai.worker.spec.ts` | a job with `previousStatus: 'AUDITED'` claims with `status: 'GENERATING'`; when nothing matches, the result is `skipped: true` and the model is not called |
 | | a job without `previousStatus` still claims an `AUDITED` lead |
 
-- [ ] **Step 2:** Run `npx vitest run apps/api/src/services/__tests__/generation-enqueue.spec.ts apps/api/src/services/__tests__/mvp.service.spec.ts apps/workers/src/workers/__tests__/ai.worker.spec.ts`. Expected: the new tests fail.
-- [ ] **Step 3:** Implement. Leave the Add lead path (`lead.service.ts`) alone: it has its limit, and its lead stays `AUDITED`.
-- [ ] **Step 4:** Run the same command. Expected: all pass.
-- [ ] **Step 5:** Commit `fix(REV-317): a generation that cannot be queued returns the lead`.
+- [x] **Step 2:** Run `npx vitest run apps/api/src/services/__tests__/generation-enqueue.spec.ts apps/api/src/services/__tests__/mvp.service.spec.ts apps/workers/src/workers/__tests__/ai.worker.spec.ts`. Expected: the new tests fail.
+- [x] **Step 3:** Implement. Leave the Add lead path (`lead.service.ts`) alone: it has its limit, and its lead stays `AUDITED`.
+- [x] **Step 4:** Run the same command. Expected: all pass.
+- [x] **Step 5:** Commit `fix(REV-317): a generation that cannot be queued returns the lead`.
 
 ### Task 4: Searches and the model list
 
 **Files:** Modify `services/discovery.service.ts` (`startDiscovery`, `getOwnedJob`, `getDiscoveryStatus` and the import, which reads the same job at line 187) and `services/llm-providers.service.ts`. Test: `discovery.service.spec.ts` (add a `../../queues/connection.js` mock) and a new `llm-providers.service.spec.ts` if none exists.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 | Test | Asserts |
 |---|---|
@@ -229,17 +229,17 @@ One case stays open on purpose: the operator presses Generate again before the l
 | `getDiscoveryStatus`, unknown job | still 404 `DISCOVERY_JOB_NOT_FOUND` |
 | `getLlmProviders`, `get` pending | resolves after 2000 ms with `workersOnline: false` and every provider `available: false` |
 
-- [ ] **Step 2:** Run both specs. Expected: the new tests fail.
-- [ ] **Step 3:** Implement with `enqueueWithin`, `readWithin` and `queueUnavailable`; the model list uses `withTimeout` inside its existing `try`.
-- [ ] **Step 4:** Run both specs. Expected: all pass.
-- [ ] **Step 5:** Commit `fix(REV-317): searches and the model list end when Redis does not answer`.
+- [x] **Step 2:** Run both specs. Expected: the new tests fail.
+- [x] **Step 3:** Implement with `enqueueWithin`, `readWithin` and `queueUnavailable`; the model list uses `withTimeout` inside its existing `try`.
+- [x] **Step 4:** Run both specs. Expected: all pass.
+- [x] **Step 5:** Commit `fix(REV-317): searches and the model list end when Redis does not answer`.
 
 ### Task 5: API reference and rules
 
-- [ ] **Step 1:** Add a shared response `QueueUnavailable` in `openapi/shared.ts`: `` `QUEUE_UNAVAILABLE`: the queue (Redis) is down or did not answer within 5 s; `message` says whether the change may still be published ``. Reference it as `'503'` on `generateMvp`, the three page-change operations, the test email, `startDiscovery`, the discovery status and the import. For `generateMvp`, add to the description that the lead goes back to its earlier status.
-- [ ] **Step 2:** Run `npx vitest run apps/api/src/openapi`. Expected: all pass.
-- [ ] **Step 3:** `apps/api/AGENTS.md`, "Transactions and enqueueing": a request that queues a job or reads one uses `enqueueWithin`, `readWithin` or `waitForJob`, never a bare `add` or `waitUntilFinished`; name the undo of a generation. `apps/workers/AGENTS.md`: a generation job with `previousStatus` runs only for a lead in `GENERATING`.
-- [ ] **Step 4:** Commit `docs(REV-317): the queue limits in the API reference and the agent rules`.
+- [x] **Step 1:** Add a shared response `QueueUnavailable` in `openapi/shared.ts`: `` `QUEUE_UNAVAILABLE`: the queue (Redis) is down or did not answer within 5 s; `message` says whether the change may still be published ``. Reference it as `'503'` on `generateMvp`, the three page-change operations, the test email, `startDiscovery`, the discovery status and the import. For `generateMvp`, add to the description that the lead goes back to its earlier status.
+- [x] **Step 2:** Run `npx vitest run apps/api/src/openapi`. Expected: all pass.
+- [x] **Step 3:** `apps/api/AGENTS.md`, "Transactions and enqueueing": a request that queues a job or reads one uses `enqueueWithin`, `readWithin` or `waitForJob`, never a bare `add` or `waitUntilFinished`; name the undo of a generation. `apps/workers/AGENTS.md`: a generation job with `previousStatus` runs only for a lead in `GENERATING`.
+- [x] **Step 4:** Commit `docs(REV-317): the queue limits in the API reference and the agent rules`.
 
 ### Task 6: Gates and a real outage
 

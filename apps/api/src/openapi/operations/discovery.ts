@@ -57,6 +57,7 @@ export const discoveryOperations: OperationDef[] = [
       '400': 'ValidationError',
       '401': 'Unauthenticated',
       '403': 'Forbidden',
+      '503': 'QueueUnavailable',
     },
   },
   {
@@ -108,6 +109,7 @@ export const discoveryOperations: OperationDef[] = [
       },
       '401': 'Unauthenticated',
       '404': 'DiscoveryJobNotFound',
+      '503': 'QueueUnavailable',
     },
   },
   {
@@ -160,6 +162,7 @@ export const discoveryOperations: OperationDef[] = [
         description: '`DISCOVERY_JOB_NOT_COMPLETED`',
         content: { 'application/json': { schema: ErrorResponseWireSchema } },
       },
+      '503': 'QueueUnavailable',
     },
   },
 ];
