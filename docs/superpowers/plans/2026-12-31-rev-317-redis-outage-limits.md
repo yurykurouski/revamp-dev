@@ -243,13 +243,13 @@ One case stays open on purpose: the operator presses Generate again before the l
 
 ### Task 6: Gates and a real outage
 
-- [ ] **Step 1:** Run the gates. Those on one line do not depend on each other, so run them together:
+- [x] **Step 1:** Run the gates. Those on one line do not depend on each other, so run them together:
   - `npm run build:packages`
   - `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm audit --audit-level=high`
   - `npm test`
   - `npm run build`
   - `npm run test:e2e`, then `npm run demo:rehearse`
-- [ ] **Step 2: Try a real outage in the browser.** Start a Redis of your own, `docker run -d --name rev317-redis -p 127.0.0.1:26399:6379 redis:7.2.17-alpine`, and run the rehearsal on it with `E2E_REDIS_PORT=26399` and a temporary, uncommitted act `e2e/demo/zz-outage.demo.ts` that runs alone:
+- [x] **Step 2: Try a real outage in the browser.** Start a Redis of your own, `docker run -d --name rev317-redis -p 127.0.0.1:26399:6379 redis:7.2.17-alpine`, and run the rehearsal on it with `E2E_REDIS_PORT=26399` and a temporary, uncommitted act `e2e/demo/zz-outage.demo.ts` that runs alone:
 
 | Do | Expect |
 |---|---|
@@ -261,7 +261,7 @@ One case stays open on purpose: the operator presses Generate again before the l
 
 The rehearsal's workers have no model, so no generation can cost anything. Leave the container running until the rehearsal has ended: its cleanup clears the Redis database it claimed. Delete the temporary act and the container afterwards.
 
-- [ ] **Step 3:** Report the measured time of each row.
+- [x] **Step 3:** Report the measured time of each row.
 
 After the merge, in `../Revamp-docs`: the `503 QUEUE_UNAVAILABLE` row in `blueprint.md` §5, the waiting paragraph of the page queue there (line 342), and the generated API reference (`npm run docs:openapi`, then the three `redocly` commands of `docs/agents/ticket-pipeline.md` §4.3 step 6).
 
