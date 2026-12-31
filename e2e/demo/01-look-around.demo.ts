@@ -11,10 +11,9 @@ test('act 1: sign in and look around', async ({ page }) => {
   }
 
   // The list must be loaded before the shortcuts have something to move over
-  const selected = page.getByRole('list', { name: 'Needs you' }).getByRole('button', {
-    disabled: false,
-  });
-  await expect(selected.first()).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: 'Needs you' }).getByRole('button').first(),
+  ).toBeVisible();
   await page.keyboard.press('j');
   await page.keyboard.press('k');
   await page.keyboard.press('Enter');
