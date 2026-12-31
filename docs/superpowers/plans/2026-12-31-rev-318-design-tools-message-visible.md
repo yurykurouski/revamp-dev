@@ -115,7 +115,7 @@ export const MvpToolsMessage: React.FC<
 
 The demo rehearsal runs at 1280×720, the size where the bug was seen, and act 4 already applies colors and restores a version.
 
-- [ ] **Step 1:** In `e2e/demo/04-review.demo.ts`, after each of the two `toContainText` checks on `outcome`, add `await expect(outcome).toBeInViewport({ ratio: 1 })`. It takes the clipping of the panel into account.
+- [x] **Step 1:** In `e2e/demo/04-review.demo.ts`, after each of the two `toContainText` checks on `outcome`, add `await expect(outcome).toBeInViewport({ ratio: 1 })`. It takes the clipping of the panel into account.
 - [ ] **Step 2: Prove that the check catches the bug.** Run `npm run demo:rehearse` with the dashboard code of Task 2 set back to `main` in a temporary commit. Expected: act 4 fails on the new line. Undo that commit and run it again. Expected: 6 passed. If it passes without the fix, report it and do not claim that the act guards this bug.
 - [ ] **Step 3: Check the other cases** with a temporary, uncommitted act `e2e/demo/zz-message.demo.ts` that answers the change requests with `page.route`, so no model is needed:
 
@@ -129,14 +129,14 @@ The demo rehearsal runs at 1280×720, the size where the bug was seen, and act 4
 
 For each: the message is in view (`ratio: 1`, or its first line when it is taller than the panel), the scroll positions of the window and of every scrolling ancestor of the panel are unchanged, and there are no page or console errors other than the browser's own line for a routed 503. Take one screenshot per case, then delete the act.
 
-- [ ] **Step 4:** Add to the review and design tools part of `apps/dashboard/AGENTS.md`: a message inside the Design tools panel is an `MvpToolsMessage`, which scrolls only the panel's content (REV-318); never `scrollIntoView` there.
+- [x] **Step 4:** Add to the review and design tools part of `apps/dashboard/AGENTS.md`: a message inside the Design tools panel is an `MvpToolsMessage`, which scrolls only the panel's content (REV-318); never `scrollIntoView` there.
 - [ ] **Step 5:** Gates. Those on one line do not depend on each other, so run them together:
   - `npm run build:packages`
   - `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm audit --audit-level=high`
   - `npm test`
   - `npm run build`
   - `npm run test:e2e`
-- [ ] **Step 6:** Commit `test(REV-318): the rehearsal checks that design results are in view`.
+- [x] **Step 6:** Commit `test(REV-318): the rehearsal checks that design results are in view`.
 
 `../Revamp-docs` needs no change: no route, schema or documented behavior changes.
 
