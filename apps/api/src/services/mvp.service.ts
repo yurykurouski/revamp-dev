@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import type { EditMvpSchema, GenerateMvpSchema, UpdateMvpTokensSchema } from '@revamp/validation';
 import { bySecret, tenantIdOf, type TenantScope } from '../data/tenant-scope.js';
 import { findGenerationAudit } from './audit-lookup.js';
+import { queueUnavailable } from './queue-unavailable.js';
 import { addAiGenerationJob } from '../queues/ai.queue.js';
 import {
   MVP_PAGE_CHANGE_WAIT_MS,
@@ -191,6 +192,13 @@ export class MvpService {
       { mvpProjectId: id, tenantId: tenantIdOf(scope), ...job },
       waitMs,
     );
+    if (outcome.status === 'unavailable') {
+      throw queueUnavailable(
+        outcome.maybeQueued
+          ? 'The queue did not answer. The change may still be published: reload the MVP before trying again.'
+          : 'The queue is unavailable, so the change was not applied. Try again in a moment.',
+      );
+    }
     if (outcome.status === 'timeout') {
       if (outcome.running) {
         throw new AppError(

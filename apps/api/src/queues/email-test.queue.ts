@@ -2,6 +2,12 @@ import { Queue, QueueEvents } from 'bullmq';
 import { IEmailTestJobData, IEmailTestJobResult } from '@revamp/shared-types';
 import { redisConnection } from './connection.js';
 import { QUEUE_JOB_OPTIONS, QUEUE_NAMES } from './queue.constants.js';
+import {
+  ENQUEUE_TIMEOUT_MS,
+  QueueUnavailableError,
+  enqueueWithin,
+  waitForJob,
+} from './bounded-job.js';
 
 /** How long the API waits for the workers to report a test send */
 export const EMAIL_TEST_TIMEOUT_MS = 30_000;
@@ -30,7 +36,9 @@ export async function closeEmailTestEvents(): Promise<void> {
 export type EmailTestOutcome =
   | { status: 'sent'; result: IEmailTestJobResult }
   | { status: 'failed'; reason: string }
-  | { status: 'timeout' };
+  | { status: 'timeout' }
+  /** The job was not queued in time (REV-317); `maybeQueued`: it may still land */
+  | { status: 'unavailable'; maybeQueued: boolean };
 
 /**
  * Queues a test send and waits for the worker's real result (REV-60), so the operator is told
@@ -39,22 +47,30 @@ export type EmailTestOutcome =
 export async function sendTestEmailJob(
   data: IEmailTestJobData,
   timeoutMs = EMAIL_TEST_TIMEOUT_MS,
+  enqueueTimeoutMs: number = ENQUEUE_TIMEOUT_MS,
 ): Promise<EmailTestOutcome> {
   const events = getQueueEvents();
-  await events.waitUntilReady();
-  const job = await emailTestQueue.add('test-email', data);
-
+  let job;
   try {
-    const result = await job.waitUntilFinished(events, timeoutMs);
-    return { status: 'sent', result };
+    job = await enqueueWithin(
+      async (signal) => {
+        // Listen before adding, so a fast job can't finish before anyone hears it
+        await events.waitUntilReady();
+        signal.throwIfAborted();
+        return emailTestQueue.add('test-email', data);
+      },
+      'Test email queue',
+      enqueueTimeoutMs,
+    );
   } catch (error) {
-    const state = await job.getState();
-    if (state === 'failed') {
-      return { status: 'failed', reason: error instanceof Error ? error.message : String(error) };
-    }
-    // Nobody picked it up in time: drop it so the email doesn't arrive long after the operator was told it failed
-    if (state === 'waiting' || state === 'delayed' || state === 'prioritized')
-      await job.remove().catch(() => undefined);
-    return { status: 'timeout' };
+    if (!(error instanceof QueueUnavailableError)) throw error;
+    console.error(`[EmailTestQueue] Could not queue the test email of lead ${data.leadId}:`, error);
+    return { status: 'unavailable', maybeQueued: error.maybeQueued };
   }
+
+  // A job nobody picked up is dropped by the wait, so the email doesn't arrive long after it was reported as failed
+  const outcome = await waitForJob(job, events, timeoutMs);
+  if (outcome.status === 'done') return { status: 'sent', result: outcome.result };
+  if (outcome.status === 'failed') return outcome;
+  return { status: 'timeout' };
 }

@@ -282,6 +282,29 @@ describe('OutreachService.approve', () => {
   });
 });
 
+describe('OutreachService.sendTest while the queue is unavailable (REV-317)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(Lead.findById).mockReturnValue(exec({ _id: ID }) as never);
+    vi.mocked(requireSender).mockResolvedValue({ address: 's@studio.example', name: 'Studio' });
+  });
+
+  it.each([false, true])('answers 503 (maybeQueued %s)', async (maybeQueued) => {
+    vi.mocked(sendTestEmailJob).mockResolvedValue({ status: 'unavailable', maybeQueued });
+    await expect(
+      OutreachService.sendTest(scope, ORG, ID, {
+        testEmail: 'me@x.example',
+        subject: 's',
+        body: 'b',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 503,
+      code: 'QUEUE_UNAVAILABLE',
+      message: 'The test email could not be queued. Try again in a moment.',
+    });
+  });
+});
+
 describe('OutreachService.reject', () => {
   beforeEach(() => {
     vi.clearAllMocks();

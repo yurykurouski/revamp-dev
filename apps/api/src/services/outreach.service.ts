@@ -16,6 +16,7 @@ import { calculateDispatchDelay } from '../queues/email.queue.js';
 import { enqueueEmailOrRevert } from './email-enqueue.js';
 import { sendTestEmailJob } from '../queues/email-test.queue.js';
 import { requireSender } from './sender.service.js';
+import { queueUnavailable } from './queue-unavailable.js';
 import { tenantIdOf, type TenantScope } from '../data/tenant-scope.js';
 import { activeContactRight, latestContactRight } from '../data/contact-rights.js';
 import { marketingDecisionFor } from './email-marketing.js';
@@ -308,6 +309,10 @@ export class OutreachService {
       preheader,
       body: draftBody,
     });
+
+    if (outcome.status === 'unavailable') {
+      throw queueUnavailable('The test email could not be queued. Try again in a moment.');
+    }
 
     if (outcome.status === 'timeout') {
       throw new AppError(

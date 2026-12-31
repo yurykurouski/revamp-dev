@@ -319,6 +319,41 @@ describe('MvpService.runPageChange', () => {
   });
 });
 
+describe('page changes while the queue is unavailable (REV-317)', () => {
+  const notApplied =
+    'The queue is unavailable, so the change was not applied. Try again in a moment.';
+  const unanswered =
+    'The queue did not answer. The change may still be published: reload the MVP before trying again.';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(MvpProject.findById).mockReturnValue(
+      exec({ leadId: LEAD_ID, page: {}, versions: [{ n: 2 }] }) as never,
+    );
+    vi.mocked(Lead.findById).mockReturnValue(exec({ status: 'NEEDS_APPROVAL' }) as never);
+  });
+
+  const changes = {
+    updateTokens: () => MvpService.updateTokens(scope, MVP_ID, {} as never),
+    restoreVersion: () => MvpService.restoreVersion(scope, MVP_ID, 2),
+    changePage: () => MvpService.changePage(scope, MVP_ID, { instruction: 'Shorter' }),
+  };
+
+  it.each(Object.entries(changes))('%s answers 503 with what is known', async (_name, change) => {
+    for (const [maybeQueued, message] of [
+      [false, notApplied],
+      [true, unanswered],
+    ] as const) {
+      vi.mocked(runMvpPageJob).mockResolvedValue({ status: 'unavailable', maybeQueued });
+      await expect(change()).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'QUEUE_UNAVAILABLE',
+        message,
+      });
+    }
+  });
+});
+
 describe('MvpService.restoreVersion', () => {
   beforeEach(() => {
     vi.clearAllMocks();
