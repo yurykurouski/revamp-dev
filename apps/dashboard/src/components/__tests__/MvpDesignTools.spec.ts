@@ -382,4 +382,144 @@ describe('Design tools for a model-designed page (REV-140)', () => {
       expect(panel().querySelector(`[data-testid="${testId}"]`), testId).toBeNull();
     }
   });
+
+  describe('the result of a change stays in view (REV-318)', () => {
+    // happy-dom has no layout: a 100 px high scrolling box, with the message 300 px down its content
+    const content = () => panel().querySelector<HTMLElement>('[data-testid="mvp-tools-content"]')!;
+    const isMessage = (el: HTMLElement) =>
+      el.dataset.testid === 'mvp-page-outcome' || el.dataset.testid === 'mvp-page-error';
+
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.dataset.testid === 'mvp-tools-content' ? 100 : 0;
+      });
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (!isMessage(this)) return new DOMRect(0, 0, 0, 0);
+        const box = this.closest<HTMLElement>('[data-testid="mvp-tools-content"]')!;
+        return new DOMRect(0, 300 - box.scrollTop, 0, 40);
+      });
+    });
+
+    const applyColors = () =>
+      act(async () =>
+        container.querySelector<HTMLButtonElement>('[data-testid="mvp-colors-apply"]')!.click(),
+      );
+    const changeColor = () => {
+      act(() =>
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="mvp-color-role-accent"]')!
+          .click(),
+      );
+      act(() =>
+        container.querySelector<HTMLButtonElement>('[data-testid="mvp-brand-color-0"]')!.click(),
+      );
+    };
+
+    it('shows the result of a color change', async () => {
+      render();
+      vi.spyOn(apiClient, 'updateMvpTokens').mockResolvedValue({ applied: true, mvp });
+      changeColor();
+      await applyColors();
+      await vi.waitFor(() => expect(outcome()).not.toBeNull());
+      expect(content().scrollTop).toBe(248);
+    });
+
+    it('shows an error', async () => {
+      render();
+      vi.spyOn(apiClient, 'updateMvpTokens').mockRejectedValue(new Error('No queue'));
+      changeColor();
+      await applyColors();
+      await vi.waitFor(() => expect(error()).not.toBeNull());
+      expect(content().scrollTop).toBe(248);
+    });
+
+    it('scrolls up to the result of a restore', async () => {
+      render();
+      vi.spyOn(apiClient, 'restoreMvpVersion').mockResolvedValue({
+        applied: true,
+        version: 3,
+        mvp,
+      });
+      content().scrollTop = 400;
+      await act(async () =>
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="mvp-version-restore-1"]')!
+          .click(),
+      );
+      await vi.waitFor(() => expect(outcome()).not.toBeNull());
+      expect(content().scrollTop).toBe(292);
+    });
+
+    it('shows the same error again', async () => {
+      render();
+      const tokens = vi
+        .spyOn(apiClient, 'updateMvpTokens')
+        .mockRejectedValue(new Error('No queue'));
+      changeColor();
+      await applyColors();
+      await vi.waitFor(() => expect(error()).not.toBeNull());
+      content().scrollTop = 0;
+      await applyColors();
+      await vi.waitFor(() => expect(tokens).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(error()).not.toBeNull());
+      expect(content().scrollTop).toBe(248);
+    });
+
+    it('does not pull the scroll back when the panel renders again', async () => {
+      render();
+      vi.spyOn(apiClient, 'updateMvpTokens').mockResolvedValue({ applied: true, mvp });
+      changeColor();
+      await applyColors();
+      await vi.waitFor(() => expect(outcome()).not.toBeNull());
+      content().scrollTop = 0;
+      render();
+      expect(outcome()).not.toBeNull();
+      expect(content().scrollTop).toBe(0);
+    });
+
+    it('leaves focus and the page alone', async () => {
+      render();
+      const pending = deferred<IMvpPageResult>();
+      vi.spyOn(apiClient, 'restoreMvpVersion').mockReturnValue(pending.promise);
+      const scrollIntoView = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+      act(() =>
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="mvp-version-restore-1"]')!
+          .click(),
+      );
+      const handle = panel().querySelector<HTMLElement>('[data-testid="mvp-tools-handle"]')!;
+      handle.focus();
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      await act(async () => pending.resolve({ applied: true, version: 3, mvp }));
+      await vi.waitFor(() => expect(content().scrollTop).toBe(248));
+      expect(document.activeElement).toBe(handle);
+      expect(focus).not.toHaveBeenCalled();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it('shows it when a collapsed panel is opened', async () => {
+      render();
+      const pending = deferred<IMvpPageResult>();
+      vi.spyOn(apiClient, 'restoreMvpVersion').mockReturnValue(pending.promise);
+      const toggle = (label: string) =>
+        act(() =>
+          panel().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click(),
+        );
+      act(() =>
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="mvp-version-restore-1"]')!
+          .click(),
+      );
+      toggle(en.mvpTools.collapse);
+      await act(async () => pending.resolve({ applied: true, version: 3, mvp }));
+      expect(outcome()).toBeNull();
+      toggle(en.mvpTools.expand);
+      expect(outcome()).not.toBeNull();
+      expect(content().scrollTop).toBe(248);
+    });
+  });
 });

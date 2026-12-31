@@ -32,6 +32,7 @@ test('act 4: review a lead', async ({ page, request }) => {
     await apply.click();
     const outcome = lead.getByTestId('mvp-page-outcome');
     await expect(outcome).toContainText('Colors and fonts published.', { timeout: 30_000 });
+    await expect(outcome).toBeInViewport({ ratio: 1 });
     const address = await lead.getByTitle('MVP interactive sandbox preview').getAttribute('src');
     const published = await request.get(address!);
     expect(await published.text()).toContain(NEW_COLOR);
@@ -40,6 +41,7 @@ test('act 4: review a lead', async ({ page, request }) => {
     await expect(outcome).toContainText('Restored and published as version 3.', {
       timeout: 30_000,
     });
+    await expect(outcome).toBeInViewport({ ratio: 1 });
   });
 
   await test.step('data check after the design changes', async () => {
