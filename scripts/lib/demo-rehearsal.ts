@@ -18,6 +18,8 @@ export function buildWorkerEnv(apiEnv: Record<string, string>): Record<string, s
   return {
     ...env,
     METRICS_PORT: '0',
+    // A stop must end well before the run's teardown would kill the process (the schema's minimum)
+    WORKERS_SHUTDOWN_TIMEOUT_MS: '5000',
     // The `claude` program on PATH counts as an available provider (REV-30): this path never exists
     CLAUDE_CLI_PATH: '/nonexistent/claude',
     MVP_COMPLETENESS_LLM: 'false',
